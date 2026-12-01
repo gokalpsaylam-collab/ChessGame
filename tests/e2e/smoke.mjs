@@ -149,6 +149,23 @@ try {
   await page.click('[data-act="close"]');
   await page.waitForSelector('.screen-menu');
   check('chosen Egyptian photo is saved and shown on the menu card', /avatars\/egyptian\/avatar-3\.webp$/.test(await page.locator('.profile-card .pframe img').getAttribute('src')));
+  await page.click('[data-act="profile"]');
+  await page.click('[data-tab="civilizations"]');
+  await page.click('[data-civ-open="roman"]');
+  await page.click('[data-civ-pick="roman"]');
+  await page.click('[data-tab="avatars"]');
+  const ro = await page.evaluate(() => [...document.querySelectorAll('.avatar-opt[data-avatar]')].map((b) => b.dataset.avatar).filter(Boolean));
+  check('Rome offers its 4 profile photos', JSON.stringify(ro) === '["roman-1","roman-2","roman-3","roman-4"]', JSON.stringify(ro));
+  await page.click('.avatar-opt[data-avatar="roman-2"]');
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: `${OUT}/08c-rome-avatars.png` });
+  await page.click('[data-tab="civilizations"]');
+  await page.click('[data-civ-open="egyptian"]');
+  await page.click('[data-civ-pick="egyptian"]');
+  await page.click('[data-act="save"]');
+  await page.waitForSelector('.toast');
+  await page.click('[data-act="close"]');
+  await page.waitForSelector('.screen-menu');
   check('saved profile reloads automatically (no onboarding again)', (await page.locator('.civ-panel-name').textContent()) === 'Egypt' && /Ada of Thebes/.test(await page.locator('.profile-card').textContent()));
 
   // Settings round trip.
