@@ -303,7 +303,7 @@ export class UIManager {
           ${toggle('animations', 'sparkle', t('settings.animations'), t('settings.animHint'))}
         </div>
       </div>
-      <footer class="screen-footer">${btn(t('common.back'), { act: 'back', icon: 'back', variant: 'primary' })}</footer>`;
+      <footer class="screen-footer">${btn(t('common.back'), { act: 'back', icon: 'back', variant: 'secondary' })}</footer>`;
     el.addEventListener('input', (e) => {
       const input = e.target as HTMLInputElement;
       const key = input.dataset.key;

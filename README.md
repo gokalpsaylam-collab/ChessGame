@@ -14,13 +14,20 @@ Türk, Japon, Mısır ve Roma medeniyetleri yalnızca görsel farklılık sağla
 
 Stockfish GPL-3.0 olduğu için proje de **GPL-3.0-or-later** ile lisanslanmıştır (bkz. `LICENSE`).
 
-## Görsel tasarım sistemi (v1.1)
+## Görsel tasarım sistemi (v1.2)
 
-- **Materyaller:** obsidyen/antrasit paneller, fırçalanmış çelik, cilalı gümüş ve kontrollü altın kenarlar; tüm yüzeylerde ince film grenı ve vinyet. Renkler, materyaller, gölgeler ve hareket süreleri `src/styles.css` başındaki `:root` değişkenlerinde tanımlıdır.
-- **Tipografi:** Cinzel (başlıklar), Barlow Condensed (arayüz etiketleri), Barlow (gövde metni). Google Fonts'tan yüklenir; erişilemezse sistem yazı tiplerine düşer.
-- **Bileşenler:** pahlı metal butonlar (`primary` altın, `secondary` çelik, `ghost` obsidyen), altın köşeli paneller, süslemeli başlıklar, madalyon portreler, metal anahtar/kaydırıcılar. Hepsi `src/ui/UIManager.ts` içindeki küçük bileşen yardımcılarından üretilir.
+- **Temel materyaller:** Antique Gold, Imperial Silver, Titanium, Gunmetal ve Obsidian. Hepsi `src/styles.css` başındaki `:root` tokenlarıdır. Siyah tonlar açıldı; en derin yüzey bile saf siyah değil, obsidyendir.
+- **Altın kullanımı:** yalnızca ana eylemler (Play, Begin Battle, Play Again, Yes) ile seçim durumlarında kullanılır: seçili kart, seçenek ve taş, geçerli hamleler, açık anahtarlar, kaydırıcı dolgusu ve odak halkası. Süsler, çizgiler ve ikonlar Titanium/Imperial Silver'dır. Sıra göstergesi gümüştür.
+- **Yüzeyler:**
+  - Gunmetal metal paneller ve butonlar: fırçalanmış ve mat.
+  - Taş tabletler: hazırlık seçenekleri, ayarlar, yan panel.
+  - Ceviz ahşap: tahta çerçevesi, hamle geçmişi.
+  - Damarlı mermer: açık kareler beyaz, koyu kareler gri mermer.
+- **Derinlik:** paneller ve plakalar katmanlı gölge (temas, yakın, ortam), bevel ve emboss iç gölgeleri ile ince bir titanyum kenar yansıması taşır. Parlak ve plastik görünüm yoktur; parlama efektleri kısıktır.
+- **Tipografi:** başlıklar anıtsal Cinzel, etiketler Barlow Condensed, açıklamalar normal büyük/küçük harfle okunur Barlow'dur.
+- **Bileşenler:** pahlı metal butonlar (`primary` eskitilmiş altın, `secondary` gunmetal, `ghost` koyu gunmetal), titanyum köşeli paneller, süslemeli başlıklar, madalyon portreler, metal anahtar/kaydırıcılar. Hepsi `src/ui/UIManager.ts` içindeki küçük bileşen yardımcılarından üretilir.
 - **İkonlar:** `src/ui/icons.ts` – 24px ızgara, tek çizgi kalınlığı, `currentColor`.
-- **2.5D tahta:** tahta perspektifle eğik bir metal levhadır (kalınlık kenarı ve temas gölgesiyle). Taşlar kaide üzerinde kameraya dönük dik madalyonlardır; taşa tıklamak kendi karesini seçer.
+- **2.5D tahta:** oyun mekaniği tamamen 2D'dir; görünümde tahta perspektifle eğik, ceviz çerçeveli bir mermer levhadır (kalınlık kenarı ve temas gölgesiyle). Taşlar kaide üzerinde kameraya dönük dik madalyonlardır; taşa tıklamak kendi karesini seçer.
 - **Animasyonlar:** ekran geçişleri, sıralı giriş, buton parlaması, taş zıplaması, alınan taşın çözülmesi, terfi parlaması, sinematik sonuç ekranı (letterbox + ışık huzmeleri) ve arka planda kıvılcımlar. Ayarlardaki "Animations" anahtarı ve `prefers-reduced-motion` hepsini kapatır.
 - **Taht salonu:** arka plan, katmanlı SVG olarak çizilmiş tarihi bir hükümdarlık salonudur (`src/ui/hall.ts`): taş duvar ve kasetli tavan, kemerli pencerelerden süzülen ışık huzmeleri, taht ve mangallar, mermer zemin ve halı, önde dev sütunlar ve kadife perdeler. Katmanlar farklı hızlarda hareket ederek fare ile paralaks, kendiliğinden de yavaş bir kamera kayması oluşturur. Ana menü dışındaki ekranlarda salon karartılır ve hareketsiz kalır.
 - **Sancaklar:** dört medeniyetin kumaşı referans görselden arka plansız kesilmiştir (`banner-cloth.webp`). Altın bir çubuğa ve tavana uzanan zincirlere asılıdırlar; SVG yer değiştirme filtresiyle kumaş dalgalanması, hareketli kıvrım gölgeleri ve duvara düşen gölgeleri vardır.
