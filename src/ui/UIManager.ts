@@ -21,7 +21,7 @@ import { profiles, cleanUsername, type MatchSummary } from '../profile/ProfileSt
 import { AVATARS, BOARDS, TITLES, findById } from '../profile/catalog';
 import { levelProgress } from '../profile/progression';
 import { rankInsignia } from './ranks';
-import { pieceUrl } from '../board/pieceArt';
+import { pieceAsset } from '../board/pieceArt';
 
 type ScreenId = 'menu' | 'setup' | 'game' | 'settings' | 'profile' | 'onboarding';
 
@@ -601,7 +601,7 @@ export class UIManager {
       const victimCiv = this.civFor(victim);
       const icons = [...takenBy[capturer]]
         .sort((a, b) => CAPTURE_ORDER.indexOf(a) - CAPTURE_ORDER.indexOf(b))
-        .map((p) => `<img src="${pieceUrl(victimCiv, p, victim)}" alt="${esc(t(`piece.${p}`))}" title="${esc(t(`piece.${p}`))}">`)
+        .map((p) => `<img src="${pieceAsset(victimCiv, p, victim, true)}" alt="${esc(t(`piece.${p}`))}" title="${esc(t(`piece.${p}`))}">`)
         .join('');
       const diff = material(capturer) - material(victim);
       return `<div class="cap-row" data-side="${capturer}">

@@ -1466,3 +1466,9 @@ body[data-screen="game"] .hall::after { background: rgba(12, 13, 16, 0.74); }
 .civ-panel-banner .banner-rod, .civ-panel-banner .chain { display: none; }
 .banner-hang { animation-duration: 9s; }
 @keyframes sway { 0%, 100% { rotate: -0.4deg; } 50% { rotate: 0.4deg; } }
+
+/* v4.2 – collector pieces: the image carries its own proportions (king ≈82%, pawn ≈64% of the square) and shadow */
+.piece-art { width: 100%; height: 100%; filter: none; object-fit: contain; }
+.piece.selected .piece-art { transform: translateY(-2%); }
+.cap-icons img { width: 26px; height: 26px; margin-right: -6px; }
+.piece.selected .piece-art { transform: none; }
