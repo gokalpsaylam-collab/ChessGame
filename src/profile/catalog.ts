@@ -27,6 +27,7 @@ const CIV_LABEL: Record<CivilizationId, string> = { turkish: 'Türks', japanese:
  * Civilizations without named avatars yet get three numbered slots.
  */
 const AVATAR_NAMES: Partial<Record<CivilizationId, string[]>> = {
+  turkish: ['Master Bowyer', 'Rider of the Steppe', 'Keeper of the Yurt', 'Elder of the Clan'],
   japanese: ['The Elder Lord', 'Harbor Merchant', 'Master Calligrapher', 'Woodblock Printer'],
   egyptian: ['Temple Healer', 'Master Builder', 'Royal Scribe', 'Daughter of the Nile'],
   roman: ['Harbor Magistrate', 'Architect of the Forum', 'Mosaic Artisan', 'Aqueduct Engineer'],
