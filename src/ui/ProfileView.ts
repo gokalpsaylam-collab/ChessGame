@@ -26,6 +26,8 @@ export interface ProfileViewDeps {
   /** Profile was wiped – restart the first-time flow. */
   afterReset(): void;
   toast(message: string): void;
+  /** Go to the battle setup (from the empty match history). */
+  play?(): void;
   store?: ProfileStore;
 }
 
@@ -125,16 +127,22 @@ export class ProfileView {
       return;
     }
     box.innerHTML = `
-      ${btn(t('profile.reset'), { act: 'reset', icon: 'restart', variant: 'ghost' })}
+      <button class="link-danger" data-act="reset" title="${esc(t('profile.resetHint'))}">${icon('restart')}<span>${esc(t('profile.reset'))}</span></button>
       <span class="form-error" role="alert">${esc(this.error)}</span>
-      ${btn(t('profile.cancel'), { act: 'cancel', icon: 'close' })}
-      ${btn(t('profile.save'), { act: 'save', icon: 'check', variant: 'primary', size: 'lg' })}`;
+      ${btn(t('profile.cancel'), { act: 'cancel', icon: 'close', variant: 'ghost' })}
+      ${btn(t('profile.save'), { act: 'save', icon: 'check', variant: 'primary', size: 'lg', attrs: 'data-role="save"' })}`;
     this.updateDirty();
   }
 
   private updateDirty(): void {
     const flag = this.el.querySelector<HTMLElement>('[data-role="dirty"]');
-    if (flag) flag.textContent = this.isDirty() ? t('profile.unsaved') : '';
+    const dirty = this.isDirty();
+    if (flag) flag.textContent = dirty ? t('profile.unsaved') : '';
+    const save = this.el.querySelector<HTMLButtonElement>('[data-role="save"]');
+    if (save) {
+      save.disabled = !dirty;
+      save.title = dirty ? '' : t('profile.nothingToSave');
+    }
   }
 
   private paintContent(): void {
@@ -168,6 +176,18 @@ export class ProfileView {
       </label>`;
   }
 
+  /** XP bar with explicit filled/empty parts and numbers (not colour alone). */
+  private xpBar(xp: number, size: '' | 'lg' = ''): string {
+    const lp = levelProgress(xp);
+    const pct = (lp.ratio * 100).toFixed(1);
+    return `<div class="xp ${size}">
+        <div class="xpbar ${size}" role="progressbar" aria-label="${esc(t('stats.xp'))}" aria-valuemin="0" aria-valuemax="${lp.needed}" aria-valuenow="${lp.into}">
+          <i style="width:${pct}%"></i>
+        </div>
+        <div class="xp-legend"><span><b>${lp.into}</b> / ${lp.needed} XP</span><span>${esc(t('profile.toNext', { n: lp.needed - lp.into, l: lp.level + 1 }))}</span></div>
+      </div>`;
+  }
+
   private overviewHTML(): string {
     const p = this.store.get();
     const s = p.stats;
@@ -181,24 +201,52 @@ export class ProfileView {
     ];
     return `
       <div class="ov-grid">
-        <div class="card">${this.usernameHTML()}</div>
-        <div class="card">
-          ${heading(t('profile.progress'))}
-          <div class="progress-head">${rankInsignia(this.draft.titleId, 64)}<div><div class="big-level">${esc(t('menu.level', { n: lp.level }))}</div><div class="rank-name">${esc((findById(TITLES, this.draft.titleId) ?? TITLES[0]).name)}</div></div></div>
-          <div class="xpbar lg"><i style="width:${(lp.ratio * 100).toFixed(1)}%"></i></div>
-          <div class="muted">${esc(t('profile.toNext', { n: lp.needed - lp.into, l: lp.level + 1 }))} · ${p.xp} XP</div>
-        </div>
-        <div class="card stat-row">${tiles.map(([k, v]) => `<div class="stat-tile"><b>${esc(v)}</b><span>${esc(t(k))}</span></div>`).join('')}</div>
-        <div class="card active-civ" style="${civStyle(civ.id)}">
-          <img class="emblem" src="${assets.civImage(civ.id, 'emblem') ?? ''}" alt="">
-          <div><div class="field-label">${esc(t('menu.activeCiv'))}</div><div class="civ-title">${esc(t(civ.nameKey))}</div><div class="muted">${esc(t(`${civ.nameKey}.symbol`))}</div></div>
+        <section class="card ov-name">${this.usernameHTML()}</section>
+        <section class="card ov-progress">
+          <div class="card-title">${esc(t('profile.progress'))}</div>
+          <div class="progress-head">${rankInsignia(this.draft.titleId, 56)}<div><div class="big-level">${esc(t('menu.level', { n: lp.level }))}</div><div class="rank-name">${esc((findById(TITLES, this.draft.titleId) ?? TITLES[0]).name)} · ${p.xp} XP</div></div></div>
+          ${this.xpBar(p.xp, 'lg')}
+        </section>
+        <section class="ov-stats">${tiles.map(([k, v]) => `<div class="stat-tile"><b>${esc(v)}</b><span>${esc(t(k))}</span></div>`).join('')}</section>
+        <section class="card active-civ" style="${civStyle(civ.id)}">
+          <div class="card-title">${esc(t('menu.activeCiv'))}</div>
+          <div class="active-civ-row">
+            <img class="emblem" src="${assets.civImage(civ.id, 'emblem') ?? ''}" alt="">
+            <div class="active-civ-text"><div class="civ-title">${esc(t(civ.nameKey))}</div><div class="muted">${esc(t(`${civ.nameKey}.symbol`))}</div></div>
+          </div>
           ${btn(t('menu.change'), { act: 'goto-civs', size: 'sm' })}
-        </div>
-        <div class="card span-2">${heading(t('profile.recent'))}${this.historyHTML(5)}</div>
+        </section>
+        <section class="card ov-recent">
+          <div class="card-title">${esc(t('profile.recent'))}</div>
+          ${this.recentHTML(5)}
+        </section>
       </div>`;
   }
 
-  /** Which civilization's army table is expanded (defaults to the chosen one). */
+  /** Compact recent-match list (fits half a column; no horizontal scrolling). */
+  private recentHTML(limit: number): string {
+    const rows = this.store.get().history.slice(0, limit);
+    if (!rows.length) return this.emptyHistoryHTML();
+    const fmt = new Intl.DateTimeFormat('en-GB', { day: '2-digit', month: 'short' });
+    return `<ol class="recent-list">${rows
+      .map(
+        (r) => `<li class="res-${r.outcome}">
+          <span class="res-badge">${esc(t(`result.${r.outcome}`))}</span>
+          <span class="recent-main"><b>vs ${esc(t(civilizations.get(r.opponentCiv).nameKey))}</b><small>${esc(t(`difficulty.${r.difficulty}`))} · ${r.moves} ${esc(t('stats.moves').toLowerCase())} · ${esc(fmt.format(new Date(r.at)))}</small></span>
+          <span class="recent-xp">+${r.xp} XP</span>
+        </li>`,
+      )
+      .join('')}</ol>`;
+  }
+
+  private emptyHistoryHTML(): string {
+    return `<div class="empty-state">
+        <span class="empty-icon">${icon('pawn')}</span>
+        <p>${esc(t('profile.noMatches'))}</p>
+        ${this.deps.play ? btn(t('profile.firstBattle'), { act: 'goto-setup', icon: 'swords', size: 'sm' }) : ''}
+      </div>`;
+  }
+
   private civOpen: CivilizationId | null = null;
 
   /**
@@ -240,7 +288,7 @@ export class ProfileView {
               <div><dt>${esc(t('profile.colors'))}</dt><dd>${esc(t(`${c.nameKey}.colors`))}</dd></div>
             </dl>
             <div class="field-label">${esc(t('profile.characters'))}</div>
-            <div class="army">${army}</div>
+            <div class="army-roster">${army}</div>
             ${chosen ? `<span class="civ-chosen">${icon('check')}${esc(t('profile.selected'))}</span>` : btn(t('profile.select'), { icon: 'check', variant: 'primary', attrs: `data-civ-pick="${c.id}"` })}
           </div>
         </div>
@@ -331,27 +379,29 @@ export class ProfileView {
     ];
     return `
       <div class="stat-grid">${tiles.map(([k, v]) => `<div class="stat-tile" data-stat="${k}"><b>${esc(v)}</b><span>${esc(t(k))}</span></div>`).join('')}</div>
+      ${this.xpBar(p.xp, 'lg')}
       ${heading(t('stats.history'))}
       ${this.historyHTML(50)}`;
   }
 
   private historyHTML(limit: number): string {
     const rows = this.store.get().history.slice(0, limit);
-    if (!rows.length) return `<p class="empty">${esc(t('profile.noMatches'))}</p>`;
+    if (!rows.length) return this.emptyHistoryHTML();
     const fmt = new Intl.DateTimeFormat('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
+    const L = (k: string) => `data-l="${esc(t(k))}"`;
     return `<div class="table-wrap"><table class="history-table">
-      <thead><tr><th>${esc(t('stats.date'))}</th><th>${esc(t('stats.result'))}</th><th>${esc(t('stats.opponent'))}</th><th>${esc(t('stats.difficulty'))}</th><th>${esc(t('stats.side'))}</th><th>${esc(t('stats.moves'))}</th><th>${esc(t('stats.reason'))}</th><th>${esc(t('stats.xpEarned'))}</th></tr></thead>
+      <thead><tr><th class="c-date">${esc(t('stats.date'))}</th><th>${esc(t('stats.result'))}</th><th>${esc(t('stats.opponent'))}</th><th>${esc(t('stats.difficulty'))}</th><th class="c-side">${esc(t('stats.side'))}</th><th>${esc(t('stats.moves'))}</th><th class="c-reason">${esc(t('stats.reason'))}</th><th>${esc(t('stats.xpEarned'))}</th></tr></thead>
       <tbody>${rows
         .map(
           (r) => `<tr class="res-${r.outcome}">
-            <td>${esc(fmt.format(new Date(r.at)))}</td>
-            <td><b>${esc(t(`result.${r.outcome}`))}</b></td>
-            <td>${esc(t(civilizations.get(r.opponentCiv).nameKey))}</td>
-            <td>${esc(t(`difficulty.${r.difficulty}`))}</td>
-            <td>${esc(t(r.color === 'w' ? 'setup.white' : 'setup.black'))}</td>
-            <td>${r.moves}</td>
-            <td>${esc(t(`reason.${r.reason}`, { who: '' }).replace(/\s*\([^)]*\)\s*$/, ''))}</td>
-            <td>+${r.xp}</td>
+            <td ${L('stats.date')} class="c-date">${esc(fmt.format(new Date(r.at)))}</td>
+            <td ${L('stats.result')}><b>${esc(t(`result.${r.outcome}`))}</b></td>
+            <td ${L('stats.opponent')}>${esc(t(civilizations.get(r.opponentCiv).nameKey))}</td>
+            <td ${L('stats.difficulty')}>${esc(t(`difficulty.${r.difficulty}`))}</td>
+            <td ${L('stats.side')} class="c-side">${esc(t(r.color === 'w' ? 'setup.white' : 'setup.black'))}</td>
+            <td ${L('stats.moves')}>${r.moves}</td>
+            <td ${L('stats.reason')} class="c-reason">${esc(t(`reason.${r.reason}`, { who: '' }).replace(/\s*\([^)]*\)\s*$/, ''))}</td>
+            <td ${L('stats.xpEarned')}>+${r.xp}</td>
           </tr>`,
         )
         .join('')}</tbody></table></div>`;
@@ -435,6 +485,10 @@ export class ProfileView {
         if (!(await this.deps.confirm(t('profile.confirmReset')))) return;
         this.store.reset();
         this.deps.afterReset();
+        return;
+      case 'goto-setup':
+        if (this.isDirty() && !(await this.deps.confirm(t('profile.confirmDiscard')))) return;
+        this.deps.play?.();
         return;
       case 'goto-civs':
         this.tab = 'civilizations';

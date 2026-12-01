@@ -22,6 +22,7 @@ const PATHS = {
   history: '<path d="M4 6h16M4 12h16M4 18h10"/>',
   cpu: '<rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9.5 9.5h5v5h-5zM9 3v3M15 3v3M9 18v3M15 18v3M3 9h3M3 15h3M18 9h3M18 15h3"/>',
   user: '<circle cx="12" cy="8.5" r="3.8"/><path d="M4.5 20c1.2-3.8 4-5.6 7.5-5.6s6.3 1.8 7.5 5.6"/>',
+  pawn: '<circle cx="12" cy="6.5" r="2.8"/><path d="M9.6 10h4.8c-.3 2.4 1.3 5.2 2.4 8H7.2c1.1-2.8 2.7-5.6 2.4-8Z"/><path d="M5.5 20.5h13"/>',
   check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
   close: '<path d="M6 6l12 12M18 6 6 18"/>',
 } as const;

@@ -109,6 +109,9 @@ try {
     await page.waitForTimeout(450);
     await page.screenshot({ path: `${OUT}/08-profile-${tab}.png` });
   }
+  check('Save Profile is disabled while nothing changed', await page.locator('[data-role="save"]').isDisabled());
+  const scrollers = await page.evaluate(() => { const c = document.querySelector('.profile-content'); return { h: c.scrollWidth - c.clientWidth, nested: [...document.querySelectorAll('.screen *')].filter((e) => ['auto', 'scroll'].includes(getComputedStyle(e).overflowY) && e.scrollHeight > e.clientHeight + 1).length }; });
+  check('profile: no horizontal scrollbar and no nested scroll areas', scrollers.h <= 0 && scrollers.nested === 0, JSON.stringify(scrollers));
   check('all 5 profile tabs render content', tabs.every((t) => +t.split(':')[1] > 40), tabs.join(' '));
   await page.click('[data-tab="customization"]');
   const cust = await page.evaluate(() => ({
@@ -216,6 +219,15 @@ try {
   await page.click('.civ-card[data-group="playerCiv"][data-civ="egyptian"]');
   await page.click('.civ-card[data-group="aiCiv"][data-civ="japanese"]');
   await page.click('[data-seg="difficulty"][data-value="easy"]');
+  const setupLayout = await page.evaluate(() => {
+    const cards = [...document.querySelectorAll('.civ-card')].map((c) => c.getBoundingClientRect());
+    const firstPanel = [...document.querySelectorAll('.army')[0].querySelectorAll('.civ-card')].map((c) => c.getBoundingClientRect());
+    const cols = new Set(firstPanel.map((r) => Math.round(r.left))).size;
+    const rows = new Set(firstPanel.map((r) => Math.round(r.top))).size;
+    const clipped = [...document.querySelectorAll('.civ-name, .civ-tag, .army-head h3, .seg-title')].filter((e) => e.scrollWidth > e.clientWidth + 1).length;
+    return { minW: Math.round(Math.min(...cards.map((r) => r.width))), cols, rows, clipped };
+  });
+  check('setup: civilization cards form readable 2×2 grids (no collapse, no clipped text)', setupLayout.minW >= 150 && setupLayout.cols === 2 && setupLayout.rows === 2 && setupLayout.clipped === 0, JSON.stringify(setupLayout));
   check('selected civ is highlighted', await page.locator('.civ-card.selected[data-group="playerCiv"][data-civ="egyptian"]').isVisible());
   await page.waitForTimeout(900);
   await page.screenshot({ path: `${OUT}/02-setup.png` });

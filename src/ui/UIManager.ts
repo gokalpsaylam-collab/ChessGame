@@ -139,6 +139,7 @@ export class UIManager {
         exit: () => this.show('menu'),
         afterReset: () => this.show('onboarding'),
         toast: (m) => this.toast(m),
+        play: () => this.show('setup'),
       },
       mode,
       this.profileTab,
@@ -185,7 +186,6 @@ export class UIManager {
             <span class="civ-panel-name">${esc(t(civ.nameKey))}</span>
             <span class="civ-panel-tag">${esc(t(`${civ.nameKey}.tag`))}</span>
             <span class="civ-panel-fact">${esc(t(`${civ.nameKey}.symbol`))}</span>
-            <div class="civ-panel-id">${identity(p, 'md')}<span><b class="uname">${esc(name)}</b><small>${rankInsignia(title.id, 18)}${esc(title.name)}</small></span></div>
             ${btn(t('menu.change'), { act: 'change-civ', icon: 'swords', size: 'sm' })}
           </div>
         </aside>
@@ -201,6 +201,14 @@ export class UIManager {
       if (act === 'exit') window.close();
     });
     return el;
+  }
+
+  /** Re-renders the setup screen and puts keyboard focus back on the chosen control. */
+  private rerenderKeepingFocus(selector: string): void {
+    const hadFocus = document.activeElement instanceof HTMLElement && document.activeElement.matches(':focus-visible');
+    this.show('setup');
+    const target = this.app.querySelector<HTMLElement>(selector);
+    if (target && hadFocus) target.focus({ preventScroll: true });
   }
 
   private setupScreen(): HTMLElement {
@@ -236,12 +244,12 @@ export class UIManager {
       <header class="screen-header">${heading(t('setup.title'), 'h2')}</header>
       <div class="setup-armies">
         <div class="panel army" data-side="player">
-          <div class="army-head">${icon('user')}<span>${esc(t('setup.playerCiv'))}</span><em>${esc(t(this.setup.playerColor === 'w' ? 'setup.white' : 'setup.black'))}</em></div>
+          <header class="army-head">${icon('user')}<h3>${esc(t('setup.playerCiv'))}</h3><em class="side-tag"><span class="side-chip side-chip-${this.setup.playerColor === 'w' ? 'white' : 'black'}"></span>${esc(t(this.setup.playerColor === 'w' ? 'setup.white' : 'setup.black'))}</em></header>
           <div class="civ-cards">${civCards('playerCiv')}</div>
         </div>
         <div class="versus" aria-hidden="true"><span>${esc(t('setup.vs'))}</span></div>
         <div class="panel army" data-side="ai">
-          <div class="army-head">${icon('cpu')}<span>${esc(t('setup.aiCiv'))}</span><em>${esc(t(aiColor === 'w' ? 'setup.white' : 'setup.black'))}</em></div>
+          <header class="army-head">${icon('cpu')}<h3>${esc(t('setup.aiCiv'))}</h3><em class="side-tag"><span class="side-chip side-chip-${aiColor === 'w' ? 'white' : 'black'}"></span>${esc(t(aiColor === 'w' ? 'setup.white' : 'setup.black'))}</em></header>
           <div class="civ-cards">${civCards('aiCiv')}</div>
         </div>
       </div>
@@ -267,14 +275,14 @@ export class UIManager {
       if (card) {
         this.setup[card.dataset.group as 'playerCiv' | 'aiCiv'] = card.dataset.civ as CivilizationId;
         audio.play('select');
-        return this.show('setup');
+        return this.rerenderKeepingFocus(`.civ-card[data-group="${card.dataset.group}"][data-civ="${card.dataset.civ}"]`);
       }
       const seg = target.closest<HTMLElement>('[data-seg]');
       if (seg) {
         if (seg.dataset.seg === 'color') this.setup.playerColor = seg.dataset.value as Color;
         if (seg.dataset.seg === 'difficulty') this.setup.difficulty = seg.dataset.value as Difficulty;
         audio.play('select');
-        return this.show('setup');
+        return this.rerenderKeepingFocus(`[data-seg="${seg.dataset.seg}"][data-value="${seg.dataset.value}"]`);
       }
       const act = target.closest<HTMLElement>('[data-act]')?.dataset.act;
       if (act === 'back') this.show('menu');

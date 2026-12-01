@@ -156,7 +156,7 @@ h2.ornate-heading { font-size: clamp(24px, 3.4vw, 34px); letter-spacing: 0.14em;
 }
 /* gold corner brackets */
 .panel::before {
-  content: ''; position: absolute; inset: -1px; pointer-events: none; border-radius: inherit;
+  content: ''; position: absolute; inset: 0; pointer-events: none; border-radius: inherit;
   --c: rgba(224, 188, 104, 0.75);
   background:
     linear-gradient(var(--c), var(--c)) top left / 16px 1px no-repeat,
@@ -1142,7 +1142,7 @@ h2.ornate-heading { font-weight: 700; letter-spacing: 0.16em; }
 .civ-facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin: 0; }
 .civ-facts dt { font: 600 10px/1 var(--f-ui); letter-spacing: 0.16em; text-transform: uppercase; color: var(--titanium-300); margin-bottom: 4px; }
 .civ-facts dd { margin: 0; font: 400 13px/1.35 var(--f-body); color: var(--text-dim); }
-.army { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; }
+.army-roster { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; }
 .soldier { margin: 0; display: flex; flex-direction: column; align-items: center; gap: 5px; min-width: 0; }
 .soldier-img { display: block; width: 100%; max-width: 76px; aspect-ratio: 1; border-radius: 50%; padding: 4%; background: conic-gradient(from 210deg, #eef0f3, #9aa1aa 25%, #dde1e5 45%, #888f98 70%, #e2e5e9 90%, #eef0f3); box-shadow: 0 4px 8px rgba(0, 0, 0, 0.5); }
 .soldier-img img { width: 100%; height: 100%; display: block; border-radius: 50%; object-fit: cover; }
@@ -1159,6 +1159,247 @@ h2.ornate-heading { font-weight: 700; letter-spacing: 0.16em; }
   .civ-tab-check { position: absolute; top: 4px; right: 4px; width: 16px; height: 16px; font-size: 10px; }
   .civ-detail { grid-template-columns: 72px minmax(0, 1fr); gap: 12px; padding: 12px; }
   .civ-facts { grid-template-columns: minmax(0, 1fr); gap: 6px; }
-  .army { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .army-roster { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .civ-detail-name { font-size: 20px; }
 }
+
+/* ════════════════════════════════════════════════════════════════════
+   v3 – shared tokens, Prepare for Battle, Player Profile, Main Menu
+   ════════════════════════════════════════════════════════════════════ */
+:root {
+  /* spacing scale */
+  --s-1: 4px; --s-2: 8px; --s-3: 12px; --s-4: 16px; --s-5: 20px; --s-6: 24px; --s-8: 32px;
+  /* control sizes */
+  --ctl-h: 44px; --ctl-h-lg: 52px; --ctl-h-sm: 36px;
+  /* type */
+  --fs-xs: 12px; --fs-sm: 13px; --fs-md: 15px; --fs-lg: 18px;
+  --ls-label: 0.08em;   /* small uppercase labels */
+  --ls-ui: 0.12em;      /* buttons, tabs */
+  /* lines & surfaces */
+  --line: rgba(198, 203, 210, 0.14);
+  --line-strong: rgba(198, 203, 210, 0.32);
+  --surface-1: rgba(34, 38, 44, 0.86);
+  --surface-2: rgba(44, 49, 56, 0.9);
+  --surface-sunk: rgba(16, 18, 22, 0.55);
+  --focus: #dfe8ff;
+  --sel: var(--gold-400);
+  --t-ui: 180ms;
+}
+
+/* lighter textures so they never fight the text */
+.panel { background: linear-gradient(180deg, var(--surface-2), var(--surface-1)); }
+.setup-options, .settings-panel, .side-panel { background-blend-mode: soft-light, normal, normal; }
+body::before { opacity: 0.03; }
+
+/* small text: less tracking */
+.field-label, .muted, .seg-desc, .setting-hint, .cs-facts em, .civ-facts dt, .stat-tile span, .soldier figcaption { letter-spacing: var(--ls-label); }
+
+/* one focus style everywhere – a light ring offset from the element (never gold, so it differs from "selected") */
+:where(button, [href], input, select, [tabindex]):focus-visible { outline: 2px solid var(--focus) !important; outline-offset: 3px !important; }
+.btn:focus-visible, .icon-btn:focus-visible { background: var(--edge-steel); }
+
+/* buttons: consistent heights */
+.btn-face { min-height: var(--ctl-h); }
+.btn-lg .btn-face { min-height: var(--ctl-h-lg); }
+.btn-sm .btn-face { min-height: var(--ctl-h-sm); }
+.btn:disabled { cursor: not-allowed; filter: saturate(0.2) brightness(0.7); transform: none; }
+.btn:disabled .btn-face { box-shadow: none; }
+
+/* ───────── PRIORITY 1 · Prepare for Battle ───────── */
+.screen-setup { justify-content: flex-start; gap: var(--s-5); padding-bottom: 0; }
+.screen-setup .screen-header { width: min(1180px, 100%); }
+.setup-armies { width: min(1180px, 100%); grid-template-columns: minmax(0, 1fr) 56px minmax(0, 1fr); gap: var(--s-4); align-items: stretch; }
+.setup-armies > .army { min-width: 0; display: flex; flex-direction: column; gap: var(--s-4); padding: var(--s-4); }
+.army-head { display: flex; align-items: center; gap: var(--s-2); margin: 0; padding-bottom: var(--s-3); border-bottom: 1px solid var(--line); }
+.army-head h3 { margin: 0; flex: 1; min-width: 0; font: 600 var(--fs-md)/1.2 var(--f-ui); letter-spacing: var(--ls-ui); text-transform: uppercase; color: var(--silver-100); }
+.army-head .icon { color: var(--titanium-300); font-size: 18px; }
+.army-head .side-tag { margin: 0; flex-shrink: 0; display: inline-flex; align-items: center; gap: var(--s-2); padding: 4px 10px 4px 6px; border: 1px solid var(--line); border-radius: 999px; font: 600 var(--fs-xs)/1 var(--f-ui); letter-spacing: var(--ls-label); text-transform: uppercase; color: var(--silver-200); background: var(--surface-sunk); }
+.side-tag .side-chip { width: 14px; height: 14px; }
+.setup-armies .civ-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-3); }
+.setup-armies .civ-card { min-width: 0; min-height: 0; display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto auto; column-gap: var(--s-3); row-gap: 2px; align-items: center; padding: var(--s-3); text-align: left;
+  border: 1px solid var(--line); border-radius: 6px; filter: none;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--civ-primary) 14%, #2a2e34), #1e2126);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+  transition: transform var(--t-ui) var(--ease-out), border-color var(--t-ui), background-color var(--t-ui), box-shadow var(--t-ui); }
+.setup-armies .civ-card > .civ-scene, .setup-armies .civ-card > .civ-flag { display: none; }
+.setup-armies .civ-portrait { grid-row: 1 / span 2; width: clamp(56px, 5.2vw, 76px); padding: 3px; }
+.setup-armies .civ-portrait .portrait { padding: 5%; }
+.setup-armies .civ-portrait .badge { display: none; }
+.setup-armies .civ-name { margin: 0; align-self: end; font: 700 var(--fs-md)/1.15 var(--f-display); letter-spacing: 0.06em; text-transform: uppercase; color: var(--white); overflow-wrap: anywhere; }
+.setup-armies .civ-tag { display: block; align-self: start; font: 400 var(--fs-sm)/1.35 var(--f-body); letter-spacing: 0; text-transform: none; color: var(--text-dim); text-align: left; }
+/* hover: lift + lighter border · selected: gold hairline + tint + check · focus: separate light ring */
+.setup-armies .civ-card:hover { transform: translateY(-2px); border-color: var(--line-strong); }
+.setup-armies .civ-card.selected { border-color: var(--sel); background: linear-gradient(180deg, color-mix(in srgb, var(--civ-primary) 18%, #3a3427), #24221d); box-shadow: inset 0 0 0 1px rgba(185, 153, 95, 0.35), 0 2px 10px rgba(0, 0, 0, 0.35); }
+.setup-armies .civ-check { top: 8px; right: 8px; width: 20px; height: 20px; font-size: 12px; }
+.versus { align-self: center; }
+.versus span { width: 44px; height: 44px; }
+.versus span::after { font-size: 15px; }
+.setup-options { width: min(1180px, 100%); display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: var(--s-6); align-items: stretch; padding: var(--s-4); }
+.setup-options .option-group { display: flex; flex-direction: column; min-width: 0; }
+.setup-options .ornate-heading { margin: 0 0 var(--s-3); font-size: var(--fs-sm); letter-spacing: var(--ls-ui); }
+.setup-options .segmented { flex: 1; align-items: stretch; }
+.seg-opt { min-height: 72px; padding: var(--s-2) var(--s-2); border-color: var(--line); transition: border-color var(--t-ui), background-color var(--t-ui), color var(--t-ui); }
+.seg-title { letter-spacing: var(--ls-ui); }
+.seg-desc { display: block; font-size: var(--fs-xs); }
+.seg-opt.selected { border-color: var(--sel); box-shadow: inset 0 0 0 1px rgba(185, 153, 95, 0.35); }
+.seg-opt.selected .seg-title::before { content: '✓ '; color: var(--gold-300); }
+/* actions stay reachable: a footer pinned to the bottom of the viewport while the page scrolls */
+.screen-setup > .screen-footer { position: sticky; bottom: 0; z-index: 5; width: calc(100% + 2 * max(4vw, 16px)); margin: 0 calc(-1 * max(4vw, 16px)); padding: var(--s-4) max(4vw, 16px) calc(var(--s-4) + env(safe-area-inset-bottom)); background: linear-gradient(180deg, transparent, rgba(14, 16, 19, 0.92) 35%); }
+@media (max-width: 1100px) {
+  .setup-armies { grid-template-columns: minmax(0, 1fr); }
+  .versus { justify-self: center; margin: calc(-1 * var(--s-2)) 0; }
+  .setup-options { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 600px) {
+  .screen-setup { gap: var(--s-4); }
+  .setup-armies .civ-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-2); }
+  .setup-armies .civ-card { grid-template-columns: minmax(0, 1fr); justify-items: center; text-align: center; padding: var(--s-3) var(--s-2); }
+  .setup-armies .civ-portrait { grid-row: auto; width: 64px; }
+  .setup-armies .civ-name, .setup-armies .civ-tag { text-align: center; justify-self: center; }
+  .setup-armies .civ-tag { display: block; font-size: var(--fs-xs); }
+  .setup-options .segmented { grid-auto-flow: row; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); }
+  .seg-desc { display: block; }
+  .screen-setup > .screen-footer .btn { flex: 1 1 0; }
+  .screen-setup > .screen-footer .btn-face { min-width: 0; padding-inline: 12px; }
+}
+
+/* ───────── PRIORITY 2 · Player Profile ───────── */
+/* one scroll area (the page); identity column stays in view; actions pinned at the bottom */
+.profile-screen { min-height: 0; gap: var(--s-4); }
+.profile-body { grid-template-columns: minmax(240px, 280px) minmax(0, 1fr); gap: var(--s-5); align-items: start; }
+.profile-identity { position: sticky; top: var(--s-4); gap: var(--s-3); padding: var(--s-5) var(--s-4); }
+.identity-banner { width: 92px; }
+.identity-main .pframe-xl { width: 128px; }
+.identity-name.uname { font-size: 26px; }
+.profile-content { max-height: none; overflow: visible; min-height: 0; padding: var(--s-5); }
+.profile-tabs { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--s-1); }
+.ptab { min-height: var(--ctl-h); padding: var(--s-2) var(--s-3); border-radius: 4px; letter-spacing: var(--ls-ui); font-size: var(--fs-sm); text-align: center; background: var(--surface-1); box-shadow: inset 0 0 0 1px var(--line); }
+.ptab.active { color: var(--white); font-weight: 700; background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--line-strong), inset 0 -3px 0 var(--sel); }
+.profile-actions { position: sticky; bottom: 0; z-index: 5; margin: 0 calc(-1 * max(4vw, 16px)); padding: var(--s-3) max(4vw, 16px) calc(var(--s-3) + env(safe-area-inset-bottom)); background: linear-gradient(180deg, transparent, rgba(14, 16, 19, 0.94) 40%); gap: var(--s-3); }
+/* reset: a quiet text action on the far left, with a confirmation dialog */
+.link-danger { display: inline-flex; align-items: center; gap: 6px; min-height: var(--ctl-h-sm); margin-right: auto; padding: 0 var(--s-2); border: 0; border-radius: 4px; background: none; cursor: pointer; font: 600 var(--fs-sm)/1 var(--f-ui); letter-spacing: var(--ls-ui); text-transform: uppercase; color: var(--text-dim); transition: color var(--t-ui), background-color var(--t-ui); }
+.link-danger:hover { color: var(--crimson-400); background: rgba(178, 58, 58, 0.12); }
+.link-danger .icon { font-size: 15px; }
+/* cards & grid */
+.card { padding: var(--s-4); }
+.card-title { margin-bottom: var(--s-3); font: 600 var(--fs-xs)/1 var(--f-ui); letter-spacing: var(--ls-ui); text-transform: uppercase; color: var(--text-dim); }
+.ov-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-4); align-items: stretch; }
+.ov-grid > * { min-width: 0; }
+.ov-stats { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--s-3); }
+.field { max-width: none; }
+.progress-head { gap: var(--s-3); margin-bottom: var(--s-3); }
+.big-level { font-size: 28px; }
+.rank-name { letter-spacing: var(--ls-label); }
+/* stats: big value, readable label */
+.stat-tile { gap: var(--s-2); padding: var(--s-3) var(--s-4); }
+.stat-tile b { font-size: 30px; line-height: 1; }
+.stat-tile span { font: 500 var(--fs-sm)/1.25 var(--f-body); text-transform: none; color: var(--silver-200); }
+.stat-grid { gap: var(--s-3); margin-bottom: var(--s-4); }
+/* XP bar: visible empty track, solid fill, numbers below */
+.xpbar { height: 8px; background: rgba(10, 12, 15, 0.7); box-shadow: inset 0 0 0 1px var(--line-strong); }
+.xpbar.lg { height: 12px; border-radius: 6px; }
+.xpbar i { min-width: 3px; background: linear-gradient(90deg, #9aa1aa, #f2f4f6); box-shadow: 0 0 6px rgba(242, 244, 246, 0.35); }
+.xp-legend { display: flex; justify-content: space-between; gap: var(--s-3); margin-top: var(--s-2); font: 400 var(--fs-sm)/1.3 var(--f-body); color: var(--text-dim); flex-wrap: wrap; }
+.xp-legend b { color: var(--white); font-weight: 600; }
+/* active civilization */
+.active-civ { display: flex; flex-direction: column; gap: var(--s-3); grid-template-columns: none; }
+.active-civ-row { display: flex; align-items: center; gap: var(--s-3); min-width: 0; }
+.active-civ-text { min-width: 0; }
+.active-civ .btn { align-self: flex-start; }
+/* recent matches */
+.recent-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s-2); }
+.recent-list li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--s-3); padding: var(--s-2) var(--s-3); border-radius: 4px; background: var(--surface-sunk); }
+.res-badge { padding: 4px 8px; border-radius: 3px; font: 700 var(--fs-xs)/1 var(--f-ui); letter-spacing: var(--ls-label); text-transform: uppercase; box-shadow: inset 0 0 0 1px currentColor; }
+.res-victory .res-badge { color: var(--gold-300); } .res-defeat .res-badge { color: #e08a8a; } .res-draw .res-badge { color: var(--silver-200); }
+.recent-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.recent-main b { font: 600 var(--fs-md)/1.2 var(--f-body); }
+.recent-main small { font: 400 var(--fs-xs)/1.3 var(--f-body); color: var(--text-dim); }
+.recent-xp { font: 600 var(--fs-sm)/1 var(--f-ui); color: var(--silver-100); white-space: nowrap; }
+.empty-state { display: flex; flex-direction: column; align-items: center; gap: var(--s-3); padding: var(--s-4) var(--s-3); text-align: center; }
+.empty-state p { margin: 0; max-width: 34ch; font: 400 var(--fs-md)/1.45 var(--f-body); color: var(--text-dim); }
+.empty-icon { width: 44px; height: 44px; display: grid; place-items: center; border-radius: 50%; font-size: 22px; color: var(--silver-200); background: var(--surface-sunk); box-shadow: inset 0 0 0 1px var(--line-strong); }
+/* match history: real table on wide screens; drops minor columns, then stacks on narrow screens */
+.table-wrap { overflow: visible; }
+.history-table td, .history-table th { white-space: normal; }
+@media (max-width: 1240px) { .history-table .c-side, .history-table .c-reason { display: none; } }
+@media (max-width: 760px) {
+  .history-table thead { display: none; }
+  .history-table, .history-table tbody, .history-table tr, .history-table td { display: block; }
+  .history-table tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px var(--s-3); padding: var(--s-3); border-top: 1px solid var(--line); }
+  .history-table td { padding: 0; border: 0; display: flex; justify-content: space-between; gap: var(--s-2); }
+  .history-table td::before { content: attr(data-l); color: var(--text-dim); font-size: var(--fs-xs); }
+  .history-table .c-side, .history-table .c-reason { display: flex; }
+}
+@media (max-width: 1100px) { .ov-stats, .stat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 920px) {
+  .profile-body { grid-template-columns: minmax(0, 1fr); }
+  .profile-identity { position: static; }
+  .profile-tabs { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-width: 640px) {
+  .ov-grid { grid-template-columns: minmax(0, 1fr); }
+  .ov-stats { grid-column: auto; }
+  .profile-tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .profile-tabs .ptab:last-child { grid-column: 1 / -1; }
+  .profile-actions .btn-face, .profile-actions .btn-lg .btn-face { min-width: 0; }
+  .stat-tile b { font-size: 24px; }
+}
+
+/* ───────── PRIORITY 3 · Main menu ───────── */
+/* regional soft gradient behind title + menu (not a box) */
+.menu-main::before { inset: -18vh -10vw -14vh -12vw; background: radial-gradient(closest-side, rgba(10, 9, 8, 0.72), rgba(10, 9, 8, 0.45) 55%, transparent 100%); }
+.title-block { margin-bottom: var(--s-8); }
+.title-crown { margin-bottom: var(--s-2); }
+.game-title-top { margin-bottom: var(--s-2); }
+.game-tagline { margin-top: var(--s-4); letter-spacing: 0.24em; }
+.menu-nav { gap: var(--s-3); }
+.menu-nav .btn-face { min-width: 280px; }
+/* Profile / Settings: calmer secondary plates */
+.menu-nav .btn-secondary { background: linear-gradient(160deg, rgba(198, 203, 210, 0.45), rgba(198, 203, 210, 0.12)); }
+.menu-nav .btn-secondary .btn-face { background: linear-gradient(180deg, rgba(48, 53, 61, 0.88), rgba(32, 36, 42, 0.9)); color: var(--silver-100); box-shadow: inset 1px 1px 0 rgba(255, 255, 255, 0.07), inset -1px -1px 0 rgba(0, 0, 0, 0.4); }
+.menu-nav .btn-primary .btn-face { font-size: 19px; }
+/* active civilization panel: banner | name, description, action – aligned on one baseline grid */
+.civ-panel { grid-template-columns: 120px minmax(0, 1fr); gap: var(--s-5); align-items: center; padding: var(--s-5); background: linear-gradient(160deg, color-mix(in srgb, var(--civ-primary) 14%, rgba(30, 34, 40, 0.82)), rgba(20, 22, 27, 0.86) 70%); }
+.civ-panel-banner { padding-top: 12px; }
+.civ-panel-banner .banner-hang { width: 100%; }
+.civ-panel-info { gap: var(--s-2); }
+.civ-panel-name { font-size: clamp(26px, 2.4vw, 32px); }
+.civ-panel-tag { font-size: var(--fs-md); }
+.civ-panel-fact { font-size: var(--fs-sm); }
+.civ-panel .btn { margin-top: var(--s-2); }
+@media (min-width: 921px) {
+  .screen-menu .menu-layout { grid-template-columns: minmax(380px, 1fr) minmax(300px, 400px); align-items: end; padding-top: 0; padding-bottom: 6vh; }
+  .screen-menu { justify-content: flex-end; }
+}
+@media (max-width: 920px) {
+  .civ-panel { grid-template-columns: 88px minmax(0, 1fr); padding: var(--s-4); }
+  .menu-nav .btn-face { min-width: 240px; }
+}
+
+/* motion preferences */
+@media (prefers-reduced-motion: reduce) {
+  .setup-armies .civ-card:hover, .avatar-opt:hover, .opt-card:hover, .civ-tab:hover { transform: none; }
+}
+/* readability gradient lives in the menu screen's own background, so nothing extends past the viewport */
+.menu-main::before { content: none; }
+.screen-menu { background: radial-gradient(ellipse 46% 62% at 20% 62%, rgba(10, 9, 8, 0.7), rgba(10, 9, 8, 0.4) 55%, transparent 100%); }
+@media (max-width: 920px) { .screen-menu { background: radial-gradient(ellipse 90% 50% at 50% 42%, rgba(10, 9, 8, 0.62), transparent 100%); } }
+/* active civilization card: left-aligned, action pinned to the bottom, lighter tint */
+.active-civ { text-align: left; background: linear-gradient(135deg, color-mix(in srgb, var(--civ-primary) 16%, rgba(22, 25, 30, 0.6)), rgba(22, 25, 30, 0.55) 55%); }
+.active-civ .btn { margin-top: auto; }
+.active-civ .emblem { width: 56px; height: 56px; }
+/* stat tiles flow to the available width instead of a fixed column count */
+.ov-stats, .stat-grid { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)) !important; }
+/* phones: action bar is solid and holds Reset on its own row */
+@media (max-width: 640px) {
+  .profile-actions { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); background: rgba(16, 18, 22, 0.96); box-shadow: 0 -1px 0 var(--line); }
+  .profile-actions .form-error { grid-column: 1 / -1; order: -2; }
+  .profile-actions .form-error:empty { display: none; }
+  .profile-actions .link-danger { grid-column: 1 / -1; order: 3; justify-self: center; margin: 0; }
+  .profile-actions .btn { width: 100%; }
+  .profile-actions .btn-face { width: 100%; }
+  .screen-setup > .screen-footer { background: rgba(16, 18, 22, 0.96); box-shadow: 0 -1px 0 var(--line); }
+}
+.active-civ { align-items: stretch; }
+.ov-stats, .stat-grid { grid-template-columns: repeat(4, minmax(0, 1fr)) !important; }
+@media (max-width: 760px) { .ov-stats, .stat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; } }
