@@ -810,3 +810,64 @@ h2.ornate-heading { font-weight: 700; letter-spacing: 0.16em; }
 /* small plates (HUD, draw claims) keep a thinner bevel */
 .btn-sm .btn-face { box-shadow: inset 1px 1px 0 rgba(255, 255, 255, 0.12), inset -1px -1px 0 rgba(0, 0, 0, 0.45); }
 .btn-primary.btn-sm .btn-face { box-shadow: inset 1px 1px 0 rgba(255, 238, 200, 0.22), inset -1px -1px 0 rgba(40, 28, 8, 0.45); }
+
+/* ════════════════════════════════════════════════════════════════════
+   Painted throne hall (v1.4) – stage + animated details
+   ════════════════════════════════════════════════════════════════════ */
+/* the stage covers the viewport like object-fit: cover, keeping 1672:941 so
+   the SVG details stay registered to the painting */
+.hall-stage { position: absolute; left: 50%; top: 50%; width: max(100%, calc(100vh * 1672 / 941)); aspect-ratio: 1672 / 941; min-height: 100%; transform: translate(-50%, -50%); }
+.hall-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; user-select: none; }
+.hall-fx { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.hall:not(.svg-hall) .hall-cam { inset: -4%; animation-duration: 60s; }
+
+.hall-fx .star { opacity: 0.25; animation: twinkle 4s var(--ease-io) infinite; }
+@keyframes twinkle { 50% { opacity: 1; } }
+.hall-fx .moon-halo { transform-box: fill-box; transform-origin: center; animation: halo 9s var(--ease-io) infinite alternate; mix-blend-mode: screen; }
+@keyframes halo { from { opacity: 0.55; transform: scale(0.96); } to { opacity: 0.9; transform: scale(1.06); } }
+.hall-fx .king-glow { transform-box: fill-box; transform-origin: center; mix-blend-mode: screen; animation: kingpulse 4.5s var(--ease-io) infinite alternate; }
+@keyframes kingpulse { from { opacity: 0.55; transform: scale(0.92); } to { opacity: 0.95; transform: scale(1.08); } }
+.hall-fx .beam { mix-blend-mode: screen; animation: beam 5s var(--ease-io) infinite alternate; }
+@keyframes beam { from { opacity: 0.25; } to { opacity: 0.7; } }
+/* orbiting rings: rotate in the plane + breathe in height for a 3D orbit feel */
+.hall-fx .ring { transform-box: fill-box; transform-origin: center; mix-blend-mode: screen; opacity: 0.55; filter: drop-shadow(0 0 3px rgba(255, 210, 140, 0.8)); }
+.hall-fx .r1 { animation: orbit 38s linear infinite; }
+.hall-fx .r2 { animation: orbit 27s linear infinite reverse; }
+.hall-fx .r3 { animation: orbit-tilt 21s linear infinite; }
+@keyframes orbit { from { transform: rotate(-8deg); } 50% { transform: rotate(172deg) scaleY(0.82); } to { transform: rotate(352deg); } }
+@keyframes orbit-tilt { from { transform: rotate(0deg) scaleX(0.45); } to { transform: rotate(360deg) scaleX(0.45); } }
+/* golden sparks drifting down from the king to its pedestal */
+.hall-fx .spark { opacity: 0; animation: spark 6.3s linear infinite; mix-blend-mode: screen; }
+@keyframes spark { 0% { opacity: 0; transform: translateY(0); } 15% { opacity: 1; } 85% { opacity: 0.8; } 100% { opacity: 0; transform: translateY(300px); } }
+.hall-fx .fire { transform-box: fill-box; transform-origin: center; mix-blend-mode: screen; animation: flame 1.9s steps(7) infinite alternate; }
+@keyframes flame { 0% { opacity: 0.6; transform: scale(0.94); } 40% { opacity: 1; transform: scale(1.05); } 70% { opacity: 0.75; } 100% { opacity: 0.9; transform: scale(0.98); } }
+.hall-fx .falls { mix-blend-mode: screen; opacity: 0.55; animation: falls 1.2s linear infinite; }
+@keyframes falls { to { transform: translateY(60px); } }
+.hall-fx .sheen { mix-blend-mode: screen; animation: sheen 11s var(--ease-io) infinite; }
+@keyframes sheen { 0%, 20% { transform: skewX(-28deg) translateX(0); } 100% { transform: skewX(-28deg) translateX(2600px); } }
+/* fog banks in front of the floor, drifting at different speeds */
+.hall-fog { pointer-events: none; }
+.hall-fog .fog { position: absolute; left: -30%; width: 160%; display: block; mix-blend-mode: screen; }
+.hall-fog .f1 { bottom: 4%; height: 30%; opacity: 0.32; background: radial-gradient(30% 45% at 20% 60%, rgba(190, 205, 235, 0.55), transparent 70%), radial-gradient(28% 40% at 55% 55%, rgba(190, 205, 235, 0.45), transparent 70%), radial-gradient(30% 50% at 85% 65%, rgba(190, 205, 235, 0.5), transparent 70%); animation: drift 46s linear infinite alternate; }
+.hall-fog .f2 { bottom: 22%; height: 22%; opacity: 0.22; background: radial-gradient(25% 45% at 30% 50%, rgba(220, 210, 190, 0.5), transparent 70%), radial-gradient(25% 40% at 70% 55%, rgba(220, 210, 190, 0.45), transparent 70%); animation: drift 64s linear infinite alternate-reverse; }
+@keyframes drift { from { transform: translateX(-6%); } to { transform: translateX(6%); } }
+.hall-soft { position: absolute; inset: 0; background-size: cover; background-position: center; opacity: 0; transition: opacity 900ms var(--ease-out); }
+.hall.dim .hall-soft { opacity: 1; }
+.hall.dim .hall-fx *, .hall.dim .hall-fog .fog, .hall.still .hall-fx *, .hall.still .hall-fog .fog { animation-play-state: paused; }
+.hall:not(.svg-hall) .hall-haze { background: radial-gradient(ellipse 85% 70% at 50% 45%, transparent 55%, rgba(8, 9, 14, 0.42) 100%); }
+.hall:not(.svg-hall)::after { background: radial-gradient(ellipse at 50% 45%, rgba(16, 18, 24, 0.22), rgba(12, 13, 18, 0.5)); }
+/* keep the painting's focal point (the floating king) clear: banners hang lower */
+@media (min-width: 921px) {
+  .screen-menu .menu-layout { align-items: start; padding-top: clamp(70px, 20vh, 210px); }
+  .screen-menu .menu-main { padding-top: clamp(20px, 6vh, 70px); }
+  .menu-crest .chain { top: -24vh; height: calc(24vh + 10px); }
+}
+.menu-footer { text-shadow: 0 1px 2px #000, 0 0 8px rgba(0, 0, 0, 0.9); color: var(--text-dim); }
+
+.menu-crest .chain { -webkit-mask: linear-gradient(0deg, #000 30%, transparent); mask: linear-gradient(0deg, #000 30%, transparent); }
+@media (max-width: 920px) {
+  /* phones: the floating king stays visible at the top, banners hang below the menu */
+  .screen-menu { justify-content: flex-start; padding-top: clamp(150px, 26vh, 260px); }
+  .menu-crest { order: 2; margin-top: 30px; }
+  .menu-crest .chain { display: none; }
+}
