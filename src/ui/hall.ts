@@ -18,6 +18,8 @@
  * A slow "camera" drift (CSS) plus pointer parallax give depth. On screens
  * other than the main menu the hall is dimmed and blurred so the UI leads.
  */
+import { BACKGROUNDS, findById } from '../profile/catalog';
+
 const VB = 'viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice"';
 
 const DEFS = `
@@ -289,19 +291,33 @@ export class ThroneHall {
     this.el = document.createElement('div');
     this.el.className = 'hall';
     this.el.setAttribute('aria-hidden', 'true');
-    this.el.innerHTML = photoScene();
     document.body.prepend(this.el);
-    // If the painted backdrop is missing, fall back to the illustrated SVG hall.
-    const img = this.el.querySelector<HTMLImageElement>('.hall-img')!;
-    img.addEventListener('error', () => {
-      this.el.innerHTML = svgScene();
-      this.el.classList.add('svg-hall');
-    }, { once: true });
+    this.setBackground('celestial-hall');
     window.addEventListener('pointermove', (e) => {
       this.targetX = e.clientX / window.innerWidth - 0.5;
       this.targetY = e.clientY / window.innerHeight - 0.5;
       this.kick();
     });
+  }
+
+  private kind: 'painted' | 'illustrated' | null = null;
+
+  /** Switches the hall to a background from the catalog (painted image or illustrated SVG). */
+  setBackground(id: string): void {
+    const kind = findById(BACKGROUNDS, id)?.kind ?? 'painted';
+    if (kind === this.kind) return;
+    this.kind = kind;
+    this.el.innerHTML = kind === 'painted' ? photoScene() : svgScene();
+    this.el.classList.toggle('svg-hall', kind !== 'painted');
+    // If the painted backdrop is missing, fall back to the illustrated SVG hall.
+    this.el.querySelector<HTMLImageElement>('.hall-img')?.addEventListener(
+      'error',
+      () => {
+        this.el.innerHTML = svgScene();
+        this.el.classList.add('svg-hall');
+      },
+      { once: true },
+    );
   }
 
   /** 'menu' shows the hall in full; 'dim' pushes it back behind gameplay screens. */
@@ -333,4 +349,9 @@ export class ThroneHall {
     this.el.style.setProperty('--px', this.x.toFixed(4));
     this.el.style.setProperty('--py', this.y.toFixed(4));
   }
+}
+
+/** Small static preview of the illustrated hall (for the customization screen). */
+export function illustratedPreview(): string {
+  return `<div class="hall-preview">${wallLayer()}${daisLayer()}${floorLayer()}${nearLayer()}</div>`;
 }

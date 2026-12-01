@@ -32,11 +32,75 @@ try {
   page.on('console', (m) => m.type() === 'error' && !/404|Failed to load resource/.test(m.text()) && errors.push(m.text()));
   await page.addInitScript(() => localStorage.setItem('chess-civilizations.settings.v1', JSON.stringify({ language: 'en' })));
 
+  // ── First-time player: Create Profile → Civilization → Avatar → Customize → Main Menu ──
   await page.goto(URL);
+  await page.waitForSelector('.profile-screen.is-onboarding');
+  check('first launch opens profile creation', true);
+  await page.click('[data-act="step-next"]');
+  check('username is required', /2–18 characters/.test(await page.locator('.form-error').textContent()));
+  await page.fill('#profile-username', 'Commander Ada');
+  await page.click('[data-act="step-next"]');
+  check('step 2 shows exactly 4 equal civilization cards', await page.evaluate(() => {
+    const cards = [...document.querySelectorAll('.civ-select')];
+    const sizes = new Set(cards.map((c) => `${c.offsetWidth}x${c.offsetHeight}`));
+    const inside = cards.every((c) => c.getBoundingClientRect().right <= innerWidth && c.getBoundingClientRect().left >= 0);
+    return cards.length === 4 && sizes.size === 1 && inside;
+  }));
+  await page.click('[data-civ-pick="japanese"]');
+  await page.click('[data-act="step-next"]');
+  check('step 3 lists avatars of the chosen civilization', /Avatars of Japan/.test(await page.locator('.profile-content').textContent()));
+  await page.click('[data-act="step-next"]');
+  check('step 4 offers pieces, board, background, frame and title', (await page.locator('.profile-content .cz').count()) === 5);
+  await page.waitForTimeout(500);
+  await page.screenshot({ path: `${OUT}/00-onboarding-custom.png` });
+  await page.click('[data-act="finish"]');
   await page.waitForSelector('.screen-menu');
-  check('main menu renders Play/Settings', (await page.locator('.menu-nav .btn').count()) >= 2);
+
+  // ── Main menu ──
+  const menu = await page.evaluate(() => ({
+    nav: [...document.querySelectorAll('.menu-nav .btn')].map((b) => b.textContent.trim()),
+    card: document.querySelector('.profile-card')?.textContent.replace(/\s+/g, ' ').trim(),
+    civ: document.querySelector('.civ-panel-name')?.textContent,
+    banners: document.querySelectorAll('.menu-layout .banner-hang').length,
+    portraits: document.querySelectorAll('.screen-menu .portrait').length,
+    carousel: document.querySelectorAll('.crest-item, .civ-gallery').length,
+  }));
+  check('main menu: PLAY, PROFILE, SETTINGS', JSON.stringify(menu.nav) === '["Play","Profile","Settings"]', JSON.stringify(menu.nav));
+  check('profile card shows name, level and title', /Commander Ada/.test(menu.card) && /Level 1/.test(menu.card) && /Recruit/.test(menu.card), menu.card);
+  check('active civilization panel shows only the chosen civ (one banner, no carousel/portraits)', menu.civ === 'Japan' && menu.banners === 1 && menu.carousel === 0 && menu.portraits === 0, JSON.stringify(menu));
   await page.waitForTimeout(1400);
   await page.screenshot({ path: `${OUT}/01-menu.png` });
+
+  // ── Profile: tabs, save, cancel, persistence ──
+  await page.click('.profile-card');
+  await page.waitForSelector('.screen-profile');
+  const tabs = [];
+  for (const tab of ['overview', 'civilizations', 'avatars', 'customization', 'statistics']) {
+    await page.click(`[data-tab="${tab}"]`);
+    const len = (await page.locator('.profile-content').textContent()).trim().length;
+    tabs.push(`${tab}:${len}`);
+    await page.waitForTimeout(450);
+    await page.screenshot({ path: `${OUT}/08-profile-${tab}.png` });
+  }
+  check('all 5 profile tabs render content', tabs.every((t) => +t.split(':')[1] > 40), tabs.join(' '));
+  await page.click('[data-tab="civilizations"]');
+  await page.click('[data-civ-pick="egyptian"]');
+  check('unsaved changes are flagged', /Unsaved/.test(await page.locator('[data-role="dirty"]').textContent()));
+  await page.click('[data-act="cancel"]');
+  await page.waitForSelector('.modal .confirm');
+  await page.click('.modal [data-v="1"]');
+  await page.waitForSelector('.screen-menu');
+  check('cancel discards the change', (await page.locator('.civ-panel-name').textContent()) === 'Japan');
+  await page.click('[data-act="profile"]');
+  await page.click('[data-tab="civilizations"]');
+  await page.click('[data-civ-pick="egyptian"]');
+  await page.click('[data-tab="overview"]');
+  await page.fill('#profile-username', 'Ada of Thebes');
+  await page.click('[data-act="save"]');
+  await page.waitForSelector('.toast');
+  await page.reload();
+  await page.waitForSelector('.screen-menu');
+  check('saved profile reloads automatically (no onboarding again)', (await page.locator('.civ-panel-name').textContent()) === 'Egypt' && /Ada of Thebes/.test(await page.locator('.profile-card').textContent()));
 
   // Settings round trip.
   await page.click('[data-act="settings"]');
@@ -166,6 +230,7 @@ try {
   const resultText = await page.locator('.modal .result h2').textContent();
   check('promotion to queen delivers mate → Victory screen', resultText === 'Victory', resultText);
   check('result shows reason + move count', /Checkmate/.test(await page.locator('.result-reason').textContent()) && /Total moves/.test(await page.locator('.result-moves').textContent()));
+  check('result shows the XP earned', /\+\d+ XP/.test(await page.locator('.result-xp').textContent()), await page.locator('.result-xp').textContent());
   await page.waitForTimeout(1200);
   await page.screenshot({ path: `${OUT}/06-result.png` });
   await page.click('[data-act="again"]');
@@ -174,7 +239,7 @@ try {
 
   // Mobile layout.
   const mobile = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 });
-  await mobile.addInitScript(() => localStorage.setItem('chess-civilizations.settings.v1', JSON.stringify({})));
+  await mobile.addInitScript(() => localStorage.setItem('chess-civilizations.profile.v1', JSON.stringify({ version: 1, username: 'Mobile', civ: 'turkish', onboarded: true, xp: 0, stats: {}, history: [] })));
   await mobile.goto(URL);
   await mobile.click('[data-act="play"]');
   await mobile.click('[data-act="start"]');
@@ -197,37 +262,47 @@ try {
   });
   check('all board pieces use the real civilization portraits', art.pieces === 32 && art.realPieces === 32, JSON.stringify(art));
   check('nameplates show both civilization banners', art.plates === 2, JSON.stringify(art));
-  await page.goto(URL);
+  // Statistics come from the real result above (abandoned games are not counted).
+  await page.evaluate(() => window.__chess.game.abandon());
+  await page.click('[data-act="menu"]');
+  const leave = page.locator('.modal [data-v="1"]');
+  if (await leave.count()) await leave.click();
   await page.waitForSelector('.screen-menu');
-  await page.waitForTimeout(800);
-  const crest = await page.evaluate(() =>
-    [...document.querySelectorAll('.crest-item')].map((f) => {
-      const b = f.querySelector('.crest-banner');
-      return { civ: f.dataset.civ, ok: b.tagName === 'IMG' && b.naturalWidth > 0, w: b.offsetWidth, h: b.offsetHeight, med: f.querySelector('.medallion img').getAttribute('src') };
-    }),
-  );
-  const sameSize = crest.every((c) => c.w === crest[0].w && c.h === crest[0].h);
-  check('menu shows 4 real banners at identical size', crest.length === 4 && crest.every((c) => c.ok && /king\.(png|webp)$/.test(c.med)) && sameSize, JSON.stringify(crest.map((c) => `${c.civ}:${c.w}x${c.h}`)));
-  // Future civilizations: with 4 the gallery fits without arrows; simulate 8 and the
-  // same layout must switch to a scrollable gallery with working arrows, equal banners.
-  const fits = await page.evaluate(() => !document.querySelector('.civ-gallery').classList.contains('has-overflow'));
-  check('menu gallery: 4 civilizations fit without scrolling', fits);
-  await page.evaluate(() => {
-    const track = document.querySelector('.gallery-track');
-    [...track.querySelectorAll('.crest-item')].forEach((c) => track.append(c.cloneNode(true)));
-  });
-  await page.waitForTimeout(300);
-  const gal = await page.evaluate(async () => {
-    const g = document.querySelector('.civ-gallery');
-    const vp = g.querySelector('.gallery-viewport');
-    const sizes = [...g.querySelectorAll('.banner-hang')].map((b) => `${b.offsetWidth}x${b.offsetHeight}`);
-    const before = vp.scrollLeft;
-    g.querySelector('.gallery-nav.next').click();
-    await new Promise((r) => setTimeout(r, 900));
-    return { overflow: g.classList.contains('has-overflow'), items: sizes.length, same: new Set(sizes).size === 1, moved: vp.scrollLeft > before, dots: g.querySelectorAll('.gallery-dots i').length };
-  });
-  check('menu gallery: 8 civilizations scroll with arrows, banners stay identical', gal.overflow && gal.items === 8 && gal.same && gal.moved && gal.dots >= 2, JSON.stringify(gal));
-  await page.goto(URL);
+  await page.click('[data-act="profile"]');
+  await page.click('[data-tab="statistics"]');
+  const stats = await page.evaluate(() => Object.fromEntries([...document.querySelectorAll('[data-stat]')].map((e) => [e.dataset.stat, e.querySelector('b').textContent])));
+  const rows = await page.locator('.history-table tbody tr').count();
+  check('statistics record exactly the completed match', stats['stats.matches'] === '1' && stats['stats.victories'] === '1' && stats['stats.checkmates'] === '1' && stats['stats.winRate'] === '100%' && +stats['stats.xp'] > 0 && rows === 1, JSON.stringify(stats) + ` rows=${rows}`);
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: `${OUT}/09-statistics.png` });
+  await page.click('[data-act="close"]');
+  await page.waitForSelector('.screen-menu');
+
+  // Layout at several resolutions: nothing overflows horizontally.
+  const sizes = [[1920, 1080], [1280, 720], [1024, 768], [768, 1024], [390, 844]];
+  const overflowing = [];
+  for (const [w, hgt] of sizes) {
+    await page.setViewportSize({ width: w, height: hgt });
+    for (const where of ['menu', 'profile']) {
+      if (where === 'profile') { await page.click('[data-act="profile"]'); await page.click('[data-tab="civilizations"]'); }
+      await page.waitForTimeout(250);
+      const o = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+      if (o > 0) overflowing.push(`${w}x${hgt} ${where} +${o}`);
+      if (where === 'profile') { await page.click('[data-act="close"]'); await page.waitForSelector('.screen-menu'); }
+    }
+  }
+  check('menu & profile fit 1920×1080 … 390×844 without overflow', overflowing.length === 0, overflowing.join(', '));
+  await page.setViewportSize({ width: 1366, height: 860 });
+
+  // Reset wipes the profile and restarts the first-time flow.
+  await page.click('[data-act="profile"]');
+  await page.click('[data-act="reset"]');
+  await page.click('.modal [data-v="1"]');
+  await page.waitForSelector('.profile-screen.is-onboarding');
+  check('reset returns to profile creation', true);
+  await page.fill('#profile-username', 'Tester');
+  for (let i = 0; i < 3; i++) await page.click('[data-act="step-next"]');
+  await page.click('[data-act="finish"]');
   await page.waitForSelector('.screen-menu');
 
   // All 16 player/opponent civilization combinations start a game with 32 real-portrait pieces.

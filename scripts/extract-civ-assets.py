@@ -6,6 +6,8 @@ Extracts the civilization art from the reference sheet (art/reference-sheet.webp
   - 4 architecture scenes   -> public/assets/civilizations/<civ>/scene.webp
   - 4 banner cloths cut out with a transparent background (no rod, no scenery)
                             -> public/assets/civilizations/<civ>/banner-cloth.webp
+  - 4 emblems (the banner's own symbol, cropped square)
+                            -> public/assets/civilizations/<civ>/emblem.webp
 Every civilization gets the identical crop size, framing and processing.
 Usage: python3 -I scripts/extract-civ-assets.py [--sr path/to/EDSR_x4.pb]
   (requires Pillow; --sr additionally needs opencv-contrib-python-headless<5 and the
@@ -39,6 +41,8 @@ CLOTH = {
 CLOTH_SIZE = (480, 816)  # every cloth is normalised to exactly the same canvas (aspect ~0.59)
 
 SIZE, FACE_AT = 140, 0.40
+# Square crop of each banner's symbol in banner-cloth coordinates (480x816).
+EMBLEM = {'turkish': (70, 60, 430, 420), 'japanese': (40, 80, 440, 480), 'egyptian': (60, 80, 420, 440), 'roman': (60, 60, 420, 420)}
 
 
 def upscale_banner(img, model):
@@ -81,6 +85,7 @@ def main():
         ys = [y for _, y in poly]
         cloth = cloth.crop((min(xs) - 3, min(ys), max(xs) + 3, max(ys) + 3)).resize(CLOTH_SIZE, Image.LANCZOS)
         cloth.save(f'{OUT}/{civ}/banner-cloth.webp', 'WEBP', quality=90, method=6)
+        cloth.convert('RGB').crop(EMBLEM[civ]).resize((256, 256), Image.LANCZOS).save(f'{OUT}/{civ}/emblem.webp', 'WEBP', quality=90, method=6)
         scene = im.crop((310, top, 1774, top + 176))
         scene.save(f'{OUT}/{civ}/scene.webp', 'WEBP', quality=72, method=6)
     print('civilization assets written to', OUT)

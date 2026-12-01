@@ -7,6 +7,7 @@ import { ThroneHall } from './ui/hall';
 import { audio } from './audio/AudioManager';
 import { settings } from './settings/SettingsManager';
 import { setLanguage, t } from './i18n/i18n';
+import { profiles } from './profile/ProfileStore';
 
 async function boot(): Promise<void> {
   // The interface ships in English; the i18n layer stays in place for future languages.
@@ -24,6 +25,9 @@ async function boot(): Promise<void> {
   };
   syncMotion();
   settings.onChange(syncMotion);
+  // The hall follows the background chosen in the profile.
+  hall.setBackground(profiles.get().backgroundId);
+  profiles.onChange((p) => hall.setBackground(p.backgroundId));
 
   const game = new GameManager();
   game.preloadAI(); // load Stockfish in the background while menus are shown

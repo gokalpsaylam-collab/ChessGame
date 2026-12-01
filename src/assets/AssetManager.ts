@@ -6,6 +6,8 @@
  *   assets/civilizations/<civ>/banner.png|webp  (civilization flag / logo)
  *   assets/civilizations/<civ>/scene.png|webp   (architecture backdrop)
  *   assets/civilizations/<civ>/banner-cloth.png|webp (banner cut out, transparent)
+ *   assets/civilizations/<civ>/emblem.png|webp  (the banner's symbol)
+ *   assets/avatars/<civ>/avatar-1..3.png|webp   (profile avatars)
  *   assets/boards/<theme>_board.png
  *   assets/sounds/<name>.mp3 | .ogg | .wav
  * Whatever is missing falls back to a generated placeholder (images) or a
@@ -58,7 +60,7 @@ export class AssetManager {
   async preloadCivArt(): Promise<void> {
     const jobs: Promise<void>[] = [];
     for (const civ of civilizations.all()) {
-      for (const kind of ['banner', 'scene', 'cloth'] as const) {
+      for (const kind of ['banner', 'scene', 'cloth', 'emblem'] as const) {
         const file = kind === 'cloth' ? 'banner-cloth' : kind;
         jobs.push(
           firstExisting(`${BASE}civilizations/${civ.id}/${file}`, IMAGE_EXTS, probeImage).then((url) => {
@@ -71,8 +73,19 @@ export class AssetManager {
   }
 
   /** Banner (flag) or scene image URL for a civilization, or null. */
-  civImage(civId: CivilizationId, kind: 'banner' | 'scene' | 'cloth'): string | null {
+  civImage(civId: CivilizationId, kind: 'banner' | 'scene' | 'cloth' | 'emblem'): string | null {
     return this.civArt.get(`${civId}/${kind}`) ?? null;
+  }
+
+  private avatars = new Map<string, string | null>();
+
+  /** Resolves which profile avatars are installed (missing ones are simply not offered). */
+  async preloadAvatars(list: { id: string; file: string }[]): Promise<void> {
+    await Promise.all(list.map(async (a) => this.avatars.set(a.id, await firstExisting(a.file, IMAGE_EXTS, probeImage))));
+  }
+
+  avatar(id: string): string | null {
+    return this.avatars.get(id) ?? null;
   }
 
   /** Resolves all 24 portraits up-front (in parallel). */

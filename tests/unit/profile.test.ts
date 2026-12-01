@@ -1,0 +1,132 @@
+import { describe, it, expect } from 'vitest';
+import { ProfileStore, defaultProfile, normalize, winRate, cleanUsername } from '../../src/profile/ProfileStore';
+import { levelFromXp, levelProgress, matchXp, xpForLevel } from '../../src/profile/progression';
+import { avatarsFor, AVATARS } from '../../src/profile/catalog';
+
+class MemoryStorage implements Storage {
+  private m = new Map<string, string>();
+  get length() { return this.m.size; }
+  clear() { this.m.clear(); }
+  getItem(k: string) { return this.m.get(k) ?? null; }
+  key(i: number) { return [...this.m.keys()][i] ?? null; }
+  removeItem(k: string) { this.m.delete(k); }
+  setItem(k: string, v: string) { this.m.set(k, String(v)); }
+}
+
+const match = (outcome: 'victory' | 'defeat' | 'draw', reason: any = 'checkmate', difficulty: any = 'normal') =>
+  ({ civ: 'turkish', opponentCiv: 'roman', difficulty, color: 'w', outcome, reason, moves: 30 }) as const;
+
+describe('progression (independent of ELO)', () => {
+  it('levels follow an increasing XP curve', () => {
+    expect(xpForLevel(1)).toBe(0);
+    expect(xpForLevel(2)).toBe(100);
+    expect(xpForLevel(3)).toBe(300);
+    expect(levelFromXp(0)).toBe(1);
+    expect(levelFromXp(99)).toBe(1);
+    expect(levelFromXp(100)).toBe(2);
+    expect(levelFromXp(299)).toBe(2);
+    expect(levelFromXp(300)).toBe(3);
+    expect(levelProgress(200)).toEqual({ level: 2, into: 100, needed: 200, ratio: 0.5 });
+  });
+
+  it('awards XP by outcome, difficulty and checkmate', () => {
+    expect(matchXp('victory', 'easy', false)).toBe(100);
+    expect(matchXp('victory', 'easy', true)).toBe(125);
+    expect(matchXp('victory', 'hard', true)).toBe(188);
+    expect(matchXp('draw', 'normal', false)).toBe(63);
+    expect(matchXp('defeat', 'easy', false)).toBe(25);
+  });
+});
+
+describe('ProfileStore', () => {
+  it('starts with an empty, not-onboarded default profile', () => {
+    const s = new ProfileStore(new MemoryStorage());
+    expect(s.isOnboarded()).toBe(false);
+    expect(s.get().stats.matches).toBe(0);
+  });
+
+  it('saves a draft and reloads it after a restart', () => {
+    const storage = new MemoryStorage();
+    const s = new ProfileStore(storage);
+    const d = s.draft();
+    d.username = '  Gokturk  Khan ';
+    d.civ = 'japanese';
+    d.avatarId = 'japanese-2';
+    d.onboarded = true;
+    s.save(d);
+    const reloaded = new ProfileStore(storage);
+    expect(reloaded.isOnboarded()).toBe(true);
+    expect(reloaded.get().username).toBe('Gokturk Khan');
+    expect(reloaded.get().civ).toBe('japanese');
+    expect(reloaded.get().avatarId).toBe('japanese-2');
+    expect(reloaded.get().pieceSetId).toBe('japanese-classic');
+  });
+
+  it('cancel = discarding the draft leaves the saved profile untouched', () => {
+    const s = new ProfileStore(new MemoryStorage());
+    const d = s.draft();
+    d.username = 'Changed';
+    expect(s.get().username).toBe('');
+  });
+
+  it('changing civilization resets an avatar of another civilization', () => {
+    const p = { ...defaultProfile(), civ: 'egyptian' as const, avatarId: 'turkish-1' };
+    expect(normalize(p).avatarId).toBeNull();
+    expect(normalize({ ...p, avatarId: 'egyptian-3' }).avatarId).toBe('egyptian-3');
+  });
+
+  it('records real match results, XP and history; a draft cannot overwrite them', () => {
+    const s = new ProfileStore(new MemoryStorage());
+    const r1 = s.recordMatch(match('victory', 'checkmate', 'easy'));
+    expect(r1).toEqual({ xp: 125, levelBefore: 1, levelAfter: 2 });
+    s.recordMatch(match('defeat', 'checkmate'));
+    s.recordMatch(match('draw', 'stalemate'));
+    s.recordMatch(match('victory', 'threefold_repetition'));
+    const st = s.get().stats;
+    expect(st).toEqual({ matches: 4, victories: 2, defeats: 1, draws: 1, checkmates: 1 });
+    expect(winRate(st)).toBe(50);
+    expect(s.get().history).toHaveLength(4);
+    expect(s.get().history[0].outcome).toBe('victory');
+    const d = s.draft();
+    d.xp = 999999;
+    d.stats.victories = 500;
+    s.save(d);
+    expect(s.get().stats.victories).toBe(2);
+    expect(s.get().xp).toBe(125 + 31 + 63 + 125);
+  });
+
+  it('locks frames and titles above the player level', () => {
+    const p = { ...defaultProfile(), frameId: 'gold', titleId: 'emperor', xp: 0 };
+    expect(normalize(p).frameId).toBe('iron');
+    expect(normalize(p).titleId).toBe('recruit');
+  });
+
+  it('reset wipes everything', () => {
+    const storage = new MemoryStorage();
+    const s = new ProfileStore(storage);
+    const d = s.draft();
+    d.username = 'X';
+    d.onboarded = true;
+    s.save(d);
+    s.recordMatch(match('victory'));
+    s.reset();
+    expect(new ProfileStore(storage).isOnboarded()).toBe(false);
+    expect(new ProfileStore(storage).get().stats.matches).toBe(0);
+  });
+
+  it('survives corrupted storage', () => {
+    const storage = new MemoryStorage();
+    storage.setItem('chess-civilizations.profile.v1', '{not json');
+    expect(new ProfileStore(storage).get().username).toBe('');
+  });
+
+  it('sanitises usernames', () => {
+    expect(cleanUsername('<b>Ada</b>  Lovelace')).toBe('bAda/b Lovelace');
+    expect(cleanUsername('x'.repeat(40))).toHaveLength(18);
+  });
+
+  it('catalog: exactly 3 avatars per civilization, 12 total', () => {
+    expect(AVATARS).toHaveLength(12);
+    for (const c of ['turkish', 'japanese', 'egyptian', 'roman'] as const) expect(avatarsFor(c)).toHaveLength(3);
+  });
+});

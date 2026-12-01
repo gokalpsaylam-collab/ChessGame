@@ -15,83 +15,17 @@ import { audio } from '../audio/AudioManager';
 import { settings } from '../settings/SettingsManager';
 import { t } from '../i18n/i18n';
 import { icon, type IconName } from './icons';
+import { h, esc, btn, iconBtn, sceneVar, hangingBanner, bannerImg, clothFilters, heading, isDesktopShell, identity, civStyle } from './kit';
+import { ProfileView, type ProfileTab } from './ProfileView';
+import { profiles, cleanUsername, type MatchSummary } from '../profile/ProfileStore';
+import { AVATARS, BOARDS, TITLES, findById } from '../profile/catalog';
+import { levelProgress } from '../profile/progression';
 
-type ScreenId = 'menu' | 'setup' | 'game' | 'settings';
+type ScreenId = 'menu' | 'setup' | 'game' | 'settings' | 'profile' | 'onboarding';
 
 const PIECE_VALUE: Record<PieceType, number> = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
 const CAPTURE_ORDER: PieceType[] = ['q', 'r', 'b', 'n', 'p'];
 const DIFFICULTIES: Difficulty[] = ['easy', 'normal', 'hard'];
-
-const isDesktopShell = () => /Electron/i.test(navigator.userAgent) || 'electronAPI' in window;
-
-function h<K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', html = ''): HTMLElementTagNameMap[K] {
-  const el = document.createElement(tag);
-  if (cls) el.className = cls;
-  if (html) el.innerHTML = html;
-  return el;
-}
-
-function esc(s: string): string {
-  return s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
-}
-
-// ───────────────────────── component kit ─────────────────────────
-
-type BtnVariant = 'primary' | 'secondary' | 'ghost';
-
-function btn(label: string, opts: { act?: string; icon?: IconName; variant?: BtnVariant; size?: 'lg' | 'md' | 'sm'; attrs?: string } = {}): string {
-  const { act, variant = 'secondary', size = 'md', attrs = '' } = opts;
-  return `<button class="btn btn-${variant} btn-${size}" ${act ? `data-act="${act}"` : ''} ${attrs}>
-    <span class="btn-face">${opts.icon ? icon(opts.icon) : ''}<span class="btn-label">${esc(label)}</span></span>
-  </button>`;
-}
-
-function iconBtn(name: IconName, label: string, act: string): string {
-  return `<button class="icon-btn" data-act="${act}" aria-label="${esc(label)}" title="${esc(label)}"><span class="btn-face">${icon(name)}</span></button>`;
-}
-
-/** Civilization art: scene backdrop as a CSS variable, banner as an <img>. */
-function sceneVar(civ: CivilizationId): string {
-  const url = assets.civImage(civ, 'scene');
-  // Absolute URL: a relative url() inside a custom property would resolve against the stylesheet.
-  return url ? `--scene:url('${new URL(url, document.baseURI).href}')` : '';
-}
-
-/** A banner physically hung in the hall: wall shadow, rippling cloth and moving fold shading. */
-function hangingBanner(civ: CivilizationId, i: number): string {
-  const url = assets.civImage(civ, 'cloth') ?? assets.civImage(civ, 'banner');
-  if (!url) return `<div class="banner-hang"><span class="crest-banner banner-fallback"></span></div>`;
-  const abs = new URL(url, document.baseURI).href;
-  return `<div class="banner-hang" style="--cloth:url('${abs}')">
-      <img class="banner-shadow" src="${url}" alt="" draggable="false">
-      <img class="crest-banner" src="${url}" alt="" draggable="false" style="filter:url(#cloth-wave-${i})">
-      <span class="banner-folds"></span>
-    </div>`;
-}
-
-function bannerImg(civ: CivilizationId, cls: string): string {
-  const url = assets.civImage(civ, 'banner');
-  return url ? `<img class="${cls}" src="${url}" alt="" draggable="false">` : `<span class="${cls} banner-fallback"></span>`;
-}
-
-/** One animated displacement filter per banner so each cloth ripples on its own. */
-function clothFilters(): string {
-  return `<svg class="svg-defs" width="0" height="0" aria-hidden="true">${civilizations
-    .all()
-    .map(
-      (_, i) => `<filter id="cloth-wave-${i}" x="-8%" y="-4%" width="116%" height="108%" color-interpolation-filters="sRGB">
-        <feTurbulence type="turbulence" baseFrequency="0.011 0.005" numOctaves="2" seed="${i * 7 + 3}" result="t">
-          <animate attributeName="baseFrequency" dur="${7 + i * 1.3}s" values="0.011 0.005;0.015 0.007;0.011 0.005" repeatCount="indefinite"/>
-        </feTurbulence>
-        <feDisplacementMap in="SourceGraphic" in2="t" scale="6" xChannelSelector="R" yChannelSelector="G"/>
-      </filter>`,
-    )
-    .join('')}</svg>`;
-}
-
-function heading(text: string, tag: 'h2' | 'h3' = 'h3'): string {
-  return `<${tag} class="ornate-heading"><span>${esc(text)}</span></${tag}>`;
-}
 
 export class UIManager {
   private app: HTMLElement;
@@ -114,6 +48,8 @@ export class UIManager {
       onMoveRequest: (from, to) => void this.requestMove(from, to),
     });
     this.board.pieces.setCivResolver((color) => this.civFor(color));
+    this.applyProfile();
+    profiles.onChange(() => this.applyProfile());
     this.game.on((e) => {
       if (e.type === 'move') this.onMove(e.move);
       else if (e.type === 'turn') this.refreshGameInfo();
@@ -137,7 +73,34 @@ export class UIManager {
   }
 
   start(): void {
-    this.show('menu');
+    this.show(profiles.isOnboarded() ? 'menu' : 'onboarding');
+  }
+
+  private profileView: ProfileView | null = null;
+  private profileTab: ProfileTab = 'overview';
+
+  /** Profile cosmetics → the next match (civilization) and the board material. */
+  private applyProfile(): void {
+    const p = profiles.get();
+    if (this.screen !== 'game') {
+      this.setup.playerCiv = p.civ;
+      if (this.setup.aiCiv === p.civ) this.setup.aiCiv = civilizations.all().find((c) => c.id !== p.civ)!.id;
+    }
+    const board = findById(BOARDS, p.boardId) ?? BOARDS[0];
+    BOARDS.forEach((b) => this.board.root.classList.toggle(b.className, b.id === board.id));
+  }
+
+  private openProfile(tab: ProfileTab = 'overview'): void {
+    this.profileTab = tab;
+    this.show('profile');
+  }
+
+  private toast(message: string): void {
+    const el = h('div', 'toast', `${icon('check')}<span>${esc(message)}</span>`);
+    el.setAttribute('role', 'status');
+    document.body.append(el);
+    setTimeout(() => el.classList.add('out'), 1800);
+    setTimeout(() => el.remove(), 2300);
   }
 
   private civFor(color: Color): CivilizationId {
@@ -154,25 +117,52 @@ export class UIManager {
     this.screenCleanup?.();
     this.screenCleanup = null;
     this.onScreen(id);
-    const el = { menu: () => this.menuScreen(), setup: () => this.setupScreen(), game: () => this.gameScreen(), settings: () => this.settingsScreen() }[id]();
+    this.profileView = null;
+    const el = {
+      menu: () => this.menuScreen(),
+      setup: () => this.setupScreen(),
+      game: () => this.gameScreen(),
+      settings: () => this.settingsScreen(),
+      profile: () => this.profileScreen('profile'),
+      onboarding: () => this.profileScreen('onboarding'),
+    }[id]();
     el.classList.add('screen', `screen-${id}`);
     if (changed) el.classList.add('enter');
     this.app.replaceChildren(el);
   }
 
+  private profileScreen(mode: 'profile' | 'onboarding'): HTMLElement {
+    const view = new ProfileView(
+      {
+        confirm: (m) => this.confirm(m),
+        exit: () => this.show('menu'),
+        afterReset: () => this.show('onboarding'),
+        toast: (m) => this.toast(m),
+      },
+      mode,
+      this.profileTab,
+    );
+    this.profileView = view;
+    return view.render();
+  }
+
   private menuScreen(): HTMLElement {
     const el = h('section');
-    const crest = civilizations
-      .all()
-      .map(
-        (c, i) => `<figure class="crest-item" data-civ="${c.id}" style="--i:${i};--civ-primary:${c.palette.primary};--civ-accent:${c.palette.accent}">
-          ${hangingBanner(c.id, i)}
-          <div class="medallion medallion-lg"></div>
-          <figcaption>${esc(t(c.nameKey))}</figcaption>
-        </figure>`,
-      )
-      .join('');
+    const p = profiles.get();
+    const civ = civilizations.get(p.civ);
+    const civIndex = civilizations.all().findIndex((c) => c.id === p.civ);
+    const lp = levelProgress(p.xp);
+    const title = findById(TITLES, p.titleId) ?? TITLES[0];
+    const name = cleanUsername(p.username);
     el.innerHTML = `
+      <button class="profile-card" data-act="profile" style="${civStyle(p.civ)}" aria-label="${esc(t('menu.profile'))}: ${esc(name)}">
+        ${identity(p, 'sm')}
+        <span class="pc-text">
+          <b>${esc(name)}</b>
+          <small>${esc(t('menu.level', { n: lp.level }))} · ${esc(title.name)}</small>
+          <span class="xpbar"><i style="width:${(lp.ratio * 100).toFixed(1)}%"></i></span>
+        </span>
+      </button>
       <div class="menu-layout">
         <div class="menu-main">
           <div class="title-block">
@@ -182,80 +172,34 @@ export class UIManager {
           </div>
           <nav class="menu-nav">
             ${btn(t('menu.play'), { act: 'play', icon: 'play', variant: 'primary', size: 'lg' })}
+            ${btn(t('menu.profile'), { act: 'profile', icon: 'user', size: 'lg' })}
             ${btn(t('menu.settings'), { act: 'settings', icon: 'settings', size: 'lg' })}
-            ${isDesktopShell() ? btn(t('menu.exit'), { act: 'exit', icon: 'exit', variant: 'ghost', size: 'lg' }) : ''}
+            ${isDesktopShell() ? btn(t('menu.exitGame'), { act: 'exit', icon: 'exit', variant: 'ghost', size: 'lg' }) : ''}
           </nav>
         </div>
-        <section class="civ-gallery" aria-label="Civilizations">
-          <button class="icon-btn gallery-nav prev" data-gallery="-1" aria-label="Previous civilizations"><span class="btn-face">${icon('back')}</span></button>
-          <div class="gallery-viewport" tabindex="0">
-            <div class="menu-crest gallery-track" style="--count:${civilizations.all().length}">
-              <span class="chain" style="left:22%"></span><span class="chain" style="right:22%"></span>
-              <div class="banner-rod" aria-hidden="true"></div>${crest}
-            </div>
+        <aside class="civ-panel" style="${civStyle(p.civ)}" aria-label="${esc(t('menu.activeCiv'))}">
+          <div class="civ-panel-banner"><span class="chain"></span><span class="chain r"></span><div class="banner-rod"></div>${hangingBanner(p.civ, civIndex)}</div>
+          <div class="civ-panel-info">
+            <span class="field-label">${esc(t('menu.activeCiv'))}</span>
+            <span class="civ-panel-name">${esc(t(civ.nameKey))}</span>
+            <span class="civ-panel-tag">${esc(t(`${civ.nameKey}.tag`))}</span>
+            <span class="civ-panel-fact">${esc(t(`${civ.nameKey}.symbol`))}</span>
+            <div class="civ-panel-id">${identity(p, 'md')}<span><b>${esc(name)}</b><small>${esc(title.name)}</small></span></div>
+            ${btn(t('menu.change'), { act: 'change-civ', icon: 'swords', size: 'sm' })}
           </div>
-          <button class="icon-btn gallery-nav next" data-gallery="1" aria-label="More civilizations"><span class="btn-face">${icon('next')}</span></button>
-          <div class="gallery-dots" aria-hidden="true"></div>
-        </section>
+        </aside>
       </div>
       <footer class="menu-footer">${esc(t('menu.version'))}</footer>
       ${clothFilters()}`;
-    el.querySelectorAll<HTMLElement>('.crest-item').forEach((m) => {
-      const civ = m.dataset.civ as CivilizationId;
-      m.querySelector('.medallion')!.append(createPortrait(civ, 'k', 'w', 'no-badge'));
-    });
-    this.setupGallery(el);
     el.addEventListener('click', (e) => {
       const act = (e.target as HTMLElement).closest<HTMLElement>('[data-act]')?.dataset.act;
       if (act === 'play') this.show('setup');
+      if (act === 'profile') this.openProfile('overview');
+      if (act === 'change-civ') this.openProfile('civilizations');
       if (act === 'settings') this.show('settings');
       if (act === 'exit') window.close();
     });
     return el;
-  }
-
-  /**
-   * The civilization gallery scales to any number of civilizations: banners
-   * keep one fixed size, the rod grows with them, and when they no longer fit
-   * the row scrolls (snap), with metal arrows, edge fades and page dots.
-   */
-  private setupGallery(root: HTMLElement): void {
-    const gallery = root.querySelector<HTMLElement>('.civ-gallery')!;
-    const vp = gallery.querySelector<HTMLElement>('.gallery-viewport')!;
-    const prev = gallery.querySelector<HTMLButtonElement>('.gallery-nav.prev')!;
-    const next = gallery.querySelector<HTMLButtonElement>('.gallery-nav.next')!;
-    const dots = gallery.querySelector<HTMLElement>('.gallery-dots')!;
-    const update = () => {
-      const overflow = vp.scrollWidth > vp.clientWidth + 2;
-      gallery.classList.toggle('has-overflow', overflow);
-      const atStart = vp.scrollLeft <= 2;
-      const atEnd = vp.scrollLeft + vp.clientWidth >= vp.scrollWidth - 2;
-      prev.disabled = !overflow || atStart;
-      next.disabled = !overflow || atEnd;
-      gallery.classList.toggle('at-start', atStart);
-      gallery.classList.toggle('at-end', atEnd);
-      const pages = overflow ? Math.ceil(vp.scrollWidth / vp.clientWidth) : 0;
-      if (dots.childElementCount !== pages) dots.innerHTML = '<i></i>'.repeat(pages);
-      const page = Math.round((vp.scrollLeft / Math.max(1, vp.scrollWidth - vp.clientWidth)) * (pages - 1));
-      [...dots.children].forEach((d, i) => d.classList.toggle('on', i === page));
-    };
-    const step = (dir: number) => vp.scrollBy({ left: dir * vp.clientWidth * 0.85, behavior: settings.get().animations ? 'smooth' : 'auto' });
-    gallery.addEventListener('click', (e) => {
-      const nav = (e.target as HTMLElement).closest<HTMLElement>('[data-gallery]');
-      if (nav) step(Number(nav.dataset.gallery));
-    });
-    vp.addEventListener('keydown', (e) => {
-      if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
-        e.preventDefault();
-        step(e.key === 'ArrowRight' ? 1 : -1);
-      }
-    });
-    vp.addEventListener('scroll', update, { passive: true });
-    const ro = new ResizeObserver(update);
-    ro.observe(vp);
-    ro.observe(vp.firstElementChild as Element);
-    this.screenCleanup = () => ro.disconnect();
-    requestAnimationFrame(update);
   }
 
   private setupScreen(): HTMLElement {
@@ -398,7 +342,7 @@ export class UIManager {
     const plate = (who: 'ai' | 'player') => {
       const civ = civilizations.get(who === 'ai' ? cfg.aiCiv : cfg.playerCiv);
       const color = who === 'ai' ? aiColor : cfg.playerColor;
-      const name = who === 'ai' ? t('game.ai', { level: t(`difficulty.${cfg.difficulty}`) }) : t('game.you');
+      const name = who === 'ai' ? t('game.ai', { level: t(`difficulty.${cfg.difficulty}`) }) : cleanUsername(profiles.get().username) || t('game.you');
       return `<div class="nameplate profile-${who}" data-who="${who}" style="--civ-primary:${civ.palette.primary};--civ-accent:${civ.palette.accent};${sceneVar(civ.id)}">
           <span class="plate-scene" aria-hidden="true"></span>
           ${bannerImg(civ.id, 'plate-flag')}
@@ -440,7 +384,13 @@ export class UIManager {
       </div>`;
     el.querySelector('.board-slot')!.append(this.board.root);
     el.querySelector('.profile-ai .profile-portrait')!.append(createPortrait(cfg.aiCiv, 'k', aiColor));
-    el.querySelector('.profile-player .profile-portrait')!.append(createPortrait(cfg.playerCiv, 'k', cfg.playerColor));
+    const pp = profiles.get();
+    const playerSlot = el.querySelector<HTMLElement>('.profile-player .profile-portrait')!;
+    if (pp.civ === cfg.playerCiv && pp.avatarId && findById(AVATARS, pp.avatarId)) {
+      playerSlot.outerHTML = identity(pp, 'md');
+    } else {
+      playerSlot.append(createPortrait(cfg.playerCiv, 'k', cfg.playerColor));
+    }
     this.gameEls = {
       status: el.querySelector('.status')!,
       crest: el.querySelector('.status-crest')!,
@@ -576,7 +526,19 @@ export class UIManager {
     list.scrollTop = list.scrollHeight;
   }
 
+  private lastSummary: MatchSummary | null = null;
+
   private onGameOver(result: GameResult): void {
+    // Statistics & XP come only from real, completed matches.
+    this.lastSummary = profiles.recordMatch({
+      civ: this.setup.playerCiv,
+      opponentCiv: this.setup.aiCiv,
+      difficulty: this.setup.difficulty,
+      color: this.setup.playerColor,
+      outcome: result.outcome,
+      reason: result.reason,
+      moves: result.fullMoves,
+    });
     this.refreshGameInfo();
     audio.play(result.outcome === 'victory' ? 'victory' : result.outcome === 'defeat' ? 'defeat' : 'draw');
     setTimeout(() => this.resultDialog(result), settings.get().animations ? 700 : 100);
@@ -641,6 +603,7 @@ export class UIManager {
        <div class="result-divider" aria-hidden="true"></div>
        <p class="result-reason">${esc(t(`reason.${r.reason}`, { who }))}</p>
        <p class="result-moves">${esc(t('result.moves', { n: r.fullMoves }))}</p>
+       ${this.lastSummary ? `<p class="result-xp">${esc(t('result.xp', { n: this.lastSummary.xp }))}${this.lastSummary.levelAfter > this.lastSummary.levelBefore ? ` · <b>${esc(t('result.levelUp', { n: this.lastSummary.levelAfter }))}</b>` : ''}</p>` : ''}
        <div class="modal-buttons">
          ${btn(t('result.playAgain'), { act: 'again', icon: 'restart', variant: 'primary' })}
          ${btn(t('result.mainMenu'), { act: 'menu', icon: 'home', variant: 'ghost' })}
@@ -691,11 +654,13 @@ export class UIManager {
       this.modal.click(); // backdrop click = cancel
     } else if (this.screen === 'game') {
       this.board.clearSelection();
+    } else if (this.screen === 'profile' && !this.modal) {
+      void this.profileView?.requestClose();
     }
   }
 
   /** Preload all portraits so swapping in real images needs no code change. */
   static async preloadAssets(): Promise<void> {
-    await Promise.all([assets.preloadPortraits(), assets.preloadCivArt()]);
+    await Promise.all([assets.preloadPortraits(), assets.preloadCivArt(), assets.preloadAvatars(AVATARS)]);
   }
 }
