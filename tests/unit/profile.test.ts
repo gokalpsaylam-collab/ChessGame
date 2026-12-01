@@ -125,11 +125,12 @@ describe('ProfileStore', () => {
     expect(cleanUsername('x'.repeat(40))).toHaveLength(18);
   });
 
-  it('catalog: Japan has its 4 named avatars, other civilizations 3 slots each', () => {
+  it('catalog: Japan and Egypt have 4 named avatars, other civilizations 3 slots each', () => {
     expect(avatarsFor('japanese').map((a) => a.name)).toEqual(['The Elder Lord', 'Harbor Merchant', 'Master Calligrapher', 'Woodblock Printer']);
-    for (const c of ['turkish', 'egyptian', 'roman'] as const) expect(avatarsFor(c)).toHaveLength(3);
-    expect(AVATARS).toHaveLength(13);
-    expect(new Set(AVATARS.map((a) => a.id)).size).toBe(13);
+    expect(avatarsFor('egyptian').map((a) => a.name)).toEqual(['Temple Healer', 'Master Builder', 'Royal Scribe', 'Daughter of the Nile']);
+    for (const c of ['turkish', 'roman'] as const) expect(avatarsFor(c)).toHaveLength(3);
+    expect(AVATARS).toHaveLength(14);
+    expect(new Set(AVATARS.map((a) => a.id)).size).toBe(14);
   });
 
   it('a Japanese avatar is kept for Japan and reset when switching civilization', () => {

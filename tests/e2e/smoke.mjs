@@ -137,6 +137,18 @@ try {
   await page.reload();
   await page.waitForSelector('.screen-menu');
   check('switching to Egypt resets the Japanese photo to the emblem', /civilizations\/egyptian\/emblem/.test(await page.locator('.profile-card .pframe img').getAttribute('src')));
+  await page.click('[data-act="profile"]');
+  await page.click('[data-tab="avatars"]');
+  const eg = await page.evaluate(() => [...document.querySelectorAll('.avatar-opt[data-avatar]')].map((b) => b.dataset.avatar).filter(Boolean));
+  check('Egypt offers its 4 profile photos (and no Japanese ones)', JSON.stringify(eg) === '["egyptian-1","egyptian-2","egyptian-3","egyptian-4"]', JSON.stringify(eg));
+  await page.click('.avatar-opt[data-avatar="egyptian-3"]');
+  await page.click('[data-act="save"]');
+  await page.waitForSelector('.toast');
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: `${OUT}/08b-egypt-avatars.png` });
+  await page.click('[data-act="close"]');
+  await page.waitForSelector('.screen-menu');
+  check('chosen Egyptian photo is saved and shown on the menu card', /avatars\/egyptian\/avatar-3\.webp$/.test(await page.locator('.profile-card .pframe img').getAttribute('src')));
   check('saved profile reloads automatically (no onboarding again)', (await page.locator('.civ-panel-name').textContent()) === 'Egypt' && /Ada of Thebes/.test(await page.locator('.profile-card').textContent()));
 
   // Settings round trip.

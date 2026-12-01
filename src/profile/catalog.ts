@@ -28,6 +28,7 @@ const CIV_LABEL: Record<CivilizationId, string> = { turkish: 'Türks', japanese:
  */
 const AVATAR_NAMES: Partial<Record<CivilizationId, string[]>> = {
   japanese: ['The Elder Lord', 'Harbor Merchant', 'Master Calligrapher', 'Woodblock Printer'],
+  egyptian: ['Temple Healer', 'Master Builder', 'Royal Scribe', 'Daughter of the Nile'],
 };
 
 export const AVATARS: AvatarDef[] = AVATAR_CIVS.flatMap((civ) => {
