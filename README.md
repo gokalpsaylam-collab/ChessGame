@@ -92,7 +92,7 @@ Ekran görüntüleri `test-results/` klasörüne kaydedilir.
 - **Birim testleri: 42/42 başarılı** (profil, XP ve seviye testleri dahil)
   - Kurallar: başlangıç dizilişi, geçersiz hamlelerin reddedilmesi, sıra sistemi, taş alma, açmazdaki taş, şah tehdidi, kısa/uzun rok (şahtan, şahın içinden veya şaha rok yasağı; şah oynadıktan sonra hakkın kaybı), geçerken alma (yalnızca hemen ardından), dört taşa terfi, şah mat, pat, yetersiz materyal (K-K, K+F-K, K+A-K), üç konum tekrarı ve 50 hamle kuralı (yalnızca talep ile), beş konum tekrarı ve 75 hamle kuralı (otomatik), şah matın 75 hamle kuralına önceliği, 25 rastgele tam oyunda kararlılık.
   - Yapay zekâ: üç zorluk seviyesinde açılış, orta oyun, oyun sonu ve şah altındaki pozisyonlarda yalnızca geçerli hamle üretme; Zor ve Normal seviyede 1 hamlede matı bulma; Zor seviyede korumasız veziri alma; yedek yapay zekâ testleri.
-- **Uçtan uca testler: 41/41 başarılı.** İlk giriş akışı, yeni ana menü, beş profil sekmesi, kaydet/iptal/sıfırla, yeniden yüklemede kalıcılık, gerçek maç sonucundan istatistik ve XP, beş çözünürlükte taşma olmaması, Tahtadaki 32 taşın tamamının gerçek portre kullanması, isim plakalarında iki bayrak, menüde dört bayrağın birebir aynı boyutta olması, 16 medeniyet kombinasyonunun tamamı, Menü, ayarlar (4 seçenek), hazırlık ekranı, 32 taş, A–H/1–8 koordinatları, geçerli hamle göstergeleri, geçersiz hamlenin reddi, son hamle vurgusu, yapay zekânın cevap vermesi (Stockfish), siyah seçildiğinde tahtanın çevrilmesi, aynı medeniyette çerçeve ayrımı, yapay zekâ düşünürken arayüzün donmaması (en uzun kare aralığı 200 ms'nin altında), terfi penceresi, terfi ile mat sonrası zafer ekranı, Tekrar Oyna, mobil görünümde yatay taşma olmaması, İngilizce arayüz sayfa hatası olmaması.
+- **Uçtan uca testler: 47/47 başarılı.** Türkçe kullanıcı adı, font kapsamı, sancak/portre çakışmaması, farklı rütbe nişanları, medeniyet ordu tablosu, İlk giriş akışı, yeni ana menü, beş profil sekmesi, kaydet/iptal/sıfırla, yeniden yüklemede kalıcılık, gerçek maç sonucundan istatistik ve XP, beş çözünürlükte taşma olmaması, Tahtadaki 32 taşın tamamının gerçek portre kullanması, isim plakalarında iki bayrak, menüde dört bayrağın birebir aynı boyutta olması, 16 medeniyet kombinasyonunun tamamı, Menü, ayarlar (4 seçenek), hazırlık ekranı, 32 taş, A–H/1–8 koordinatları, geçerli hamle göstergeleri, geçersiz hamlenin reddi, son hamle vurgusu, yapay zekânın cevap vermesi (Stockfish), siyah seçildiğinde tahtanın çevrilmesi, aynı medeniyette çerçeve ayrımı, yapay zekâ düşünürken arayüzün donmaması (en uzun kare aralığı 200 ms'nin altında), terfi penceresi, terfi ile mat sonrası zafer ekranı, Tekrar Oyna, mobil görünümde yatay taşma olmaması, İngilizce arayüz sayfa hatası olmaması.
 
 ## Karakter görselleri ve medeniyet sanatı
 
@@ -131,7 +131,7 @@ Ses dosyası yoksa efektler Web Audio ile üretilir; müzik yalnızca `sounds/mu
 - **Ana menü:** PLAY, PROFILE, SETTINGS (masaüstü kabuğunda EXIT GAME). Sağ üstte tıklanabilir profil kartı (avatar, kullanıcı adı, seviye, unvan, XP çubuğu). Sağda yalnızca oyuncunun aktif medeniyetini, sancağını ve profil kimliğini gösteren panel var. Sinematik salon arka planı korunur.
 - **Profil ekranı** (`src/ui/ProfileView.ts`): tam ekran; solda canlı kimlik sütunu, sağda beş sekme:
   - OVERVIEW: kullanıcı adı, seviye ve XP, özet istatistik, aktif medeniyet, son maçlar.
-  - CIVILIZATIONS: dört eşit kart; sancak, simge, mimari, renkler ve karakter dizisi; hover, ışıma ve paralaks.
+  - CIVILIZATIONS: solda dört medeniyet amblemi; bir ambleme tıklayınca sağda o medeniyetin ordu tablosu açılır (arka plansız sancak, simge, mimari, renkler, altı asker ve Select butonu).
   - AVATARS: yalnızca seçili medeniyetin avatarları.
   - CUSTOMIZATION: taş seti, tahta, arka plan, profil çerçevesi, unvan.
   - STATISTICS: sekiz istatistik ve maç geçmişi tablosu.
@@ -142,6 +142,8 @@ Ses dosyası yoksa efektler Web Audio ile üretilir; müzik yalnızca `sounds/mu
   - XP: zafer 100, beraberlik 50, yenilgi 25; şah matla kazanınca +25.
   - Zorluk çarpanı: Kolay ×1, Normal ×1,25, Zor ×1,5.
   - Seviye eşikleri: 100, 300, 600, 1000… XP.
+- **Kullanıcı adları:** Cormorant yazı tipiyle yazıldığı gibi gösterilir (büyük harfe çevrilmez), böylece İ/i ve I/ı doğru kalır.
+- **Rütbe nişanları** (`src/ui/ranks.ts`): her unvanın kendine özgü SVG nişanı vardır: biçim (yuvarlak, kalkan, altıgen, yıldız), metal (demir, bronz, gümüş, titanyum, altın), satranç amblemi (piyon → taç), rütbe noktaları ve üst rütbelerde defne.
 - **Kozmetik katalog** (`src/profile/catalog.ts`): avatarlar (medeniyet başına 3), taş setleri, tahtalar, arka planlar, profil çerçeveleri ve unvanlar tek yerde tanımlıdır. Çerçeve ve unvanlar seviyeyle açılır. Yeni bir öğe eklemek için bir kayıt (ve görseli/CSS sınıfı) eklemek yeterlidir.
 - **Medeniyet renkleri** (arayüz vurguları):
   - Türks: koyu kırmızı ve beyaz.

@@ -57,12 +57,15 @@ try {
   check('identity banner and profile picture do not overlap', overlap <= 0, `${overlap}px`);
   await page.fill('#profile-username', 'Commander Ada');
   await page.click('[data-act="step-next"]');
-  check('step 2 shows exactly 4 equal civilization cards', await page.evaluate(() => {
-    const cards = [...document.querySelectorAll('.civ-select')];
+  check('step 2 lists exactly 4 equal civilization emblems', await page.evaluate(() => {
+    const cards = [...document.querySelectorAll('.civ-tab')];
     const sizes = new Set(cards.map((c) => `${c.offsetWidth}x${c.offsetHeight}`));
     const inside = cards.every((c) => c.getBoundingClientRect().right <= innerWidth && c.getBoundingClientRect().left >= 0);
     return cards.length === 4 && sizes.size === 1 && inside;
   }));
+  await page.click('[data-civ-open="japanese"]');
+  const army = await page.evaluate(() => ({ civ: document.querySelector('.civ-detail').dataset.civ, soldiers: document.querySelectorAll('.civ-detail .soldier img').length, bannerBg: !!document.querySelector('.civ-detail .cs-scene, .civ-detail [style*="background-image"]') }));
+  check('clicking an emblem opens its army table (6 soldiers, plain banner)', army.civ === 'japanese' && army.soldiers === 6 && !army.bannerBg, JSON.stringify(army));
   await page.click('[data-civ-pick="japanese"]');
   await page.click('[data-act="step-next"]');
   check('step 3 lists avatars of the chosen civilization', /Avatars of Japan/.test(await page.locator('.profile-content').textContent()));
@@ -108,6 +111,7 @@ try {
   check('only the Celestial Throne Hall background is offered', JSON.stringify(cust.backgrounds) === '["celestial-hall"]', JSON.stringify(cust.backgrounds));
   check('all 8 ranks have their own distinct insignia', cust.ranks.length === 8 && new Set(cust.ranks).size === 8, `${new Set(cust.ranks).size}/8 distinct`);
   await page.click('[data-tab="civilizations"]');
+  await page.click('[data-civ-open="egyptian"]');
   await page.click('[data-civ-pick="egyptian"]');
   check('unsaved changes are flagged', /Unsaved/.test(await page.locator('[data-role="dirty"]').textContent()));
   await page.click('[data-act="cancel"]');
@@ -117,6 +121,7 @@ try {
   check('cancel discards the change', (await page.locator('.civ-panel-name').textContent()) === 'Japan');
   await page.click('[data-act="profile"]');
   await page.click('[data-tab="civilizations"]');
+  await page.click('[data-civ-open="egyptian"]');
   await page.click('[data-civ-pick="egyptian"]');
   await page.click('[data-tab="overview"]');
   await page.fill('#profile-username', 'Ada of Thebes');

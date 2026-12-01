@@ -50,8 +50,6 @@ export class ProfileView {
     this.el = h('section', `profile-screen ${this.mode === 'onboarding' ? 'is-onboarding' : ''}`);
     this.el.addEventListener('click', (e) => void this.onClick(e));
     this.el.addEventListener('input', (e) => this.onInput(e));
-    this.el.addEventListener('pointermove', (e) => this.onParallax(e));
-    this.el.addEventListener('pointerleave', () => this.el.querySelectorAll<HTMLElement>('.civ-select').forEach((c) => c.style.removeProperty('--mx')), true);
     this.paint();
     return this.el;
   }
@@ -200,32 +198,53 @@ export class ProfileView {
       </div>`;
   }
 
+  /** Which civilization's army table is expanded (defaults to the chosen one). */
+  private civOpen: CivilizationId | null = null;
+
+  /**
+   * Compact civilization picker: emblems in a column on the left; clicking one
+   * opens its army table to the right (banner on a plain field, facts, the six
+   * soldiers) with a single "Select" action.
+   */
   private civsHTML(): string {
-    const cards = civilizations
+    const open = this.civOpen ?? this.draft.civ;
+    const list = civilizations
       .all()
-      .map((c, i) => {
-        const sel = c.id === this.draft.civ;
-        const scene = assets.civImage(c.id, 'scene');
-        const cloth = assets.civImage(c.id, 'cloth') ?? assets.civImage(c.id, 'banner');
-        return `<button class="civ-select ${sel ? 'selected' : ''}" data-civ-pick="${c.id}" aria-pressed="${sel}" style="${civStyle(c.id)};--i:${i}">
-          <span class="cs-scene" style="${scene ? `background-image:url('${new URL(scene, document.baseURI).href}')` : ''}"></span>
-          <span class="cs-glow"></span>
-          ${cloth ? `<img class="cs-banner" src="${cloth}" alt="" draggable="false">` : ''}
-          <span class="cs-body">
-            <span class="cs-name">${esc(t(c.nameKey))}</span>
-            <span class="cs-tag">${esc(t(`${c.nameKey}.tag`))}</span>
-            <span class="cs-facts">
-              <span><em>${esc(t('profile.symbol'))}</em>${esc(t(`${c.nameKey}.symbol`))}</span>
-              <span><em>${esc(t('profile.architecture'))}</em>${esc(t(`${c.nameKey}.arch`))}</span>
-              <span><em>${esc(t('profile.colors'))}</em>${esc(t(`${c.nameKey}.colors`))}</span>
-            </span>
-            <span class="cs-court" aria-label="${esc(t('profile.characters'))}">${PIECES.map((p) => `<img src="${assets.portrait(c.id, p)}" alt="${esc(t(`piece.${p}`))}" title="${esc(t(`piece.${p}`))}">`).join('')}</span>
-          </span>
-          <span class="cs-check">${icon('check')}</span>
+      .map((c) => {
+        const chosen = c.id === this.draft.civ;
+        return `<button class="civ-tab ${c.id === open ? 'open' : ''} ${chosen ? 'chosen' : ''}" data-civ-open="${c.id}" aria-expanded="${c.id === open}" style="${civStyle(c.id)}">
+          <img class="civ-tab-emblem" src="${assets.civImage(c.id, 'emblem') ?? ''}" alt="">
+          <span class="civ-tab-name">${esc(t(c.nameKey))}</span>
+          ${chosen ? `<span class="civ-tab-check" title="${esc(t('profile.selected'))}">${icon('check')}</span>` : ''}
         </button>`;
       })
       .join('');
-    return `<p class="note">${icon('shield')}<span>${esc(t('profile.cosmeticNote'))}</span></p><div class="civ-select-grid">${cards}</div>`;
+    const c = civilizations.get(open);
+    const chosen = open === this.draft.civ;
+    const cloth = assets.civImage(c.id, 'cloth') ?? assets.civImage(c.id, 'banner');
+    const army = PIECES.map(
+      (p) => `<figure class="soldier"><span class="soldier-img"><img src="${assets.portrait(c.id, p)}" alt=""></span><figcaption>${esc(t(`piece.${p}`))}</figcaption></figure>`,
+    ).join('');
+    return `
+      <p class="note">${icon('shield')}<span>${esc(t('profile.cosmeticNote'))}</span></p>
+      <div class="civ-picker">
+        <div class="civ-tabs" role="tablist" aria-orientation="vertical">${list}</div>
+        <div class="civ-detail" style="${civStyle(c.id)}" data-civ="${c.id}">
+          ${cloth ? `<img class="civ-detail-banner" src="${cloth}" alt="" draggable="false">` : ''}
+          <div class="civ-detail-body">
+            <h3 class="civ-detail-name">${esc(t(c.nameKey))}</h3>
+            <p class="civ-detail-tag">${esc(t(`${c.nameKey}.tag`))}</p>
+            <dl class="civ-facts">
+              <div><dt>${esc(t('profile.symbol'))}</dt><dd>${esc(t(`${c.nameKey}.symbol`))}</dd></div>
+              <div><dt>${esc(t('profile.architecture'))}</dt><dd>${esc(t(`${c.nameKey}.arch`))}</dd></div>
+              <div><dt>${esc(t('profile.colors'))}</dt><dd>${esc(t(`${c.nameKey}.colors`))}</dd></div>
+            </dl>
+            <div class="field-label">${esc(t('profile.characters'))}</div>
+            <div class="army">${army}</div>
+            ${chosen ? `<span class="civ-chosen">${icon('check')}${esc(t('profile.selected'))}</span>` : btn(t('profile.select'), { icon: 'check', variant: 'primary', attrs: `data-civ-pick="${c.id}"` })}
+          </div>
+        </div>
+      </div>`;
   }
 
   private avatarsHTML(): string {
@@ -371,7 +390,7 @@ export class ProfileView {
 
   private async onClick(e: Event): Promise<void> {
     const target = e.target as HTMLElement;
-    const el = target.closest<HTMLElement>('[data-tab],[data-civ-pick],[data-avatar],[data-piece-set],[data-board],[data-bg],[data-frame],[data-title-pick],[data-act]');
+    const el = target.closest<HTMLElement>('[data-tab],[data-civ-open],[data-civ-pick],[data-avatar],[data-piece-set],[data-board],[data-bg],[data-frame],[data-title-pick],[data-act]');
     if (!el || (el as HTMLButtonElement).disabled) return;
     const ds = el.dataset;
     if (ds.tab) {
@@ -383,7 +402,15 @@ export class ProfileView {
       this.paintContent();
       return;
     }
-    if (ds.civPick) return this.setDraft({ civ: ds.civPick as CivilizationId });
+    if (ds.civOpen) {
+      this.civOpen = ds.civOpen as CivilizationId;
+      this.paintContent();
+      return;
+    }
+    if (ds.civPick) {
+      this.civOpen = ds.civPick as CivilizationId;
+      return this.setDraft({ civ: ds.civPick as CivilizationId });
+    }
     if (ds.avatar !== undefined) return this.setDraft({ avatarId: ds.avatar || null });
     if (ds.pieceSet) return this.setDraft({ pieceSetId: ds.pieceSet });
     if (ds.board) return this.setDraft({ boardId: ds.board });
@@ -430,14 +457,5 @@ export class ProfileView {
         this.deps.exit();
         return;
     }
-  }
-
-  /** Gentle parallax on civilization cards: the scene drifts against the pointer. */
-  private onParallax(e: PointerEvent): void {
-    const card = (e.target as HTMLElement).closest<HTMLElement>('.civ-select');
-    if (!card) return;
-    const r = card.getBoundingClientRect();
-    card.style.setProperty('--mx', ((e.clientX - r.left) / r.width - 0.5).toFixed(3));
-    card.style.setProperty('--my', ((e.clientY - r.top) / r.height - 0.5).toFixed(3));
   }
 }
