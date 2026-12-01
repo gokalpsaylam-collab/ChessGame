@@ -227,7 +227,8 @@ try {
     const clipped = [...document.querySelectorAll('.civ-name, .civ-tag, .army-head h3, .seg-title')].filter((e) => e.scrollWidth > e.clientWidth + 1).length;
     return { minW: Math.round(Math.min(...cards.map((r) => r.width))), cols, rows, clipped };
   });
-  check('setup: civilization cards form readable 2×2 grids (no collapse, no clipped text)', setupLayout.minW >= 150 && setupLayout.cols === 2 && setupLayout.rows === 2 && setupLayout.clipped === 0, JSON.stringify(setupLayout));
+  check('setup: civilizations listed one under another (no collapse, no clipped text)', setupLayout.minW >= 200 && setupLayout.cols === 1 && setupLayout.rows === 4 && setupLayout.clipped === 0, JSON.stringify(setupLayout));
+  check('setup: side and difficulty are two separate cards', (await page.locator('.setup-options > .option-group').count()) === 2);
   check('selected civ is highlighted', await page.locator('.civ-card.selected[data-group="playerCiv"][data-civ="egyptian"]').isVisible());
   await page.waitForTimeout(900);
   await page.screenshot({ path: `${OUT}/02-setup.png` });

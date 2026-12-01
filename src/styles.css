@@ -1403,3 +1403,24 @@ body::before { opacity: 0.03; }
 .active-civ { align-items: stretch; }
 .ov-stats, .stat-grid { grid-template-columns: repeat(4, minmax(0, 1fr)) !important; }
 @media (max-width: 760px) { .ov-stats, .stat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; } }
+
+/* ── v3.1 · setup: civilizations as a vertical list; side and difficulty as two separate cards ── */
+.setup-armies .civ-cards { grid-template-columns: minmax(0, 1fr); gap: var(--s-2); }
+.setup-armies .civ-card { padding: var(--s-2) var(--s-3); column-gap: var(--s-3); }
+.setup-armies .civ-portrait { width: 52px; }
+.setup-armies .civ-check { top: 50%; right: var(--s-3); transform: translateY(-50%) scale(0.6); }
+.setup-armies .civ-card.selected .civ-check { transform: translateY(-50%); }
+.setup-armies .civ-card { padding-right: calc(var(--s-3) + 28px); }
+/* two distinct option cards instead of one shared panel */
+.setup-options.panel { background: none; box-shadow: none; padding: 0; backdrop-filter: none; gap: var(--s-4); }
+.setup-options.panel::before, .setup-options.panel::after { content: none; }
+.setup-options .option-group { padding: var(--s-4); border-radius: var(--r-md); background: linear-gradient(180deg, var(--surface-2), var(--surface-1)); box-shadow: var(--shadow-panel), var(--bevel), inset 0 0 0 1px var(--line); }
+.setup-options .option-group .ornate-heading { justify-content: flex-start; gap: var(--s-2); padding-bottom: var(--s-3); margin-bottom: var(--s-3); border-bottom: 1px solid var(--line); font: 600 var(--fs-md)/1.2 var(--f-ui); letter-spacing: var(--ls-ui); color: var(--silver-100); }
+.setup-options .option-group .ornate-heading::before, .setup-options .option-group .ornate-heading::after { content: none; }
+.setup-options .option-group .ornate-heading .icon { color: var(--titanium-300); font-size: 18px; }
+@media (max-width: 600px) {
+  .setup-armies .civ-cards { grid-template-columns: minmax(0, 1fr); }
+  .setup-armies .civ-card { grid-template-columns: auto minmax(0, 1fr); justify-items: start; text-align: left; padding: var(--s-2) calc(var(--s-3) + 28px) var(--s-2) var(--s-3); }
+  .setup-armies .civ-portrait { grid-row: 1 / span 2; width: 48px; }
+  .setup-armies .civ-name, .setup-armies .civ-tag { text-align: left; justify-self: start; }
+}
