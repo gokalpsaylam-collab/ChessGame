@@ -42,14 +42,14 @@ export function sceneVar(civ: CivilizationId): string {
   return url ? `--scene:url('${new URL(url, document.baseURI).href}')` : '';
 }
 
-/** A banner physically hung in the hall: wall shadow, rippling cloth and moving fold shading. */
+/** A banner (its own rod included in the artwork) with a soft cast shadow, gentle sway and moving fold shading. */
 export function hangingBanner(civ: CivilizationId, i: number): string {
   const url = assets.civImage(civ, 'cloth') ?? assets.civImage(civ, 'banner');
   if (!url) return `<div class="banner-hang"><span class="crest-banner banner-fallback"></span></div>`;
   const abs = new URL(url, document.baseURI).href;
   return `<div class="banner-hang" style="--cloth:url('${abs}')">
       <img class="banner-shadow" src="${url}" alt="" draggable="false">
-      <img class="crest-banner" src="${url}" alt="" draggable="false" style="filter:url(#cloth-wave-${i})">
+      <img class="crest-banner" src="${url}" alt="" draggable="false" style="--i:${i}">
       <span class="banner-folds"></span>
     </div>`;
 }
@@ -57,21 +57,6 @@ export function hangingBanner(civ: CivilizationId, i: number): string {
 export function bannerImg(civ: CivilizationId, cls: string): string {
   const url = assets.civImage(civ, 'banner');
   return url ? `<img class="${cls}" src="${url}" alt="" draggable="false">` : `<span class="${cls} banner-fallback"></span>`;
-}
-
-/** One animated displacement filter per banner so each cloth ripples on its own. */
-export function clothFilters(): string {
-  return `<svg class="svg-defs" width="0" height="0" aria-hidden="true">${civilizations
-    .all()
-    .map(
-      (_, i) => `<filter id="cloth-wave-${i}" x="-8%" y="-4%" width="116%" height="108%" color-interpolation-filters="sRGB">
-        <feTurbulence type="turbulence" baseFrequency="0.011 0.005" numOctaves="2" seed="${i * 7 + 3}" result="t">
-          <animate attributeName="baseFrequency" dur="${7 + i * 1.3}s" values="0.011 0.005;0.015 0.007;0.011 0.005" repeatCount="indefinite"/>
-        </feTurbulence>
-        <feDisplacementMap in="SourceGraphic" in2="t" scale="6" xChannelSelector="R" yChannelSelector="G"/>
-      </filter>`,
-    )
-    .join('')}</svg>`;
 }
 
 export function heading(text: string, tag: 'h2' | 'h3' = 'h3'): string {

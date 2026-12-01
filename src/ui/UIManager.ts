@@ -15,7 +15,7 @@ import { audio } from '../audio/AudioManager';
 import { settings } from '../settings/SettingsManager';
 import { t } from '../i18n/i18n';
 import { icon, type IconName } from './icons';
-import { h, esc, btn, iconBtn, sceneVar, hangingBanner, bannerImg, clothFilters, heading, isDesktopShell, identity, civStyle } from './kit';
+import { h, esc, btn, iconBtn, sceneVar, hangingBanner, bannerImg, heading, isDesktopShell, identity, civStyle } from './kit';
 import { ProfileView, type ProfileTab } from './ProfileView';
 import { profiles, cleanUsername, type MatchSummary } from '../profile/ProfileStore';
 import { AVATARS, BOARDS, TITLES, findById } from '../profile/catalog';
@@ -181,7 +181,7 @@ export class UIManager {
           </nav>
         </div>
         <aside class="civ-panel" style="${civStyle(p.civ)}" aria-label="${esc(t('menu.activeCiv'))}">
-          <div class="civ-panel-banner"><span class="chain"></span><span class="chain r"></span><div class="banner-rod"></div>${hangingBanner(p.civ, civIndex)}</div>
+          <div class="civ-panel-banner">${hangingBanner(p.civ, civIndex)}</div>
           <div class="civ-panel-info">
             <span class="field-label">${esc(t('menu.activeCiv'))}</span>
             <span class="civ-panel-name">${esc(t(civ.nameKey))}</span>
@@ -191,8 +191,7 @@ export class UIManager {
           </div>
         </aside>
       </div>
-      <footer class="menu-footer">${esc(t('menu.version'))}</footer>
-      ${clothFilters()}`;
+      <footer class="menu-footer">${esc(t('menu.version'))}</footer>`;
     el.addEventListener('click', (e) => {
       const act = (e.target as HTMLElement).closest<HTMLElement>('[data-act]')?.dataset.act;
       if (act === 'play') this.show('setup');

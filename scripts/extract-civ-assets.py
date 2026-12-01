@@ -72,9 +72,11 @@ def main():
             c = c.filter(ImageFilter.UnsharpMask(radius=2.2, percent=70, threshold=2))
             c.save(f'{OUT}/{civ}/{piece}.webp', 'WEBP', quality=86, method=6)
         # banner: 142x212 source -> 568x848 (4x); CLOTH polygons are traced at 2x
+        # (skipped when hand-made banner art exists – see scripts/build-banners.py)
+        hand = os.path.exists(os.path.join(ROOT, 'art', 'banners', f'{civ}.webp'))
         big = upscale_banner(im.crop((58, top + 2, 200, top + 214)), model)
         big = big.filter(ImageFilter.UnsharpMask(radius=1.4, percent=45, threshold=2))
-        big.resize((284, 424), Image.LANCZOS).save(f'{OUT}/{civ}/banner.webp', 'WEBP', quality=90, method=6)
+        if not hand: big.resize((284, 424), Image.LANCZOS).save(f'{OUT}/{civ}/banner.webp', 'WEBP', quality=90, method=6)
         poly = [(x * 2, y * 2) for x, y in CLOTH[civ]]
         mask = Image.new('L', big.size, 0)
         ImageDraw.Draw(mask).polygon(poly, fill=255)
@@ -84,8 +86,8 @@ def main():
         xs = [x for x, _ in poly]
         ys = [y for _, y in poly]
         cloth = cloth.crop((min(xs) - 3, min(ys), max(xs) + 3, max(ys) + 3)).resize(CLOTH_SIZE, Image.LANCZOS)
-        cloth.save(f'{OUT}/{civ}/banner-cloth.webp', 'WEBP', quality=90, method=6)
-        cloth.convert('RGB').crop(EMBLEM[civ]).resize((256, 256), Image.LANCZOS).save(f'{OUT}/{civ}/emblem.webp', 'WEBP', quality=90, method=6)
+        if not hand: cloth.save(f'{OUT}/{civ}/banner-cloth.webp', 'WEBP', quality=90, method=6)
+        if not hand: cloth.convert('RGB').crop(EMBLEM[civ]).resize((256, 256), Image.LANCZOS).save(f'{OUT}/{civ}/emblem.webp', 'WEBP', quality=90, method=6)
         scene = im.crop((310, top, 1774, top + 176))
         scene.save(f'{OUT}/{civ}/scene.webp', 'WEBP', quality=72, method=6)
     print('civilization assets written to', OUT)

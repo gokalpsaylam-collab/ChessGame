@@ -274,7 +274,7 @@ h2.ornate-heading { font-size: clamp(24px, 3.4vw, 34px); letter-spacing: 0.14em;
 .menu-crest::after { content: ''; position: absolute; left: 50%; top: 50%; width: 70%; aspect-ratio: 1; transform: translate(-50%, -50%); background: radial-gradient(circle, rgba(224, 188, 104, 0.12), transparent 65%); pointer-events: none; }
 .crest-item { margin: 0; display: flex; flex-direction: column; align-items: center; gap: 12px; position: relative; z-index: 1; animation: bob 6s var(--ease-io) infinite; animation-delay: calc(var(--i) * -1.4s); }
 /* every banner identical in size, light and position – no civilization is favoured */
-.banner-hang { position: relative; width: 100%; aspect-ratio: 240 / 384; transform-origin: 50% 0; animation: sway 7s var(--ease-io) infinite; animation-delay: calc(var(--i) * -1.7s); }
+.banner-hang { position: relative; width: 100%; aspect-ratio: 600 / 960; transform-origin: 50% 0; animation: sway 7s var(--ease-io) infinite; animation-delay: calc(var(--i) * -1.7s); }
 .crest-banner { position: relative; display: block; width: 100%; height: 100%; object-fit: contain; z-index: 1; }
 /* cast shadow on the wall behind: offset away from the window light, softened */
 .banner-shadow { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; filter: brightness(0) blur(7px); opacity: 0.6; transform: translate(16px, 22px) skewX(-3deg); z-index: 0; }
@@ -317,7 +317,7 @@ h2.ornate-heading { font-size: clamp(24px, 3.4vw, 34px); letter-spacing: 0.14em;
 .civ-card > * { position: relative; z-index: 1; }
 .civ-card > .civ-scene { position: absolute; inset: -6px; z-index: 0; background: linear-gradient(180deg, rgba(8, 9, 11, 0.1), rgba(8, 9, 11, 0.45) 45%, rgba(8, 9, 11, 0.94) 80%), var(--scene, none) right 40% / auto 135% no-repeat; filter: blur(1.5px) saturate(1.05); transition: transform var(--t-slow) var(--ease-out); }
 .civ-card:hover > .civ-scene, .civ-card.selected > .civ-scene { transform: scale(1.06); }
-.civ-card > .civ-flag { position: absolute; top: -2px; left: 10px; width: 30px; aspect-ratio: 284 / 424; border-radius: 1px; filter: drop-shadow(0 4px 6px rgba(0, 0, 0, 0.7)); }
+.civ-card > .civ-flag { position: absolute; top: -2px; left: 10px; width: 30px; aspect-ratio: 600 / 960; border-radius: 1px; filter: drop-shadow(0 4px 6px rgba(0, 0, 0, 0.7)); }
 .civ-portrait { width: 108px; }
 .civ-name { font: 700 16px/1.1 var(--f-display); letter-spacing: 0.12em; text-transform: uppercase; margin-top: 6px; color: var(--white); }
 .civ-tag { font: 500 12px/1.2 var(--f-ui); letter-spacing: 0.1em; text-transform: uppercase; color: var(--text-dim); text-align: center; }
@@ -994,7 +994,7 @@ h2.ornate-heading { font-weight: 700; letter-spacing: 0.16em; }
 .civ-detail { display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: 20px; padding: 18px; border-radius: 6px; min-width: 0;
   background: rgba(22, 25, 30, 0.6); box-shadow: inset 0 0 0 1px rgba(198, 203, 210, 0.12), var(--bevel); animation: civ-open 320ms var(--ease-out); }
 @keyframes civ-open { from { opacity: 0; transform: translateX(-10px); } }
-.civ-detail-banner { width: 100%; aspect-ratio: 480 / 816; object-fit: contain; filter: drop-shadow(0 8px 12px rgba(0, 0, 0, 0.55)); }
+.civ-detail-banner { width: 100%; aspect-ratio: 600 / 960; object-fit: contain; filter: drop-shadow(0 8px 12px rgba(0, 0, 0, 0.55)); }
 .civ-detail-body { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
 .civ-detail-name { margin: 0; font: 800 26px/1 var(--f-display); letter-spacing: 0.1em; text-transform: uppercase; }
 .civ-detail-tag { margin: 0; font: 400 15px/1.4 var(--f-body); color: var(--silver-200); }
@@ -1460,3 +1460,9 @@ body[data-screen="game"] .hall::after { background: rgba(12, 13, 16, 0.74); }
 }
 .mv { justify-self: start; }
 .cap-icons img { width: 24px; height: 24px; }
+
+/* v4.1 – banner art includes its own rod: no drawn rod/chains, no cloth ripple filter */
+.civ-panel-banner { padding-top: 0; }
+.civ-panel-banner .banner-rod, .civ-panel-banner .chain { display: none; }
+.banner-hang { animation-duration: 9s; }
+@keyframes sway { 0%, 100% { rotate: -0.4deg; } 50% { rotate: 0.4deg; } }

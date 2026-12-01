@@ -52,7 +52,7 @@ Stockfish GPL-3.0 olduğu için proje de **GPL-3.0-or-later** ile lisanslanmış
   - cilalı mermer zeminde gezinen yansıma,
   - önde farklı hızlarda süzülen iki sis katmanı.
   Fare ile hafif paralaks ve yavaş bir kamera kayması vardır. Oyun ekranlarında önceden bulanıklaştırılmış, karartılmış sürüm (`throne-hall-soft.webp`) kullanılır ve animasyonlar durur. Resim yüklenemezse SVG ile çizilmiş salon yedek olarak devreye girer.
-- **Sancaklar:** dört medeniyetin kumaşı referans görselden arka plansız kesilmiştir (`banner-cloth.webp`). Altın bir çubuğa ve tavana uzanan zincirlere asılıdırlar; SVG yer değiştirme filtresiyle kumaş dalgalanması, hareketli kıvrım gölgeleri ve duvara düşen gölgeleri vardır.
+- **Sancaklar:** dört medeniyetin elle hazırlanmış sancak görselleri `art/banners/<civ>.webp` içindedir (şeffaf arka plan, çubuk dahil). `python3 -I scripts/build-banners.py` bunlardan aynı tuvale (600×960) oturan `banner-cloth.webp`, küçük `banner.webp` ve sembolden kırpılan `emblem.webp` dosyalarını üretir. Sancaklar hafifçe salınır, kıvrım gölgeleri ve duvara düşen gölgeleri vardır. Referans sayfadan kesilen eski sancaklar artık kullanılmıyor.
 - **Logo:** kabartmalı, cilalı çelik yüz, kademeli derinlik gölgesi, ince kenar yansıması ve yavaş bir parlama geçişi.
 - **Butonlar:** tüm butonlar mat, kabartmalı metal plakalardır: `primary` eskitilmiş altın, `secondary` gunmetal, `ghost` koyu gunmetal; ikon butonları da gunmetal. Oyma yazı, kalın bevel, parlama yok; üzerine gelince hafifçe yükselir, basınca çöker.
 - **Ana menü:** Portreler büyük, sıcak kenar ışıklı ve rol rozetsizdir; altlarında gravürlü isim plakaları vardır. Salonda pencereden düşen sıcak ana ışık, titreşen mangal ışığı ve yan pencerelerden soğuk bir kenar ışığı bulunur; paralaks hafiftir.
