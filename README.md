@@ -32,7 +32,8 @@ Stockfish GPL-3.0 olduğu için proje de **GPL-3.0-or-later** ile lisanslanmış
 - **Taht salonu:** arka plan, katmanlı SVG olarak çizilmiş tarihi bir hükümdarlık salonudur (`src/ui/hall.ts`): taş duvar ve kasetli tavan, kemerli pencerelerden süzülen ışık huzmeleri, taht ve mangallar, mermer zemin ve halı, önde dev sütunlar ve kadife perdeler. Katmanlar farklı hızlarda hareket ederek fare ile paralaks, kendiliğinden de yavaş bir kamera kayması oluşturur. Ana menü dışındaki ekranlarda salon karartılır ve hareketsiz kalır.
 - **Sancaklar:** dört medeniyetin kumaşı referans görselden arka plansız kesilmiştir (`banner-cloth.webp`). Altın bir çubuğa ve tavana uzanan zincirlere asılıdırlar; SVG yer değiştirme filtresiyle kumaş dalgalanması, hareketli kıvrım gölgeleri ve duvara düşen gölgeleri vardır.
 - **Logo:** kabartmalı, cilalı çelik yüz, kademeli derinlik gölgesi, ince kenar yansıması ve yavaş bir parlama geçişi.
-- **Ana menü:** Play ve Settings mat, kabartmalı metal plakalardır (eskitilmiş altın ve gunmetal, oyma yazı, kalın bevel, parlama yok). Portreler büyük, sıcak kenar ışıklı ve rol rozetsizdir; altlarında gravürlü isim plakaları vardır. Salonda pencereden düşen sıcak ana ışık, titreşen mangal ışığı ve yan pencerelerden soğuk bir kenar ışığı bulunur; paralaks hafiftir.
+- **Butonlar:** tüm butonlar mat, kabartmalı metal plakalardır: `primary` eskitilmiş altın, `secondary` gunmetal, `ghost` koyu gunmetal; ikon butonları da gunmetal. Oyma yazı, kalın bevel, parlama yok; üzerine gelince hafifçe yükselir, basınca çöker.
+- **Ana menü:** Portreler büyük, sıcak kenar ışıklı ve rol rozetsizdir; altlarında gravürlü isim plakaları vardır. Salonda pencereden düşen sıcak ana ışık, titreşen mangal ışığı ve yan pencerelerden soğuk bir kenar ışığı bulunur; paralaks hafiftir.
 - **Dil:** arayüz İngilizce sabittir; i18n katmanı (`src/i18n/`) ileride başka diller için korunmuştur.
 
 ## Kurulum ve çalıştırma

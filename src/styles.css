@@ -761,26 +761,28 @@ h2.ornate-heading { font-weight: 700; letter-spacing: 0.16em; }
   background: var(--brushed), var(--mat-steel); border-radius: 2px; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.6), var(--bevel), 0 6px 12px rgba(0, 0, 0, 0.45);
   text-shadow: 0 -1px 0 rgba(0, 0, 0, 0.7), 0 1px 0 rgba(255, 255, 255, 0.08); }
 
-/* ── matte, embossed metal buttons (Play = antique gold plate, Settings = gunmetal plate) ── */
-.menu-nav .btn { padding: 2px; transition: transform var(--t-fast) var(--ease-out), filter var(--t-fast), box-shadow var(--t-fast); filter: drop-shadow(0 6px 10px rgba(0, 0, 0, 0.45)); }
-.menu-nav .btn-face { padding: 18px 30px; font-size: 18px; letter-spacing: 0.2em; clip-path: polygon(9px 0, calc(100% - 9px) 0, 100% 9px, 100% calc(100% - 9px), calc(100% - 9px) 100%, 9px 100%, 0 calc(100% - 9px), 0 9px); }
-.menu-nav .btn-face::after { display: none; } /* matte: no glossy sweep */
-.menu-nav .btn:hover { transform: translateY(-1px); filter: drop-shadow(0 9px 14px rgba(0, 0, 0, 0.5)) brightness(1.06); }
-.menu-nav .btn:active { transform: translateY(1px); filter: drop-shadow(0 3px 5px rgba(0, 0, 0, 0.45)) brightness(0.97); }
-.menu-nav .btn-primary { background: linear-gradient(160deg, #cbb17f, #7a6033 50%, #4a3919); }
-.menu-nav .btn-primary .btn-face {
+/* ── matte, embossed metal buttons for the whole UI:
+      primary = antique gold plate, secondary = gunmetal plate, ghost = dark gunmetal plate ── */
+.btn { padding: 2px; transition: transform var(--t-fast) var(--ease-out), filter var(--t-fast), box-shadow var(--t-fast); filter: drop-shadow(0 6px 10px rgba(0, 0, 0, 0.45)); }
+.btn-face { clip-path: polygon(9px 0, calc(100% - 9px) 0, 100% 9px, 100% calc(100% - 9px), calc(100% - 9px) 100%, 9px 100%, 0 calc(100% - 9px), 0 9px); }
+.menu-nav .btn-face { padding: 18px 30px; font-size: 18px; letter-spacing: 0.2em; }
+.btn-face::after { display: none; } /* matte: no glossy sweep */
+.btn:hover, .icon-btn:hover { transform: translateY(-1px); filter: drop-shadow(0 9px 14px rgba(0, 0, 0, 0.5)) brightness(1.06); }
+.btn:active, .icon-btn:active { transform: translateY(1px); filter: drop-shadow(0 3px 5px rgba(0, 0, 0, 0.45)) brightness(0.97); }
+.btn-primary { background: linear-gradient(160deg, #cbb17f, #7a6033 50%, #4a3919); }
+.btn-primary .btn-face {
   background: var(--noise), radial-gradient(120% 140% at 30% 0%, rgba(255, 232, 186, 0.16), transparent 60%), linear-gradient(180deg, #826839 0%, #6b552f 50%, #594526 100%);
   background-size: 180px, auto, auto; background-blend-mode: soft-light, normal, normal;
   color: #1e1608; text-shadow: 0 1px 0 rgba(236, 214, 165, 0.4), 0 -1px 0 rgba(40, 28, 8, 0.45);
   box-shadow: inset 2px 2px 0 rgba(255, 238, 200, 0.22), inset -2px -2px 0 rgba(40, 28, 8, 0.45), inset 0 0 0 4px rgba(0, 0, 0, 0.06), inset 0 0 22px rgba(40, 28, 8, 0.22); }
-.menu-nav .btn-secondary { background: linear-gradient(160deg, #9aa1aa, #4a5159 50%, #2e333a); }
-.menu-nav .btn-secondary .btn-face {
+.btn-secondary { background: linear-gradient(160deg, #9aa1aa, #4a5159 50%, #2e333a); }
+.btn-secondary .btn-face {
   background: var(--noise), linear-gradient(180deg, #4d545d 0%, #40464e 50%, #363b42 100%);
   background-size: 180px, auto; background-blend-mode: soft-light, normal;
   color: #d3d8de; text-shadow: 0 -1px 0 rgba(0, 0, 0, 0.75), 0 1px 0 rgba(255, 255, 255, 0.1);
   box-shadow: inset 2px 2px 0 rgba(255, 255, 255, 0.1), inset -2px -2px 0 rgba(0, 0, 0, 0.45), inset 0 0 22px rgba(0, 0, 0, 0.22); }
-.menu-nav .btn .icon { filter: drop-shadow(0 1px 0 rgba(255, 255, 255, 0.15)); }
-.menu-nav .btn:focus-visible { background: var(--edge-gold); }
+.btn .icon { filter: drop-shadow(0 1px 0 rgba(255, 255, 255, 0.15)); }
+.btn:focus-visible { background: var(--edge-gold); }
 
 /* ── title block sits on a soft shadow pool, not a black void ── */
 .menu-main::before { inset: -80px -120px -70px -160px; background: radial-gradient(ellipse at 42% 48%, rgba(18, 14, 11, 0.78) 0%, rgba(18, 14, 11, 0.55) 40%, transparent 72%); }
@@ -790,3 +792,21 @@ h2.ornate-heading { font-weight: 700; letter-spacing: 0.16em; }
   .crest-item .medallion { max-width: 96px; }
   .crest-item figcaption { font-size: 10px; letter-spacing: 0.12em; padding: 5px 8px; }
 }
+
+/* ghost + icon buttons share the embossed plate, one step darker */
+.btn-ghost { background: linear-gradient(160deg, #858c95, #3f454d 50%, #262a30); opacity: 1; }
+.btn-ghost .btn-face {
+  background: var(--noise), linear-gradient(180deg, #3b4048 0%, #30353c 50%, #282c32 100%);
+  background-size: 180px, auto; background-blend-mode: soft-light, normal;
+  color: #c3c9d0; text-shadow: 0 -1px 0 rgba(0, 0, 0, 0.75), 0 1px 0 rgba(255, 255, 255, 0.08);
+  box-shadow: inset 2px 2px 0 rgba(255, 255, 255, 0.08), inset -2px -2px 0 rgba(0, 0, 0, 0.5), inset 0 0 20px rgba(0, 0, 0, 0.25); }
+.icon-btn { padding: 2px; background: linear-gradient(160deg, #9aa1aa, #4a5159 50%, #2e333a); transition: transform var(--t-fast) var(--ease-out), filter var(--t-fast); }
+.icon-btn .btn-face {
+  background: var(--noise), linear-gradient(180deg, #4d545d 0%, #40464e 50%, #363b42 100%);
+  background-size: 180px, auto; background-blend-mode: soft-light, normal; color: #d3d8de;
+  box-shadow: inset 2px 2px 0 rgba(255, 255, 255, 0.1), inset -2px -2px 0 rgba(0, 0, 0, 0.45); }
+.icon-btn .icon { filter: drop-shadow(0 -1px 0 rgba(0, 0, 0, 0.7)); }
+.icon-btn:focus-visible { background: var(--edge-gold); }
+/* small plates (HUD, draw claims) keep a thinner bevel */
+.btn-sm .btn-face { box-shadow: inset 1px 1px 0 rgba(255, 255, 255, 0.12), inset -1px -1px 0 rgba(0, 0, 0, 0.45); }
+.btn-primary.btn-sm .btn-face { box-shadow: inset 1px 1px 0 rgba(255, 238, 200, 0.22), inset -1px -1px 0 rgba(40, 28, 8, 0.45); }
