@@ -1,5 +1,5 @@
 /**
- * Board Controller – the 2D 8x8 board: squares, A–H / 1–8 coordinates,
+ * Board Controller – the 8x8 board, drawn as a tilted 2.5D slab: squares, A–H / 1–8 coordinates,
  * orientation (player's pieces always at the bottom), highlights and click
  * input. Move legality comes from a delegate; the board itself has no rules.
  */
@@ -21,7 +21,7 @@ export interface BoardTheme {
   dark: string;
 }
 
-export const DEFAULT_BOARD_THEME: BoardTheme = { id: 'default', light: '#c9ccd1', dark: '#4b5059' };
+export const DEFAULT_BOARD_THEME: BoardTheme = { id: 'default', light: '#aeb5bd', dark: '#1b1e23' };
 
 const FILES = 'abcdefgh';
 
@@ -38,18 +38,26 @@ export class BoardController {
   constructor() {
     this.root = document.createElement('div');
     this.root.className = 'board-frame';
+    // board-stage gives perspective; board-frame is the tilted (2.5D) slab.
     this.root.innerHTML = `
-      <div class="coords coords-files"></div>
-      <div class="coords coords-ranks"></div>
-      <div class="board">
-        <div class="squares"></div>
-        <div class="pieces-layer"></div>
+      <div class="board-stage">
+        <div class="board-plane">
+          <div class="frame-edge" aria-hidden="true"></div>
+          <div class="coords coords-files"></div>
+          <div class="coords coords-ranks"></div>
+          <div class="board">
+            <div class="squares"></div>
+            <div class="pieces-layer"></div>
+          </div>
+        </div>
       </div>`;
     this.squaresEl = this.root.querySelector('.squares')!;
     const layer = this.root.querySelector<HTMLElement>('.pieces-layer')!;
     this.pieces = new PieceController(layer, (sq) => this.cell(sq));
     this.buildSquares();
-    this.squaresEl.addEventListener('click', (e) => this.handleClick(e));
+    // Upright pieces overlap the square behind them, so clicks on a piece
+    // resolve to the piece's own square.
+    this.root.querySelector('.board')!.addEventListener('click', (e) => this.handleClick(e));
   }
 
   setDelegate(d: BoardDelegate): void {
@@ -109,7 +117,8 @@ export class BoardController {
   }
 
   private handleClick(e: Event): void {
-    const target = (e.target as HTMLElement).closest<HTMLElement>('.square');
+    const el = e.target as HTMLElement;
+    const target = el.closest<HTMLElement>('.piece') ?? el.closest<HTMLElement>('.square');
     if (!target || !this.delegate) return;
     const sq = target.dataset.square as Square;
 

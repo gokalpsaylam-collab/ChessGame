@@ -11,20 +11,12 @@ export interface Settings {
 
 const KEY = 'chess-civilizations.settings.v1';
 
-function defaultLanguage(): Lang {
-  try {
-    return navigator.language?.toLowerCase().startsWith('tr') ? 'tr' : 'en';
-  } catch {
-    return 'en';
-  }
-}
-
 export const DEFAULT_SETTINGS: Settings = {
   musicVolume: 0.4,
   sfxVolume: 0.7,
   showLegalMoves: true,
   animations: true,
-  language: defaultLanguage(),
+  language: 'en',
 };
 
 type Listener = (s: Settings) => void;

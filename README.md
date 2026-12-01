@@ -1,6 +1,6 @@
 # Chess Game – 2D Civilizations
 
-Medeniyet temalı, 2D, yapay zekâya karşı oynanan satranç oyunu (MVP v1.0).
+Medeniyet temalı, yapay zekâya karşı oynanan satranç oyunu (v1.1). Arayüz sinematik, koyu metalik, 2.5D bir strateji oyunu estetiğindedir; tüm arayüz metinleri İngilizcedir.
 Türk, Japon, Mısır ve Roma medeniyetleri yalnızca görsel farklılık sağlar; kurallar ve güç dengesi herkes için aynıdır.
 
 ## Teknoloji
@@ -13,6 +13,16 @@ Türk, Japon, Mısır ve Roma medeniyetleri yalnızca görsel farklılık sağla
 | Yedek yapay zekâ | Yerleşik alfa-beta araması (Stockfish yüklenemezse) | proje lisansı |
 
 Stockfish GPL-3.0 olduğu için proje de **GPL-3.0-or-later** ile lisanslanmıştır (bkz. `LICENSE`).
+
+## Görsel tasarım sistemi (v1.1)
+
+- **Materyaller:** obsidyen/antrasit paneller, fırçalanmış çelik, cilalı gümüş ve kontrollü altın kenarlar; tüm yüzeylerde ince film grenı ve vinyet. Renkler, materyaller, gölgeler ve hareket süreleri `src/styles.css` başındaki `:root` değişkenlerinde tanımlıdır.
+- **Tipografi:** Cinzel (başlıklar), Barlow Condensed (arayüz etiketleri), Barlow (gövde metni). Google Fonts'tan yüklenir; erişilemezse sistem yazı tiplerine düşer.
+- **Bileşenler:** pahlı metal butonlar (`primary` altın, `secondary` çelik, `ghost` obsidyen), altın köşeli paneller, süslemeli başlıklar, madalyon portreler, metal anahtar/kaydırıcılar. Hepsi `src/ui/UIManager.ts` içindeki küçük bileşen yardımcılarından üretilir.
+- **İkonlar:** `src/ui/icons.ts` – 24px ızgara, tek çizgi kalınlığı, `currentColor`.
+- **2.5D tahta:** tahta perspektifle eğik bir metal levhadır (kalınlık kenarı ve temas gölgesiyle). Taşlar kaide üzerinde kameraya dönük dik madalyonlardır; taşa tıklamak kendi karesini seçer.
+- **Animasyonlar:** ekran geçişleri, sıralı giriş, buton parlaması, taş zıplaması, alınan taşın çözülmesi, terfi parlaması, sinematik sonuç ekranı (letterbox + ışık huzmeleri) ve arka planda kıvılcımlar. Ayarlardaki "Animations" anahtarı ve `prefers-reduced-motion` hepsini kapatır.
+- **Dil:** arayüz İngilizce sabittir; i18n katmanı (`src/i18n/`) ileride başka diller için korunmuştur.
 
 ## Kurulum ve çalıştırma
 
@@ -63,7 +73,7 @@ Ekran görüntüleri `test-results/` klasörüne kaydedilir.
 - **Birim testleri: 30/30 başarılı**
   - Kurallar: başlangıç dizilişi, geçersiz hamlelerin reddedilmesi, sıra sistemi, taş alma, açmazdaki taş, şah tehdidi, kısa/uzun rok (şahtan, şahın içinden veya şaha rok yasağı; şah oynadıktan sonra hakkın kaybı), geçerken alma (yalnızca hemen ardından), dört taşa terfi, şah mat, pat, yetersiz materyal (K-K, K+F-K, K+A-K), üç konum tekrarı ve 50 hamle kuralı (yalnızca talep ile), beş konum tekrarı ve 75 hamle kuralı (otomatik), şah matın 75 hamle kuralına önceliği, 25 rastgele tam oyunda kararlılık.
   - Yapay zekâ: üç zorluk seviyesinde açılış, orta oyun, oyun sonu ve şah altındaki pozisyonlarda yalnızca geçerli hamle üretme; Zor ve Normal seviyede 1 hamlede matı bulma; Zor seviyede korumasız veziri alma; yedek yapay zekâ testleri.
-- **Uçtan uca testler: 24/24 başarılı.** Menü, ayarlar, hazırlık ekranı, 32 taş, A–H/1–8 koordinatları, geçerli hamle göstergeleri, geçersiz hamlenin reddi, son hamle vurgusu, yapay zekânın cevap vermesi (Stockfish), siyah seçildiğinde tahtanın çevrilmesi, aynı medeniyette çerçeve ayrımı, yapay zekâ düşünürken arayüzün donmaması (en uzun kare aralığı ~20 ms), terfi penceresi, terfi ile mat sonrası zafer ekranı, Tekrar Oyna, mobil görünümde yatay taşma olmaması, Türkçe arayüz, gerçek PNG eklendiğinde kod değişikliği olmadan kullanılması, sayfa hatası olmaması.
+- **Uçtan uca testler: 24/24 başarılı.** Menü, ayarlar (4 seçenek), hazırlık ekranı, 32 taş, A–H/1–8 koordinatları, geçerli hamle göstergeleri, geçersiz hamlenin reddi, son hamle vurgusu, yapay zekânın cevap vermesi (Stockfish), siyah seçildiğinde tahtanın çevrilmesi, aynı medeniyette çerçeve ayrımı, yapay zekâ düşünürken arayüzün donmaması (en uzun kare aralığı 200 ms'nin altında), terfi penceresi, terfi ile mat sonrası zafer ekranı, Tekrar Oyna, mobil görünümde yatay taşma olmaması, İngilizce arayüz, gerçek PNG eklendiğinde kod değişikliği olmadan kullanılması, sayfa hatası olmaması.
 
 ## Karakter görselleri
 

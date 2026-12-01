@@ -1,7 +1,8 @@
 /**
  * UI Manager – screens (main menu, setup, game, settings) and modals
  * (promotion, game over, confirm). Talks to GameManager through its public
- * API and events only.
+ * API and events only. All markup is built from a small component kit
+ * (button / panel / medallion / icon) so the look stays consistent.
  */
 import type { Color, MoveResult, PieceType, PromotionPiece, Square } from '../core/ChessEngine';
 import { GameManager, type GameConfig, type GameResult } from '../game/GameManager';
@@ -12,12 +13,14 @@ import { civilizations, type CivilizationId } from '../civ/CivilizationManager';
 import { assets } from '../assets/AssetManager';
 import { audio } from '../audio/AudioManager';
 import { settings } from '../settings/SettingsManager';
-import { t, setLanguage, type Lang } from '../i18n/i18n';
+import { t } from '../i18n/i18n';
+import { icon, type IconName } from './icons';
 
 type ScreenId = 'menu' | 'setup' | 'game' | 'settings';
 
 const PIECE_VALUE: Record<PieceType, number> = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
 const CAPTURE_ORDER: PieceType[] = ['q', 'r', 'b', 'n', 'p'];
+const DIFFICULTIES: Difficulty[] = ['easy', 'normal', 'hard'];
 
 const isDesktopShell = () => /Electron/i.test(navigator.userAgent) || 'electronAPI' in window;
 
@@ -30,6 +33,25 @@ function h<K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', html = ''): 
 
 function esc(s: string): string {
   return s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+}
+
+// ───────────────────────── component kit ─────────────────────────
+
+type BtnVariant = 'primary' | 'secondary' | 'ghost';
+
+function btn(label: string, opts: { act?: string; icon?: IconName; variant?: BtnVariant; size?: 'lg' | 'md' | 'sm'; attrs?: string } = {}): string {
+  const { act, variant = 'secondary', size = 'md', attrs = '' } = opts;
+  return `<button class="btn btn-${variant} btn-${size}" ${act ? `data-act="${act}"` : ''} ${attrs}>
+    <span class="btn-face">${opts.icon ? icon(opts.icon) : ''}<span class="btn-label">${esc(label)}</span></span>
+  </button>`;
+}
+
+function iconBtn(name: IconName, label: string, act: string): string {
+  return `<button class="icon-btn" data-act="${act}" aria-label="${esc(label)}" title="${esc(label)}"><span class="btn-face">${icon(name)}</span></button>`;
+}
+
+function heading(text: string, tag: 'h2' | 'h3' = 'h3'): string {
+  return `<${tag} class="ornate-heading"><span>${esc(text)}</span></${tag}>`;
 }
 
 export class UIManager {
@@ -66,6 +88,10 @@ export class UIManager {
     // Audio may only start after a user gesture.
     window.addEventListener('pointerdown', () => audio.unlock(), { once: true });
     window.addEventListener('keydown', (e) => this.onKey(e));
+    // UI click feedback for every button.
+    document.addEventListener('click', (e) => {
+      if ((e.target as HTMLElement).closest('.btn, .icon-btn')) audio.play('select');
+    });
   }
 
   start(): void {
@@ -82,6 +108,7 @@ export class UIManager {
     const changed = id !== this.screen || !this.app.firstElementChild;
     if (id !== this.screen) this.previousScreen = this.screen;
     this.screen = id;
+    document.body.dataset.screen = id;
     const el = { menu: () => this.menuScreen(), setup: () => this.setupScreen(), game: () => this.gameScreen(), settings: () => this.settingsScreen() }[id]();
     el.classList.add('screen', `screen-${id}`);
     if (changed) el.classList.add('enter');
@@ -90,23 +117,35 @@ export class UIManager {
 
   private menuScreen(): HTMLElement {
     const el = h('section');
-    const emblems = civilizations
+    const crest = civilizations
       .all()
-      .map((c) => `<div class="menu-emblem" data-civ="${c.id}"></div>`)
+      .map(
+        (c, i) => `<figure class="crest-item" data-civ="${c.id}" style="--i:${i};--civ-primary:${c.palette.primary};--civ-accent:${c.palette.accent}">
+          <div class="medallion medallion-xl"></div>
+          <figcaption>${esc(t(c.nameKey))}</figcaption>
+        </figure>`,
+      )
       .join('');
     el.innerHTML = `
-      <div class="menu-card">
-        <div class="menu-emblems">${emblems}</div>
-        <h1 class="logo">${esc(t('app.title'))}</h1>
-        <p class="logo-sub">${esc(t('app.subtitle'))}</p>
-        <nav class="menu-buttons">
-          <button class="btn btn-primary" data-act="play">${esc(t('menu.play'))}</button>
-          <button class="btn" data-act="settings">${esc(t('menu.settings'))}</button>
-          ${isDesktopShell() ? `<button class="btn btn-ghost" data-act="exit">${esc(t('menu.exit'))}</button>` : ''}
-        </nav>
-      </div>`;
-    el.querySelectorAll<HTMLElement>('.menu-emblem').forEach((m) => {
-      m.append(createPortrait(m.dataset.civ as CivilizationId, 'k', 'w'));
+      <div class="menu-layout">
+        <div class="menu-main">
+          <div class="title-block">
+            <div class="title-crown">${icon('crown')}</div>
+            <h1 class="game-title"><span class="game-title-top">Chess</span><span class="game-title-main">Civilizations</span></h1>
+            <p class="game-tagline">${esc(t('app.subtitle'))}</p>
+          </div>
+          <nav class="menu-nav">
+            ${btn(t('menu.play'), { act: 'play', icon: 'play', variant: 'primary', size: 'lg' })}
+            ${btn(t('menu.settings'), { act: 'settings', icon: 'settings', size: 'lg' })}
+            ${isDesktopShell() ? btn(t('menu.exit'), { act: 'exit', icon: 'exit', variant: 'ghost', size: 'lg' }) : ''}
+          </nav>
+        </div>
+        <div class="menu-crest">${crest}</div>
+      </div>
+      <footer class="menu-footer">${esc(t('menu.version'))}</footer>`;
+    el.querySelectorAll<HTMLElement>('.crest-item').forEach((m) => {
+      const civ = m.dataset.civ as CivilizationId;
+      m.querySelector('.medallion')!.append(createPortrait(civ, 'k', 'w'));
     });
     el.addEventListener('click', (e) => {
       const act = (e.target as HTMLElement).closest<HTMLElement>('[data-act]')?.dataset.act;
@@ -119,46 +158,59 @@ export class UIManager {
 
   private setupScreen(): HTMLElement {
     const el = h('section');
+    const aiColor: Color = this.setup.playerColor === 'w' ? 'b' : 'w';
     const civCards = (group: 'playerCiv' | 'aiCiv') =>
       civilizations
         .all()
-        .map(
-          (c) => `<button class="civ-card ${this.setup[group] === c.id ? 'selected' : ''}" data-group="${group}" data-civ="${c.id}"
-                     style="--civ-primary:${c.palette.primary};--civ-accent:${c.palette.accent}" aria-pressed="${this.setup[group] === c.id}">
-                    <div class="civ-portrait" data-portrait="${c.id}"></div>
+        .map((c) => {
+          const sel = this.setup[group] === c.id;
+          return `<button class="civ-card ${sel ? 'selected' : ''}" data-group="${group}" data-civ="${c.id}" aria-pressed="${sel}"
+                     style="--civ-primary:${c.palette.primary};--civ-secondary:${c.palette.secondary};--civ-accent:${c.palette.accent}">
+                    <span class="civ-banner"></span>
+                    <span class="civ-portrait medallion" data-portrait="${c.id}"></span>
                     <span class="civ-name">${esc(t(c.nameKey))}</span>
-                  </button>`,
-        )
+                    <span class="civ-tag">${esc(t(`${c.nameKey}.tag`))}</span>
+                    <span class="civ-check">${icon('check')}</span>
+                  </button>`;
+        })
         .join('');
-    const seg = (name: string, options: [string, string][], current: string) =>
-      `<div class="segmented" role="radiogroup">${options
-        .map(([v, label]) => `<button data-seg="${name}" data-value="${v}" class="${v === current ? 'selected' : ''}" aria-pressed="${v === current}">${esc(label)}</button>`)
-        .join('')}</div>`;
+    const sideOpt = (c: Color) =>
+      `<button data-seg="color" data-value="${c}" class="seg-opt ${this.setup.playerColor === c ? 'selected' : ''}" aria-pressed="${this.setup.playerColor === c}">
+         <span class="side-chip side-chip-${c === 'w' ? 'white' : 'black'}"></span><span class="seg-title">${esc(t(c === 'w' ? 'setup.white' : 'setup.black'))}</span>
+       </button>`;
+    const diffOpt = (d: Difficulty, i: number) =>
+      `<button data-seg="difficulty" data-value="${d}" class="seg-opt ${this.setup.difficulty === d ? 'selected' : ''}" aria-pressed="${this.setup.difficulty === d}">
+         <span class="pips">${'<i></i>'.repeat(i + 1)}</span>
+         <span class="seg-title">${esc(t(`difficulty.${d}`))}</span><span class="seg-desc">${esc(t(`difficulty.${d}.desc`))}</span>
+       </button>`;
 
     el.innerHTML = `
-      <header class="screen-header"><h2>${esc(t('setup.title'))}</h2></header>
-      <div class="setup-grid">
-        <div class="setup-block"><h3>${esc(t('setup.playerCiv'))}</h3><div class="civ-cards">${civCards('playerCiv')}</div></div>
-        <div class="setup-block"><h3>${esc(t('setup.aiCiv'))}</h3><div class="civ-cards">${civCards('aiCiv')}</div></div>
-        <div class="setup-row">
-          <div class="setup-block"><h3>${esc(t('setup.color'))}</h3>${seg('color', [['w', t('setup.white')], ['b', t('setup.black')]], this.setup.playerColor)}</div>
-          <div class="setup-block"><h3>${esc(t('setup.difficulty'))}</h3>${seg(
-            'difficulty',
-            (['easy', 'normal', 'hard'] as Difficulty[]).map((d) => [d, t(`difficulty.${d}`)]),
-            this.setup.difficulty,
-          )}</div>
+      <header class="screen-header">${heading(t('setup.title'), 'h2')}</header>
+      <div class="setup-armies">
+        <div class="panel army" data-side="player">
+          <div class="army-head">${icon('user')}<span>${esc(t('setup.playerCiv'))}</span><em>${esc(t(this.setup.playerColor === 'w' ? 'setup.white' : 'setup.black'))}</em></div>
+          <div class="civ-cards">${civCards('playerCiv')}</div>
+        </div>
+        <div class="versus" aria-hidden="true"><span>${esc(t('setup.vs'))}</span></div>
+        <div class="panel army" data-side="ai">
+          <div class="army-head">${icon('cpu')}<span>${esc(t('setup.aiCiv'))}</span><em>${esc(t(aiColor === 'w' ? 'setup.white' : 'setup.black'))}</em></div>
+          <div class="civ-cards">${civCards('aiCiv')}</div>
         </div>
       </div>
+      <div class="panel setup-options">
+        <div class="option-group">${heading(t('setup.color'))}<div class="segmented">${sideOpt('w')}${sideOpt('b')}</div></div>
+        <div class="option-group">${heading(t('setup.difficulty'))}<div class="segmented">${DIFFICULTIES.map(diffOpt).join('')}</div></div>
+      </div>
       <footer class="screen-footer">
-        <button class="btn btn-ghost" data-act="back">${esc(t('common.back'))}</button>
-        <button class="btn btn-primary" data-act="start">${esc(t('setup.start'))}</button>
+        ${btn(t('common.back'), { act: 'back', icon: 'back', variant: 'ghost' })}
+        ${btn(t('setup.start'), { act: 'start', icon: 'swords', variant: 'primary', size: 'lg' })}
       </footer>`;
 
     el.querySelectorAll<HTMLElement>('[data-portrait]').forEach((p) => {
       const group = p.closest<HTMLElement>('[data-group]')!.dataset.group;
-      // Show the opponent's emblem in the opposite frame colour for contrast.
-      const side: Color = group === 'playerCiv' ? this.setup.playerColor : this.setup.playerColor === 'w' ? 'b' : 'w';
-      p.append(createPortrait(p.dataset.portrait as CivilizationId, civilizations.get(p.dataset.portrait as CivilizationId).emblemPiece, side));
+      const side: Color = group === 'playerCiv' ? this.setup.playerColor : aiColor;
+      const civ = p.dataset.portrait as CivilizationId;
+      p.append(createPortrait(civ, civilizations.get(civ).emblemPiece, side));
     });
 
     el.addEventListener('click', (e) => {
@@ -186,40 +238,41 @@ export class UIManager {
   private settingsScreen(): HTMLElement {
     const s = settings.get();
     const el = h('section');
+    const slider = (key: 'musicVolume' | 'sfxVolume', ic: IconName, label: string, hint: string) => {
+      const v = Math.round(s[key] * 100);
+      return `<label class="setting">${icon(ic)}<span class="setting-text"><span class="setting-label">${esc(label)}</span><span class="setting-hint">${esc(hint)}</span></span>
+        <span class="slider-wrap"><input type="range" class="slider" min="0" max="100" value="${v}" data-key="${key}" style="--val:${v}%"><output>${v}</output></span></label>`;
+    };
+    const toggle = (key: 'showLegalMoves' | 'animations', ic: IconName, label: string, hint: string) =>
+      `<label class="setting">${icon(ic)}<span class="setting-text"><span class="setting-label">${esc(label)}</span><span class="setting-hint">${esc(hint)}</span></span>
+        <input type="checkbox" class="toggle" ${s[key] ? 'checked' : ''} data-key="${key}"></label>`;
     el.innerHTML = `
-      <header class="screen-header"><h2>${esc(t('settings.title'))}</h2></header>
-      <div class="settings-list">
-        <label class="setting"><span>${esc(t('settings.music'))}</span>
-          <input type="range" min="0" max="100" value="${Math.round(s.musicVolume * 100)}" data-key="musicVolume"></label>
-        <label class="setting"><span>${esc(t('settings.sfx'))}</span>
-          <input type="range" min="0" max="100" value="${Math.round(s.sfxVolume * 100)}" data-key="sfxVolume"></label>
-        <label class="setting"><span>${esc(t('settings.legalMoves'))}</span>
-          <input type="checkbox" class="toggle" ${s.showLegalMoves ? 'checked' : ''} data-key="showLegalMoves"></label>
-        <label class="setting"><span>${esc(t('settings.animations'))}</span>
-          <input type="checkbox" class="toggle" ${s.animations ? 'checked' : ''} data-key="animations"></label>
-        <label class="setting"><span>${esc(t('settings.language'))}</span>
-          <select data-key="language">
-            <option value="tr" ${s.language === 'tr' ? 'selected' : ''}>Türkçe</option>
-            <option value="en" ${s.language === 'en' ? 'selected' : ''}>English</option>
-          </select></label>
+      <header class="screen-header">${heading(t('settings.title'), 'h2')}</header>
+      <div class="panel settings-panel">
+        <div class="settings-group">${heading(t('settings.audio'))}
+          ${slider('musicVolume', 'music', t('settings.music'), t('settings.musicHint'))}
+          ${slider('sfxVolume', 'sound', t('settings.sfx'), '')}
+        </div>
+        <div class="settings-group">${heading(t('settings.gameplay'))}
+          ${toggle('showLegalMoves', 'eye', t('settings.legalMoves'), t('settings.legalHint'))}
+          ${toggle('animations', 'sparkle', t('settings.animations'), t('settings.animHint'))}
+        </div>
       </div>
-      <footer class="screen-footer"><button class="btn btn-primary" data-act="back">${esc(t('common.back'))}</button></footer>`;
+      <footer class="screen-footer">${btn(t('common.back'), { act: 'back', icon: 'back', variant: 'primary' })}</footer>`;
     el.addEventListener('input', (e) => {
       const input = e.target as HTMLInputElement;
       const key = input.dataset.key;
-      if (key === 'musicVolume' || key === 'sfxVolume') settings.update({ [key]: Number(input.value) / 100 });
+      if (key === 'musicVolume' || key === 'sfxVolume') {
+        settings.update({ [key]: Number(input.value) / 100 });
+        input.style.setProperty('--val', `${input.value}%`);
+        input.nextElementSibling!.textContent = input.value;
+      }
     });
     el.addEventListener('change', (e) => {
       const input = e.target as HTMLInputElement;
       const key = input.dataset.key;
       if (key === 'showLegalMoves' || key === 'animations') settings.update({ [key]: input.checked });
       if (key === 'sfxVolume') audio.play('move');
-      if (key === 'language') {
-        settings.update({ language: input.value as Lang });
-        setLanguage(input.value as Lang);
-        document.title = t('app.title');
-        this.show('settings');
-      }
     });
     el.querySelector('[data-act="back"]')!.addEventListener('click', () => {
       this.show(this.previousScreen === 'game' && this.game.gameResult === null ? 'game' : 'menu');
@@ -239,36 +292,45 @@ export class UIManager {
     const el = h('section');
     const cfg = this.setup;
     const aiColor: Color = cfg.playerColor === 'w' ? 'b' : 'w';
-    const profile = (who: 'ai' | 'player') => {
+    const plate = (who: 'ai' | 'player') => {
       const civ = civilizations.get(who === 'ai' ? cfg.aiCiv : cfg.playerCiv);
+      const color = who === 'ai' ? aiColor : cfg.playerColor;
       const name = who === 'ai' ? t('game.ai', { level: t(`difficulty.${cfg.difficulty}`) }) : t('game.you');
-      return `<div class="profile profile-${who}" data-who="${who}" style="--civ-primary:${civ.palette.primary};--civ-accent:${civ.palette.accent}">
-          <div class="profile-portrait"></div>
-          <div class="profile-info">
-            <div class="profile-name">${esc(name)}</div>
-            <div class="profile-civ">${esc(t(civ.nameKey))} · ${esc(t((who === 'ai' ? aiColor : cfg.playerColor) === 'w' ? 'setup.white' : 'setup.black'))}</div>
-            <div class="captured" aria-label="${esc(t('game.captured'))}"></div>
+      return `<div class="nameplate profile-${who}" data-who="${who}" style="--civ-primary:${civ.palette.primary};--civ-accent:${civ.palette.accent}">
+          <div class="medallion medallion-md profile-portrait"></div>
+          <div class="plate-info">
+            <div class="plate-name">${icon(who === 'ai' ? 'cpu' : 'user')}<span>${esc(name)}</span></div>
+            <div class="plate-civ">${esc(t(civ.nameKey))} <span class="dot"></span> ${esc(t(color === 'w' ? 'setup.white' : 'setup.black'))}</div>
           </div>
-          <div class="turn-dot" title=""></div>
+          <div class="captured" aria-label="${esc(t('game.captured'))}"></div>
+          <div class="turn-gem" aria-hidden="true"></div>
         </div>`;
     };
     el.innerHTML = `
+      <header class="hud-bar">
+        <div class="hud-brand">${icon('crown')}<span>Chess Civilizations</span></div>
+        <div class="hud-move" data-role="move-count"></div>
+        <div class="hud-actions">
+          ${iconBtn('settings', t('menu.settings'), 'settings')}
+          ${btn(t('game.restart'), { act: 'restart', icon: 'restart', size: 'sm' })}
+          ${btn(t('game.menu'), { act: 'menu', icon: 'home', size: 'sm', variant: 'ghost' })}
+        </div>
+      </header>
       <div class="game-layout">
         <div class="board-column">
-          ${profile('ai')}
+          ${plate('ai')}
           <div class="board-slot"></div>
-          ${profile('player')}
+          ${plate('player')}
         </div>
-        <aside class="side-panel">
-          <div class="status" role="status" aria-live="polite"></div>
+        <aside class="panel side-panel">
+          <div class="status-crest">
+            <div class="status-emblem">${icon('shield')}</div>
+            <div class="status" role="status" aria-live="polite"></div>
+          </div>
           <div class="claim-slot"></div>
-          <h3>${esc(t('game.history'))}</h3>
+          ${heading(t('game.history'))}
           <ol class="history"></ol>
           <div class="engine-note"></div>
-          <div class="game-buttons">
-            <button class="btn" data-act="restart">${esc(t('game.restart'))}</button>
-            <button class="btn btn-ghost" data-act="menu">${esc(t('game.menu'))}</button>
-          </div>
         </aside>
       </div>`;
     el.querySelector('.board-slot')!.append(this.board.root);
@@ -276,15 +338,18 @@ export class UIManager {
     el.querySelector('.profile-player .profile-portrait')!.append(createPortrait(cfg.playerCiv, 'k', cfg.playerColor));
     this.gameEls = {
       status: el.querySelector('.status')!,
+      crest: el.querySelector('.status-crest')!,
       history: el.querySelector('.history')!,
       claim: el.querySelector('.claim-slot')!,
       note: el.querySelector('.engine-note')!,
+      moveCount: el.querySelector('[data-role="move-count"]')!,
       ai: el.querySelector('.profile-ai')!,
       player: el.querySelector('.profile-player')!,
     };
     el.addEventListener('click', (e) => {
       const target = e.target as HTMLElement;
       const act = target.closest<HTMLElement>('[data-act]')?.dataset.act;
+      if (act === 'settings') this.show('settings');
       if (act === 'restart') void this.confirmIfPlaying('game.confirmRestart', () => void this.game.restart());
       if (act === 'menu')
         void this.confirmIfPlaying('game.confirmMenu', () => {
@@ -357,15 +422,16 @@ export class UIManager {
     if (over) status = t(`result.${over.outcome}`);
     else if (this.game.isAiThinking) status = t('game.aiThinking');
     else status = t('game.yourTurn');
-    if (!over && check) status += ` — ${t('game.check')}`;
+    if (!over && check) status += ` · ${t('game.check')}`;
     this.gameEls.status.textContent = status;
-    this.gameEls.status.classList.toggle('thinking', this.game.isAiThinking);
-    this.gameEls.status.classList.toggle('check', !!check && !over);
+    this.gameEls.crest.classList.toggle('thinking', this.game.isAiThinking);
+    this.gameEls.crest.classList.toggle('check', !!check && !over);
+    this.gameEls.crest.classList.toggle('player', !over && playerTurn);
+    this.gameEls.moveCount.textContent = t('game.move', { n: Math.floor(history.length / 2) + 1 });
 
-    // Draw claims.
     const claims = this.game.playerDrawClaims();
     this.gameEls.claim.innerHTML = claims
-      .map((c) => `<button class="btn btn-small" data-claim="${c}">${esc(t(c === 'threefold_repetition' ? 'game.claimThreefold' : 'game.claimFifty'))}</button>`)
+      .map((c) => btn(t(c === 'threefold_repetition' ? 'game.claimThreefold' : 'game.claimFifty'), { icon: 'scale', size: 'sm', attrs: `data-claim="${c}"` }))
       .join('');
 
     this.gameEls.note.textContent = this.game.aiUsesFallback ? t('game.engineFallback') : '';
@@ -398,7 +464,8 @@ export class UIManager {
     for (let i = 0; i < moves.length; i += 2) {
       const w = moves[i];
       const b = moves[i + 1];
-      rows.push(`<li><span class="mv">${esc(w.san)}</span><span class="mv">${b ? esc(b.san) : ''}</span></li>`);
+      const latest = i + 2 >= moves.length;
+      rows.push(`<li class="${latest ? 'latest' : ''}"><span class="mv">${esc(w.san)}</span><span class="mv">${b ? esc(b.san) : ''}</span></li>`);
     }
     list.innerHTML = rows.join('');
     list.scrollTop = list.scrollHeight;
@@ -407,15 +474,15 @@ export class UIManager {
   private onGameOver(result: GameResult): void {
     this.refreshGameInfo();
     audio.play(result.outcome === 'victory' ? 'victory' : result.outcome === 'defeat' ? 'defeat' : 'draw');
-    setTimeout(() => this.resultDialog(result), settings.get().animations ? 600 : 100);
+    setTimeout(() => this.resultDialog(result), settings.get().animations ? 700 : 100);
   }
 
   // ───────────────────────── modals ─────────────────────────
 
-  private openModal(content: HTMLElement, onBackdrop?: () => void): void {
+  private openModal(content: HTMLElement, onBackdrop?: () => void, cls = ''): void {
     this.closeModal();
-    const backdrop = h('div', 'modal-backdrop');
-    const dialog = h('div', 'modal');
+    const backdrop = h('div', `modal-backdrop ${cls}`);
+    const dialog = h('div', 'modal panel');
     dialog.setAttribute('role', 'dialog');
     dialog.setAttribute('aria-modal', 'true');
     dialog.append(content);
@@ -423,7 +490,7 @@ export class UIManager {
     if (onBackdrop) backdrop.addEventListener('click', (e) => e.target === backdrop && onBackdrop());
     document.body.append(backdrop);
     this.modal = backdrop;
-    dialog.querySelector<HTMLElement>('button')?.focus();
+    dialog.querySelector<HTMLElement>('button')?.focus({ preventScroll: true });
   }
 
   private closeModal(): void {
@@ -435,12 +502,14 @@ export class UIManager {
     return new Promise((resolve) => {
       const civ = this.setup.playerCiv;
       const color = this.setup.playerColor;
-      const content = h('div', 'promotion', `<h3>${esc(t('promotion.title'))}</h3><div class="promotion-options"></div>`);
+      const content = h('div', 'promotion', `${heading(t('promotion.title'))}<div class="promotion-options"></div>`);
       const opts = content.querySelector('.promotion-options')!;
       for (const p of ['q', 'r', 'b', 'n'] as PromotionPiece[]) {
         const b = h('button', 'promotion-option');
         b.dataset.piece = p;
-        b.append(createPortrait(civ, p, color), h('span', '', esc(t(`piece.${p}`))));
+        const med = h('span', 'medallion medallion-lg');
+        med.append(createPortrait(civ, p, color));
+        b.append(med, h('span', 'promotion-name', esc(t(`piece.${p}`))));
         b.addEventListener('click', () => {
           this.closeModal();
           resolve(p);
@@ -460,13 +529,16 @@ export class UIManager {
     const content = h(
       'div',
       `result result-${r.outcome}`,
-      `<div class="result-portrait"></div>
+      `<div class="result-rays" aria-hidden="true"></div>
+       <div class="result-portrait medallion medallion-xl"></div>
+       <p class="result-kicker">${esc(t('game.over'))}</p>
        <h2>${esc(t(`result.${r.outcome}`))}</h2>
+       <div class="result-divider" aria-hidden="true"></div>
        <p class="result-reason">${esc(t(`reason.${r.reason}`, { who }))}</p>
        <p class="result-moves">${esc(t('result.moves', { n: r.fullMoves }))}</p>
        <div class="modal-buttons">
-         <button class="btn btn-primary" data-act="again">${esc(t('result.playAgain'))}</button>
-         <button class="btn btn-ghost" data-act="menu">${esc(t('result.mainMenu'))}</button>
+         ${btn(t('result.playAgain'), { act: 'again', icon: 'restart', variant: 'primary' })}
+         ${btn(t('result.mainMenu'), { act: 'menu', icon: 'home', variant: 'ghost' })}
        </div>`,
     );
     const winnerColor = r.winner ?? this.setup.playerColor;
@@ -483,7 +555,7 @@ export class UIManager {
         this.show('menu');
       }
     });
-    this.openModal(content);
+    this.openModal(content, undefined, 'cinematic');
   }
 
   private confirm(message: string): Promise<boolean> {
@@ -491,9 +563,9 @@ export class UIManager {
       const content = h(
         'div',
         'confirm',
-        `<p>${esc(message)}</p><div class="modal-buttons">
-          <button class="btn btn-primary" data-v="1">${esc(t('common.yes'))}</button>
-          <button class="btn btn-ghost" data-v="0">${esc(t('common.no'))}</button></div>`,
+        `${heading(t('common.confirm'))}<p>${esc(message)}</p><div class="modal-buttons">
+          ${btn(t('common.yes'), { variant: 'primary', attrs: 'data-v="1"' })}
+          ${btn(t('common.no'), { variant: 'ghost', attrs: 'data-v="0"' })}</div>`,
       );
       content.addEventListener('click', (e) => {
         const v = (e.target as HTMLElement).closest<HTMLElement>('[data-v]')?.dataset.v;

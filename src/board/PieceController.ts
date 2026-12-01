@@ -1,7 +1,7 @@
 /**
  * Piece Controller – the visual pieces: portrait in a side-coloured frame plus
- * a small role badge. Handles placement and the simple 2D animations
- * (slide between squares, fade-out on capture). No chess logic here.
+ * a small role badge, standing on a pedestal (2.5D). Handles placement and
+ * the animations (slide between squares, dissolve on capture). No chess logic.
  */
 import type { BoardPiece, Color, MoveResult, PieceType, Square } from '../core/ChessEngine';
 import type { CivilizationId } from '../civ/CivilizationManager';
@@ -58,8 +58,7 @@ export class PieceController {
       if (victim) {
         this.els.delete(m.capturedSquare);
         victim.classList.add('captured');
-        victim.addEventListener('animationend', () => victim.remove(), { once: true });
-        setTimeout(() => victim.remove(), 400); // safety when animations are off
+        setTimeout(() => victim.remove(), 520);
       }
     }
     this.slide(m.from, m.to);
@@ -83,7 +82,7 @@ export class PieceController {
     // Raise the moving piece above others during the slide.
     el.classList.add('moving');
     this.place(el, to);
-    setTimeout(() => el.classList.remove('moving'), 260);
+    setTimeout(() => el.classList.remove('moving'), 420);
   }
 
   private add(sq: Square, p: BoardPiece): HTMLDivElement {
@@ -91,7 +90,13 @@ export class PieceController {
     el.className = 'piece';
     el.dataset.square = sq;
     el.dataset.piece = `${p.color}${p.type}`;
-    el.append(createPortrait(this.civFor(p.color), p.type, p.color));
+    // 2.5D token: a flat pedestal on the board plane + an upright medallion.
+    const base = document.createElement('div');
+    base.className = `base side-${p.color === 'w' ? 'white' : 'black'}`;
+    const token = document.createElement('div');
+    token.className = 'token';
+    token.append(createPortrait(this.civFor(p.color), p.type, p.color));
+    el.append(base, token);
     this.place(el, sq);
     this.layer.append(el);
     this.els.set(sq, el);

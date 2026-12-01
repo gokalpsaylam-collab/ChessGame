@@ -40,13 +40,16 @@ try {
 
   await page.goto(URL);
   await page.waitForSelector('.screen-menu');
-  check('main menu renders Play/Settings', (await page.locator('.menu-buttons .btn').count()) >= 2);
+  check('main menu renders Play/Settings', (await page.locator('.menu-nav .btn').count()) >= 2);
+  await page.waitForTimeout(1400);
   await page.screenshot({ path: `${OUT}/01-menu.png` });
 
   // Settings round trip.
   await page.click('[data-act="settings"]');
   await page.waitForSelector('.screen-settings');
-  check('settings screen has 5 options', (await page.locator('.setting').count()) === 5);
+  check('settings screen has 4 options', (await page.locator('.setting').count()) === 4);
+  await page.waitForTimeout(900);
+  await page.screenshot({ path: `${OUT}/01b-settings.png` });
   await page.click('[data-act="back"]');
 
   // Setup.
@@ -57,6 +60,7 @@ try {
   await page.click('.civ-card[data-group="aiCiv"][data-civ="japanese"]');
   await page.click('[data-seg="difficulty"][data-value="easy"]');
   check('selected civ is highlighted', await page.locator('.civ-card.selected[data-group="playerCiv"][data-civ="egyptian"]').isVisible());
+  await page.waitForTimeout(900);
   await page.screenshot({ path: `${OUT}/02-setup.png` });
   await page.click('[data-act="start"]');
   await page.waitForSelector('.screen-game .piece');
@@ -64,13 +68,13 @@ try {
   check('coordinates A–H and 1–8', (await page.locator('.coords-files span').allTextContents()).join('') === 'ABCDEFGH' && (await page.locator('.coords-ranks span').allTextContents()).join('') === '87654321');
 
   // Player (white) e2 → e4.
-  await page.click('.square[data-square="e2"]');
+  await page.click('.square[data-square="e2"]', { force: true });
   const targets = await page.locator('.square.target').evaluateAll((els) => els.map((e) => e.dataset.square).sort());
   check('legal targets shown for e2', JSON.stringify(targets) === '["e3","e4"]', targets.join(','));
-  await page.click('.square[data-square="e5"]'); // illegal – should not move
+  await page.click('.square[data-square="e5"]', { force: true }); // illegal – should not move
   check('illegal square rejected', (await page.evaluate(() => window.__chess.game.engine.history().length)) === 0);
-  await page.click('.square[data-square="e2"]');
-  await page.click('.square[data-square="e4"]');
+  await page.click('.square[data-square="e2"]', { force: true });
+  await page.click('.square[data-square="e4"]', { force: true });
   check('last move highlighted', await page.locator('.square.last-to[data-square="e4"]').isVisible());
 
   // AI reply.
@@ -151,8 +155,8 @@ try {
     g.emit({ type: 'reset' });
     g.emit({ type: 'turn', turn: 'w', aiThinking: false });
   });
-  await page.click('.square[data-square="b7"]');
-  await page.click('.square[data-square="b8"]');
+  await page.click('.square[data-square="b7"]', { force: true });
+  await page.click('.square[data-square="b8"]', { force: true });
   await page.waitForSelector('.promotion-option');
   check('promotion dialog offers 4 pieces', (await page.locator('.promotion-option').count()) === 4);
   await page.screenshot({ path: `${OUT}/05-promotion.png` });
@@ -161,6 +165,7 @@ try {
   const resultText = await page.locator('.modal .result h2').textContent();
   check('promotion to queen delivers mate → Victory screen', resultText === 'Victory', resultText);
   check('result shows reason + move count', /Checkmate/.test(await page.locator('.result-reason').textContent()) && /Total moves/.test(await page.locator('.result-moves').textContent()));
+  await page.waitForTimeout(1200);
   await page.screenshot({ path: `${OUT}/06-result.png` });
   await page.click('[data-act="again"]');
   await page.waitForFunction(() => document.querySelectorAll('.piece').length === 32 && !document.querySelector('.modal'));
@@ -168,20 +173,21 @@ try {
 
   // Mobile layout.
   const mobile = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 });
-  await mobile.addInitScript(() => localStorage.setItem('chess-civilizations.settings.v1', JSON.stringify({ language: 'tr' })));
+  await mobile.addInitScript(() => localStorage.setItem('chess-civilizations.settings.v1', JSON.stringify({})));
   await mobile.goto(URL);
   await mobile.click('[data-act="play"]');
   await mobile.click('[data-act="start"]');
   await mobile.waitForSelector('.screen-game .piece');
   const overflow = await mobile.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   check('mobile: no horizontal overflow', overflow <= 0, `${overflow}px`);
-  check('Turkish UI text', (await mobile.locator('[data-act="restart"]').textContent()) === 'Yeniden Başlat');
-  await mobile.screenshot({ path: `${OUT}/07-mobile-tr.png`, fullPage: true });
+  check('English UI text', (await mobile.locator('[data-act="restart"]').textContent()).trim() === 'Restart');
+  await mobile.waitForTimeout(900);
+  await mobile.screenshot({ path: `${OUT}/07-mobile.png`, fullPage: true });
 
   // Real image drop-in: turkish king uses the PNG, other pieces the placeholder.
   await page.goto(URL);
   await page.waitForSelector('.screen-menu');
-  const srcs = await page.evaluate(() => [...document.querySelectorAll('.menu-emblem img')].map((i) => i.getAttribute('src')));
+  const srcs = await page.evaluate(() => [...document.querySelectorAll('.crest-item img')].map((i) => i.getAttribute('src')));
   check('real PNG portrait used when present (no code change)', srcs[0].endsWith('civilizations/turkish/king.png') && srcs[1].startsWith('data:image/svg'), srcs.map((s) => s.slice(0, 40)).join(' , '));
 
   check('no uncaught page errors', errors.length === 0, errors.join(' | '));
