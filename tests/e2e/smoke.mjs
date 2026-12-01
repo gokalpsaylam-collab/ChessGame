@@ -115,7 +115,27 @@ try {
     backgrounds: [...document.querySelectorAll('[data-bg]')].map((b) => b.dataset.bg),
     ranks: [...document.querySelectorAll('.rank-opt svg.rank-insignia')].map((svg) => svg.innerHTML.replace(/\s+/g, ' ')),
   }));
-  check('only the Celestial Throne Hall background is offered', JSON.stringify(cust.backgrounds) === '["celestial-hall"]', JSON.stringify(cust.backgrounds));
+  check('5 backgrounds offered (Royal Hall removed)', JSON.stringify(cust.backgrounds) === '["celestial-hall","knights-gambit","window-of-dawn","clockwork-board","storm-of-kings"]', JSON.stringify(cust.backgrounds));
+  // A background is shared by every civilization: pick one, save, check the hall, switch civ, still offered.
+  await page.click('[data-bg="storm-of-kings"]');
+  await page.click('[data-act="save"]');
+  await page.waitForSelector('.toast');
+  const hall1 = await page.evaluate(() => ({ bg: document.querySelector('.hall').dataset.hallBg, img: document.querySelector('.hall-img').getAttribute('src'), fx: !!document.querySelector('.hall-fx') }));
+  check('chosen background is applied to the hall (no celestial-only effects)', hall1.bg === 'storm-of-kings' && /storm-of-kings\.webp$/.test(hall1.img) && !hall1.fx, JSON.stringify(hall1));
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: `${OUT}/08e-backgrounds.png` });
+  await page.click('[data-tab="civilizations"]');
+  await page.click('[data-civ-open="roman"]');
+  await page.click('[data-civ-pick="roman"]');
+  await page.click('[data-tab="customization"]');
+  const bgRome = await page.evaluate(() => ({ n: document.querySelectorAll('[data-bg]').length, sel: document.querySelector('[data-bg].selected')?.dataset.bg }));
+  check('backgrounds stay available after switching civilization', bgRome.n === 5 && bgRome.sel === 'storm-of-kings', JSON.stringify(bgRome));
+  await page.click('[data-bg="celestial-hall"]');
+  await page.click('[data-tab="civilizations"]');
+  await page.click('[data-civ-open="japanese"]');
+  await page.click('[data-civ-pick="japanese"]');
+  await page.click('[data-act="save"]');
+  await page.waitForSelector('.toast');
   check('all 8 ranks have their own distinct insignia', cust.ranks.length === 8 && new Set(cust.ranks).size === 8, `${new Set(cust.ranks).size}/8 distinct`);
   await page.click('[data-tab="civilizations"]');
   await page.click('[data-civ-open="egyptian"]');

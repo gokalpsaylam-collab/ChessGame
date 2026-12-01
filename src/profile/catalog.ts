@@ -68,11 +68,20 @@ export interface BackgroundDef {
   id: string;
   name: string;
   description: string;
-  /** The painted hall image (also used as preview). */
+  /** The painted image (also used as preview). */
   preview: string;
+  /** Pre-blurred, darkened copy shown behind gameplay screens. */
+  soft: string;
+  /** Animated details registered to this specific painting (only the celestial hall has them). */
+  fx?: 'celestial';
 }
+/** Backgrounds are shared by every civilization. */
 export const BACKGROUNDS: BackgroundDef[] = [
-  { id: 'celestial-hall', name: 'Celestial Throne Hall', description: 'Moonlit marble hall beneath the orbiting rings.', preview: `${BASE}backgrounds/throne-hall.webp` },
+  { id: 'celestial-hall', name: 'Celestial Throne Hall', description: 'Moonlit marble hall beneath the orbiting rings.', preview: `${BASE}backgrounds/throne-hall.webp`, soft: `${BASE}backgrounds/throne-hall-soft.webp`, fx: 'celestial' },
+  { id: 'knights-gambit', name: "Knight's Gambit", description: 'An ivory knight charges through golden dust.', preview: `${BASE}backgrounds/knights-gambit.webp`, soft: `${BASE}backgrounds/knights-gambit-soft.webp` },
+  { id: 'window-of-dawn', name: 'Window of Dawn', description: 'First light falls across an ancient stone board.', preview: `${BASE}backgrounds/window-of-dawn.webp`, soft: `${BASE}backgrounds/window-of-dawn-soft.webp` },
+  { id: 'clockwork-board', name: 'Clockwork Board', description: 'Brass gears turn beneath a marble battlefield.', preview: `${BASE}backgrounds/clockwork-board.webp`, soft: `${BASE}backgrounds/clockwork-board-soft.webp` },
+  { id: 'storm-of-kings', name: 'Storm of Kings', description: 'Two armies face off under lightning and rain.', preview: `${BASE}backgrounds/storm-of-kings.webp`, soft: `${BASE}backgrounds/storm-of-kings-soft.webp` },
 ];
 
 /* ── profile frames & titles: unlocked by level ── */

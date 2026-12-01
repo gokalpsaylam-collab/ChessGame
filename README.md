@@ -29,7 +29,7 @@ Stockfish GPL-3.0 olduğu için proje de **GPL-3.0-or-later** ile lisanslanmış
 - **İkonlar:** `src/ui/icons.ts` – 24px ızgara, tek çizgi kalınlığı, `currentColor`.
 - **2.5D tahta:** oyun mekaniği tamamen 2D'dir; görünümde tahta perspektifle eğik, ceviz çerçeveli bir mermer levhadır (kalınlık kenarı ve temas gölgesiyle). Taşlar kaide üzerinde kameraya dönük dik madalyonlardır; taşa tıklamak kendi karesini seçer.
 - **Animasyonlar:** ekran geçişleri, sıralı giriş, buton parlaması, taş zıplaması, alınan taşın çözülmesi, terfi parlaması, sinematik sonuç ekranı (letterbox + ışık huzmeleri) ve arka planda kıvılcımlar. Ayarlardaki "Animations" anahtarı ve `prefers-reduced-motion` hepsini kapatır.
-- **Taht salonu:** arka plan, verilen sahne görselinden (`art/throne-hall-source.webp`) üretilmiş `public/assets/backgrounds/throne-hall.webp` resmidir. Resim ekranı her oranda kaplayan bir "sahne" üzerine yerleşir; böylece animasyonlu detaylar resimdeki konumlarına sabit kalır (`src/ui/hall.ts`):
+- **Taht salonu:** arka plan, verilen sahne görselinden (`art/backgrounds/celestial-hall.webp`) üretilmiş `public/assets/backgrounds/throne-hall.webp` resmidir. Resim ekranı her oranda kaplayan bir "sahne" üzerine yerleşir; böylece animasyonlu detaylar resimdeki konumlarına sabit kalır (`src/ui/hall.ts`):
   - süzülen şahın çevresinde dönen altın halkalar, şahta nabız gibi atan ışıltı ve kaidesine inen ışık sütunu ile kıvılcımlar,
   - parıldayan yıldızlar ve ay halesi,
   - titreyen mangal ışıkları,
@@ -92,7 +92,7 @@ Ekran görüntüleri `test-results/` klasörüne kaydedilir.
 - **Birim testleri: 43/43 başarılı** (profil, XP ve seviye testleri dahil)
   - Kurallar: başlangıç dizilişi, geçersiz hamlelerin reddedilmesi, sıra sistemi, taş alma, açmazdaki taş, şah tehdidi, kısa/uzun rok (şahtan, şahın içinden veya şaha rok yasağı; şah oynadıktan sonra hakkın kaybı), geçerken alma (yalnızca hemen ardından), dört taşa terfi, şah mat, pat, yetersiz materyal (K-K, K+F-K, K+A-K), üç konum tekrarı ve 50 hamle kuralı (yalnızca talep ile), beş konum tekrarı ve 75 hamle kuralı (otomatik), şah matın 75 hamle kuralına önceliği, 25 rastgele tam oyunda kararlılık.
   - Yapay zekâ: üç zorluk seviyesinde açılış, orta oyun, oyun sonu ve şah altındaki pozisyonlarda yalnızca geçerli hamle üretme; Zor ve Normal seviyede 1 hamlede matı bulma; Zor seviyede korumasız veziri alma; yedek yapay zekâ testleri.
-- **Uçtan uca testler: 55/55 başarılı.** Türk profil fotoğrafları, Roma profil fotoğrafları, Mısır profil fotoğraflarının seçimi ve kaydı, Japon profil fotoğraflarının seçimi ve medeniyet değişince sıfırlanması, Türkçe kullanıcı adı, font kapsamı, sancak/portre çakışmaması, farklı rütbe nişanları, medeniyet ordu tablosu, İlk giriş akışı, yeni ana menü, beş profil sekmesi, kaydet/iptal/sıfırla, yeniden yüklemede kalıcılık, gerçek maç sonucundan istatistik ve XP, beş çözünürlükte taşma olmaması, Tahtadaki 32 taşın tamamının gerçek portre kullanması, isim plakalarında iki bayrak, menüde dört bayrağın birebir aynı boyutta olması, 16 medeniyet kombinasyonunun tamamı, Menü, ayarlar (4 seçenek), hazırlık ekranı, 32 taş, A–H/1–8 koordinatları, geçerli hamle göstergeleri, geçersiz hamlenin reddi, son hamle vurgusu, yapay zekânın cevap vermesi (Stockfish), siyah seçildiğinde tahtanın çevrilmesi, aynı medeniyette çerçeve ayrımı, yapay zekâ düşünürken arayüzün donmaması (en uzun kare aralığı 200 ms'nin altında), terfi penceresi, terfi ile mat sonrası zafer ekranı, Tekrar Oyna, mobil görünümde yatay taşma olmaması, İngilizce arayüz sayfa hatası olmaması.
+- **Uçtan uca testler: 57/57 başarılı.** Beş arka planın listelenmesi, uygulanması ve medeniyet değişince korunması, Türk profil fotoğrafları, Roma profil fotoğrafları, Mısır profil fotoğraflarının seçimi ve kaydı, Japon profil fotoğraflarının seçimi ve medeniyet değişince sıfırlanması, Türkçe kullanıcı adı, font kapsamı, sancak/portre çakışmaması, farklı rütbe nişanları, medeniyet ordu tablosu, İlk giriş akışı, yeni ana menü, beş profil sekmesi, kaydet/iptal/sıfırla, yeniden yüklemede kalıcılık, gerçek maç sonucundan istatistik ve XP, beş çözünürlükte taşma olmaması, Tahtadaki 32 taşın tamamının gerçek portre kullanması, isim plakalarında iki bayrak, menüde dört bayrağın birebir aynı boyutta olması, 16 medeniyet kombinasyonunun tamamı, Menü, ayarlar (4 seçenek), hazırlık ekranı, 32 taş, A–H/1–8 koordinatları, geçerli hamle göstergeleri, geçersiz hamlenin reddi, son hamle vurgusu, yapay zekânın cevap vermesi (Stockfish), siyah seçildiğinde tahtanın çevrilmesi, aynı medeniyette çerçeve ayrımı, yapay zekâ düşünürken arayüzün donmaması (en uzun kare aralığı 200 ms'nin altında), terfi penceresi, terfi ile mat sonrası zafer ekranı, Tekrar Oyna, mobil görünümde yatay taşma olmaması, İngilizce arayüz sayfa hatası olmaması.
 
 ## Karakter görselleri ve medeniyet sanatı
 
@@ -162,7 +162,15 @@ Ses dosyası yoksa efektler Web Audio ile üretilir; müzik yalnızca `sounds/mu
 
   Kaynaklar `art/avatars/<civ>/` içinde, kırpılmış 512×512 hâlleri `public/assets/avatars/<civ>/avatar-1…4.webp` içinde. İsim ve adet `catalog.ts` içindeki `AVATAR_NAMES` listesinden gelir.
 - **Roma:** yeni siyah-gri-gümüş Roma sancağı ve karakterleri eklenecek. Mevcut Roma görselleri hâlâ kırmızı ve altın içeriyor.
-- **Ek tahta ve arka planlar:** `catalog.ts` içindeki `BOARDS` / `BACKGROUNDS` listelerine eklenir.
+- **Arka planlar** (tüm medeniyetler için ortak, profilin Customization sekmesinden seçilir):
+  - Celestial Throne Hall
+  - Knight's Gambit
+  - Window of Dawn
+  - Clockwork Board
+  - Storm of Kings
+
+  Her birinin oyun ekranları için önceden bulanıklaştırılmış bir `-soft.webp` sürümü vardır. Kaynaklar `art/backgrounds/` içindedir. Dönen halkalar, yıldızlar ve şelale gibi resme hizalı animasyonlar yalnızca Celestial Throne Hall'da çalışır. Diğer arka planlarda yalnızca sis, paralaks ve kamera kayması kalır. Yeni arka plan eklemek için `catalog.ts` içindeki `BACKGROUNDS` listesine bir kayıt eklemek yeterlidir.
+- **Ek tahtalar:** `catalog.ts` içindeki `BOARDS` listesine eklenir.
 
 
 
