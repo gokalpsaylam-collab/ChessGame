@@ -14,7 +14,7 @@ const VB = 'viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice"';
 const DEFS = `
 <defs>
   <linearGradient id="h-wall" x1="0" y1="0" x2="0" y2="1">
-    <stop offset="0" stop-color="#2c241e"/><stop offset=".5" stop-color="#3a2e25"/><stop offset="1" stop-color="#1a1411"/>
+    <stop offset="0" stop-color="#3a3028"/><stop offset=".5" stop-color="#4a3b2f"/><stop offset="1" stop-color="#2a211b"/>
   </linearGradient>
   <pattern id="h-blocks" width="132" height="66" patternUnits="userSpaceOnUse">
     <path d="M0 .75H132M0 33.75H132M.75 0V33M66.75 33V66" stroke="#0b0806" stroke-opacity=".55" stroke-width="1.5" fill="none"/>
@@ -44,7 +44,7 @@ const DEFS = `
     <rect width="16" height="10" fill="none"/><rect x="0" width="3" height="10" fill="#000" fill-opacity=".28"/><rect x="3" width="1.5" height="10" fill="#fff" fill-opacity=".07"/>
   </pattern>
   <linearGradient id="h-floor" x1="0" y1="0" x2="0" y2="1">
-    <stop offset="0" stop-color="#3b3029"/><stop offset=".35" stop-color="#231c17"/><stop offset="1" stop-color="#0b0907"/>
+    <stop offset="0" stop-color="#55463a"/><stop offset=".4" stop-color="#3a3029"/><stop offset="1" stop-color="#211b17"/>
   </linearGradient>
   <linearGradient id="h-carpet" x1="0" y1="0" x2="0" y2="1">
     <stop offset="0" stop-color="#5a1117"/><stop offset="1" stop-color="#2e070b"/>
@@ -91,14 +91,14 @@ function windowArt(x: number, y: number, w: number, h: number): string {
 function wallLayer(): string {
   const coffers = Array.from({ length: 14 }, (_, i) => {
     const x = i * 120 - 40;
-    return `<rect x="${x + 10}" y="28" width="100" height="70" rx="3" fill="#120d0a"/><rect x="${x + 18}" y="36" width="84" height="54" rx="2" fill="#2a2019"/><rect x="${x + 18}" y="36" width="84" height="3" fill="#d4ad62" fill-opacity=".25"/>`;
+    return `<rect x="${x + 10}" y="28" width="100" height="70" rx="3" fill="#1b1410"/><rect x="${x + 18}" y="36" width="84" height="54" rx="2" fill="#3a2d23"/><rect x="${x + 18}" y="36" width="84" height="3" fill="#d4ad62" fill-opacity=".25"/>`;
   }).join('');
   return `<svg ${VB}>${DEFS}
     <rect width="1600" height="900" fill="url(#h-wall)"/>
     <rect width="1600" height="900" fill="url(#h-blocks)"/>
     <rect width="1600" height="900" fill="#fff" filter="url(#h-grain)" opacity=".55"/>
-    <rect width="1600" height="130" fill="#0d0907"/>${coffers}
-    <rect y="128" width="1600" height="26" fill="url(#h-gold)" opacity=".8"/><rect y="154" width="1600" height="10" fill="#0d0907"/>
+    <rect width="1600" height="130" fill="#1f1813"/>${coffers}
+    <rect y="128" width="1600" height="26" fill="url(#h-gold)" opacity=".8"/><rect y="154" width="1600" height="10" fill="#1a1410"/>
     <path d="${arch(520, 250, 560, 650)}" fill="url(#h-apse)"/>
     <path d="${arch(520, 250, 560, 650)}" fill="none" stroke="url(#h-gold)" stroke-width="7" opacity=".7"/>
     <path d="${arch(540, 270, 520, 630)}" fill="none" stroke="#000" stroke-opacity=".5" stroke-width="10"/>
@@ -149,6 +149,10 @@ function floorLayer(): string {
     <rect y="656" width="1600" height="244" fill="url(#h-floor)"/>
     <g stroke="#f4dcc0" stroke-opacity=".06" stroke-width="1.5" fill="none">${lines}${rows}</g>
     <ellipse cx="800" cy="760" rx="260" ry="70" fill="url(#h-pool)"/>
+    <g opacity=".5" filter="url(#h-blur12)" style="mix-blend-mode:screen">
+      <rect x="760" y="664" width="80" height="200" fill="url(#h-shaft)"/>
+      <rect x="262" y="664" width="60" height="160" fill="url(#h-shaft)"/><rect x="1278" y="664" width="60" height="160" fill="url(#h-shaft)"/>
+    </g>
     <ellipse cx="520" cy="820" rx="180" ry="40" fill="url(#h-pool)" opacity=".7"/>
     <ellipse cx="1080" cy="820" rx="180" ry="40" fill="url(#h-pool)" opacity=".7"/>
     <polygon points="752,656 848,656 1000,900 600,900" fill="url(#h-carpet)"/>
@@ -193,6 +197,7 @@ export class ThroneHall {
         <div class="hall-layer" data-depth="0.6">${floorLayer()}</div>
         <div class="hall-layer hall-near" data-depth="1">${nearLayer()}</div>
       </div>
+      <div class="hall-light" aria-hidden="true"><i class="key"></i><i class="fire l"></i><i class="fire r"></i><i class="rim"></i></div>
       <div class="hall-haze"></div>`;
     document.body.prepend(this.el);
     window.addEventListener('pointermove', (e) => {

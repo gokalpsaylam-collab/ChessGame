@@ -189,7 +189,7 @@ export class UIManager {
       ${clothFilters()}`;
     el.querySelectorAll<HTMLElement>('.crest-item').forEach((m) => {
       const civ = m.dataset.civ as CivilizationId;
-      m.querySelector('.medallion')!.append(createPortrait(civ, 'k', 'w'));
+      m.querySelector('.medallion')!.append(createPortrait(civ, 'k', 'w', 'no-badge'));
     });
     el.addEventListener('click', (e) => {
       const act = (e.target as HTMLElement).closest<HTMLElement>('[data-act]')?.dataset.act;
