@@ -254,8 +254,9 @@ export class UIManager {
         </div>
       </div>
       <div class="panel setup-options">
-        <section class="option-group" aria-label="${esc(t('setup.color'))}"><h3 class="ornate-heading">${icon('shield')}<span>${esc(t('setup.color'))}</span></h3><div class="segmented">${sideOpt('w')}${sideOpt('b')}</div></section>
-        <section class="option-group" aria-label="${esc(t('setup.difficulty'))}"><h3 class="ornate-heading">${icon('cpu')}<span>${esc(t('setup.difficulty'))}</span></h3><div class="segmented">${DIFFICULTIES.map(diffOpt).join('')}</div></section>
+        <section class="option-group" aria-label="${esc(t('setup.color'))}"><h3 class="option-label">${icon('shield')}<span>${esc(t('setup.color'))}</span></h3><div class="segmented">${sideOpt('w')}${sideOpt('b')}</div></section>
+        <div class="option-divider" aria-hidden="true"><i></i></div>
+        <section class="option-group" aria-label="${esc(t('setup.difficulty'))}"><h3 class="option-label">${icon('cpu')}<span>${esc(t('setup.difficulty'))}</span></h3><div class="segmented">${DIFFICULTIES.map(diffOpt).join('')}</div></section>
       </div>
       <footer class="screen-footer">
         ${btn(t('common.back'), { act: 'back', icon: 'back', variant: 'ghost' })}

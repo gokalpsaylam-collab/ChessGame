@@ -228,7 +228,7 @@ try {
     return { minW: Math.round(Math.min(...cards.map((r) => r.width))), cols, rows, clipped };
   });
   check('setup: civilizations listed one under another (no collapse, no clipped text)', setupLayout.minW >= 200 && setupLayout.cols === 1 && setupLayout.rows === 4 && setupLayout.clipped === 0, JSON.stringify(setupLayout));
-  check('setup: side and difficulty are two separate cards', (await page.locator('.setup-options > .option-group').count()) === 2);
+  check('setup: side and difficulty share one panel, separated by a divider', (await page.locator('.setup-options > .option-group').count()) === 2 && (await page.locator('.setup-options > .option-divider').count()) === 1);
   check('selected civ is highlighted', await page.locator('.civ-card.selected[data-group="playerCiv"][data-civ="egyptian"]').isVisible());
   await page.waitForTimeout(900);
   await page.screenshot({ path: `${OUT}/02-setup.png` });

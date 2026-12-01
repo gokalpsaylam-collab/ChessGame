@@ -1424,3 +1424,21 @@ body::before { opacity: 0.03; }
   .setup-armies .civ-portrait { grid-row: 1 / span 2; width: 48px; }
   .setup-armies .civ-name, .setup-armies .civ-tag { text-align: left; justify-self: start; }
 }
+
+/* ── v3.2 · one settings panel aligned to the armies: side under the player, difficulty under the AI ── */
+.setup-options.panel { display: grid; grid-template-columns: minmax(0, 1fr) 56px minmax(0, 1fr); gap: var(--s-4); align-items: stretch; padding: var(--s-4);
+  background: linear-gradient(180deg, var(--surface-2), var(--surface-1)); box-shadow: var(--shadow-panel), var(--bevel); }
+.setup-options.panel::before { content: ''; }
+.setup-options .option-group { padding: 0; background: none; box-shadow: none; border-radius: 0; display: flex; flex-direction: column; gap: var(--s-3); }
+.option-label { display: flex; align-items: center; gap: var(--s-2); margin: 0; font: 600 var(--fs-md)/1.2 var(--f-ui); letter-spacing: var(--ls-ui); text-transform: uppercase; color: var(--silver-100); }
+.option-label .icon { color: var(--titanium-300); font-size: 18px; }
+/* engraved vertical rule with a small diamond, in the same column as the VS emblem */
+.option-divider { position: relative; display: flex; justify-content: center; }
+.option-divider::before { content: ''; width: 1px; height: 100%; background: linear-gradient(180deg, transparent, var(--line-strong) 20%, var(--line-strong) 80%, transparent); box-shadow: 1px 0 0 rgba(0, 0, 0, 0.45); }
+.option-divider i { position: absolute; top: 50%; left: 50%; width: 12px; height: 12px; transform: translate(-50%, -50%) rotate(45deg); background: linear-gradient(135deg, #6c737c, #2a2e34); box-shadow: 0 0 0 1px var(--line-strong), 0 2px 4px rgba(0, 0, 0, 0.5); }
+.setup-options .segmented { flex: 1; }
+@media (max-width: 1100px) {
+  .setup-options.panel { grid-template-columns: minmax(0, 1fr); gap: var(--s-3); }
+  .option-divider { height: 12px; }
+  .option-divider::before { width: 100%; height: 1px; background: linear-gradient(90deg, transparent, var(--line-strong) 20%, var(--line-strong) 80%, transparent); box-shadow: 0 1px 0 rgba(0, 0, 0, 0.45); align-self: center; }
+}
