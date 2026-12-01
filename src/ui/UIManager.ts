@@ -101,6 +101,7 @@ export class UIManager {
   private setup: GameConfig = { playerCiv: 'turkish', aiCiv: 'roman', playerColor: 'w', difficulty: 'normal' };
   private gameEls: Record<string, HTMLElement> = {};
   private modal: HTMLElement | null = null;
+  private screenCleanup: (() => void) | null = null;
   /** Notified on every screen change (e.g. to dim the throne hall). */
   onScreen: (id: ScreenId) => void = () => undefined;
 
@@ -150,6 +151,8 @@ export class UIManager {
     if (id !== this.screen) this.previousScreen = this.screen;
     this.screen = id;
     document.body.dataset.screen = id;
+    this.screenCleanup?.();
+    this.screenCleanup = null;
     this.onScreen(id);
     const el = { menu: () => this.menuScreen(), setup: () => this.setupScreen(), game: () => this.gameScreen(), settings: () => this.settingsScreen() }[id]();
     el.classList.add('screen', `screen-${id}`);
@@ -183,7 +186,17 @@ export class UIManager {
             ${isDesktopShell() ? btn(t('menu.exit'), { act: 'exit', icon: 'exit', variant: 'ghost', size: 'lg' }) : ''}
           </nav>
         </div>
-        <div class="menu-crest"><span class="chain" style="left:-1%"></span><span class="chain" style="right:-1%"></span><div class="banner-rod" aria-hidden="true"></div>${crest}</div>
+        <section class="civ-gallery" aria-label="Civilizations">
+          <button class="icon-btn gallery-nav prev" data-gallery="-1" aria-label="Previous civilizations"><span class="btn-face">${icon('back')}</span></button>
+          <div class="gallery-viewport" tabindex="0">
+            <div class="menu-crest gallery-track" style="--count:${civilizations.all().length}">
+              <span class="chain" style="left:22%"></span><span class="chain" style="right:22%"></span>
+              <div class="banner-rod" aria-hidden="true"></div>${crest}
+            </div>
+          </div>
+          <button class="icon-btn gallery-nav next" data-gallery="1" aria-label="More civilizations"><span class="btn-face">${icon('next')}</span></button>
+          <div class="gallery-dots" aria-hidden="true"></div>
+        </section>
       </div>
       <footer class="menu-footer">${esc(t('menu.version'))}</footer>
       ${clothFilters()}`;
@@ -191,6 +204,7 @@ export class UIManager {
       const civ = m.dataset.civ as CivilizationId;
       m.querySelector('.medallion')!.append(createPortrait(civ, 'k', 'w', 'no-badge'));
     });
+    this.setupGallery(el);
     el.addEventListener('click', (e) => {
       const act = (e.target as HTMLElement).closest<HTMLElement>('[data-act]')?.dataset.act;
       if (act === 'play') this.show('setup');
@@ -198,6 +212,50 @@ export class UIManager {
       if (act === 'exit') window.close();
     });
     return el;
+  }
+
+  /**
+   * The civilization gallery scales to any number of civilizations: banners
+   * keep one fixed size, the rod grows with them, and when they no longer fit
+   * the row scrolls (snap), with metal arrows, edge fades and page dots.
+   */
+  private setupGallery(root: HTMLElement): void {
+    const gallery = root.querySelector<HTMLElement>('.civ-gallery')!;
+    const vp = gallery.querySelector<HTMLElement>('.gallery-viewport')!;
+    const prev = gallery.querySelector<HTMLButtonElement>('.gallery-nav.prev')!;
+    const next = gallery.querySelector<HTMLButtonElement>('.gallery-nav.next')!;
+    const dots = gallery.querySelector<HTMLElement>('.gallery-dots')!;
+    const update = () => {
+      const overflow = vp.scrollWidth > vp.clientWidth + 2;
+      gallery.classList.toggle('has-overflow', overflow);
+      const atStart = vp.scrollLeft <= 2;
+      const atEnd = vp.scrollLeft + vp.clientWidth >= vp.scrollWidth - 2;
+      prev.disabled = !overflow || atStart;
+      next.disabled = !overflow || atEnd;
+      gallery.classList.toggle('at-start', atStart);
+      gallery.classList.toggle('at-end', atEnd);
+      const pages = overflow ? Math.ceil(vp.scrollWidth / vp.clientWidth) : 0;
+      if (dots.childElementCount !== pages) dots.innerHTML = '<i></i>'.repeat(pages);
+      const page = Math.round((vp.scrollLeft / Math.max(1, vp.scrollWidth - vp.clientWidth)) * (pages - 1));
+      [...dots.children].forEach((d, i) => d.classList.toggle('on', i === page));
+    };
+    const step = (dir: number) => vp.scrollBy({ left: dir * vp.clientWidth * 0.85, behavior: settings.get().animations ? 'smooth' : 'auto' });
+    gallery.addEventListener('click', (e) => {
+      const nav = (e.target as HTMLElement).closest<HTMLElement>('[data-gallery]');
+      if (nav) step(Number(nav.dataset.gallery));
+    });
+    vp.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+        e.preventDefault();
+        step(e.key === 'ArrowRight' ? 1 : -1);
+      }
+    });
+    vp.addEventListener('scroll', update, { passive: true });
+    const ro = new ResizeObserver(update);
+    ro.observe(vp);
+    ro.observe(vp.firstElementChild as Element);
+    this.screenCleanup = () => ro.disconnect();
+    requestAnimationFrame(update);
   }
 
   private setupScreen(): HTMLElement {

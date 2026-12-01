@@ -126,6 +126,24 @@ public/assets/
 
 Ses dosyası yoksa efektler Web Audio ile üretilir; müzik yalnızca `sounds/music.*` varsa çalar.
 
+## Yeni medeniyet ekleme
+
+Ana menüdeki medeniyet galerisi ve hazırlık ekranı medeniyet listesinden otomatik üretilir. Yeni bir medeniyet için:
+
+1. `src/civ/CivilizationManager.ts` içinde `CivilizationId` türüne yeni kimliği ekle ve `CIVILIZATIONS` listesine bir kayıt yaz: `id`, `nameKey`, `palette`, `emblemPiece`.
+2. `src/i18n/en.ts` içine `civ.<id>` (ad) ve `civ.<id>.tag` (kısa slogan) metinlerini ekle.
+3. `public/assets/civilizations/<id>/` klasörüne görselleri koy:
+   - 6 portre (`king`, `queen`, `bishop`, `knight`, `rook`, `pawn`; 512×512 önerilir),
+   - `banner-cloth` (arka planı şeffaf sancak kumaşı; 480×816 önerilir, galeride hepsi bu orana oturur),
+   - `banner` (kartlar ve plakalar için küçük bayrak),
+   - `scene` (mimari arka plan şeridi).
+
+   Dosyalar `.png` ya da `.webp` olabilir.
+
+Menüdeki galeri sancakları her zaman aynı boyutta gösterir ve çubuk sancak sayısıyla birlikte uzar. Sancaklar sığmadığında galeri kendiliğinden kaydırılabilir hale gelir: metal ok butonları, kenar soluklaşması, sayfa noktaları, ok tuşları ve dokunmatik kaydırma. Bu davranış uçtan uca testte 8 medeniyetle doğrulanır.
+
+Sancak kumaşları referans görselden `scripts/extract-civ-assets.py --sr <EDSR_x4.pb>` ile EDSR süper çözünürlük (×4) kullanılarak üretildi. Dördü de birebir aynı tuvale (480×816) oturtuldu.
+
 ## Mimari
 
 ```

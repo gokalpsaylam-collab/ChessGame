@@ -267,7 +267,7 @@ h2.ornate-heading { font-size: clamp(24px, 3.4vw, 34px); letter-spacing: 0.14em;
 .menu-nav { display: flex; flex-direction: column; gap: 14px; align-items: flex-start; }
 .menu-nav .btn:nth-child(1) { --i: 1; } .menu-nav .btn:nth-child(2) { --i: 2; } .menu-nav .btn:nth-child(3) { --i: 3; }
 .menu-nav .btn-face { justify-content: flex-start; min-width: 300px; }
-.menu-crest { position: relative; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: clamp(10px, 1.6vw, 22px); align-items: start; padding: 10px 0; }
+.menu-crest { position: relative; padding: 10px 0; }
 
 .menu-crest::after { content: ''; position: absolute; left: 50%; top: 50%; width: 70%; aspect-ratio: 1; transform: translate(-50%, -50%); background: radial-gradient(circle, rgba(224, 188, 104, 0.12), transparent 65%); pointer-events: none; }
 .crest-item { margin: 0; display: flex; flex-direction: column; align-items: center; gap: 12px; position: relative; z-index: 1; animation: bob 6s var(--ease-io) infinite; animation-delay: calc(var(--i) * -1.4s); }
@@ -534,7 +534,6 @@ body.no-anim .piece.captured { display: none; }
   .title-crown, .game-tagline { justify-content: center; }
   .game-tagline::before { display: none; }
   .menu-nav { align-items: center; }
-  .menu-crest { order: -1; width: min(520px, 100%); margin: 0 auto; }
   .crest-item figcaption { font-size: 11px; letter-spacing: 0.14em; }
   .setup-armies { grid-template-columns: minmax(0, 1fr); }
   .versus span { width: 48px; height: 48px; }
@@ -604,7 +603,6 @@ body[data-screen="menu"]::after { background: radial-gradient(ellipse at 50% 45%
 /* menu text sits on a soft shadow pool so it stays readable over the hall */
 .menu-main { position: relative; }
 .menu-main::before { content: ''; position: absolute; inset: -60px -80px -60px -120px; z-index: -1; background: radial-gradient(ellipse at 40% 50%, rgba(8, 6, 5, 0.78), transparent 70%); pointer-events: none; }
-.menu-crest { padding-top: 0; }
 
 /* ════════════════════════════════════════════════════════════════════
    Material pass (v1.2)
@@ -740,7 +738,6 @@ h2.ornate-heading { font-weight: 700; letter-spacing: 0.16em; }
 /* ── layout: give the banners more of the hall, less empty space ── */
 .screen-menu { padding-bottom: 48px; }
 .menu-layout { grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr); width: min(1280px, 100%); }
-.menu-crest { gap: clamp(12px, 1.8vw, 26px); }
 
 /* ── banners lit by the room: warm top light, darker hem, ambient occlusion under the rod ── */
 .banner-hang::after { content: ''; position: absolute; inset: 0; z-index: 3; pointer-events: none;
@@ -868,6 +865,59 @@ h2.ornate-heading { font-weight: 700; letter-spacing: 0.16em; }
 @media (max-width: 920px) {
   /* phones: the floating king stays visible at the top, banners hang below the menu */
   .screen-menu { justify-content: flex-start; padding-top: clamp(150px, 26vh, 260px); }
-  .menu-crest { order: 2; margin-top: 30px; }
   .menu-crest .chain { display: none; }
 }
+
+/* ════════════════════════════════════════════════════════════════════
+   Civilization gallery (v1.5) – scales to any number of civilizations
+   ════════════════════════════════════════════════════════════════════ */
+.civ-gallery { --banner-w: clamp(104px, 9.6vw, 148px); --gap: clamp(14px, 1.7vw, 26px); --chain-room: 24vh;
+  position: relative; min-width: 0; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: start; column-gap: 8px; }
+.gallery-viewport { grid-column: 2; display: flex; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; scroll-padding-inline: 22px; scrollbar-width: none; overscroll-behavior-x: contain;
+  /* room above for the chains, given back with a negative margin so layout is unchanged */
+  padding: var(--chain-room) 22px 8px; margin-top: calc(-1 * var(--chain-room)); outline: none; }
+.gallery-viewport::-webkit-scrollbar { display: none; }
+.gallery-viewport:focus-visible { box-shadow: inset 0 -2px 0 var(--gold-400); }
+.civ-gallery .gallery-track { display: flex; gap: var(--gap); width: max-content; margin-inline: auto; padding: 0 6px; grid-template-columns: none; }
+.civ-gallery .crest-item { flex: none; width: var(--banner-w); scroll-snap-align: start; }
+.civ-gallery .banner-rod { left: -10px; right: -10px; }
+.civ-gallery .chain { top: calc(-1 * var(--chain-room)); height: calc(var(--chain-room) + 10px); display: block; }
+/* edge fades only when there is more to scroll in that direction */
+.civ-gallery.has-overflow .gallery-viewport { -webkit-mask: linear-gradient(90deg, transparent 0, #000 46px, #000 calc(100% - 46px), transparent 100%); mask: linear-gradient(90deg, transparent 0, #000 46px, #000 calc(100% - 46px), transparent 100%); }
+.civ-gallery.has-overflow.at-start .gallery-viewport { -webkit-mask: linear-gradient(90deg, #000 calc(100% - 46px), transparent 100%); mask: linear-gradient(90deg, #000 calc(100% - 46px), transparent 100%); }
+.civ-gallery.has-overflow.at-end .gallery-viewport { -webkit-mask: linear-gradient(90deg, transparent 0, #000 46px); mask: linear-gradient(90deg, transparent 0, #000 46px); }
+.gallery-nav { grid-row: 1; align-self: center; margin-top: calc(var(--banner-w) * 0.55); visibility: hidden; opacity: 0; transition: opacity var(--t-med); }
+.gallery-nav.prev { grid-column: 1; } .gallery-nav.next { grid-column: 3; }
+.civ-gallery.has-overflow .gallery-nav { visibility: visible; opacity: 1; }
+.gallery-nav:disabled { opacity: 0.35; cursor: default; filter: none; transform: none; }
+.gallery-dots { grid-column: 1 / -1; display: flex; justify-content: center; gap: 8px; margin-top: 10px; min-height: 8px; }
+.gallery-dots i { width: 7px; height: 7px; transform: rotate(45deg); background: var(--titanium-500); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.7); transition: background var(--t-med); }
+.gallery-dots i.on { background: var(--imperial-silver); }
+/* the menu layout gives the gallery whatever width remains next to the title */
+@media (min-width: 921px) {
+  .screen-menu .menu-layout { grid-template-columns: minmax(380px, 0.8fr) minmax(0, 1.2fr); }
+  .screen-menu .menu-crest .chain { top: calc(-1 * var(--chain-room)); height: calc(var(--chain-room) + 10px); }
+}
+@media (max-width: 920px) {
+  .civ-gallery { order: 2; margin-top: 26px; --banner-w: clamp(78px, 21vw, 110px); --gap: 12px; --chain-room: 0px; width: 100%; }
+  .civ-gallery .chain { display: none; }
+  .gallery-nav { margin-top: calc(var(--banner-w) * 0.5); }
+}
+/* nav arrows float over the gallery edges, so they never steal width from the banners */
+.civ-gallery { --banner-w: clamp(100px, 9vw, 148px); grid-template-columns: minmax(0, 1fr); }
+.civ-gallery .gallery-viewport { grid-column: 1; }
+.civ-gallery .gallery-nav { position: absolute; z-index: 5; top: calc(var(--banner-w) * 0.95); margin: 0; }
+.civ-gallery .gallery-nav.prev { left: -6px; } .civ-gallery .gallery-nav.next { right: -6px; }
+@media (max-width: 920px) {
+  .civ-gallery { --banner-w: clamp(62px, 18.5vw, 110px); --gap: 8px; }
+  .civ-gallery .gallery-viewport { padding-inline: 12px; scroll-padding-inline: 12px; }
+  .civ-gallery .gallery-nav { top: calc(var(--banner-w) * 0.9); }
+}
+/* rod stays inside the track so it never creates phantom overflow */
+.civ-gallery .gallery-track { padding: 0 14px; }
+.civ-gallery .banner-rod { left: 0; right: 0; }
+@media (max-width: 920px) {
+  .civ-gallery .gallery-track { padding: 0 6px; }
+  .civ-gallery .gallery-viewport { padding-inline: 8px; scroll-padding-inline: 8px; }
+}
+.civ-gallery.has-overflow .gallery-nav:disabled { opacity: 0.3; pointer-events: none; }

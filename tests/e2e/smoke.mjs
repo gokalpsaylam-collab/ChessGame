@@ -208,6 +208,28 @@ try {
   );
   const sameSize = crest.every((c) => c.w === crest[0].w && c.h === crest[0].h);
   check('menu shows 4 real banners at identical size', crest.length === 4 && crest.every((c) => c.ok && /king\.(png|webp)$/.test(c.med)) && sameSize, JSON.stringify(crest.map((c) => `${c.civ}:${c.w}x${c.h}`)));
+  // Future civilizations: with 4 the gallery fits without arrows; simulate 8 and the
+  // same layout must switch to a scrollable gallery with working arrows, equal banners.
+  const fits = await page.evaluate(() => !document.querySelector('.civ-gallery').classList.contains('has-overflow'));
+  check('menu gallery: 4 civilizations fit without scrolling', fits);
+  await page.evaluate(() => {
+    const track = document.querySelector('.gallery-track');
+    [...track.querySelectorAll('.crest-item')].forEach((c) => track.append(c.cloneNode(true)));
+  });
+  await page.waitForTimeout(300);
+  const gal = await page.evaluate(async () => {
+    const g = document.querySelector('.civ-gallery');
+    const vp = g.querySelector('.gallery-viewport');
+    const sizes = [...g.querySelectorAll('.banner-hang')].map((b) => `${b.offsetWidth}x${b.offsetHeight}`);
+    const before = vp.scrollLeft;
+    g.querySelector('.gallery-nav.next').click();
+    await new Promise((r) => setTimeout(r, 900));
+    return { overflow: g.classList.contains('has-overflow'), items: sizes.length, same: new Set(sizes).size === 1, moved: vp.scrollLeft > before, dots: g.querySelectorAll('.gallery-dots i').length };
+  });
+  check('menu gallery: 8 civilizations scroll with arrows, banners stay identical', gal.overflow && gal.items === 8 && gal.same && gal.moved && gal.dots >= 2, JSON.stringify(gal));
+  await page.goto(URL);
+  await page.waitForSelector('.screen-menu');
+
   // All 16 player/opponent civilization combinations start a game with 32 real-portrait pieces.
   let combos = 0;
   for (const pc of ['turkish', 'japanese', 'egyptian', 'roman']) {

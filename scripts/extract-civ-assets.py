@@ -7,9 +7,13 @@ Extracts the civilization art from the reference sheet (art/reference-sheet.webp
   - 4 banner cloths cut out with a transparent background (no rod, no scenery)
                             -> public/assets/civilizations/<civ>/banner-cloth.webp
 Every civilization gets the identical crop size, framing and processing.
-Usage: python3 -I scripts/extract-civ-assets.py   (requires Pillow)
+Usage: python3 -I scripts/extract-civ-assets.py [--sr path/to/EDSR_x4.pb]
+  (requires Pillow; --sr additionally needs opencv-contrib-python-headless<5 and the
+   EDSR x4 model from github.com/Saafke/EDSR_Tensorflow – banners are then 4x
+   super-resolved instead of plainly resampled)
 """
 import os
+import sys
 from PIL import Image, ImageDraw, ImageFilter
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
@@ -32,12 +36,26 @@ CLOTH = {
     'roman':    [(20, 22), (270, 22), (270, 345), (147, 420), (20, 345)],
     'turkish':  [(34, 22), (260, 22), (260, 315), (146, 420), (34, 315)],
 }
-CLOTH_SIZE = (240, 384)  # every cloth is normalised to the same canvas
+CLOTH_SIZE = (480, 816)  # every cloth is normalised to exactly the same canvas (aspect ~0.59)
 
-SIZE, FACE_AT = 140, 0.40   # identical framing for all 24 characters
+SIZE, FACE_AT = 140, 0.40
+
+
+def upscale_banner(img, model):
+    """4x banner upscale: EDSR super-resolution when a model is given, Lanczos otherwise."""
+    if not model:
+        return img.resize((img.width * 4, img.height * 4), Image.LANCZOS)
+    import cv2
+    import numpy as np
+    sr = cv2.dnn_superres.DnnSuperResImpl_create()
+    sr.readModel(model)
+    sr.setModel('edsr', 4)
+    out = sr.upsample(cv2.cvtColor(np.array(img), cv2.COLOR_RGB2BGR))
+    return Image.fromarray(cv2.cvtColor(out, cv2.COLOR_BGR2RGB))   # identical framing for all 24 characters
 
 
 def main():
+    model = sys.argv[sys.argv.index('--sr') + 1] if '--sr' in sys.argv else None
     im = Image.open(SRC).convert('RGB')
     for civ, (top, bottom) in ROWS.items():
         os.makedirs(f'{OUT}/{civ}', exist_ok=True)
@@ -49,17 +67,20 @@ def main():
             c = im.crop((x0, y0, x0 + SIZE, y0 + SIZE)).resize((512, 512), Image.LANCZOS)
             c = c.filter(ImageFilter.UnsharpMask(radius=2.2, percent=70, threshold=2))
             c.save(f'{OUT}/{civ}/{piece}.webp', 'WEBP', quality=86, method=6)
-        banner = im.crop((58, top + 2, 200, top + 214)).resize((284, 424), Image.LANCZOS)
-        banner.save(f'{OUT}/{civ}/banner.webp', 'WEBP', quality=86, method=6)
-        mask = Image.new('L', banner.size, 0)
-        ImageDraw.Draw(mask).polygon(CLOTH[civ], fill=255)
-        mask = mask.filter(ImageFilter.GaussianBlur(1.2))
-        cloth = banner.convert('RGBA')
+        # banner: 142x212 source -> 568x848 (4x); CLOTH polygons are traced at 2x
+        big = upscale_banner(im.crop((58, top + 2, 200, top + 214)), model)
+        big = big.filter(ImageFilter.UnsharpMask(radius=1.4, percent=45, threshold=2))
+        big.resize((284, 424), Image.LANCZOS).save(f'{OUT}/{civ}/banner.webp', 'WEBP', quality=90, method=6)
+        poly = [(x * 2, y * 2) for x, y in CLOTH[civ]]
+        mask = Image.new('L', big.size, 0)
+        ImageDraw.Draw(mask).polygon(poly, fill=255)
+        mask = mask.filter(ImageFilter.GaussianBlur(2))
+        cloth = big.convert('RGBA')
         cloth.putalpha(mask)
-        xs = [x for x, _ in CLOTH[civ]]
-        ys = [y for _, y in CLOTH[civ]]
-        cloth = cloth.crop((min(xs) - 2, min(ys), max(xs) + 2, max(ys) + 2)).resize(CLOTH_SIZE, Image.LANCZOS)
-        cloth.save(f'{OUT}/{civ}/banner-cloth.webp', 'WEBP', quality=88, method=6)
+        xs = [x for x, _ in poly]
+        ys = [y for _, y in poly]
+        cloth = cloth.crop((min(xs) - 3, min(ys), max(xs) + 3, max(ys) + 3)).resize(CLOTH_SIZE, Image.LANCZOS)
+        cloth.save(f'{OUT}/{civ}/banner-cloth.webp', 'WEBP', quality=90, method=6)
         scene = im.crop((310, top, 1774, top + 176))
         scene.save(f'{OUT}/{civ}/scene.webp', 'WEBP', quality=72, method=6)
     print('civilization assets written to', OUT)
