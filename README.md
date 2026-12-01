@@ -22,6 +22,10 @@ Stockfish GPL-3.0 olduğu için proje de **GPL-3.0-or-later** ile lisanslanmış
 - **İkonlar:** `src/ui/icons.ts` – 24px ızgara, tek çizgi kalınlığı, `currentColor`.
 - **2.5D tahta:** tahta perspektifle eğik bir metal levhadır (kalınlık kenarı ve temas gölgesiyle). Taşlar kaide üzerinde kameraya dönük dik madalyonlardır; taşa tıklamak kendi karesini seçer.
 - **Animasyonlar:** ekran geçişleri, sıralı giriş, buton parlaması, taş zıplaması, alınan taşın çözülmesi, terfi parlaması, sinematik sonuç ekranı (letterbox + ışık huzmeleri) ve arka planda kıvılcımlar. Ayarlardaki "Animations" anahtarı ve `prefers-reduced-motion` hepsini kapatır.
+- **Taht salonu:** arka plan, katmanlı SVG olarak çizilmiş tarihi bir hükümdarlık salonudur (`src/ui/hall.ts`): taş duvar ve kasetli tavan, kemerli pencerelerden süzülen ışık huzmeleri, taht ve mangallar, mermer zemin ve halı, önde dev sütunlar ve kadife perdeler. Katmanlar farklı hızlarda hareket ederek fare ile paralaks, kendiliğinden de yavaş bir kamera kayması oluşturur. Ana menü dışındaki ekranlarda salon karartılır ve hareketsiz kalır.
+- **Sancaklar:** dört medeniyetin kumaşı referans görselden arka plansız kesilmiştir (`banner-cloth.webp`). Altın bir çubuğa ve tavana uzanan zincirlere asılıdırlar; SVG yer değiştirme filtresiyle kumaş dalgalanması, hareketli kıvrım gölgeleri ve duvara düşen gölgeleri vardır.
+- **Logo:** kabartmalı, cilalı çelik yüz, kademeli derinlik gölgesi, ince kenar yansıması ve yavaş bir parlama geçişi.
+- **Ana buton:** eskitilmiş, fırçalanmış altın (düşük parlaklık, yatay fırça izleri, aşınma dokusu).
 - **Dil:** arayüz İngilizce sabittir; i18n katmanı (`src/i18n/`) ileride başka diller için korunmuştur.
 
 ## Kurulum ve çalıştırma

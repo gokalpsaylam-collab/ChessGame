@@ -116,28 +116,40 @@ export class BoardController {
     ranks.innerHTML = rankOrder.map((r) => `<span>${r}</span>`).join('');
   }
 
+  /**
+   * Upright medallions overlap the square behind them, so one click point can
+   * be both "a piece's face" and "the square behind it". Resolve it the way a
+   * player means it: with a piece selected, a legal target wins (capturing by
+   * clicking the enemy's face first); otherwise the clicked face is selected.
+   */
   private handleClick(e: Event): void {
-    const el = e.target as HTMLElement;
-    const target = el.closest<HTMLElement>('.piece') ?? el.closest<HTMLElement>('.square');
-    if (!target || !this.delegate) return;
-    const sq = target.dataset.square as Square;
+    if (!this.delegate) return;
+    const ev = e as MouseEvent;
+    const stack = document.elementsFromPoint(ev.clientX, ev.clientY) as HTMLElement[];
+    const pieceSq = stack.find((el) => el.closest?.('.piece'))?.closest<HTMLElement>('.piece')?.dataset.square as Square | undefined;
+    const boardSq = stack.find((el) => el.classList?.contains('square'))?.dataset.square as Square | undefined;
+    const fallback = (e.target as HTMLElement).closest<HTMLElement>('.piece, .square')?.dataset.square as Square | undefined;
+    const candidates = [pieceSq, boardSq, fallback].filter((s): s is Square => !!s);
+    if (!candidates.length) return;
 
     if (this.selected) {
-      const move = this.delegate.targets(this.selected).find((m) => m.to === sq);
-      if (move) {
+      const targets = this.delegate.targets(this.selected);
+      const hit = candidates.find((sq) => targets.some((m) => m.to === sq));
+      if (hit) {
         const from = this.selected;
         this.clearSelection();
-        this.delegate.onMoveRequest(from, sq);
+        this.delegate.onMoveRequest(from, hit);
         return;
       }
-      if (sq === this.selected) {
+      if (candidates[0] === this.selected) {
         this.clearSelection();
         return;
       }
     }
-    if (this.delegate.canSelect(sq)) {
-      this.select(sq);
-      this.delegate.onSelect?.(sq);
+    const pick = candidates.find((sq) => this.delegate!.canSelect(sq));
+    if (pick) {
+      this.select(pick);
+      this.delegate.onSelect?.(pick);
     } else {
       this.clearSelection();
     }

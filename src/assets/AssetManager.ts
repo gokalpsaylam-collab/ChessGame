@@ -5,6 +5,7 @@
  *   assets/civilizations/<civ>/<piece>.png  (or .webp)
  *   assets/civilizations/<civ>/banner.png|webp  (civilization flag / logo)
  *   assets/civilizations/<civ>/scene.png|webp   (architecture backdrop)
+ *   assets/civilizations/<civ>/banner-cloth.png|webp (banner cut out, transparent)
  *   assets/boards/<theme>_board.png
  *   assets/sounds/<name>.mp3 | .ogg | .wav
  * Whatever is missing falls back to a generated placeholder (images) or a
@@ -57,9 +58,10 @@ export class AssetManager {
   async preloadCivArt(): Promise<void> {
     const jobs: Promise<void>[] = [];
     for (const civ of civilizations.all()) {
-      for (const kind of ['banner', 'scene'] as const) {
+      for (const kind of ['banner', 'scene', 'cloth'] as const) {
+        const file = kind === 'cloth' ? 'banner-cloth' : kind;
         jobs.push(
-          firstExisting(`${BASE}civilizations/${civ.id}/${kind}`, IMAGE_EXTS, probeImage).then((url) => {
+          firstExisting(`${BASE}civilizations/${civ.id}/${file}`, IMAGE_EXTS, probeImage).then((url) => {
             this.civArt.set(`${civ.id}/${kind}`, url);
           }),
         );
@@ -69,7 +71,7 @@ export class AssetManager {
   }
 
   /** Banner (flag) or scene image URL for a civilization, or null. */
-  civImage(civId: CivilizationId, kind: 'banner' | 'scene'): string | null {
+  civImage(civId: CivilizationId, kind: 'banner' | 'scene' | 'cloth'): string | null {
     return this.civArt.get(`${civId}/${kind}`) ?? null;
   }
 

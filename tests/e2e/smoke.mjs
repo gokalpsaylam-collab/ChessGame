@@ -62,12 +62,12 @@ try {
   check('coordinates A–H and 1–8', (await page.locator('.coords-files span').allTextContents()).join('') === 'ABCDEFGH' && (await page.locator('.coords-ranks span').allTextContents()).join('') === '87654321');
 
   // Player (white) e2 → e4.
-  await page.click('.square[data-square="e2"]', { force: true });
+  await page.click('.piece[data-square="e2"] .token', { force: true });
   const targets = await page.locator('.square.target').evaluateAll((els) => els.map((e) => e.dataset.square).sort());
   check('legal targets shown for e2', JSON.stringify(targets) === '["e3","e4"]', targets.join(','));
   await page.click('.square[data-square="e5"]', { force: true }); // illegal – should not move
   check('illegal square rejected', (await page.evaluate(() => window.__chess.game.engine.history().length)) === 0);
-  await page.click('.square[data-square="e2"]', { force: true });
+  await page.click('.piece[data-square="e2"] .token', { force: true });
   await page.click('.square[data-square="e4"]', { force: true });
   check('last move highlighted', await page.locator('.square.last-to[data-square="e4"]').isVisible());
 
@@ -106,28 +106,35 @@ try {
   await page.waitForTimeout(400);
   await page.screenshot({ path: `${OUT}/04-black-same-civ.png` });
 
-  // UI responsiveness while the AI thinks: main thread must stay free.
-  const blocked = await page.evaluate(async () => {
+  // UI responsiveness while the AI thinks: the engine runs in a Worker, so the
+  // main thread's event loop must stay free (rendering cost is reported separately,
+  // since this headless Chromium draws without a GPU).
+  const resp = await page.evaluate(async () => {
     const g = window.__chess.game;
     const legal = g.engine.legalMovesUci();
-    // make a player move to trigger AI search (hard = 1.2s)
-    const mv = legal[0];
+    const mv = legal[0]; // triggers a Hard search (1.2 s)
     g.playerMove(mv.slice(0, 2), mv.slice(2, 4), mv[4]);
-    let maxGap = 0;
-    let last = performance.now();
+    let maxLag = 0, maxFrame = 0;
+    let lastT = performance.now(), lastF = performance.now();
     await new Promise((resolve) => {
-      const tick = () => {
+      const timer = () => {
         const now = performance.now();
-        maxGap = Math.max(maxGap, now - last);
-        last = now;
-        if (g.isAiThinking) requestAnimationFrame(tick);
-        else resolve();
+        maxLag = Math.max(maxLag, now - lastT - 10);
+        lastT = now;
+        if (g.isAiThinking) setTimeout(timer, 10); else resolve();
       };
-      requestAnimationFrame(tick);
+      const frame = () => {
+        const now = performance.now();
+        maxFrame = Math.max(maxFrame, now - lastF);
+        lastF = now;
+        if (g.isAiThinking) requestAnimationFrame(frame);
+      };
+      setTimeout(timer, 10);
+      requestAnimationFrame(frame);
     });
-    return maxGap;
+    return { maxLag, maxFrame };
   });
-  check('UI not frozen during AI search (max frame gap < 200ms)', blocked < 200, `${Math.round(blocked)}ms`);
+  check('main thread not blocked during AI search (event-loop lag < 100ms)', resp.maxLag < 100, `lag ${Math.round(resp.maxLag)}ms, slowest frame ${Math.round(resp.maxFrame)}ms (software rendering)`);
 
   // Promotion + checkmate flow via a prepared position (player = black here).
   await page.evaluate(() => {
@@ -149,7 +156,7 @@ try {
     g.emit({ type: 'reset' });
     g.emit({ type: 'turn', turn: 'w', aiThinking: false });
   });
-  await page.click('.square[data-square="b7"]', { force: true });
+  await page.click('.piece[data-square="b7"] .token', { force: true });
   await page.click('.square[data-square="b8"]', { force: true });
   await page.waitForSelector('.promotion-option');
   check('promotion dialog offers 4 pieces', (await page.locator('.promotion-option').count()) === 4);
@@ -196,7 +203,7 @@ try {
   const crest = await page.evaluate(() =>
     [...document.querySelectorAll('.crest-item')].map((f) => {
       const b = f.querySelector('.crest-banner');
-      return { civ: f.dataset.civ, ok: b.tagName === 'IMG' && b.naturalWidth > 0, w: b.offsetWidth, h: b.offsetHeight, med: f.querySelector('img:not(.crest-banner)').getAttribute('src') };
+      return { civ: f.dataset.civ, ok: b.tagName === 'IMG' && b.naturalWidth > 0, w: b.offsetWidth, h: b.offsetHeight, med: f.querySelector('.medallion img').getAttribute('src') };
     }),
   );
   const sameSize = crest.every((c) => c.w === crest[0].w && c.h === crest[0].h);

@@ -57,9 +57,36 @@ function sceneVar(civ: CivilizationId): string {
   return url ? `--scene:url('${new URL(url, document.baseURI).href}')` : '';
 }
 
+/** A banner physically hung in the hall: wall shadow, rippling cloth and moving fold shading. */
+function hangingBanner(civ: CivilizationId, i: number): string {
+  const url = assets.civImage(civ, 'cloth') ?? assets.civImage(civ, 'banner');
+  if (!url) return `<div class="banner-hang"><span class="crest-banner banner-fallback"></span></div>`;
+  const abs = new URL(url, document.baseURI).href;
+  return `<div class="banner-hang" style="--cloth:url('${abs}')">
+      <img class="banner-shadow" src="${url}" alt="" draggable="false">
+      <img class="crest-banner" src="${url}" alt="" draggable="false" style="filter:url(#cloth-wave-${i})">
+      <span class="banner-folds"></span>
+    </div>`;
+}
+
 function bannerImg(civ: CivilizationId, cls: string): string {
   const url = assets.civImage(civ, 'banner');
   return url ? `<img class="${cls}" src="${url}" alt="" draggable="false">` : `<span class="${cls} banner-fallback"></span>`;
+}
+
+/** One animated displacement filter per banner so each cloth ripples on its own. */
+function clothFilters(): string {
+  return `<svg class="svg-defs" width="0" height="0" aria-hidden="true">${civilizations
+    .all()
+    .map(
+      (_, i) => `<filter id="cloth-wave-${i}" x="-8%" y="-4%" width="116%" height="108%" color-interpolation-filters="sRGB">
+        <feTurbulence type="turbulence" baseFrequency="0.011 0.005" numOctaves="2" seed="${i * 7 + 3}" result="t">
+          <animate attributeName="baseFrequency" dur="${7 + i * 1.3}s" values="0.011 0.005;0.015 0.007;0.011 0.005" repeatCount="indefinite"/>
+        </feTurbulence>
+        <feDisplacementMap in="SourceGraphic" in2="t" scale="6" xChannelSelector="R" yChannelSelector="G"/>
+      </filter>`,
+    )
+    .join('')}</svg>`;
 }
 
 function heading(text: string, tag: 'h2' | 'h3' = 'h3'): string {
@@ -74,6 +101,8 @@ export class UIManager {
   private setup: GameConfig = { playerCiv: 'turkish', aiCiv: 'roman', playerColor: 'w', difficulty: 'normal' };
   private gameEls: Record<string, HTMLElement> = {};
   private modal: HTMLElement | null = null;
+  /** Notified on every screen change (e.g. to dim the throne hall). */
+  onScreen: (id: ScreenId) => void = () => undefined;
 
   constructor(root: HTMLElement, private game: GameManager) {
     this.app = root;
@@ -121,6 +150,7 @@ export class UIManager {
     if (id !== this.screen) this.previousScreen = this.screen;
     this.screen = id;
     document.body.dataset.screen = id;
+    this.onScreen(id);
     const el = { menu: () => this.menuScreen(), setup: () => this.setupScreen(), game: () => this.gameScreen(), settings: () => this.settingsScreen() }[id]();
     el.classList.add('screen', `screen-${id}`);
     if (changed) el.classList.add('enter');
@@ -133,7 +163,7 @@ export class UIManager {
       .all()
       .map(
         (c, i) => `<figure class="crest-item" data-civ="${c.id}" style="--i:${i};--civ-primary:${c.palette.primary};--civ-accent:${c.palette.accent}">
-          ${bannerImg(c.id, 'crest-banner')}
+          ${hangingBanner(c.id, i)}
           <div class="medallion medallion-lg"></div>
           <figcaption>${esc(t(c.nameKey))}</figcaption>
         </figure>`,
@@ -144,7 +174,7 @@ export class UIManager {
         <div class="menu-main">
           <div class="title-block">
             <div class="title-crown">${icon('crown')}</div>
-            <h1 class="game-title"><span class="game-title-top">Chess</span><span class="game-title-main">Civilizations</span></h1>
+            <h1 class="game-title"><span class="game-title-top" data-text="Chess">Chess</span><span class="game-title-main" data-text="Civilizations">Civilizations</span></h1>
             <p class="game-tagline">${esc(t('app.subtitle'))}</p>
           </div>
           <nav class="menu-nav">
@@ -153,9 +183,10 @@ export class UIManager {
             ${isDesktopShell() ? btn(t('menu.exit'), { act: 'exit', icon: 'exit', variant: 'ghost', size: 'lg' }) : ''}
           </nav>
         </div>
-        <div class="menu-crest">${crest}</div>
+        <div class="menu-crest"><span class="chain" style="left:-1%"></span><span class="chain" style="right:-1%"></span><div class="banner-rod" aria-hidden="true"></div>${crest}</div>
       </div>
-      <footer class="menu-footer">${esc(t('menu.version'))}</footer>`;
+      <footer class="menu-footer">${esc(t('menu.version'))}</footer>
+      ${clothFilters()}`;
     el.querySelectorAll<HTMLElement>('.crest-item').forEach((m) => {
       const civ = m.dataset.civ as CivilizationId;
       m.querySelector('.medallion')!.append(createPortrait(civ, 'k', 'w'));
