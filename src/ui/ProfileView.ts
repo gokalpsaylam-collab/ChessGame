@@ -12,7 +12,7 @@ import { profiles, normalize, cleanUsername, winRate, type Profile, type Profile
 import { avatarsFor, pieceSetsFor, BOARDS, BACKGROUNDS, FRAMES, TITLES, findById } from '../profile/catalog';
 import { levelProgress } from '../profile/progression';
 import { h, esc, btn, iconBtn, heading, identity, civStyle, icon, hangingBanner } from './kit';
-import { illustratedPreview } from './hall';
+import { rankInsignia } from './ranks';
 
 export type ProfileTab = 'overview' | 'civilizations' | 'avatars' | 'customization' | 'statistics';
 const TABS: ProfileTab[] = ['overview', 'civilizations', 'avatars', 'customization', 'statistics'];
@@ -108,8 +108,8 @@ export class ProfileView {
       <div class="identity-banner">${hangingBanner(d.civ, civIndex)}</div>
       <div class="identity-main">
         ${identity(d, 'xl')}
-        <div class="identity-name" data-role="name">${esc(cleanUsername(d.username) || '—')}</div>
-        <div class="identity-title">${esc(title.name)}</div>
+        <div class="identity-name uname" data-role="name">${esc(cleanUsername(d.username) || '—')}</div>
+        <div class="identity-title">${rankInsignia(title.id, 34)}<span>${esc(title.name)}</span></div>
         <div class="identity-level"><span>${esc(t('menu.level', { n: lp.level }))}</span><span class="muted">${esc(t('menu.xp', { a: lp.into, b: lp.needed }))}</span></div>
         <div class="xpbar"><i style="width:${(lp.ratio * 100).toFixed(1)}%"></i></div>
         <div class="identity-civ"><span class="civ-dot"></span>${esc(t(civ.nameKey))}</div>
@@ -186,7 +186,7 @@ export class ProfileView {
         <div class="card">${this.usernameHTML()}</div>
         <div class="card">
           ${heading(t('profile.progress'))}
-          <div class="big-level">${esc(t('menu.level', { n: lp.level }))}</div>
+          <div class="progress-head">${rankInsignia(this.draft.titleId, 64)}<div><div class="big-level">${esc(t('menu.level', { n: lp.level }))}</div><div class="rank-name">${esc((findById(TITLES, this.draft.titleId) ?? TITLES[0]).name)}</div></div></div>
           <div class="xpbar lg"><i style="width:${(lp.ratio * 100).toFixed(1)}%"></i></div>
           <div class="muted">${esc(t('profile.toNext', { n: lp.needed - lp.into, l: lp.level + 1 }))} · ${p.xp} XP</div>
         </div>
@@ -268,7 +268,7 @@ export class ProfileView {
     ).join('');
     const bgs = BACKGROUNDS.map(
       (b) => `<button class="opt-card ${b.id === d.backgroundId ? 'selected' : ''}" data-bg="${b.id}" aria-pressed="${b.id === d.backgroundId}">
-          <span class="bg-preview">${b.kind === 'painted' && b.preview ? `<img src="${b.preview}" alt="">` : illustratedPreview()}</span>
+          <span class="bg-preview"><img src="${b.preview}" alt=""></span>
           <span class="opt-name">${esc(b.name)}</span><span class="muted">${esc(b.description)}</span>
         </button>`,
     ).join('');
@@ -282,14 +282,18 @@ export class ProfileView {
     }).join('');
     const titles = TITLES.map((ti) => {
       const locked = ti.unlockLevel > level;
-      return `<button class="chip ${ti.id === d.titleId ? 'selected' : ''}" data-title-pick="${ti.id}" ${locked ? `disabled title="${esc(t('profile.locked', { n: ti.unlockLevel }))}"` : ''} aria-pressed="${ti.id === d.titleId}">${locked ? icon('shield') : ''}${esc(ti.name)}${locked ? ` <small>Lv ${ti.unlockLevel}</small>` : ''}</button>`;
+      return `<button class="opt-card rank-opt ${ti.id === d.titleId ? 'selected' : ''} ${locked ? 'locked' : ''}" data-title-pick="${ti.id}" ${locked ? 'disabled' : ''} aria-pressed="${ti.id === d.titleId}">
+          ${rankInsignia(ti.id, 64)}
+          <span class="opt-name">${esc(ti.name)}</span>
+          <span class="muted">${esc(locked ? t('profile.locked', { n: ti.unlockLevel }) : t('menu.level', { n: ti.unlockLevel }) + '+')}</span>
+        </button>`;
     }).join('');
     return `
       <section class="cz">${heading(t('profile.pieces'))}<div class="opt-grid">${sets}</div></section>
       <section class="cz">${heading(t('profile.board'))}<div class="opt-grid">${boards}</div></section>
       <section class="cz">${heading(t('profile.background'))}<div class="opt-grid">${bgs}</div></section>
       <section class="cz">${heading(t('profile.frame'))}<div class="opt-grid frames">${frames}</div></section>
-      <section class="cz">${heading(t('profile.title.label'))}<div class="chips">${titles}</div></section>`;
+      <section class="cz">${heading(t('profile.title.label'))}<div class="opt-grid ranks">${titles}</div></section>`;
   }
 
   private statsHTML(): string {

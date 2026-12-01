@@ -20,6 +20,7 @@ import { ProfileView, type ProfileTab } from './ProfileView';
 import { profiles, cleanUsername, type MatchSummary } from '../profile/ProfileStore';
 import { AVATARS, BOARDS, TITLES, findById } from '../profile/catalog';
 import { levelProgress } from '../profile/progression';
+import { rankInsignia } from './ranks';
 
 type ScreenId = 'menu' | 'setup' | 'game' | 'settings' | 'profile' | 'onboarding';
 
@@ -158,8 +159,8 @@ export class UIManager {
       <button class="profile-card" data-act="profile" style="${civStyle(p.civ)}" aria-label="${esc(t('menu.profile'))}: ${esc(name)}">
         ${identity(p, 'sm')}
         <span class="pc-text">
-          <b>${esc(name)}</b>
-          <small>${esc(t('menu.level', { n: lp.level }))} · ${esc(title.name)}</small>
+          <b class="uname">${esc(name)}</b>
+          <small>${rankInsignia(title.id, 18)}${esc(t('menu.level', { n: lp.level }))} · ${esc(title.name)}</small>
           <span class="xpbar"><i style="width:${(lp.ratio * 100).toFixed(1)}%"></i></span>
         </span>
       </button>
@@ -184,7 +185,7 @@ export class UIManager {
             <span class="civ-panel-name">${esc(t(civ.nameKey))}</span>
             <span class="civ-panel-tag">${esc(t(`${civ.nameKey}.tag`))}</span>
             <span class="civ-panel-fact">${esc(t(`${civ.nameKey}.symbol`))}</span>
-            <div class="civ-panel-id">${identity(p, 'md')}<span><b>${esc(name)}</b><small>${esc(title.name)}</small></span></div>
+            <div class="civ-panel-id">${identity(p, 'md')}<span><b class="uname">${esc(name)}</b><small>${rankInsignia(title.id, 18)}${esc(title.name)}</small></span></div>
             ${btn(t('menu.change'), { act: 'change-civ', icon: 'swords', size: 'sm' })}
           </div>
         </aside>
@@ -348,7 +349,7 @@ export class UIManager {
           ${bannerImg(civ.id, 'plate-flag')}
           <div class="medallion medallion-md profile-portrait"></div>
           <div class="plate-info">
-            <div class="plate-name">${icon(who === 'ai' ? 'cpu' : 'user')}<span>${esc(name)}</span></div>
+            <div class="plate-name">${icon(who === 'ai' ? 'cpu' : 'user')}<span class="${who === 'player' ? 'uname' : ''}">${esc(name)}</span></div>
             <div class="plate-civ">${esc(t(civ.nameKey))} <span class="dot"></span> ${esc(t(color === 'w' ? 'setup.white' : 'setup.black'))}</div>
           </div>
           <div class="captured" aria-label="${esc(t('game.captured'))}"></div>

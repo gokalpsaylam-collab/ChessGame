@@ -38,6 +38,23 @@ try {
   check('first launch opens profile creation', true);
   await page.click('[data-act="step-next"]');
   check('username is required', /2–18 characters/.test(await page.locator('.form-error').textContent()));
+  // Turkish characters must survive typing, display and the stored profile exactly.
+  const TR = 'Iğdır İzmirli Şükrü';
+  await page.fill('#profile-username', TR);
+  const shown = await page.evaluate(() => ({ input: document.querySelector('#profile-username').value, name: document.querySelector('[data-role="name"]').textContent, transform: getComputedStyle(document.querySelector('[data-role="name"]')).textTransform }));
+  check('Turkish username typed and displayed exactly (no case mangling)', shown.input.startsWith('Iğdır İzmirli Şük') && shown.name === shown.input && shown.transform === 'none', JSON.stringify(shown));
+  const glyphs = await page.evaluate(async () => {
+    await document.fonts.ready;
+    const fam = getComputedStyle(document.querySelector('[data-role="name"]')).fontFamily.split(',')[0].replace(/["']/g, '');
+    return { fam, ok: document.fonts.check(`700 20px "${fam}"`, 'ÇçĞğİıÖöŞşÜü') };
+  });
+  check('player-name font covers all Turkish letters', glyphs.ok, JSON.stringify(glyphs));
+  const overlap = await page.evaluate(() => {
+    const b = document.querySelector('.identity-banner').getBoundingClientRect();
+    const f = document.querySelector('.profile-identity .pframe')?.getBoundingClientRect();
+    return f ? Math.max(0, b.bottom - f.top) : 0;
+  });
+  check('identity banner and profile picture do not overlap', overlap <= 0, `${overlap}px`);
   await page.fill('#profile-username', 'Commander Ada');
   await page.click('[data-act="step-next"]');
   check('step 2 shows exactly 4 equal civilization cards', await page.evaluate(() => {
@@ -83,6 +100,13 @@ try {
     await page.screenshot({ path: `${OUT}/08-profile-${tab}.png` });
   }
   check('all 5 profile tabs render content', tabs.every((t) => +t.split(':')[1] > 40), tabs.join(' '));
+  await page.click('[data-tab="customization"]');
+  const cust = await page.evaluate(() => ({
+    backgrounds: [...document.querySelectorAll('[data-bg]')].map((b) => b.dataset.bg),
+    ranks: [...document.querySelectorAll('.rank-opt svg.rank-insignia')].map((svg) => svg.innerHTML.replace(/\s+/g, ' ')),
+  }));
+  check('only the Celestial Throne Hall background is offered', JSON.stringify(cust.backgrounds) === '["celestial-hall"]', JSON.stringify(cust.backgrounds));
+  check('all 8 ranks have their own distinct insignia', cust.ranks.length === 8 && new Set(cust.ranks).size === 8, `${new Set(cust.ranks).size}/8 distinct`);
   await page.click('[data-tab="civilizations"]');
   await page.click('[data-civ-pick="egyptian"]');
   check('unsaved changes are flagged', /Unsaved/.test(await page.locator('[data-role="dirty"]').textContent()));

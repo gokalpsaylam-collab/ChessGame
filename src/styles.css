@@ -69,6 +69,8 @@
   --f-display: 'Cinzel', 'Trajan Pro', Georgia, 'Times New Roman', serif;
   --f-ui: 'Barlow Condensed', 'Arial Narrow', 'Roboto Condensed', sans-serif;
   --f-body: 'Barlow', 'Segoe UI', system-ui, -apple-system, sans-serif;
+  /* player names: true lower-case + full Turkish support (İ i / I ı stay distinct) */
+  --f-name: 'Cormorant', 'Cormorant Garamond', Georgia, 'Times New Roman', serif;
 
   /* shape + depth */
   --r-sm: 3px;
@@ -1119,3 +1121,31 @@ h2.ornate-heading { font-weight: 700; letter-spacing: 0.16em; }
 .screen.profile-screen .profile-head { justify-self: stretch; }
 .profile-actions .btn:first-child { margin-right: auto; }
 .profile-actions .form-error { flex: 1 1 200px; }
+
+
+/* ════════════════════════════════════════════════════════════════════
+   v2.1 – player names, identity layout, rank insignia
+   ════════════════════════════════════════════════════════════════════ */
+/* names are shown exactly as typed – no forced upper-case (keeps i/İ and ı/I correct) */
+.uname { font-family: var(--f-name) !important; font-weight: 700 !important; text-transform: none !important; letter-spacing: 0.01em !important; }
+.identity-name.uname { font-size: 28px; line-height: 1.1; }
+.pc-text b.uname { font-size: 18px; }
+.civ-panel-id b.uname { font-size: 18px; }
+.plate-name .uname { font-size: 19px; }
+.text-input { font-family: var(--f-body); }
+
+/* banner and portrait never overlap: the banner sits above with its own space */
+.identity-banner { margin-bottom: 4px; }
+.identity-main .pframe { margin-top: 0; }
+.profile-identity { gap: 18px; }
+
+/* rank insignia */
+.rank-insignia { display: inline-block; flex-shrink: 0; vertical-align: middle; filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.6)); }
+.identity-title { display: inline-flex; align-items: center; gap: 8px; }
+.pc-text small, .civ-panel-id small { display: inline-flex; align-items: center; gap: 6px; }
+.progress-head { display: flex; align-items: center; gap: 16px; margin-bottom: 12px; }
+.progress-head .big-level { margin-bottom: 4px; }
+.rank-name { font: 600 13px/1 var(--f-ui); letter-spacing: 0.2em; text-transform: uppercase; color: var(--silver-200); }
+.opt-grid.ranks { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
+.rank-opt .rank-insignia { filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.6)); }
+.rank-opt.locked .rank-insignia { filter: grayscale(1) brightness(0.7); }

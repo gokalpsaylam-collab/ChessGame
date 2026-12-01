@@ -60,13 +60,11 @@ export interface BackgroundDef {
   id: string;
   name: string;
   description: string;
-  kind: 'painted' | 'illustrated';
-  /** Preview image (painted backgrounds). */
-  preview?: string;
+  /** The painted hall image (also used as preview). */
+  preview: string;
 }
 export const BACKGROUNDS: BackgroundDef[] = [
-  { id: 'celestial-hall', name: 'Celestial Throne Hall', description: 'Moonlit marble hall beneath the orbiting rings.', kind: 'painted', preview: `${BASE}backgrounds/throne-hall.webp` },
-  { id: 'royal-hall', name: 'Royal Hall', description: 'Illustrated hall of stone, braziers and velvet.', kind: 'illustrated' },
+  { id: 'celestial-hall', name: 'Celestial Throne Hall', description: 'Moonlit marble hall beneath the orbiting rings.', preview: `${BASE}backgrounds/throne-hall.webp` },
 ];
 
 /* ── profile frames & titles: unlocked by level ── */
@@ -83,20 +81,30 @@ export const FRAMES: FrameDef[] = [
   { id: 'gold', name: 'Antique Gold', unlockLevel: 10, className: 'frame-gold' },
 ];
 
+/** Ranks (titles): each has its own insignia – shape, metal, chess emblem, pips and laurel. */
+export type RankMetal = 'iron' | 'bronze' | 'silver' | 'titanium' | 'gold';
+export type RankShape = 'round' | 'shield' | 'hex' | 'star';
+export type RankEmblem = 'pawn' | 'knight' | 'bishop' | 'rook' | 'queen' | 'king' | 'crown';
 export interface TitleDef {
   id: string;
   name: string;
   unlockLevel: number;
+  metal: RankMetal;
+  shape: RankShape;
+  emblem: RankEmblem;
+  /** Number of rank pips under the emblem. */
+  pips: number;
+  laurel: boolean;
 }
 export const TITLES: TitleDef[] = [
-  { id: 'recruit', name: 'Recruit', unlockLevel: 1 },
-  { id: 'squire', name: 'Squire', unlockLevel: 2 },
-  { id: 'tactician', name: 'Tactician', unlockLevel: 4 },
-  { id: 'commander', name: 'Commander', unlockLevel: 6 },
-  { id: 'strategist', name: 'Grand Strategist', unlockLevel: 9 },
-  { id: 'warlord', name: 'Warlord', unlockLevel: 12 },
-  { id: 'sovereign', name: 'Sovereign', unlockLevel: 16 },
-  { id: 'emperor', name: 'Emperor', unlockLevel: 20 },
+  { id: 'recruit', name: 'Recruit', unlockLevel: 1, metal: 'iron', shape: 'round', emblem: 'pawn', pips: 0, laurel: false },
+  { id: 'squire', name: 'Squire', unlockLevel: 2, metal: 'bronze', shape: 'round', emblem: 'pawn', pips: 1, laurel: false },
+  { id: 'tactician', name: 'Tactician', unlockLevel: 4, metal: 'bronze', shape: 'shield', emblem: 'knight', pips: 1, laurel: false },
+  { id: 'commander', name: 'Commander', unlockLevel: 6, metal: 'silver', shape: 'shield', emblem: 'bishop', pips: 2, laurel: false },
+  { id: 'strategist', name: 'Grand Strategist', unlockLevel: 9, metal: 'silver', shape: 'hex', emblem: 'rook', pips: 3, laurel: false },
+  { id: 'warlord', name: 'Warlord', unlockLevel: 12, metal: 'titanium', shape: 'hex', emblem: 'queen', pips: 2, laurel: true },
+  { id: 'sovereign', name: 'Sovereign', unlockLevel: 16, metal: 'gold', shape: 'star', emblem: 'king', pips: 2, laurel: true },
+  { id: 'emperor', name: 'Emperor', unlockLevel: 20, metal: 'gold', shape: 'star', emblem: 'crown', pips: 3, laurel: true },
 ];
 
 export const findById = <T extends { id: string }>(list: T[], id: string | null | undefined): T | undefined => list.find((x) => x.id === id);
