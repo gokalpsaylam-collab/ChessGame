@@ -6,6 +6,8 @@
  * cannot be loaded, a small built-in alpha-beta search (also in a Worker) is
  * used instead. Both only ever return moves from the legal move list.
  */
+import { searchBestMove } from './simpleSearch';
+
 export type Difficulty = 'easy' | 'normal' | 'hard';
 
 export interface AIMove {
@@ -85,6 +87,7 @@ export class AIController {
   /** Serializes engine access so a late `bestmove` never answers a newer request. */
   private chain: Promise<unknown> = Promise.resolve();
   private fallbackSeq = 0;
+  private noWorkers = false;
 
   private serial<T>(job: () => Promise<T>): Promise<T> {
     const run = this.chain.then(job, job);
@@ -195,18 +198,42 @@ export class AIController {
   }
 
   private fallbackMove(fen: string, depth: number): Promise<AIMove | null> {
-    if (!this.fallback) {
-      this.fallback = new Worker(new URL('./fallback.worker.ts', import.meta.url), { type: 'module' });
+    if (!this.fallback && !this.noWorkers) {
+      try {
+        this.fallback = new Worker(new URL('./fallback.worker.ts', import.meta.url), { type: 'module' });
+      } catch (err) {
+        console.warn('[AI] Workers unavailable, searching on the main thread:', err);
+        this.noWorkers = true;
+      }
     }
+    if (!this.fallback) return this.mainThreadMove(fen, depth);
     const worker = this.fallback;
     const seq = ++this.fallbackSeq;
     return new Promise((resolve) => {
       worker.onmessage = (e: MessageEvent<{ seq: number; move: AIMove | null }>) => {
         if (e.data.seq === seq) resolve(e.data.move);
       };
-      worker.onerror = () => resolve(null);
+      worker.onerror = () => {
+        worker.terminate();
+        this.fallback = null;
+        this.noWorkers = true;
+        resolve(this.mainThreadMove(fen, depth));
+      };
       worker.postMessage({ seq, fen, depth });
     });
+  }
+
+  /** Last-resort search when no Web Worker can be created (kept shallow so the UI stays responsive). */
+  private mainThreadMove(fen: string, depth: number): Promise<AIMove | null> {
+    return new Promise((resolve) =>
+      setTimeout(() => {
+        try {
+          resolve(searchBestMove(fen, Math.min(depth, 2)));
+        } catch {
+          resolve(null);
+        }
+      }, 30),
+    );
   }
 
   dispose(): void {
