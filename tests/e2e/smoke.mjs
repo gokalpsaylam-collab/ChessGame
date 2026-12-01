@@ -235,16 +235,30 @@ try {
   await page.click('[data-act="start"]');
   await page.waitForSelector('.screen-game .piece');
   check('32 pieces on board', (await page.locator('.piece').count()) === 32);
-  check('coordinates A–H and 1–8', (await page.locator('.coords-files span').allTextContents()).join('') === 'ABCDEFGH' && (await page.locator('.coords-ranks span').allTextContents()).join('') === '87654321');
+  check('coordinates a–h and 1–8', (await page.locator('.coords-files span').allTextContents()).join('') === 'abcdefgh' && (await page.locator('.coords-ranks span').allTextContents()).join('') === '87654321');
+  const boardGeo = await page.evaluate(() => {
+    const b = document.querySelector('.board').getBoundingClientRect();
+    const sq = [...document.querySelectorAll('.square')].map((s) => s.getBoundingClientRect());
+    const out = [...document.querySelectorAll('.piece-art')].filter((img) => {
+      const r = img.getBoundingClientRect();
+      const s = document.querySelector(`.square[data-square="${img.parentElement.dataset.square}"]`).getBoundingClientRect();
+      return r.left < s.left - 0.5 || r.right > s.right + 0.5 || r.top < s.top - 0.5 || r.bottom > s.bottom + 0.5;
+    }).length;
+    const widths = [...document.querySelectorAll('.player-strip, .board-frame')].map((e) => Math.round(e.getBoundingClientRect().width));
+    return { square: Math.abs(b.width - b.height) < 1, n: sq.length, equal: new Set(sq.map((r) => Math.round(r.width * 4))).size === 1, out, aligned: new Set(widths).size === 1, flat: getComputedStyle(document.querySelector('.board-frame')).transform === 'none' };
+  });
+  check('board is flat, square, 8×8 equal squares; pieces stay inside; strips align with the board', boardGeo.square && boardGeo.n === 64 && boardGeo.equal && boardGeo.out === 0 && boardGeo.aligned && boardGeo.flat, JSON.stringify(boardGeo));
+  check('status says "Your move" and the player strip is marked to move', (await page.locator('[data-role="status"]').textContent()) === 'Your move' && (await page.locator('.strip-player.active .turn-flag').isVisible()));
+  check('empty move list invites the first move', /Make your first move/.test(await page.locator('.move-list').textContent()));
 
   // Player (white) e2 → e4.
-  await page.click('.piece[data-square="e2"] .token', { force: true });
+  await page.click('.square[data-square="e2"]');
   const targets = await page.locator('.square.target').evaluateAll((els) => els.map((e) => e.dataset.square).sort());
   check('legal targets shown for e2', JSON.stringify(targets) === '["e3","e4"]', targets.join(','));
   await page.click('.square[data-square="e5"]', { force: true }); // illegal – should not move
   check('illegal square rejected', (await page.evaluate(() => window.__chess.game.engine.history().length)) === 0);
-  await page.click('.piece[data-square="e2"] .token', { force: true });
-  await page.click('.square[data-square="e4"]', { force: true });
+  await page.click('.square[data-square="e2"]');
+  await page.click('.square[data-square="e4"]');
   check('last move highlighted', await page.locator('.square.last-to[data-square="e4"]').isVisible());
 
   // AI reply.
@@ -253,10 +267,21 @@ try {
   check('AI replied with a legal move', !!aiMove, aiMove);
   const fallback = await page.evaluate(() => window.__chess.game.aiUsesFallback);
   check('Stockfish engine in use (not fallback)', !fallback);
+  const hist = await page.evaluate(() => ({ row: [...document.querySelectorAll('.move-list li:first-child > span')].map((e) => e.textContent).join(' '), latest: document.querySelectorAll('.move-list .mv.latest').length, latestText: document.querySelector('.move-list .mv.latest')?.textContent }));
+  check('move history shows "1. e4 <reply>" with the latest move highlighted', hist.row?.startsWith('1. e4 ') && hist.latest === 1 && hist.latestText === aiMove, JSON.stringify(hist));
+  await page.click('[data-act="flip"]');
+  const flipped = await page.evaluate(() => ({ ranks: [...document.querySelectorAll('.coords-ranks span')].map((e) => e.textContent).join(''), files: [...document.querySelectorAll('.coords-files span')].map((e) => e.textContent).join(''), playerTop: document.querySelector('.strip-player').getBoundingClientRect().top < document.querySelector('.board').getBoundingClientRect().top, a1Top: document.querySelector('.square[data-square="a1"]').getBoundingClientRect().top < document.querySelector('.square[data-square="a8"]').getBoundingClientRect().top, pressed: document.querySelector('[data-act="flip"]').getAttribute('aria-pressed') }));
+  check('Flip board turns coordinates, squares and strips', flipped.ranks === '12345678' && flipped.files === 'hgfedcba' && flipped.playerTop && flipped.a1Top && flipped.pressed === 'true', JSON.stringify(flipped));
+  await page.click('.square[data-square="d2"]');
+  const flippedTargets = await page.locator('.square.target').evaluateAll((els) => els.map((e) => e.dataset.square).sort());
+  check('moves still work on the flipped board', JSON.stringify(flippedTargets) === '["d3","d4"]', flippedTargets.join(','));
+  await page.click('.square[data-square="d2"]');
+  await page.click('[data-act="flip"]');
   await page.waitForTimeout(400);
   await page.screenshot({ path: `${OUT}/03-game.png` });
 
   // Back to the main menu (game in progress → confirmation dialog).
+  await page.click('[data-act="match-menu"]');
   await page.click('[data-act="menu"]');
   await page.waitForSelector('.modal .confirm');
   check('leaving a game asks for confirmation', true);
@@ -275,8 +300,8 @@ try {
   await page.waitForFunction(() => window.__chess.game.engine.history().length === 1, null, { timeout: 30000 });
   check('AI (white) opened the game', true, await page.evaluate(() => window.__chess.game.engine.history()[0].san));
   const frames = await page.evaluate(() => ({
-    white: document.querySelectorAll('.piece .portrait.side-white').length,
-    black: document.querySelectorAll('.piece .portrait.side-black').length,
+    white: document.querySelectorAll('.piece[data-piece^="w"] .piece-art').length,
+    black: document.querySelectorAll('.piece[data-piece^="b"] .piece-art').length,
   }));
   check('same civ on both sides still distinguishable by frame', frames.white === 16 && frames.black === 16, JSON.stringify(frames));
   await page.waitForTimeout(400);
@@ -317,6 +342,7 @@ try {
     const g = window.__chess.game;
     g.abandon();
   });
+  await page.click('[data-act="match-menu"]');
   await page.click('[data-act="menu"]');
   await page.click('.modal [data-v="1"]').catch(() => {});
   await page.waitForSelector('.screen-menu');
@@ -332,8 +358,8 @@ try {
     g.emit({ type: 'reset' });
     g.emit({ type: 'turn', turn: 'w', aiThinking: false });
   });
-  await page.click('.piece[data-square="b7"] .token', { force: true });
-  await page.click('.square[data-square="b8"]', { force: true });
+  await page.click('.square[data-square="b7"]');
+  await page.click('.square[data-square="b8"]');
   await page.waitForSelector('.promotion-option');
   check('promotion dialog offers 4 pieces', (await page.locator('.promotion-option').count()) === 4);
   await page.screenshot({ path: `${OUT}/05-promotion.png` });
@@ -364,18 +390,18 @@ try {
 
   // Civilization art: every portrait, banner and scene comes from the real files.
   const art = await page.evaluate(async () => {
-    const pieces = [...document.querySelectorAll('.piece img')];
+    const pieces = [...document.querySelectorAll('.piece .piece-art')];
     const loaded = (img) => img.complete && img.naturalWidth > 0;
     return {
       pieces: pieces.length,
-      realPieces: pieces.filter((i) => /\/civilizations\/(turkish|japanese|egyptian|roman)\/(king|queen|bishop|knight|rook|pawn)\.(png|webp)$/.test(i.getAttribute('src')) && loaded(i)).length,
-      plates: [...document.querySelectorAll('.nameplate .plate-flag')].filter((i) => i.tagName === 'IMG' && loaded(i)).length,
+      classic: pieces.filter((i) => i.getAttribute('src').startsWith('data:image/svg') && loaded(i)).length,
+      portraits: [...document.querySelectorAll('.strip-avatar img')].filter((i) => /\/(civilizations|avatars)\//.test(i.getAttribute('src')) && loaded(i)).length,
     };
   });
-  check('all board pieces use the real civilization portraits', art.pieces === 32 && art.realPieces === 32, JSON.stringify(art));
-  check('nameplates show both civilization banners', art.plates === 2, JSON.stringify(art));
+  check('board uses classic piece silhouettes; portraits stay in the player strips', art.pieces === 32 && art.classic === 32 && art.portraits === 2, JSON.stringify(art));
   // Statistics come from the real result above (abandoned games are not counted).
   await page.evaluate(() => window.__chess.game.abandon());
+  await page.click('[data-act="match-menu"]');
   await page.click('[data-act="menu"]');
   const leave = page.locator('.modal [data-v="1"]');
   if (await leave.count()) await leave.click();
@@ -427,12 +453,14 @@ try {
       await page.click('[data-act="start"]');
       await page.waitForSelector('.screen-game .piece');
       const n = await page.evaluate(([p, a]) => {
-        const imgs = [...document.querySelectorAll('.piece img')].map((i) => i.getAttribute('src'));
-        return imgs.filter((s) => s.includes(`/${p}/`) || s.includes(`/${a}/`)).length;
+        const ws = [...document.querySelectorAll('.piece[data-piece^="w"]')].filter((e) => e.dataset.civ === p).length;
+        const bs = [...document.querySelectorAll('.piece[data-piece^="b"]')].filter((e) => e.dataset.civ === a).length;
+        return ws + bs;
       }, [pc, ac]);
       if (n === 32) combos++;
       await page.evaluate(() => window.__chess.game.abandon());
-      await page.click('[data-act="menu"]');
+      await page.click('[data-act="match-menu"]');
+  await page.click('[data-act="menu"]');
       const confirmBtn = page.locator('.modal [data-v="1"]');
       if (await confirmBtn.count()) await confirmBtn.click();
       await page.waitForSelector('.screen-menu');

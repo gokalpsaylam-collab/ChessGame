@@ -1,12 +1,15 @@
 /**
- * Piece Controller – the visual pieces: portrait in a side-coloured frame plus
- * a small role badge, standing on a pedestal (2.5D). Handles placement and
- * the animations (slide between squares, dissolve on capture). No chess logic.
+ * Piece Controller – the visual pieces on the board: classic silhouettes with
+ * a small civilization ornament (see pieceArt.ts), each fitted inside its own
+ * square. Handles placement and the short animations (slide, capture fade,
+ * promotion). Character portraits are used elsewhere (player strips, dialogs).
+ * No chess logic here.
  */
 import type { BoardPiece, Color, MoveResult, PieceType, Square } from '../core/ChessEngine';
 import type { CivilizationId } from '../civ/CivilizationManager';
 import { assets } from '../assets/AssetManager';
 import { t } from '../i18n/i18n';
+import { pieceUrl } from './pieceArt';
 
 export const PIECE_SYMBOL: Record<PieceType, string> = { k: 'K', q: 'Q', b: 'B', n: 'N', r: 'R', p: 'P' };
 
@@ -58,7 +61,7 @@ export class PieceController {
       if (victim) {
         this.els.delete(m.capturedSquare);
         victim.classList.add('captured');
-        setTimeout(() => victim.remove(), 520);
+        setTimeout(() => victim.remove(), 260);
       }
     }
     this.slide(m.from, m.to);
@@ -82,7 +85,7 @@ export class PieceController {
     // Raise the moving piece above others during the slide.
     el.classList.add('moving');
     this.place(el, to);
-    setTimeout(() => el.classList.remove('moving'), 420);
+    setTimeout(() => el.classList.remove('moving'), 260);
   }
 
   private add(sq: Square, p: BoardPiece): HTMLDivElement {
@@ -90,13 +93,14 @@ export class PieceController {
     el.className = 'piece';
     el.dataset.square = sq;
     el.dataset.piece = `${p.color}${p.type}`;
-    // 2.5D token: a flat pedestal on the board plane + an upright medallion.
-    const base = document.createElement('div');
-    base.className = `base side-${p.color === 'w' ? 'white' : 'black'}`;
-    const token = document.createElement('div');
-    token.className = 'token';
-    token.append(createPortrait(this.civFor(p.color), p.type, p.color));
-    el.append(base, token);
+    const civ = this.civFor(p.color);
+    el.dataset.civ = civ;
+    const img = document.createElement('img');
+    img.className = 'piece-art';
+    img.src = pieceUrl(civ, p.type, p.color);
+    img.alt = `${t(p.color === 'w' ? 'setup.white' : 'setup.black')} ${t(`piece.${p.type}`)}`;
+    img.draggable = false;
+    el.append(img);
     this.place(el, sq);
     this.layer.append(el);
     this.els.set(sq, el);

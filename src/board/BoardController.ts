@@ -38,25 +38,19 @@ export class BoardController {
   constructor() {
     this.root = document.createElement('div');
     this.root.className = 'board-frame';
-    // board-stage gives perspective; board-frame is the tilted (2.5D) slab.
+    // Flat, top-down board: a thin walnut frame holding the coordinates.
     this.root.innerHTML = `
-      <div class="board-stage">
-        <div class="board-plane">
-          <div class="frame-edge" aria-hidden="true"></div>
-          <div class="coords coords-files"></div>
-          <div class="coords coords-ranks"></div>
-          <div class="board">
-            <div class="squares"></div>
-            <div class="pieces-layer"></div>
-          </div>
-        </div>
+      <div class="coords coords-files" aria-hidden="true"></div>
+      <div class="coords coords-ranks" aria-hidden="true"></div>
+      <div class="board">
+        <div class="squares"></div>
+        <div class="pieces-layer"></div>
       </div>`;
     this.squaresEl = this.root.querySelector('.squares')!;
     const layer = this.root.querySelector<HTMLElement>('.pieces-layer')!;
     this.pieces = new PieceController(layer, (sq) => this.cell(sq));
     this.buildSquares();
-    // Upright pieces overlap the square behind them, so clicks on a piece
-    // resolve to the piece's own square.
+    // Pieces ignore the pointer, so every click lands on its square.
     this.root.querySelector('.board')!.addEventListener('click', (e) => this.handleClick(e));
   }
 
@@ -76,6 +70,10 @@ export class BoardController {
   setShowLegalMoves(v: boolean): void {
     this.showLegal = v;
     if (this.selected) this.select(this.selected);
+  }
+
+  getOrientation(): Color {
+    return this.orientation;
   }
 
   setOrientation(color: Color): void {
@@ -112,24 +110,15 @@ export class BoardController {
     const ranks = this.root.querySelector('.coords-ranks')!;
     const fileOrder = this.orientation === 'w' ? [...FILES] : [...FILES].reverse();
     const rankOrder = this.orientation === 'w' ? [8, 7, 6, 5, 4, 3, 2, 1] : [1, 2, 3, 4, 5, 6, 7, 8];
-    files.innerHTML = fileOrder.map((f) => `<span>${f.toUpperCase()}</span>`).join('');
+    files.innerHTML = fileOrder.map((f) => `<span>${f}</span>`).join('');
     ranks.innerHTML = rankOrder.map((r) => `<span>${r}</span>`).join('');
   }
 
-  /**
-   * Upright medallions overlap the square behind them, so one click point can
-   * be both "a piece's face" and "the square behind it". Resolve it the way a
-   * player means it: with a piece selected, a legal target wins (capturing by
-   * clicking the enemy's face first); otherwise the clicked face is selected.
-   */
+  /** Clicks always resolve to a square (pieces never take the pointer). */
   private handleClick(e: Event): void {
     if (!this.delegate) return;
-    const ev = e as MouseEvent;
-    const stack = document.elementsFromPoint(ev.clientX, ev.clientY) as HTMLElement[];
-    const pieceSq = stack.find((el) => el.closest?.('.piece'))?.closest<HTMLElement>('.piece')?.dataset.square as Square | undefined;
-    const boardSq = stack.find((el) => el.classList?.contains('square'))?.dataset.square as Square | undefined;
-    const fallback = (e.target as HTMLElement).closest<HTMLElement>('.piece, .square')?.dataset.square as Square | undefined;
-    const candidates = [pieceSq, boardSq, fallback].filter((s): s is Square => !!s);
+    const square = (e.target as HTMLElement).closest<HTMLElement>('.square')?.dataset.square as Square | undefined;
+    const candidates = square ? [square] : [];
     if (!candidates.length) return;
 
     if (this.selected) {
@@ -171,6 +160,12 @@ export class BoardController {
     this.root.querySelectorAll('.piece.selected').forEach((el) => el.classList.remove('selected'));
     this.selected = null;
     this.clearMarks(['selected', 'target', 'capture-target']);
+  }
+
+  /** Squares holding pieces the player may move now (for the hover affordance). */
+  setMovable(squares: Square[]): void {
+    const set = new Set(squares);
+    for (const [sq, el] of this.squareEls) el.classList.toggle('movable', set.has(sq));
   }
 
   /** Last move + check highlights. */
