@@ -110,7 +110,7 @@ export const en: Record<string, string> = {
   'profile.architecture': 'Architecture',
   'profile.colors': 'Colours',
   'profile.avatarsFor': 'Avatars of {civ}',
-  'profile.avatarsMissing': 'The avatar artwork for {civ} has not been installed yet. Add avatar-1, avatar-2 and avatar-3 (.webp or .png) to {path}. Until then your profile shows the {civ} emblem.',
+  'profile.avatarsMissing': 'The avatar artwork for {civ} has not been installed yet. Add avatar-1 … avatar-{n} (.webp or .png) to {path}. Until then your profile shows the {civ} emblem.',
   'profile.noAvatar': 'Emblem',
   'profile.noAvatarDesc': 'Show the civilization emblem',
   'profile.pieces': 'Piece Set',

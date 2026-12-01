@@ -69,6 +69,12 @@ try {
   await page.click('[data-civ-pick="japanese"]');
   await page.click('[data-act="step-next"]');
   check('step 3 lists avatars of the chosen civilization', /Avatars of Japan/.test(await page.locator('.profile-content').textContent()));
+  const jp = await page.evaluate(() => [...document.querySelectorAll('.avatar-opt[data-avatar]')].map((b) => b.dataset.avatar).filter(Boolean));
+  check('Japan offers its 4 profile photos', JSON.stringify(jp) === '["japanese-1","japanese-2","japanese-3","japanese-4"]', JSON.stringify(jp));
+  await page.click('.avatar-opt[data-avatar="japanese-4"]');
+  check('chosen photo becomes the profile picture', /avatars\/japanese\/avatar-4\.webp$/.test(await page.locator('.profile-identity .pframe img').getAttribute('src')));
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: `${OUT}/00-onboarding-avatar.png` });
   await page.click('[data-act="step-next"]');
   check('step 4 offers pieces, board, background, frame and title', (await page.locator('.profile-content .cz').count()) === 5);
   await page.waitForTimeout(500);
@@ -85,6 +91,7 @@ try {
     portraits: document.querySelectorAll('.screen-menu .portrait').length,
     carousel: document.querySelectorAll('.crest-item, .civ-gallery').length,
   }));
+  check('menu profile card shows the Japanese photo', /avatar-4\.webp$/.test(await page.locator('.profile-card .pframe img').getAttribute('src')));
   check('main menu: PLAY, PROFILE, SETTINGS', JSON.stringify(menu.nav) === '["Play","Profile","Settings"]', JSON.stringify(menu.nav));
   check('profile card shows name, level and title', /Commander Ada/.test(menu.card) && /Level 1/.test(menu.card) && /Recruit/.test(menu.card), menu.card);
   check('active civilization panel shows only the chosen civ (one banner, no carousel/portraits)', menu.civ === 'Japan' && menu.banners === 1 && menu.carousel === 0 && menu.portraits === 0, JSON.stringify(menu));
@@ -129,6 +136,7 @@ try {
   await page.waitForSelector('.toast');
   await page.reload();
   await page.waitForSelector('.screen-menu');
+  check('switching to Egypt resets the Japanese photo to the emblem', /civilizations\/egyptian\/emblem/.test(await page.locator('.profile-card .pframe img').getAttribute('src')));
   check('saved profile reloads automatically (no onboarding again)', (await page.locator('.civ-panel-name').textContent()) === 'Egypt' && /Ada of Thebes/.test(await page.locator('.profile-card').textContent()));
 
   // Settings round trip.

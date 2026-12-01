@@ -7,7 +7,7 @@ import type { CivilizationId } from '../civ/CivilizationManager';
 
 const BASE = (import.meta.env?.BASE_URL ?? './') + 'assets/';
 
-/* ── avatars: 3 per civilization, independent of the chess-piece portraits ── */
+/* ── avatars: per civilization, independent of the chess-piece portraits ── */
 export interface AvatarDef {
   id: string;
   civ: CivilizationId;
@@ -18,17 +18,22 @@ export interface AvatarDef {
 }
 
 const AVATAR_CIVS: CivilizationId[] = ['turkish', 'japanese', 'egyptian', 'roman'];
-const ROMAN = ['I', 'II', 'III'];
+const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI'];
 const CIV_LABEL: Record<CivilizationId, string> = { turkish: 'Türks', japanese: 'Japan', egyptian: 'Egypt', roman: 'Rome' };
 
-export const AVATARS: AvatarDef[] = AVATAR_CIVS.flatMap((civ) =>
-  [1, 2, 3].map((n) => ({
-    id: `${civ}-${n}`,
-    civ,
-    name: `${CIV_LABEL[civ]} ${ROMAN[n - 1]}`,
-    file: `${BASE}avatars/${civ}/avatar-${n}`,
-  })),
-);
+/**
+ * Avatar names per civilization; the list length is the number of avatars.
+ * Files: assets/avatars/<civ>/avatar-<n>.webp|png (n = position, 1-based).
+ * Civilizations without named avatars yet get three numbered slots.
+ */
+const AVATAR_NAMES: Partial<Record<CivilizationId, string[]>> = {
+  japanese: ['The Elder Lord', 'Harbor Merchant', 'Master Calligrapher', 'Woodblock Printer'],
+};
+
+export const AVATARS: AvatarDef[] = AVATAR_CIVS.flatMap((civ) => {
+  const names = AVATAR_NAMES[civ] ?? [1, 2, 3].map((n) => `${CIV_LABEL[civ]} ${ROMAN[n - 1]}`);
+  return names.map((name, i) => ({ id: `${civ}-${i + 1}`, civ, name, file: `${BASE}avatars/${civ}/avatar-${i + 1}` }));
+});
 
 export function avatarsFor(civ: CivilizationId): AvatarDef[] {
   return AVATARS.filter((a) => a.civ === civ);

@@ -265,7 +265,7 @@ export class ProfileView {
         ${option(null, emblem, t('profile.noAvatar'), t('profile.noAvatarDesc'))}
         ${installed.map((a) => option(a.id, assets.avatar(a.id), a.name)).join('')}
       </div>
-      ${installed.length < list.length ? `<p class="note">${icon('sparkle')}<span>${esc(t('profile.avatarsMissing', { civ: t(civ.nameKey), path: `public/assets/avatars/${civ.id}/` }))}</span></p>` : ''}`;
+      ${installed.length < list.length ? `<p class="note">${icon('sparkle')}<span>${esc(t('profile.avatarsMissing', { civ: t(civ.nameKey), n: list.length, path: `public/assets/avatars/${civ.id}/` }))}</span></p>` : ''}`;
   }
 
   private customHTML(): string {
