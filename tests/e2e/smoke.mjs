@@ -1,0 +1,198 @@
+// End-to-end smoke test: builds nothing itself – run `npm run build` first.
+// Serves dist/ with `vite preview`, drives the game in Chromium via Playwright
+// and saves screenshots to test-results/.
+import { spawn } from 'node:child_process';
+import { mkdirSync, copyFileSync, rmSync } from 'node:fs';
+import { createRequire } from 'node:module';
+const { chromium } = createRequire(import.meta.url)('playwright');
+
+const PORT = 4179;
+const URL = `http://localhost:${PORT}/`;
+const OUT = 'test-results';
+mkdirSync(OUT, { recursive: true });
+
+// Drop a real portrait into the built output to prove real images replace
+// placeholders without any code change (removed again at the end).
+const REAL = 'dist/assets/civilizations/turkish/king.png';
+mkdirSync('dist/assets/civilizations/turkish', { recursive: true });
+copyFileSync('tests/fixtures/sample-portrait.png', REAL);
+
+const server = spawn(process.execPath, ['node_modules/vite/bin/vite.js', 'preview', '--port', String(PORT), '--strictPort'], { stdio: 'pipe' });
+await new Promise((resolve, reject) => {
+  server.stdout.on('data', (d) => String(d).includes(String(PORT)) && resolve());
+  server.on('exit', (c) => reject(new Error('preview exited ' + c)));
+  setTimeout(() => reject(new Error('preview timeout')), 20000);
+});
+
+const results = [];
+const check = (name, ok, detail = '') => {
+  results.push({ name, ok, detail });
+  console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? '  – ' + detail : ''}`);
+};
+
+const browser = await chromium.launch();
+try {
+  const page = await browser.newPage({ viewport: { width: 1366, height: 860 } });
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(String(e)));
+  page.on('console', (m) => m.type() === 'error' && !/404|Failed to load resource/.test(m.text()) && errors.push(m.text()));
+  await page.addInitScript(() => localStorage.setItem('chess-civilizations.settings.v1', JSON.stringify({ language: 'en' })));
+
+  await page.goto(URL);
+  await page.waitForSelector('.screen-menu');
+  check('main menu renders Play/Settings', (await page.locator('.menu-buttons .btn').count()) >= 2);
+  await page.screenshot({ path: `${OUT}/01-menu.png` });
+
+  // Settings round trip.
+  await page.click('[data-act="settings"]');
+  await page.waitForSelector('.screen-settings');
+  check('settings screen has 5 options', (await page.locator('.setting').count()) === 5);
+  await page.click('[data-act="back"]');
+
+  // Setup.
+  await page.click('[data-act="play"]');
+  await page.waitForSelector('.screen-setup');
+  check('setup shows 4+4 civilization cards', (await page.locator('.civ-card').count()) === 8);
+  await page.click('.civ-card[data-group="playerCiv"][data-civ="egyptian"]');
+  await page.click('.civ-card[data-group="aiCiv"][data-civ="japanese"]');
+  await page.click('[data-seg="difficulty"][data-value="easy"]');
+  check('selected civ is highlighted', await page.locator('.civ-card.selected[data-group="playerCiv"][data-civ="egyptian"]').isVisible());
+  await page.screenshot({ path: `${OUT}/02-setup.png` });
+  await page.click('[data-act="start"]');
+  await page.waitForSelector('.screen-game .piece');
+  check('32 pieces on board', (await page.locator('.piece').count()) === 32);
+  check('coordinates A–H and 1–8', (await page.locator('.coords-files span').allTextContents()).join('') === 'ABCDEFGH' && (await page.locator('.coords-ranks span').allTextContents()).join('') === '87654321');
+
+  // Player (white) e2 → e4.
+  await page.click('.square[data-square="e2"]');
+  const targets = await page.locator('.square.target').evaluateAll((els) => els.map((e) => e.dataset.square).sort());
+  check('legal targets shown for e2', JSON.stringify(targets) === '["e3","e4"]', targets.join(','));
+  await page.click('.square[data-square="e5"]'); // illegal – should not move
+  check('illegal square rejected', (await page.evaluate(() => window.__chess.game.engine.history().length)) === 0);
+  await page.click('.square[data-square="e2"]');
+  await page.click('.square[data-square="e4"]');
+  check('last move highlighted', await page.locator('.square.last-to[data-square="e4"]').isVisible());
+
+  // AI reply.
+  await page.waitForFunction(() => window.__chess.game.engine.history().length === 2, null, { timeout: 30000 });
+  const aiMove = await page.evaluate(() => window.__chess.game.engine.history()[1].san);
+  check('AI replied with a legal move', !!aiMove, aiMove);
+  const fallback = await page.evaluate(() => window.__chess.game.aiUsesFallback);
+  check('Stockfish engine in use (not fallback)', !fallback);
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: `${OUT}/03-game.png` });
+
+  // Back to the main menu (game in progress → confirmation dialog).
+  await page.click('[data-act="menu"]');
+  await page.waitForSelector('.modal .confirm');
+  check('leaving a game asks for confirmation', true);
+  await page.click('.modal [data-v="1"]');
+  await page.waitForSelector('.screen-menu');
+
+  // Fresh game as black vs Hard: board must be flipped and AI moves first.
+  await page.click('[data-act="play"]');
+  await page.click('[data-seg="color"][data-value="b"]');
+  await page.click('[data-seg="difficulty"][data-value="hard"]');
+  await page.click('.civ-card[data-group="playerCiv"][data-civ="roman"]');
+  await page.click('.civ-card[data-group="aiCiv"][data-civ="roman"]');
+  await page.click('[data-act="start"]');
+  await page.waitForSelector('.screen-game .piece');
+  check('board flipped for black (ranks 1→8 top-down)', (await page.locator('.coords-ranks span').allTextContents()).join('') === '12345678');
+  await page.waitForFunction(() => window.__chess.game.engine.history().length === 1, null, { timeout: 30000 });
+  check('AI (white) opened the game', true, await page.evaluate(() => window.__chess.game.engine.history()[0].san));
+  const frames = await page.evaluate(() => ({
+    white: document.querySelectorAll('.piece .portrait.side-white').length,
+    black: document.querySelectorAll('.piece .portrait.side-black').length,
+  }));
+  check('same civ on both sides still distinguishable by frame', frames.white === 16 && frames.black === 16, JSON.stringify(frames));
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: `${OUT}/04-black-same-civ.png` });
+
+  // UI responsiveness while the AI thinks: main thread must stay free.
+  const blocked = await page.evaluate(async () => {
+    const g = window.__chess.game;
+    const legal = g.engine.legalMovesUci();
+    // make a player move to trigger AI search (hard = 1.2s)
+    const mv = legal[0];
+    g.playerMove(mv.slice(0, 2), mv.slice(2, 4), mv[4]);
+    let maxGap = 0;
+    let last = performance.now();
+    await new Promise((resolve) => {
+      const tick = () => {
+        const now = performance.now();
+        maxGap = Math.max(maxGap, now - last);
+        last = now;
+        if (g.isAiThinking) requestAnimationFrame(tick);
+        else resolve();
+      };
+      requestAnimationFrame(tick);
+    });
+    return maxGap;
+  });
+  check('UI not frozen during AI search (max frame gap < 200ms)', blocked < 200, `${Math.round(blocked)}ms`);
+
+  // Promotion + checkmate flow via a prepared position (player = black here).
+  await page.evaluate(() => {
+    const g = window.__chess.game;
+    g.abandon();
+  });
+  await page.click('[data-act="menu"]');
+  await page.click('.modal [data-v="1"]').catch(() => {});
+  await page.waitForSelector('.screen-menu');
+  await page.click('[data-act="play"]');
+  await page.click('[data-seg="color"][data-value="w"]');
+  await page.click('[data-act="start"]');
+  await page.waitForSelector('.screen-game .piece');
+  // Prepared position: b7-b8=Q is checkmate (back rank).
+  await page.evaluate(async () => {
+    const g = window.__chess.game;
+    g.engine.reset('6k1/1P3ppp/8/8/8/8/8/K7 w - - 0 1');
+    // re-render via a reset event
+    g.emit({ type: 'reset' });
+    g.emit({ type: 'turn', turn: 'w', aiThinking: false });
+  });
+  await page.click('.square[data-square="b7"]');
+  await page.click('.square[data-square="b8"]');
+  await page.waitForSelector('.promotion-option');
+  check('promotion dialog offers 4 pieces', (await page.locator('.promotion-option').count()) === 4);
+  await page.screenshot({ path: `${OUT}/05-promotion.png` });
+  await page.click('.promotion-option[data-piece="q"]');
+  await page.waitForSelector('.modal .result', { timeout: 15000 });
+  const resultText = await page.locator('.modal .result h2').textContent();
+  check('promotion to queen delivers mate → Victory screen', resultText === 'Victory', resultText);
+  check('result shows reason + move count', /Checkmate/.test(await page.locator('.result-reason').textContent()) && /Total moves/.test(await page.locator('.result-moves').textContent()));
+  await page.screenshot({ path: `${OUT}/06-result.png` });
+  await page.click('[data-act="again"]');
+  await page.waitForFunction(() => document.querySelectorAll('.piece').length === 32 && !document.querySelector('.modal'));
+  check('Play Again restarts with 32 pieces', true);
+
+  // Mobile layout.
+  const mobile = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 });
+  await mobile.addInitScript(() => localStorage.setItem('chess-civilizations.settings.v1', JSON.stringify({ language: 'tr' })));
+  await mobile.goto(URL);
+  await mobile.click('[data-act="play"]');
+  await mobile.click('[data-act="start"]');
+  await mobile.waitForSelector('.screen-game .piece');
+  const overflow = await mobile.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  check('mobile: no horizontal overflow', overflow <= 0, `${overflow}px`);
+  check('Turkish UI text', (await mobile.locator('[data-act="restart"]').textContent()) === 'Yeniden Başlat');
+  await mobile.screenshot({ path: `${OUT}/07-mobile-tr.png`, fullPage: true });
+
+  // Real image drop-in: turkish king uses the PNG, other pieces the placeholder.
+  await page.goto(URL);
+  await page.waitForSelector('.screen-menu');
+  const srcs = await page.evaluate(() => [...document.querySelectorAll('.menu-emblem img')].map((i) => i.getAttribute('src')));
+  check('real PNG portrait used when present (no code change)', srcs[0].endsWith('civilizations/turkish/king.png') && srcs[1].startsWith('data:image/svg'), srcs.map((s) => s.slice(0, 40)).join(' , '));
+
+  check('no uncaught page errors', errors.length === 0, errors.join(' | '));
+} catch (err) {
+  check('e2e run', false, String(err));
+} finally {
+  await browser.close();
+  server.kill();
+  rmSync(REAL, { force: true });
+}
+
+const failed = results.filter((r) => !r.ok);
+console.log(`\n${results.length - failed.length}/${results.length} checks passed`);
+process.exit(failed.length ? 1 : 0);
