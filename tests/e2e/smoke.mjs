@@ -2,7 +2,7 @@
 // Serves dist/ with `vite preview`, drives the game in Chromium via Playwright
 // and saves screenshots to test-results/.
 import { spawn } from 'node:child_process';
-import { mkdirSync, copyFileSync, rmSync } from 'node:fs';
+import { mkdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
 const { chromium } = createRequire(import.meta.url)('playwright');
 
@@ -10,12 +10,6 @@ const PORT = 4179;
 const URL = `http://localhost:${PORT}/`;
 const OUT = 'test-results';
 mkdirSync(OUT, { recursive: true });
-
-// Drop a real portrait into the built output to prove real images replace
-// placeholders without any code change (removed again at the end).
-const REAL = 'dist/assets/civilizations/turkish/king.png';
-mkdirSync('dist/assets/civilizations/turkish', { recursive: true });
-copyFileSync('tests/fixtures/sample-portrait.png', REAL);
 
 const server = spawn(process.execPath, ['node_modules/vite/bin/vite.js', 'preview', '--port', String(PORT), '--strictPort'], { stdio: 'pipe' });
 await new Promise((resolve, reject) => {
@@ -184,11 +178,51 @@ try {
   await mobile.waitForTimeout(900);
   await mobile.screenshot({ path: `${OUT}/07-mobile.png`, fullPage: true });
 
-  // Real image drop-in: turkish king uses the PNG, other pieces the placeholder.
+  // Civilization art: every portrait, banner and scene comes from the real files.
+  const art = await page.evaluate(async () => {
+    const pieces = [...document.querySelectorAll('.piece img')];
+    const loaded = (img) => img.complete && img.naturalWidth > 0;
+    return {
+      pieces: pieces.length,
+      realPieces: pieces.filter((i) => /\/civilizations\/(turkish|japanese|egyptian|roman)\/(king|queen|bishop|knight|rook|pawn)\.(png|webp)$/.test(i.getAttribute('src')) && loaded(i)).length,
+      plates: [...document.querySelectorAll('.nameplate .plate-flag')].filter((i) => i.tagName === 'IMG' && loaded(i)).length,
+    };
+  });
+  check('all board pieces use the real civilization portraits', art.pieces === 32 && art.realPieces === 32, JSON.stringify(art));
+  check('nameplates show both civilization banners', art.plates === 2, JSON.stringify(art));
   await page.goto(URL);
   await page.waitForSelector('.screen-menu');
-  const srcs = await page.evaluate(() => [...document.querySelectorAll('.crest-item img')].map((i) => i.getAttribute('src')));
-  check('real PNG portrait used when present (no code change)', srcs[0].endsWith('civilizations/turkish/king.png') && srcs[1].startsWith('data:image/svg'), srcs.map((s) => s.slice(0, 40)).join(' , '));
+  await page.waitForTimeout(800);
+  const crest = await page.evaluate(() =>
+    [...document.querySelectorAll('.crest-item')].map((f) => {
+      const b = f.querySelector('.crest-banner');
+      return { civ: f.dataset.civ, ok: b.tagName === 'IMG' && b.naturalWidth > 0, w: b.offsetWidth, h: b.offsetHeight, med: f.querySelector('img:not(.crest-banner)').getAttribute('src') };
+    }),
+  );
+  const sameSize = crest.every((c) => c.w === crest[0].w && c.h === crest[0].h);
+  check('menu shows 4 real banners at identical size', crest.length === 4 && crest.every((c) => c.ok && /king\.(png|webp)$/.test(c.med)) && sameSize, JSON.stringify(crest.map((c) => `${c.civ}:${c.w}x${c.h}`)));
+  // All 16 player/opponent civilization combinations start a game with 32 real-portrait pieces.
+  let combos = 0;
+  for (const pc of ['turkish', 'japanese', 'egyptian', 'roman']) {
+    for (const ac of ['turkish', 'japanese', 'egyptian', 'roman']) {
+      await page.click('[data-act="play"]');
+      await page.click(`.civ-card[data-group="playerCiv"][data-civ="${pc}"]`);
+      await page.click(`.civ-card[data-group="aiCiv"][data-civ="${ac}"]`);
+      await page.click('[data-act="start"]');
+      await page.waitForSelector('.screen-game .piece');
+      const n = await page.evaluate(([p, a]) => {
+        const imgs = [...document.querySelectorAll('.piece img')].map((i) => i.getAttribute('src'));
+        return imgs.filter((s) => s.includes(`/${p}/`) || s.includes(`/${a}/`)).length;
+      }, [pc, ac]);
+      if (n === 32) combos++;
+      await page.evaluate(() => window.__chess.game.abandon());
+      await page.click('[data-act="menu"]');
+      const confirmBtn = page.locator('.modal [data-v="1"]');
+      if (await confirmBtn.count()) await confirmBtn.click();
+      await page.waitForSelector('.screen-menu');
+    }
+  }
+  check('all 16 civilization combinations render correctly', combos === 16, `${combos}/16`);
 
   check('no uncaught page errors', errors.length === 0, errors.join(' | '));
 } catch (err) {
@@ -196,7 +230,6 @@ try {
 } finally {
   await browser.close();
   server.kill();
-  rmSync(REAL, { force: true });
 }
 
 const failed = results.filter((r) => !r.ok);

@@ -3,6 +3,8 @@
  *
  * Real files are looked up by convention:
  *   assets/civilizations/<civ>/<piece>.png  (or .webp)
+ *   assets/civilizations/<civ>/banner.png|webp  (civilization flag / logo)
+ *   assets/civilizations/<civ>/scene.png|webp   (architecture backdrop)
  *   assets/boards/<theme>_board.png
  *   assets/sounds/<name>.mp3 | .ogg | .wav
  * Whatever is missing falls back to a generated placeholder (images) or a
@@ -49,6 +51,27 @@ export class AssetManager {
   private realPortraits = new Set<string>();
   private boards = new Map<string, string | null>();
   private sounds = new Map<string, string | null>();
+  private civArt = new Map<string, string | null>();
+
+  /** Resolves every civilization's banner and scene image (null when absent). */
+  async preloadCivArt(): Promise<void> {
+    const jobs: Promise<void>[] = [];
+    for (const civ of civilizations.all()) {
+      for (const kind of ['banner', 'scene'] as const) {
+        jobs.push(
+          firstExisting(`${BASE}civilizations/${civ.id}/${kind}`, IMAGE_EXTS, probeImage).then((url) => {
+            this.civArt.set(`${civ.id}/${kind}`, url);
+          }),
+        );
+      }
+    }
+    await Promise.all(jobs);
+  }
+
+  /** Banner (flag) or scene image URL for a civilization, or null. */
+  civImage(civId: CivilizationId, kind: 'banner' | 'scene'): string | null {
+    return this.civArt.get(`${civId}/${kind}`) ?? null;
+  }
 
   /** Resolves all 24 portraits up-front (in parallel). */
   async preloadPortraits(): Promise<void> {

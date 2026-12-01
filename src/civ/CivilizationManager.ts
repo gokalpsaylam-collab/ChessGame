@@ -41,25 +41,29 @@ const CIVILIZATIONS: Civilization[] = [
   {
     id: 'turkish',
     nameKey: 'civ.turkish',
-    palette: { primary: '#b3202a', secondary: '#1f5f8b', accent: '#d4af37', skin: '#d9a77c' },
+    // Crimson banner, white wolf, steppe sky – from the reference sheet.
+    palette: { primary: '#8e1b22', secondary: '#3b5a7a', accent: '#d4a843', skin: '#d9a77c' },
     emblemPiece: 'k',
   },
   {
     id: 'japanese',
     nameKey: 'civ.japanese',
-    palette: { primary: '#1d1d1f', secondary: '#c0262d', accent: '#c9a45c', skin: '#e3b98f' },
+    // Rising-sun red on ivory, indigo armour, cherry blossom.
+    palette: { primary: '#1c2a5a', secondary: '#b3202a', accent: '#d4a843', skin: '#e3b98f' },
     emblemPiece: 'k',
   },
   {
     id: 'egyptian',
     nameKey: 'civ.egyptian',
-    palette: { primary: '#1f4fa0', secondary: '#2f8f83', accent: '#e0b23a', skin: '#b9814f' },
+    // Deep teal banner, Eye of Horus gold, desert dusk.
+    palette: { primary: '#0f4a5c', secondary: '#c47a3a', accent: '#e0b23a', skin: '#b9814f' },
     emblemPiece: 'k',
   },
   {
     id: 'roman',
     nameKey: 'civ.roman',
-    palette: { primary: '#7b1420', secondary: '#4a4a52', accent: '#cfa64a', skin: '#d6a07a' },
+    // SPQR crimson, eagle gold, marble.
+    palette: { primary: '#7d1820', secondary: '#4a4f5a', accent: '#d4a843', skin: '#d6a07a' },
     emblemPiece: 'k',
   },
 ];

@@ -50,6 +50,18 @@ function iconBtn(name: IconName, label: string, act: string): string {
   return `<button class="icon-btn" data-act="${act}" aria-label="${esc(label)}" title="${esc(label)}"><span class="btn-face">${icon(name)}</span></button>`;
 }
 
+/** Civilization art: scene backdrop as a CSS variable, banner as an <img>. */
+function sceneVar(civ: CivilizationId): string {
+  const url = assets.civImage(civ, 'scene');
+  // Absolute URL: a relative url() inside a custom property would resolve against the stylesheet.
+  return url ? `--scene:url('${new URL(url, document.baseURI).href}')` : '';
+}
+
+function bannerImg(civ: CivilizationId, cls: string): string {
+  const url = assets.civImage(civ, 'banner');
+  return url ? `<img class="${cls}" src="${url}" alt="" draggable="false">` : `<span class="${cls} banner-fallback"></span>`;
+}
+
 function heading(text: string, tag: 'h2' | 'h3' = 'h3'): string {
   return `<${tag} class="ornate-heading"><span>${esc(text)}</span></${tag}>`;
 }
@@ -121,7 +133,8 @@ export class UIManager {
       .all()
       .map(
         (c, i) => `<figure class="crest-item" data-civ="${c.id}" style="--i:${i};--civ-primary:${c.palette.primary};--civ-accent:${c.palette.accent}">
-          <div class="medallion medallion-xl"></div>
+          ${bannerImg(c.id, 'crest-banner')}
+          <div class="medallion medallion-lg"></div>
           <figcaption>${esc(t(c.nameKey))}</figcaption>
         </figure>`,
       )
@@ -165,8 +178,9 @@ export class UIManager {
         .map((c) => {
           const sel = this.setup[group] === c.id;
           return `<button class="civ-card ${sel ? 'selected' : ''}" data-group="${group}" data-civ="${c.id}" aria-pressed="${sel}"
-                     style="--civ-primary:${c.palette.primary};--civ-secondary:${c.palette.secondary};--civ-accent:${c.palette.accent}">
-                    <span class="civ-banner"></span>
+                     style="--civ-primary:${c.palette.primary};--civ-secondary:${c.palette.secondary};--civ-accent:${c.palette.accent};${sceneVar(c.id)}">
+                    <span class="civ-scene" aria-hidden="true"></span>
+                    ${bannerImg(c.id, 'civ-flag')}
                     <span class="civ-portrait medallion" data-portrait="${c.id}"></span>
                     <span class="civ-name">${esc(t(c.nameKey))}</span>
                     <span class="civ-tag">${esc(t(`${c.nameKey}.tag`))}</span>
@@ -296,7 +310,9 @@ export class UIManager {
       const civ = civilizations.get(who === 'ai' ? cfg.aiCiv : cfg.playerCiv);
       const color = who === 'ai' ? aiColor : cfg.playerColor;
       const name = who === 'ai' ? t('game.ai', { level: t(`difficulty.${cfg.difficulty}`) }) : t('game.you');
-      return `<div class="nameplate profile-${who}" data-who="${who}" style="--civ-primary:${civ.palette.primary};--civ-accent:${civ.palette.accent}">
+      return `<div class="nameplate profile-${who}" data-who="${who}" style="--civ-primary:${civ.palette.primary};--civ-accent:${civ.palette.accent};${sceneVar(civ.id)}">
+          <span class="plate-scene" aria-hidden="true"></span>
+          ${bannerImg(civ.id, 'plate-flag')}
           <div class="medallion medallion-md profile-portrait"></div>
           <div class="plate-info">
             <div class="plate-name">${icon(who === 'ai' ? 'cpu' : 'user')}<span>${esc(name)}</span></div>
@@ -591,6 +607,6 @@ export class UIManager {
 
   /** Preload all portraits so swapping in real images needs no code change. */
   static async preloadAssets(): Promise<void> {
-    await assets.preloadPortraits();
+    await Promise.all([assets.preloadPortraits(), assets.preloadCivArt()]);
   }
 }

@@ -73,28 +73,39 @@ Ekran görüntüleri `test-results/` klasörüne kaydedilir.
 - **Birim testleri: 30/30 başarılı**
   - Kurallar: başlangıç dizilişi, geçersiz hamlelerin reddedilmesi, sıra sistemi, taş alma, açmazdaki taş, şah tehdidi, kısa/uzun rok (şahtan, şahın içinden veya şaha rok yasağı; şah oynadıktan sonra hakkın kaybı), geçerken alma (yalnızca hemen ardından), dört taşa terfi, şah mat, pat, yetersiz materyal (K-K, K+F-K, K+A-K), üç konum tekrarı ve 50 hamle kuralı (yalnızca talep ile), beş konum tekrarı ve 75 hamle kuralı (otomatik), şah matın 75 hamle kuralına önceliği, 25 rastgele tam oyunda kararlılık.
   - Yapay zekâ: üç zorluk seviyesinde açılış, orta oyun, oyun sonu ve şah altındaki pozisyonlarda yalnızca geçerli hamle üretme; Zor ve Normal seviyede 1 hamlede matı bulma; Zor seviyede korumasız veziri alma; yedek yapay zekâ testleri.
-- **Uçtan uca testler: 24/24 başarılı.** Menü, ayarlar (4 seçenek), hazırlık ekranı, 32 taş, A–H/1–8 koordinatları, geçerli hamle göstergeleri, geçersiz hamlenin reddi, son hamle vurgusu, yapay zekânın cevap vermesi (Stockfish), siyah seçildiğinde tahtanın çevrilmesi, aynı medeniyette çerçeve ayrımı, yapay zekâ düşünürken arayüzün donmaması (en uzun kare aralığı 200 ms'nin altında), terfi penceresi, terfi ile mat sonrası zafer ekranı, Tekrar Oyna, mobil görünümde yatay taşma olmaması, İngilizce arayüz, gerçek PNG eklendiğinde kod değişikliği olmadan kullanılması, sayfa hatası olmaması.
+- **Uçtan uca testler: 27/27 başarılı.** Tahtadaki 32 taşın tamamının gerçek portre kullanması, isim plakalarında iki bayrak, menüde dört bayrağın birebir aynı boyutta olması, 16 medeniyet kombinasyonunun tamamı, Menü, ayarlar (4 seçenek), hazırlık ekranı, 32 taş, A–H/1–8 koordinatları, geçerli hamle göstergeleri, geçersiz hamlenin reddi, son hamle vurgusu, yapay zekânın cevap vermesi (Stockfish), siyah seçildiğinde tahtanın çevrilmesi, aynı medeniyette çerçeve ayrımı, yapay zekâ düşünürken arayüzün donmaması (en uzun kare aralığı 200 ms'nin altında), terfi penceresi, terfi ile mat sonrası zafer ekranı, Tekrar Oyna, mobil görünümde yatay taşma olmaması, İngilizce arayüz sayfa hatası olmaması.
 
-## Karakter görselleri
+## Karakter görselleri ve medeniyet sanatı
 
-Görselleri aşağıdaki yapıya bırakmak yeterlidir; **kod değişikliği gerekmez**:
+Dört medeniyetin 24 karakteri, bayrakları ve mimari sahneleri referans görselden (`art/reference-sheet.webp`) üretilmiştir:
+
+```
+public/assets/civilizations/<civ>/
+  king.webp queen.webp bishop.webp knight.webp rook.webp pawn.webp   512×512 portre
+  banner.webp                                                         bayrak / logo
+  scene.webp                                                          mimari arka plan şeridi
+```
+
+- Her karakter aynı kadraj boyutuyla (140 px, yüz yüksekliğin %40'ında), aynı büyütme ve keskinleştirme ile işlenir; hiçbir medeniyet ayrıcalıklı değildir. Karakter adlarının yazılı olduğu etiketler kadraj dışında bırakılır.
+- Görselleri yeniden üretmek için (Pillow gerekir):
+
+```bash
+python3 -I scripts/extract-civ-assets.py
+```
+
+- Daha yüksek çözünürlüklü özgün görseller eklenirse aynı adlarla `.png` veya `.webp` olarak bu klasörlere koymak yeterlidir; **kod değişikliği gerekmez** (`.png` önceliklidir). Bir dosya eksikse portre için medeniyet paletiyle çizilmiş yer tutucu, bayrak için renk bloğu kullanılır.
+- Kullanım yerleri: ana menüde dört eşit bayrak sütunu ve şah madalyonları; hazırlık kartlarında bayrak, sahne ve şah portresi; oyunda isim plakalarında bayrak ve sahne, tahtada portre madalyonlar.
+- Medeniyet adları referanstaki gibidir: **Türks, Japan, Egypt, Rome**.
+
+### Diğer isteğe bağlı dosyalar
 
 ```
 public/assets/
-  civilizations/
-    turkish/   king.png queen.png bishop.png knight.png rook.png pawn.png
-    japanese/  …
-    egyptian/  …
-    roman/     …
-  boards/default_board.png   (isteğe bağlı; yoksa CSS ile çizilen tahta kullanılır)
-  sounds/                    (isteğe bağlı: select, move, capture, check, victory, defeat, draw, music – .mp3/.ogg/.wav)
-  ui/ backgrounds/ icons/
+  boards/default_board.png   (yoksa CSS ile çizilen tahta)
+  sounds/                    (select, move, capture, check, victory, defeat, draw, music – .mp3/.ogg/.wav)
 ```
 
-- Desteklenen formatlar `.png` (öncelikli) ve `.webp`'dir. Önerilen boyut 512×512, kare ve tercihen şeffaf arka planlıdır.
-- Görseller yeniden işlenmez. Daire çerçeve içinde gösterilir: beyaz taraf gümüş, siyah taraf antrasit/altın çerçeve alır ve köşede küçük bir rol rozeti (K, Q, B, N, R, P) bulunur.
-- Bir görsel eksikse, o medeniyetin renk paletiyle çizilmiş geçici bir yer tutucu portre gösterilir.
-- Ses dosyası yoksa efektler Web Audio ile üretilir. Müzik yalnızca `sounds/music.*` dosyası varsa çalar.
+Ses dosyası yoksa efektler Web Audio ile üretilir; müzik yalnızca `sounds/music.*` varsa çalar.
 
 ## Mimari
 

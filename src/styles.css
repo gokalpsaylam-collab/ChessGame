@@ -205,14 +205,18 @@ h2.ornate-heading { font-size: clamp(24px, 3.4vw, 34px); letter-spacing: 0.14em;
 .menu-nav { display: flex; flex-direction: column; gap: 14px; align-items: flex-start; }
 .menu-nav .btn:nth-child(1) { --i: 1; } .menu-nav .btn:nth-child(2) { --i: 2; } .menu-nav .btn:nth-child(3) { --i: 3; }
 .menu-nav .btn-face { justify-content: flex-start; min-width: 300px; }
-.menu-crest { position: relative; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 26px 34px; justify-items: center; padding: 30px; }
-.menu-crest::before { content: ''; position: absolute; inset: 8% 12%; border: 1px solid rgba(224, 188, 104, 0.18); transform: rotate(45deg); border-radius: 8px; pointer-events: none; }
+.menu-crest { position: relative; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: clamp(10px, 1.6vw, 22px); align-items: start; padding: 10px 0; }
+.menu-crest::before { content: ''; position: absolute; left: -2%; right: -2%; top: 4px; height: 6px; border-radius: 3px; background: var(--mat-gold); box-shadow: 0 3px 8px rgba(0, 0, 0, 0.7); pointer-events: none; z-index: 2; }
 .menu-crest::after { content: ''; position: absolute; left: 50%; top: 50%; width: 70%; aspect-ratio: 1; transform: translate(-50%, -50%); background: radial-gradient(circle, rgba(224, 188, 104, 0.12), transparent 65%); pointer-events: none; }
 .crest-item { margin: 0; display: flex; flex-direction: column; align-items: center; gap: 12px; position: relative; z-index: 1; animation: bob 6s var(--ease-io) infinite; animation-delay: calc(var(--i) * -1.4s); }
-.crest-item:nth-child(2), .crest-item:nth-child(3) { transform: translateY(18px); }
+/* every banner identical in size, light and position – no civilization is favoured */
+.crest-banner { display: block; width: 100%; aspect-ratio: 284 / 424; object-fit: cover; border-radius: 2px; transform-origin: 50% 0; filter: drop-shadow(0 16px 22px rgba(0, 0, 0, 0.75)) saturate(0.95); animation: sway 7s var(--ease-io) infinite; animation-delay: calc(var(--i) * -1.7s); }
+@keyframes sway { 50% { rotate: 1.2deg; } }
+.crest-item .medallion { width: 72%; margin-top: -26%; padding: 4px; }
+.banner-fallback { background: linear-gradient(180deg, var(--civ-primary), color-mix(in srgb, var(--civ-primary) 50%, #000)); box-shadow: inset 0 0 0 2px var(--civ-accent); }
 .crest-item .medallion { box-shadow: 0 18px 36px rgba(0, 0, 0, 0.75), 0 0 40px color-mix(in srgb, var(--civ-primary) 35%, transparent), inset 0 0 0 1px rgba(255, 255, 255, 0.12); }
 .crest-item figcaption { font: 600 14px/1 var(--f-display); letter-spacing: 0.22em; text-transform: uppercase; color: var(--silver-200); }
-@keyframes bob { 50% { translate: 0 -8px; } }
+@keyframes bob { 50% { translate: 0 -5px; } }
 .screen.enter .crest-item { animation: rise-in 700ms var(--ease-out) both, bob 6s var(--ease-io) 900ms infinite; animation-delay: calc(200ms + var(--i) * 90ms), calc(var(--i) * -1.4s); }
 .menu-footer { position: fixed; bottom: 14px; left: 0; right: 0; text-align: center; font: 500 12px/1 var(--f-ui); letter-spacing: 0.24em; text-transform: uppercase; color: var(--text-faint); pointer-events: none; }
 
@@ -222,7 +226,7 @@ h2.ornate-heading { font-size: clamp(24px, 3.4vw, 34px); letter-spacing: 0.14em;
 .army-head .icon { color: var(--gold-400); }
 .army-head em { margin-left: auto; font-style: normal; font-size: 12px; color: var(--text-dim); padding: 5px 9px; border: 1px solid rgba(255, 255, 255, 0.12); border-radius: 2px; }
 .civ-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
-.civ-card { position: relative; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 16px 8px 14px; overflow: hidden;
+.civ-card { position: relative; cursor: pointer; min-height: 170px; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 16px 8px 14px; overflow: hidden;
   border: 1px solid rgba(255, 255, 255, 0.08); border-radius: var(--r-sm);
   background: linear-gradient(180deg, color-mix(in srgb, var(--civ-primary) 22%, #15181c), #0c0e11 75%);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 8px 20px -10px rgba(0, 0, 0, 0.9);
@@ -230,7 +234,10 @@ h2.ornate-heading { font-size: clamp(24px, 3.4vw, 34px); letter-spacing: 0.14em;
 .civ-card:hover { transform: translateY(-3px); filter: saturate(0.95) brightness(1); border-color: rgba(255, 255, 255, 0.22); }
 .civ-card.selected { filter: none; border-color: var(--gold-400); box-shadow: var(--glow-gold), inset 0 1px 0 rgba(255, 255, 255, 0.1), 0 14px 30px -12px rgba(0, 0, 0, 0.9); }
 .civ-card:focus-visible { outline: 2px solid var(--gold-400); outline-offset: 2px; }
-.civ-banner { position: absolute; inset: 0 0 auto; height: 4px; background: linear-gradient(90deg, var(--civ-primary), var(--civ-accent), var(--civ-secondary)); opacity: 0.85; }
+.civ-card > * { position: relative; z-index: 1; }
+.civ-card > .civ-scene { position: absolute; inset: -6px; z-index: 0; background: linear-gradient(180deg, rgba(8, 9, 11, 0.1), rgba(8, 9, 11, 0.45) 45%, rgba(8, 9, 11, 0.94) 80%), var(--scene, none) right 40% / auto 135% no-repeat; filter: blur(1.5px) saturate(1.05); transition: transform var(--t-slow) var(--ease-out); }
+.civ-card:hover > .civ-scene, .civ-card.selected > .civ-scene { transform: scale(1.06); }
+.civ-card > .civ-flag { position: absolute; top: -2px; left: 10px; width: 30px; aspect-ratio: 284 / 424; border-radius: 1px; filter: drop-shadow(0 4px 6px rgba(0, 0, 0, 0.7)); }
 .civ-portrait { width: 84px; }
 .civ-name { font: 700 16px/1.1 var(--f-display); letter-spacing: 0.12em; text-transform: uppercase; margin-top: 6px; color: var(--white); }
 .civ-tag { font: 500 12px/1.2 var(--f-ui); letter-spacing: 0.1em; text-transform: uppercase; color: var(--text-dim); text-align: center; }
@@ -293,11 +300,13 @@ h2.ornate-heading { font-size: clamp(24px, 3.4vw, 34px); letter-spacing: 0.14em;
 .game-layout { display: flex; gap: 22px; align-items: stretch; justify-content: center; width: min(1240px, 100%); }
 .board-column { display: flex; flex-direction: column; align-items: center; gap: 10px; min-width: 0; }
 
-.nameplate { position: relative; width: calc(var(--board-size) + 60px); display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: 14px; padding: 8px 16px 8px 10px;
+.nameplate { position: relative; width: calc(var(--board-size) + 60px); display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto auto; align-items: center; gap: 14px; padding: 8px 16px 8px 10px;
   border-radius: var(--r-md); border: 1px solid rgba(255, 255, 255, 0.07); overflow: hidden;
   background: linear-gradient(90deg, color-mix(in srgb, var(--civ-primary) 28%, #111317), #0c0e11 55%); box-shadow: var(--shadow-panel);
   transition: border-color var(--t-med), box-shadow var(--t-med); }
-.nameplate::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: linear-gradient(180deg, var(--civ-accent), var(--civ-primary)); }
+.nameplate > * { position: relative; z-index: 1; }
+.nameplate > .plate-scene { position: absolute; inset: -4px; z-index: 0; background: linear-gradient(90deg, rgba(10, 11, 14, 0.97) 0%, rgba(10, 11, 14, 0.9) 45%, rgba(10, 11, 14, 0.35) 100%), var(--scene, none) right 45% / auto 230% no-repeat; filter: blur(1px); }
+.nameplate > .plate-flag { width: 30px; aspect-ratio: 284 / 424; margin: -8px 0 -8px -2px; align-self: start; filter: drop-shadow(0 4px 6px rgba(0, 0, 0, 0.8)); }
 .nameplate.active { border-color: rgba(224, 188, 104, 0.7); box-shadow: var(--glow-gold), var(--shadow-panel); }
 .plate-name { display: flex; align-items: center; gap: 8px; font: 700 16px/1.1 var(--f-display); letter-spacing: 0.1em; text-transform: uppercase; }
 .plate-name .icon { color: var(--gold-400); font-size: 15px; }
@@ -372,7 +381,7 @@ h2.ornate-heading { font-size: clamp(24px, 3.4vw, 34px); letter-spacing: 0.14em;
 .base { position: absolute; left: 14%; top: 14%; width: 72%; height: 72%; border-radius: 50%; transform: translateZ(0.5px); pointer-events: auto; cursor: inherit; transition: box-shadow var(--t-med), opacity var(--t-med); }
 .base.side-white { background: radial-gradient(circle at 40% 35%, #f4f6f8, #9aa1a9 55%, #575d65 100%); box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.6), 0 4px 10px rgba(0, 0, 0, 0.7); }
 .base.side-black { background: radial-gradient(circle at 40% 35%, #3b4047, #0b0c0e 60%, #000 100%); box-shadow: 0 0 0 1.5px var(--gold-600), 0 4px 10px rgba(0, 0, 0, 0.8); }
-.token { position: absolute; left: 15%; width: 70%; bottom: 50%; transform-origin: 50% 100%; transform: translateZ(1px) rotateX(calc(-1 * var(--tilt))); pointer-events: auto; transition: translate var(--t-med) var(--ease-out), scale var(--t-med) var(--ease-out), opacity var(--t-med); padding-bottom: 14%; }
+.token { position: absolute; left: 12%; width: 76%; bottom: 50%; transform-origin: 50% 100%; transform: translateZ(1px) rotateX(calc(-1 * var(--tilt))); pointer-events: auto; transition: translate var(--t-med) var(--ease-out), scale var(--t-med) var(--ease-out), opacity var(--t-med); padding-bottom: 14%; }
 /* stem joining medallion and pedestal */
 .token::after { content: ''; position: absolute; left: 38%; width: 24%; bottom: 0; height: 18%; background: linear-gradient(90deg, #4c535c, #c7cdd4 45%, #3a3f46); clip-path: polygon(20% 0, 80% 0, 100% 100%, 0 100%); }
 .token .portrait { box-shadow: 0 8px 14px rgba(0, 0, 0, 0.55), inset 0 0 0 1px rgba(255, 255, 255, 0.5); }
@@ -447,10 +456,7 @@ body.no-anim .piece.captured { display: none; }
   .title-crown, .game-tagline { justify-content: center; }
   .game-tagline::before { display: none; }
   .menu-nav { align-items: center; }
-  .menu-crest { order: -1; grid-template-columns: repeat(4, minmax(0, 1fr)); padding: 0; gap: 12px; }
-  .menu-crest::before { display: none; }
-  .crest-item:nth-child(2), .crest-item:nth-child(3) { transform: none; }
-  .crest-item .medallion-xl { width: 84px; padding: 4px; }
+  .menu-crest { order: -1; width: min(520px, 100%); margin: 0 auto; }
   .crest-item figcaption { font-size: 11px; letter-spacing: 0.14em; }
   .setup-armies { grid-template-columns: minmax(0, 1fr); }
   .versus span { width: 48px; height: 48px; }
@@ -473,6 +479,8 @@ body.no-anim .piece.captured { display: none; }
   .civ-portrait { width: 100%; max-width: 64px; padding: 3px; }
   .civ-name { font-size: 11px; letter-spacing: 0.06em; }
   .civ-tag, .civ-card .badge { display: none; }
+  .civ-card > .civ-flag { width: 18px; left: 5px; }
+  .nameplate > .plate-flag { width: 22px; margin-top: -6px; }
   .civ-check { width: 16px; height: 16px; top: 6px; right: 6px; font-size: 10px; }
   .segmented { gap: 6px; }
   .seg-desc { display: none; }
@@ -482,10 +490,10 @@ body.no-anim .piece.captured { display: none; }
   .coords-files { left: 20px; bottom: 5px; }
   .coords-ranks { width: 20px; top: 8px; }
   .nameplate, .side-panel { width: calc(var(--board-size) + 28px); }
-  .nameplate { grid-template-columns: auto minmax(0, 1fr) auto; gap: 10px; padding: 6px 10px 6px 8px; }
+  .nameplate { grid-template-columns: auto auto minmax(0, 1fr) auto; gap: 10px; padding: 6px 10px 6px 8px; }
   .nameplate .captured { grid-column: 1 / -1; justify-content: flex-start; max-width: none; }
   .nameplate .captured:empty { display: none; }
-  .nameplate .turn-gem { grid-row: 1; grid-column: 3; }
+  .nameplate .turn-gem { grid-row: 1; grid-column: 4; }
   .medallion-md { width: 44px; }
   .plate-name { font-size: 14px; }
   .hud-actions .btn-label { display: none; }
