@@ -46,41 +46,41 @@ interface Material {
 }
 
 const MATERIALS: Record<SoundPackId, Material> = {
-  // Classic: boxwood pieces on a wooden board – short, warm "tock".
+  // Classic: heavy boxwood pieces on a thick wooden board – a deep, round "tok".
   wood: {
     modes: [
-      { f: 610, d: 0.035, a: 1 },
-      { f: 1290, d: 0.022, a: 0.55 },
-      { f: 2360, d: 0.014, a: 0.3 },
-      { f: 3720, d: 0.008, a: 0.16 },
+      { f: 300, d: 0.055, a: 1 },
+      { f: 640, d: 0.032, a: 0.5 },
+      { f: 1150, d: 0.018, a: 0.22 },
+      { f: 1900, d: 0.009, a: 0.08 },
     ],
-    click: { d: 0.004, bright: 0.3, a: 0.5 },
-    thud: { f: 150, d: 0.05, a: 0.45 },
+    click: { d: 0.005, bright: 0.1, a: 0.4 },
+    thud: { f: 120, d: 0.06, a: 0.5 },
     chime: 'marimba',
-    gain: 0.9,
+    gain: 1,
   },
-  // Marble: stone pieces on a stone board – bright "clack" with a short ring.
+  // Marble: weighted stone pieces – a firm "clack", fuller and lower than glass.
   marble: {
     modes: [
-      { f: 1650, d: 0.06, a: 1 },
-      { f: 3080, d: 0.045, a: 0.6 },
-      { f: 4920, d: 0.03, a: 0.38 },
-      { f: 7150, d: 0.018, a: 0.2 },
+      { f: 620, d: 0.07, a: 1 },
+      { f: 1180, d: 0.05, a: 0.5 },
+      { f: 2050, d: 0.028, a: 0.22 },
+      { f: 3200, d: 0.014, a: 0.08 },
     ],
-    click: { d: 0.0025, bright: 0.9, a: 0.6 },
-    thud: { f: 240, d: 0.03, a: 0.25 },
+    click: { d: 0.004, bright: 0.28, a: 0.45 },
+    thud: { f: 160, d: 0.045, a: 0.45 },
     chime: 'bell',
-    gain: 0.55,
+    gain: 0.85,
   },
-  // Felt: weighted pieces with felt bases – soft, muted "thup".
+  // Felt: weighted pieces with felt bases – a soft, deep "thup".
   felt: {
     modes: [
-      { f: 330, d: 0.026, a: 1 },
-      { f: 760, d: 0.012, a: 0.35 },
-      { f: 1400, d: 0.006, a: 0.12 },
+      { f: 240, d: 0.04, a: 1 },
+      { f: 520, d: 0.02, a: 0.45 },
+      { f: 900, d: 0.008, a: 0.12 },
     ],
-    click: { d: 0.007, bright: 0.12, a: 0.45 },
-    thud: { f: 105, d: 0.06, a: 0.7 },
+    click: { d: 0.008, bright: 0.03, a: 0.35 },
+    thud: { f: 95, d: 0.07, a: 0.55 },
     chime: 'soft',
     gain: 1.1,
   },
@@ -111,9 +111,11 @@ function impact(m: Material, t: number, pitch = 1, hard = 1): Writer {
     // one-pole low-pass: dull materials keep only the low part of the click
     const lp = 0.03 + m.click.bright * 0.5;
     let y = 0;
+    let y2 = 0;
     for (let i = 0; i < clickLen && start + i < buf.length; i++) {
       y += lp * ((rand() * 2 - 1) - y);
-      buf[start + i] += y * m.click.a * hard * (1 - i / clickLen);
+      y2 += lp * (y - y2); // second pole: a darker attack
+      buf[start + i] += y2 * 2 * m.click.a * hard * (1 - i / clickLen);
     }
     for (const md of modes) {
       const w = (2 * Math.PI * md.f) / sr;
@@ -156,7 +158,8 @@ function note(m: Material, freq: number, t: number, dur: number, level = 0.35): 
   };
 }
 
-const C5 = 523.25, E5 = 659.25, G5 = 783.99, C6 = 1046.5, A4 = 440, F4 = 349.23, D5 = 587.33, B4 = 493.88;
+// one octave lower than concert pitch names suggest: warmer, less piercing chimes
+const C5 = 261.63, E5 = 329.63, G5 = 392.0, C6 = 523.25, A4 = 220, F4 = 174.61, D5 = 293.66, B4 = 246.94;
 
 /** What each event is made of, per material. Lengths in seconds. */
 function recipe(name: SoundName, m: Material): { len: number; parts: Writer[] } {
@@ -205,7 +208,7 @@ export function renderSound(pack: SoundPackId, name: SoundName, sampleRate: numb
     // normalise to a pack-specific loudness, soft-clip, fade the tail
     let peak = 0;
     for (const s of buf) peak = Math.max(peak, Math.abs(s));
-    const g = peak > 0 ? (0.8 / peak) * m.gain * (name === 'select' ? 0.35 : name === 'illegal' ? 0.6 : 1) : 0;
+    const g = peak > 0 ? (0.7 / peak) * m.gain * (name === 'select' ? 0.35 : name === 'illegal' ? 0.6 : 1) : 0;
     const tail = Math.floor(0.01 * sampleRate);
     for (let i = 0; i < buf.length; i++) {
       const x = buf[i] * g;

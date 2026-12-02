@@ -170,9 +170,10 @@ public/assets/
 **Taş sesleri (`src/audio/soundPacks.ts`):** tüm efektler Web Audio ile üretilir; kayıtlı ya da başka oyunlardan alınmış ses yoktur. Müzik yalnızca `sounds/music.*` varsa çalar.
 - **Olaylar:** kendi hamlen, rakip hamlesi (biraz daha pes), taş alma (önce alınan taşa vuruş, sonra sert iniş), rok (iki vuruş), şah, terfi, geçersiz hamle (iki boğuk vuruş), oyun başlangıcı, zafer, yenilgi, beraberlik ve buton tıkı. Her hamlede tek ses çalar; en belirgin olay seçilir (şah > terfi > rok > taş alma > hamle).
 - **Ses paketleri** (Settings → Piece sounds, seçince kısa bir örnek çalar, seçim kaydedilir):
-  - *Classic Wood:* ahşap tahtada şimşir taşlar, sıcak ve kısa (spektral merkez ~2,7 kHz).
-  - *Marble:* parlak taş sesi, kısa tınlama (~4,6 kHz).
-  - *Soft Felt:* keçe tabanlı ağır taşlar, boğuk ve sakin (~1,4 kHz).
+  - *Classic Wood:* ağır ahşap taşlar, derin ve yuvarlak bir "tok" (enerjinin merkezi ~300 Hz).
+  - *Marble:* ağırlıklı taş figürler, net ama dolgun bir tıkırtı (~600 Hz).
+  - *Soft Felt:* keçe tabanlı taşlar, yumuşak ve derin (~200 Hz).
+  - Çan sesleri (şah, terfi, oyun başı/sonu) bir oktav pestir.
 - **Varyasyon:** her taş sesi 4 farklı varyantla üretilir. Her çalışta önceki varyanttan farklı biri seçilir, ayrıca ses perdesi ±%2,5 ve seviye hafifçe oynatılır; uzun maçta aynı tık art arda duyulmaz.
 - **Model:** filtrelenmiş kısa bir gürültü darbesi, taşın ve tahtanın sönümlü rezonanslarını ve alçak bir "tok" sesini tetikler. Paketler malzemeye göre farklı rezonans frekansları ve sönüm süreleri kullanır.
 
