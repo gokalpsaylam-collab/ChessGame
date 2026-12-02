@@ -8,7 +8,7 @@ import type { Color, MoveResult, PieceType, PromotionPiece, Square } from '../co
 import { GameManager, type GameConfig, type GameResult } from '../game/GameManager';
 import type { Difficulty } from '../ai/AIController';
 import { BoardController, DEFAULT_BOARD_THEME } from '../board/BoardController';
-import { createPortrait } from '../board/PieceController';
+import { createPortrait, pieceTitle } from '../board/PieceController';
 import { civilizations, type CivilizationId } from '../civ/CivilizationManager';
 import { assets } from '../assets/AssetManager';
 import { audio } from '../audio/AudioManager';
@@ -23,7 +23,7 @@ import { profiles, cleanUsername, type MatchSummary } from '../profile/ProfileSt
 import { AVATARS, BOARDS, TITLES, findById } from '../profile/catalog';
 import { levelProgress } from '../profile/progression';
 import { rankInsignia } from './ranks';
-import { pieceAsset } from '../board/pieceArt';
+import { pieceAsset, preloadPieceSets, ROLE } from '../board/pieceArt';
 
 type ScreenId = 'menu' | 'setup' | 'game' | 'settings' | 'profile' | 'onboarding' | 'appearance';
 
@@ -371,6 +371,8 @@ export class UIManager {
   // ───────────────────────── game screen ─────────────────────────
 
   private async startGame(): Promise<void> {
+    // both active sets are fetched once, before the first board render
+    preloadPieceSets([this.setup.playerCiv, this.setup.aiCiv]);
     this.board.setOrientation(this.setup.playerColor);
     this.show('game');
     await this.game.start({ ...this.setup });
@@ -714,9 +716,10 @@ export class UIManager {
       for (const p of ['q', 'r', 'b', 'n'] as PromotionPiece[]) {
         const b = h('button', 'promotion-option');
         b.dataset.piece = p;
-        const med = h('span', 'medallion medallion-lg');
-        med.append(createPortrait(civ, p, color));
-        b.append(med, h('span', 'promotion-name', esc(t(`piece.${p}`))));
+        // the same character image the board will show after promoting
+        const art = h('span', `promotion-art side-${color === 'w' ? 'white' : 'black'}`, `<img src="${pieceAsset(civ, p, color)}" alt="" draggable="false">`);
+        b.title = pieceTitle(civ, p);
+        b.append(art, h('span', 'promotion-name', esc(t(`piece.${p}`))), h('span', 'promotion-char', esc(t(`char.${civ}.${ROLE[p]}`))));
         b.addEventListener('click', () => {
           this.closeModal();
           resolve(p);

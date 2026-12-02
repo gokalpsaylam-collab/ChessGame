@@ -1598,3 +1598,16 @@ body[data-screen="onboarding"] .ambient-canvas, body[data-screen="appearance"] .
   .sf-body.swap { animation: none; }
 }
 .civ-choice:focus-visible, .avatar-choice:focus-visible, .ap-card:focus-visible, .ap-tab:focus-visible, .sf-stepper button:focus-visible, .link-quiet:focus-visible, .civ-more summary:focus-visible, .ap-rewards summary:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+
+/* v6 – civilization character pieces: the art keeps its proportions inside its own square
+   (never stretched, cropped or rotated). Black pieces get a faint light rim so they stay
+   readable on the dark squares; white pieces a soft contact shadow. */
+.piece-art { width: 100%; height: 100%; object-fit: contain; object-position: 50% 100%; filter: drop-shadow(0 1.5px 1.5px rgba(0, 0, 0, 0.45)); }
+.piece[data-piece^="b"] .piece-art { filter: drop-shadow(0 0 0.8px rgba(255, 244, 222, 0.75)) drop-shadow(0 1.5px 1.5px rgba(0, 0, 0, 0.5)); }
+.piece.fallback .piece-art { width: 88%; height: 88%; }
+.promotion-art { width: 92px; aspect-ratio: 1; display: grid; place-items: center; border-radius: 6px; background: linear-gradient(135deg, var(--sq-ivory), var(--sq-ivory-2)); }
+.promotion-art.side-white { background: linear-gradient(135deg, var(--sq-anthracite), var(--sq-anthracite-2)); }
+.promotion-art img { width: 100%; height: 100%; object-fit: contain; }
+.promotion-art.side-black img { filter: drop-shadow(0 0 0.8px rgba(255, 244, 222, 0.75)); }
+.promotion-char { font: 400 var(--fs-sm)/1.3 var(--f-body); color: var(--text-dim); text-align: center; }
+@media (max-width: 600px) { .promotion-art { width: 64px; } .promotion-char { font-size: var(--fs-xs); } }

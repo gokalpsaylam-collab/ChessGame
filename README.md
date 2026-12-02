@@ -30,16 +30,16 @@ Stockfish GPL-3.0 olduğu için proje de **GPL-3.0-or-later** ile lisanslanmış
 - **Maç ekranı (v4):**
   - **Düzen:** solda tahta, üstünde rakibin, altında oyuncunun şeridi; sağda 300 piksellik maç paneli. Tahta her zaman karedir ve boyutu ekranın kullanılabilir genişlik ve yüksekliğinden hesaplanır. 900 pikselin altında panel tahtanın altına iner.
   - **Tahta:** perspektifsiz, üstten görünen 2D. Fildişi ve antrasit kareler, ince ceviz çerçeve, a–h / 1–8 koordinatları. **Flip board** ile çevrilebilir; koordinatlar, tıklamalar ve şeritler birlikte döner.
-  - **Taşlar (koleksiyon seti):** `public/assets/pieces/<civ>/<white|black>-<king|queen|bishop|knight|rook|pawn>.webp` (512×512, şeffaf). Alınan taşlar için 96 piksellik sade varyantlar `mini/` klasöründedir.
-    - Hacim gölgelendirmeli torna formları, üst-sol ışık, fildişi ya da abanoz gövde, ince antik altın bantlar ve küçük bir taban gölgesi.
-    - Ortak tuval ve taban çizgisi: şah karenin yaklaşık %82'si, piyon %66'sı kadar yüksektir.
-    - Medeniyet süslemeleri:
-      - Türkler: altın geometrik baklava oyması ve oymalı bant.
-      - Japonya: lake parlaklığı, dalga motifi ve perçinler.
-      - Roma: yivli sütun gövde ve defne yaprakları.
-      - Mısır: lotus yaprakları ve papirüs çizgileri.
-    - Üretim: `node scripts/pieces/render.mjs && python3 -I scripts/pieces/to-webp.py`. Tasarım kaynağı `scripts/pieces/design.mjs`; Playwright/Chromium ile PNG'ye, ardından WebP'ye çevrilir.
-    - Eski SVG siluetleri (`src/board/pieceArt.ts`) yalnızca bir asset yüklenemezse yedek olarak kullanılır. Karakter portreleri oyuncu şeritlerinde ve diyaloglarda kalır.
+  - **Taşlar (medeniyet karakterleri):** `public/assets/pieces/<civ>/<white|black>/<king|queen|bishop|knight|rook|pawn>.webp`. Toplam 48 dosya; her biri 384×384, şeffaf arka planlı. Alınan taşlar için 96 piksellik kopyalar `mini/` klasöründedir.
+    - Kaynak: `art/piece-sheets/<civ>.webp` paftaları (beyaz ve siyah set). Her karakter, bineği, silahı ve kaidesiyle ayrı çıkarılmıştır. At rolü binici ve hayvanı birlikte gösterir; Mısır'da deve süvarisidir.
+    - Ortak tuval ve taban hizası kullanılır. Ölçek medeniyet başına sabittir ve şaha göre ayarlanır. Piyonlar paftadaki gibi biraz daha küçüktür.
+    - Görsel seçimi medeniyet + renk + rol ile yapılır (`pieceAsset`, `src/board/pieceArt.ts`; motor harfleri k/q/b/n/r/p → king/queen/bishop/knight/rook/pawn). Konumlar her zaman motordan gelir. Beyaz taşlar beyaz oyuncunun, siyah taşlar siyah oyuncunun medeniyetinden seçilir.
+    - Tahtada her karakter kendi karesinde oranı korunarak durur. Tahta çevrilince karakterler dönmez. Siyah taşlarda koyu karede okunurluk için hafif açık kontur vardır. Görseller tıklamayı engellemez.
+    - Kare üzerine gelince rol ve karakter adı görünür (ör. "Knight · Roman Cavalry"). Kareler ayrıca erişilebilir ad taşır (ör. "g8, Black Knight · Steppe Horse Archer").
+    - Terfi penceresi ve alınan taşlar paneli oyuncunun medeniyet ve rengindeki görselleri kullanır.
+    - Maç başlarken iki aktif set önceden yüklenir. Eksik bir dosya konsola bir kez bildirilir ve yerine rolü ile tarafı belli olan SVG siluet gösterilir.
+    - Üretim: `python3 -I scripts/piece-cutout/cutout.py` (OpenCV). Karakter kutuları, zemin ve kaide çizgileri `scripts/piece-cutout/boxes.py` içindedir. `contact.py` tüm taşları açık ve koyu karelerde gösteren kontrol sayfası üretir.
+    - Ayırma iki geçişli grabCut ile yapılır. Paftanın bulanık arka planı ile keskin figür arasındaki detay farkından, arka plan ve zemin renklerinden ve kaidenin simetrisinden yararlanılır.
   - **Geri bildirim:** her durumun ayrı bir biçimi vardır:
     - Seçili kare: çerçeve.
     - Yasal hamle: nokta.
@@ -116,6 +116,12 @@ Ekran görüntüleri `test-results/` klasörüne kaydedilir.
 - **Birim testleri: 43/43 başarılı** (profil, XP ve seviye testleri dahil)
   - Kurallar: başlangıç dizilişi, geçersiz hamlelerin reddedilmesi, sıra sistemi, taş alma, açmazdaki taş, şah tehdidi, kısa/uzun rok (şahtan, şahın içinden veya şaha rok yasağı; şah oynadıktan sonra hakkın kaybı), geçerken alma (yalnızca hemen ardından), dört taşa terfi, şah mat, pat, yetersiz materyal (K-K, K+F-K, K+A-K), üç konum tekrarı ve 50 hamle kuralı (yalnızca talep ile), beş konum tekrarı ve 75 hamle kuralı (otomatik), şah matın 75 hamle kuralına önceliği, 25 rastgele tam oyunda kararlılık.
   - Yapay zekâ: üç zorluk seviyesinde açılış, orta oyun, oyun sonu ve şah altındaki pozisyonlarda yalnızca geçerli hamle üretme; Zor ve Normal seviyede 1 hamlede matı bulma; Zor seviyede korumasız veziri alma; yedek yapay zekâ testleri.
+- **Taş testi (`tests/e2e/pieces.mjs`): 20/20 başarılı.** Kapsananlar:
+  - 48 dosyanın şeffaflığı ve yüklenmesi.
+  - Motor konumuyla birebir eşleşme.
+  - Taş alma, rok, geçerken alma, terfi (Roma süvarisi), alınan taşlar paneli, tahta çevirme.
+  - Aynı medeniyet eşleşmesi ve dört medeniyetin iki renk seti.
+  - Kare içinde kalma, açıklama metinleri, 390 piksel ekran ve görsel yükleme hatası olmaması.
 - **Uçtan uca testler: 75/75 başarılı.** İki adımlı kurulum (gerçek taş satırı, mini tahta, geri dönüşte adın korunması, medeniyet değişince avatar bildirimi, kayıttan önce saklanmama, çift tıklamada tek kayıt), görünüm editörü (taslak, Cancel, Save, kilitli çerçevenin önizlenip kaydedilememesi, yeniden yüklemede kalıcılık), Koleksiyon taş assetlerinin medeniyete ve tarafa göre yüklenmesi, Düz ve kare 8×8 tahta, taşların karede kalması, şerit hizası, durum metni, hamle geçmişi, Flip board ve çevrilmiş tahtada hamle, Hazırlık ekranında alt alta medeniyet listesi ve tek panelde ayraçla ayrılmış Side/Difficulty grupları, profilde yatay veya iç içe kaydırma olmaması, değişiklik yokken Save Profile'ın pasif olması, Beş arka planın listelenmesi, uygulanması ve medeniyet değişince korunması, Türk profil fotoğrafları, Roma profil fotoğrafları, Mısır profil fotoğraflarının seçimi ve kaydı, Japon profil fotoğraflarının seçimi ve medeniyet değişince sıfırlanması, Türkçe kullanıcı adı, font kapsamı, sancak/portre çakışmaması, farklı rütbe nişanları, medeniyet ordu tablosu, İlk giriş akışı, yeni ana menü, beş profil sekmesi, kaydet/iptal/sıfırla, yeniden yüklemede kalıcılık, gerçek maç sonucundan istatistik ve XP, beş çözünürlükte taşma olmaması, Tahtadaki 32 taşın tamamının gerçek portre kullanması, isim plakalarında iki bayrak, menüde dört bayrağın birebir aynı boyutta olması, 16 medeniyet kombinasyonunun tamamı, Menü, ayarlar (4 seçenek), hazırlık ekranı, 32 taş, A–H/1–8 koordinatları, geçerli hamle göstergeleri, geçersiz hamlenin reddi, son hamle vurgusu, yapay zekânın cevap vermesi (Stockfish), siyah seçildiğinde tahtanın çevrilmesi, aynı medeniyette çerçeve ayrımı, yapay zekâ düşünürken arayüzün donmaması (en uzun kare aralığı 200 ms'nin altında), terfi penceresi, terfi ile mat sonrası zafer ekranı, Tekrar Oyna, mobil görünümde yatay taşma olmaması, İngilizce arayüz sayfa hatası olmaması.
 
 ## Karakter görselleri ve medeniyet sanatı

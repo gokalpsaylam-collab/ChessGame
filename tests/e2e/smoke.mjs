@@ -49,7 +49,7 @@ try {
     board: [...document.querySelectorAll('.sf-detail .match-preview .piece img, .sf-detail .match-preview img')].map((i) => i.getAttribute('src')).filter((x) => /pieces\//.test(x)).length,
     portraits: document.querySelectorAll('.setup-flow .portrait').length,
   }));
-  check('civ detail shows the real Japanese game pieces (both colours) and a mini board', civStep.checked === 'japanese' && civStep.row.length === 12 && civStep.row.every((x) => /pieces\/japanese\/(white|black)-/.test(x)) && civStep.board >= 20 && civStep.portraits === 0, JSON.stringify({ ...civStep, row: civStep.row.length }));
+  check('civ detail shows the real Japanese game pieces (both colours) and a mini board', civStep.checked === 'japanese' && civStep.row.length === 12 && civStep.row.every((x) => /pieces\/japanese\/(white|black)\//.test(x)) && civStep.board >= 20 && civStep.portraits === 0, JSON.stringify({ ...civStep, row: civStep.row.length }));
   await page.waitForTimeout(400);
   await page.screenshot({ path: `${OUT}/00-setup-civ.png` });
   await page.click('[data-act="next"]');
@@ -430,11 +430,11 @@ try {
     const loaded = (img) => img.complete && img.naturalWidth > 0;
     return {
       pieces: pieces.length,
-      classic: pieces.filter((i) => /\/pieces\/(turkish|japanese|egyptian|roman)\/(white|black)-(king|queen|bishop|knight|rook|pawn)\.webp$/.test(i.getAttribute('src')) && loaded(i)).length,
+      classic: pieces.filter((i) => /\/pieces\/(turkish|japanese|egyptian|roman)\/(white|black)\/(king|queen|bishop|knight|rook|pawn)\.webp$/.test(i.getAttribute('src')) && loaded(i)).length,
       portraits: [...document.querySelectorAll('.strip-avatar img')].filter((i) => /\/(civilizations|avatars)\//.test(i.getAttribute('src')) && loaded(i)).length,
     };
   });
-  check('board uses the collector piece assets (per civ & side); portraits stay in the player strips', art.pieces === 32 && art.classic === 32 && art.portraits === 2, JSON.stringify(art));
+  check('board uses the civilization character pieces (per civ & side); portraits stay in the player strips', art.pieces === 32 && art.classic === 32 && art.portraits === 2, JSON.stringify(art));
   // Statistics come from the real result above (abandoned games are not counted).
   await page.evaluate(() => window.__chess.game.abandon());
   await page.click('[data-act="match-menu"]');

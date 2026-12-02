@@ -49,6 +49,7 @@ export class BoardController {
     this.squaresEl = this.root.querySelector('.squares')!;
     const layer = this.root.querySelector<HTMLElement>('.pieces-layer')!;
     this.pieces = new PieceController(layer, (sq) => this.cell(sq));
+    this.pieces.onChange = () => this.labelSquares();
     this.buildSquares();
     // Pieces ignore the pointer, so every click lands on its square.
     this.root.querySelector('.board')!.addEventListener('click', (e) => this.handleClick(e));
@@ -112,6 +113,17 @@ export class BoardController {
     const rankOrder = this.orientation === 'w' ? [8, 7, 6, 5, 4, 3, 2, 1] : [1, 2, 3, 4, 5, 6, 7, 8];
     files.innerHTML = fileOrder.map((f) => `<span>${f}</span>`).join('');
     ranks.innerHTML = rankOrder.map((r) => `<span>${r}</span>`).join('');
+    this.labelSquares();
+  }
+
+  /** Square names for assistive tech, plus a hover title naming the piece's role and character. */
+  private labelSquares(): void {
+    for (const [sq, el] of this.squareEls) {
+      const piece = this.pieces?.labelAt(sq) ?? null;
+      el.setAttribute('aria-label', piece ? `${sq}, ${piece}` : sq);
+      if (piece) el.title = this.pieces.titleAt(sq) ?? piece;
+      else el.removeAttribute('title');
+    }
   }
 
   /** Clicks always resolve to a square (pieces never take the pointer). */
