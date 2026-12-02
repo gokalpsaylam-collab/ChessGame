@@ -17,13 +17,15 @@ import { t } from '../i18n/i18n';
 import { icon, type IconName } from './icons';
 import { h, esc, btn, iconBtn, sceneVar, hangingBanner, bannerImg, heading, isDesktopShell, identity, civStyle } from './kit';
 import { ProfileView, type ProfileTab } from './ProfileView';
+import { SetupView } from './SetupView';
+import { AppearanceEditor } from './AppearanceEditor';
 import { profiles, cleanUsername, type MatchSummary } from '../profile/ProfileStore';
 import { AVATARS, BOARDS, TITLES, findById } from '../profile/catalog';
 import { levelProgress } from '../profile/progression';
 import { rankInsignia } from './ranks';
 import { pieceAsset } from '../board/pieceArt';
 
-type ScreenId = 'menu' | 'setup' | 'game' | 'settings' | 'profile' | 'onboarding';
+type ScreenId = 'menu' | 'setup' | 'game' | 'settings' | 'profile' | 'onboarding' | 'appearance';
 
 const PIECE_VALUE: Record<PieceType, number> = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
 const CAPTURE_ORDER: PieceType[] = ['q', 'r', 'b', 'n', 'p'];
@@ -120,20 +122,49 @@ export class UIManager {
     this.screenCleanup = null;
     this.onScreen(id);
     this.profileView = null;
+    this.appearance = null;
     const el = {
       menu: () => this.menuScreen(),
       setup: () => this.setupScreen(),
       game: () => this.gameScreen(),
       settings: () => this.settingsScreen(),
-      profile: () => this.profileScreen('profile'),
-      onboarding: () => this.profileScreen('onboarding'),
+      profile: () => this.profileScreen(),
+      onboarding: () => this.onboardingScreen(),
+      appearance: () => this.appearanceScreen(),
     }[id]();
     el.classList.add('screen', `screen-${id}`);
     if (changed) el.classList.add('enter');
     this.app.replaceChildren(el);
   }
 
-  private profileScreen(mode: 'profile' | 'onboarding'): HTMLElement {
+  private appearance: AppearanceEditor | null = null;
+  /** Where the appearance editor returns to. */
+  private appearanceReturn: ScreenId = 'menu';
+
+  private openAppearance(from: ScreenId): void {
+    this.appearanceReturn = from === 'onboarding' ? 'menu' : from;
+    this.show('appearance');
+  }
+
+  private onboardingScreen(): HTMLElement {
+    return new SetupView({
+      play: () => this.show('setup'),
+      customize: () => this.openAppearance('onboarding'),
+      menu: () => this.show('menu'),
+    }).render();
+  }
+
+  private appearanceScreen(): HTMLElement {
+    const ed = new AppearanceEditor({
+      exit: () => this.show(this.appearanceReturn),
+      confirm: (m) => this.confirm(m),
+      toast: (m) => this.toast(m),
+    });
+    this.appearance = ed;
+    return ed.render();
+  }
+
+  private profileScreen(): HTMLElement {
     const view = new ProfileView(
       {
         confirm: (m) => this.confirm(m),
@@ -141,8 +172,8 @@ export class UIManager {
         afterReset: () => this.show('onboarding'),
         toast: (m) => this.toast(m),
         play: () => this.show('setup'),
+        customize: () => this.openAppearance('profile'),
       },
-      mode,
       this.profileTab,
     );
     this.profileView = view;
@@ -765,6 +796,8 @@ export class UIManager {
       this.board.clearSelection();
     } else if (this.screen === 'profile' && !this.modal) {
       void this.profileView?.requestClose();
+    } else if (this.screen === 'appearance' && !this.modal) {
+      void this.appearance?.requestClose();
     }
   }
 

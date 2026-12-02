@@ -116,7 +116,7 @@ Ekran görüntüleri `test-results/` klasörüne kaydedilir.
 - **Birim testleri: 43/43 başarılı** (profil, XP ve seviye testleri dahil)
   - Kurallar: başlangıç dizilişi, geçersiz hamlelerin reddedilmesi, sıra sistemi, taş alma, açmazdaki taş, şah tehdidi, kısa/uzun rok (şahtan, şahın içinden veya şaha rok yasağı; şah oynadıktan sonra hakkın kaybı), geçerken alma (yalnızca hemen ardından), dört taşa terfi, şah mat, pat, yetersiz materyal (K-K, K+F-K, K+A-K), üç konum tekrarı ve 50 hamle kuralı (yalnızca talep ile), beş konum tekrarı ve 75 hamle kuralı (otomatik), şah matın 75 hamle kuralına önceliği, 25 rastgele tam oyunda kararlılık.
   - Yapay zekâ: üç zorluk seviyesinde açılış, orta oyun, oyun sonu ve şah altındaki pozisyonlarda yalnızca geçerli hamle üretme; Zor ve Normal seviyede 1 hamlede matı bulma; Zor seviyede korumasız veziri alma; yedek yapay zekâ testleri.
-- **Uçtan uca testler: 66/66 başarılı.** Koleksiyon taş assetlerinin medeniyete ve tarafa göre yüklenmesi, Düz ve kare 8×8 tahta, taşların karede kalması, şerit hizası, durum metni, hamle geçmişi, Flip board ve çevrilmiş tahtada hamle, Hazırlık ekranında alt alta medeniyet listesi ve tek panelde ayraçla ayrılmış Side/Difficulty grupları, profilde yatay veya iç içe kaydırma olmaması, değişiklik yokken Save Profile'ın pasif olması, Beş arka planın listelenmesi, uygulanması ve medeniyet değişince korunması, Türk profil fotoğrafları, Roma profil fotoğrafları, Mısır profil fotoğraflarının seçimi ve kaydı, Japon profil fotoğraflarının seçimi ve medeniyet değişince sıfırlanması, Türkçe kullanıcı adı, font kapsamı, sancak/portre çakışmaması, farklı rütbe nişanları, medeniyet ordu tablosu, İlk giriş akışı, yeni ana menü, beş profil sekmesi, kaydet/iptal/sıfırla, yeniden yüklemede kalıcılık, gerçek maç sonucundan istatistik ve XP, beş çözünürlükte taşma olmaması, Tahtadaki 32 taşın tamamının gerçek portre kullanması, isim plakalarında iki bayrak, menüde dört bayrağın birebir aynı boyutta olması, 16 medeniyet kombinasyonunun tamamı, Menü, ayarlar (4 seçenek), hazırlık ekranı, 32 taş, A–H/1–8 koordinatları, geçerli hamle göstergeleri, geçersiz hamlenin reddi, son hamle vurgusu, yapay zekânın cevap vermesi (Stockfish), siyah seçildiğinde tahtanın çevrilmesi, aynı medeniyette çerçeve ayrımı, yapay zekâ düşünürken arayüzün donmaması (en uzun kare aralığı 200 ms'nin altında), terfi penceresi, terfi ile mat sonrası zafer ekranı, Tekrar Oyna, mobil görünümde yatay taşma olmaması, İngilizce arayüz sayfa hatası olmaması.
+- **Uçtan uca testler: 75/75 başarılı.** İki adımlı kurulum (gerçek taş satırı, mini tahta, geri dönüşte adın korunması, medeniyet değişince avatar bildirimi, kayıttan önce saklanmama, çift tıklamada tek kayıt), görünüm editörü (taslak, Cancel, Save, kilitli çerçevenin önizlenip kaydedilememesi, yeniden yüklemede kalıcılık), Koleksiyon taş assetlerinin medeniyete ve tarafa göre yüklenmesi, Düz ve kare 8×8 tahta, taşların karede kalması, şerit hizası, durum metni, hamle geçmişi, Flip board ve çevrilmiş tahtada hamle, Hazırlık ekranında alt alta medeniyet listesi ve tek panelde ayraçla ayrılmış Side/Difficulty grupları, profilde yatay veya iç içe kaydırma olmaması, değişiklik yokken Save Profile'ın pasif olması, Beş arka planın listelenmesi, uygulanması ve medeniyet değişince korunması, Türk profil fotoğrafları, Roma profil fotoğrafları, Mısır profil fotoğraflarının seçimi ve kaydı, Japon profil fotoğraflarının seçimi ve medeniyet değişince sıfırlanması, Türkçe kullanıcı adı, font kapsamı, sancak/portre çakışmaması, farklı rütbe nişanları, medeniyet ordu tablosu, İlk giriş akışı, yeni ana menü, beş profil sekmesi, kaydet/iptal/sıfırla, yeniden yüklemede kalıcılık, gerçek maç sonucundan istatistik ve XP, beş çözünürlükte taşma olmaması, Tahtadaki 32 taşın tamamının gerçek portre kullanması, isim plakalarında iki bayrak, menüde dört bayrağın birebir aynı boyutta olması, 16 medeniyet kombinasyonunun tamamı, Menü, ayarlar (4 seçenek), hazırlık ekranı, 32 taş, A–H/1–8 koordinatları, geçerli hamle göstergeleri, geçersiz hamlenin reddi, son hamle vurgusu, yapay zekânın cevap vermesi (Stockfish), siyah seçildiğinde tahtanın çevrilmesi, aynı medeniyette çerçeve ayrımı, yapay zekâ düşünürken arayüzün donmaması (en uzun kare aralığı 200 ms'nin altında), terfi penceresi, terfi ile mat sonrası zafer ekranı, Tekrar Oyna, mobil görünümde yatay taşma olmaması, İngilizce arayüz sayfa hatası olmaması.
 
 ## Karakter görselleri ve medeniyet sanatı
 
@@ -153,14 +153,19 @@ Ses dosyası yoksa efektler Web Audio ile üretilir; müzik yalnızca `sounds/mu
 ## Ana menü ve oyuncu profili (v2.0)
 
 - **Ana menü:** PLAY, PROFILE, SETTINGS (masaüstü kabuğunda EXIT GAME). Sağ üstte tıklanabilir profil kartı (avatar, kullanıcı adı, seviye, unvan, XP çubuğu). Sağda yalnızca oyuncunun aktif medeniyetini, sancağını ve profil kimliğini gösteren panel var. Sinematik salon arka planı korunur.
-- **Profil ekranı** (`src/ui/ProfileView.ts`): tam ekran; solda canlı kimlik sütunu, sağda beş sekme:
-  - OVERVIEW: kullanıcı adı, seviye ve XP, özet istatistik, aktif medeniyet, son maçlar.
-  - CIVILIZATIONS: solda dört medeniyet amblemi; bir ambleme tıklayınca sağda o medeniyetin ordu tablosu açılır (arka plansız sancak, simge, mimari, renkler, altı asker ve Select butonu).
-  - AVATARS: yalnızca seçili medeniyetin avatarları.
-  - CUSTOMIZATION: taş seti, tahta, arka plan, profil çerçevesi, unvan.
-  - STATISTICS: sekiz istatistik ve maç geçmişi tablosu.
-- **SAVE PROFILE / CANCEL / RESET:** düzenlemeler bir taslakta yapılır. Kaydedilmemiş değişiklik işaretlenir; iptal veya geri dönüşte onay istenir. Reset tüm profili siler ve ilk giriş akışını yeniden başlatır.
-- **İlk giriş:** Create Profile → Choose Civilization → Choose Avatar → Customize → Main Menu. Tamamlandıktan sonra tekrar gösterilmez.
+- **İlk kurulum** (`src/ui/SetupView.ts`, iki adım):
+  1. *Choose your civilization*: dört eşit kart (sancak, ad, tek satırlık slogan). Altta ortak bir detay alanı seçili medeniyetin gerçek oyun taşlarını açık ve koyu karelerde, küçük bir tahta önizlemesiyle gösterir. Symbol, Architecture ve Colours isteğe bağlı açılır bölümdedir.
+  2. *Create your identity*: üstte kullanıcı adı (hata ve yardım alanın altında, yer kaydırmadan), altta avatarlar, sağda canlı kompakt profil kartı.
+  - "Create profile" profili bir kez kaydeder (çift tıklama tek kayıt yapar). Ardından *Start a match* veya *Customize appearance* seçilir. Taş, tahta ve salon varsayılan değerlerle gelir.
+  - Geri dönüldüğünde ad ve seçimler korunur. Medeniyet değişince uyumsuz avatar o medeniyetin ilk avatarıyla değiştirilir ve kullanıcıya bildirilir. Kaydetmeden önce hiçbir şey saklanmaz. Mevcut profiller kurulumu tekrar görmez.
+- **Görünüm editörü** (`src/ui/AppearanceEditor.ts`): Pieces, Board, Hall ve Profile adornments kategorileri.
+  - Masaüstünde solda kategori listesi, sağda büyük canlı önizleme ve altında seçenekler bulunur. Mobilde kategoriler sekme olarak gösterilir.
+  - Önizleme gerçek `BoardController` ve taş assetleriyle çizilir (`src/ui/preview.ts`). Maç, istatistik veya yapay zekâ başlatmaz.
+  - Değişiklikler kaydedilene kadar taslakta kalır. Cancel son kayda döner; değişiklik yokken Save pasiftir.
+  - Tek seçenekli kategoriler (şu an tek taş seti ve tek tahta) katalog gibi değil, kompakt gösterilir.
+  - Kilitli çerçeve ve unvanlar "Rewards to earn" bölümündedir ve açılma koşulunu gösterir. Önizlenebilir (*Previewing*) ama kaydedilemez.
+- **Profil ekranı** (`src/ui/ProfileView.ts`): Overview, Civilizations, Avatars ve Statistics sekmeleri. Başlıktaki "Customize appearance" görünüm editörünü açar.
+- **SAVE PROFILE / CANCEL / RESET:** düzenlemeler bir taslakta yapılır. Kaydedilmemiş değişiklik işaretlenir; iptal veya geri dönüşte onay istenir. Reset tüm profili siler ve ilk kurulumu yeniden başlatır.
 - **Kalıcılık** (`src/profile/ProfileStore.ts`): localStorage (`chess-civilizations.profile.v1`), sürümlü ve doğrulanarak yüklenir. Kullanıcı adı, medeniyet, avatar, taş seti, tahta, arka plan, çerçeve, unvan, XP, istatistikler ve son 50 maç saklanır. Ayarlar ayrı anahtarda saklanmaya devam eder.
 - **İstatistikler ve XP** (`src/profile/progression.ts`): yalnızca tamamlanan maçlardan hesaplanır; yarıda bırakılan maçlar sayılmaz. ELO'dan bağımsızdır.
   - XP: zafer 100, beraberlik 50, yenilgi 25; şah matla kazanınca +25.
@@ -186,7 +191,7 @@ Ses dosyası yoksa efektler Web Audio ile üretilir; müzik yalnızca `sounds/mu
 
   Kaynaklar `art/avatars/<civ>/` içinde, kırpılmış 512×512 hâlleri `public/assets/avatars/<civ>/avatar-1…4.webp` içinde. İsim ve adet `catalog.ts` içindeki `AVATAR_NAMES` listesinden gelir.
 - **Roma:** yeni siyah-gri-gümüş Roma sancağı ve karakterleri eklenecek. Mevcut Roma görselleri hâlâ kırmızı ve altın içeriyor.
-- **Arka planlar** (tüm medeniyetler için ortak, profilin Customization sekmesinden seçilir):
+- **Arka planlar** (tüm medeniyetler için ortak, görünüm editörünün Hall kategorisinden seçilir):
   - Celestial Throne Hall
   - Knight's Gambit
   - Window of Dawn

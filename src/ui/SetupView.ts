@@ -1,0 +1,248 @@
+/**
+ * First-time setup – two short steps, then a "ready" screen:
+ *   1. Choose your civilization   (cards + real pieces + mini board)
+ *   2. Create your identity        (username + avatar, live profile card)
+ *   →  Profile created: Start a match · Customize appearance
+ * Everything is edited on an in-memory draft; nothing is stored until
+ * "Create profile", which saves once (repeat clicks are ignored).
+ * Pieces, board and hall get sensible defaults from the catalog.
+ */
+import type { CivilizationId } from '../civ/CivilizationManager';
+import { civilizations } from '../civ/CivilizationManager';
+import { t } from '../i18n/i18n';
+import { profiles, normalize, cleanUsername, USERNAME_MAX, type Profile, type ProfileStore } from '../profile/ProfileStore';
+import { findById, AVATARS } from '../profile/catalog';
+import { h, esc, btn, icon } from './kit';
+import { civCardsHTML, civFactsHTML, pieceRowHTML, avatarGridHTML, avatarForCiv, defaultAvatar } from './civPicker';
+import { MatchPreview, profileCard } from './preview';
+
+export interface SetupDeps {
+  play(): void;
+  customize(): void;
+  menu(): void;
+  store?: ProfileStore;
+}
+
+type Step = 0 | 1 | 2; // 2 = done
+
+export class SetupView {
+  private store: ProfileStore;
+  private draft: Profile;
+  private step: Step = 0;
+  private el!: HTMLElement;
+  private error = '';
+  private notice = '';
+  private avatarTouched = false;
+  private creating = false;
+  private preview = new MatchPreview('sm');
+
+  constructor(private deps: SetupDeps) {
+    this.store = deps.store ?? profiles;
+    this.draft = this.store.draft();
+  }
+
+  render(): HTMLElement {
+    this.el = h('section', 'setup-flow');
+    this.el.addEventListener('click', (e) => this.onClick(e));
+    this.el.addEventListener('input', (e) => this.onInput(e));
+    this.el.addEventListener('keydown', (e) => this.onKey(e));
+    this.paint();
+    return this.el;
+  }
+
+  // ───────────────────────── layout ─────────────────────────
+
+  private paint(): void {
+    const titles = [t('setup.civTitle'), t('setup.identityTitle'), t('setup.readyTitle')];
+    this.el.innerHTML = `
+      <header class="sf-head">
+        <p class="sf-eyebrow">${esc(t('onboard.title'))}</p>
+        ${this.step < 2 ? this.stepperHTML() : ''}
+        <h2 class="sf-title">${esc(titles[this.step])}</h2>
+      </header>
+      <div class="sf-body" data-step="${this.step}">${[() => this.civStep(), () => this.identityStep(), () => this.readyStep()][this.step]()}</div>
+      ${this.step < 2 ? `<footer class="sf-actions">${this.actionsHTML()}</footer>` : ''}`;
+    if (this.step === 0) this.mountPreview();
+    this.el.querySelector<HTMLElement>('.sf-body')?.classList.add('swap');
+  }
+
+  private stepperHTML(): string {
+    const steps = [t('onboard.step.civ'), t('onboard.step.identity')];
+    return `<ol class="sf-stepper" aria-label="${esc(t('setup.progress'))}">${steps
+      .map((label, i) => {
+        const state = i === this.step ? 'current' : i < this.step ? 'done' : 'todo';
+        const inner = `<span class="step-no">${i < this.step ? icon('check') : i + 1}</span><span>${esc(label)}</span>`;
+        return `<li class="${state}" ${i === this.step ? 'aria-current="step"' : ''}>${i < this.step ? `<button data-goto="${i}">${inner}</button>` : inner}</li>`;
+      })
+      .join('<li class="sf-sep" aria-hidden="true"></li>')}</ol>`;
+  }
+
+  private actionsHTML(): string {
+    if (this.step === 0) return `<span></span>${btn(t('setup.continue'), { act: 'next', icon: 'next', variant: 'primary', size: 'lg' })}`;
+    return `${btn(t('onboard.back'), { act: 'back', icon: 'back', variant: 'ghost' })}${btn(t('setup.create'), { act: 'create', icon: 'crown', variant: 'primary', size: 'lg', attrs: this.creating ? 'disabled' : '' })}`;
+  }
+
+  private civStep(): string {
+    const c = civilizations.get(this.draft.civ);
+    return `
+      <p class="sf-help">${icon('shield')}<span>${esc(t('setup.civHelp'))}</span></p>
+      ${civCardsHTML(this.draft.civ)}
+      <section class="sf-detail" aria-live="polite">
+        <div class="sf-detail-text">
+          <h3>${esc(t(c.nameKey))}</h3>
+          <p>${esc(t(`${c.nameKey}.tag`))}</p>
+          <div class="field-label">${esc(t('setup.yourPieces'))}</div>
+          ${pieceRowHTML(c.id)}
+          ${civFactsHTML(c.id)}
+        </div>
+        <div class="sf-detail-board" data-role="preview"></div>
+      </section>`;
+  }
+
+  private mountPreview(): void {
+    const slot = this.el.querySelector('[data-role="preview"]');
+    if (!slot) return;
+    this.preview.update({ white: this.draft.civ, black: this.draft.civ, boardId: this.draft.boardId });
+    slot.append(this.preview.el);
+  }
+
+  private identityStep(): string {
+    return `
+      <div class="sf-identity">
+        <div class="sf-form">
+          <label class="field" for="profile-username">
+            <span class="field-label">${esc(t('profile.username'))}</span>
+            <input id="profile-username" class="text-input" type="text" maxlength="${USERNAME_MAX}" autocomplete="nickname" spellcheck="false" value="${esc(this.draft.username)}" aria-describedby="username-msg" ${this.error ? 'aria-invalid="true"' : ''}>
+            <span id="username-msg" class="field-msg ${this.error ? 'is-error' : ''}" role="${this.error ? 'alert' : 'status'}">${esc(this.error || t('profile.usernameHint'))}</span>
+          </label>
+          <div class="field-label">${esc(t('setup.avatar'))}</div>
+          ${this.notice ? `<p class="sf-notice" role="status">${icon('sparkle')}<span>${esc(this.notice)}</span></p>` : ''}
+          ${avatarGridHTML(this.draft.civ, this.draft.avatarId)}
+        </div>
+        <aside class="sf-preview" aria-label="${esc(t('setup.previewLabel'))}">
+          <div class="field-label">${esc(t('setup.preview'))}</div>
+          <div data-role="card">${profileCard(this.draft)}</div>
+          <p class="sf-later">${esc(t('setup.changeLater'))}</p>
+        </aside>
+      </div>`;
+  }
+
+  private readyStep(): string {
+    const p = this.store.get();
+    return `
+      <div class="sf-ready">
+        ${profileCard(p, { showRank: true })}
+        <p class="sf-ready-text">${esc(t('setup.readyText'))}</p>
+        <div class="sf-ready-actions">
+          ${btn(t('setup.startMatch'), { act: 'play', icon: 'swords', variant: 'primary', size: 'lg' })}
+          ${btn(t('setup.customize'), { act: 'customize', icon: 'sparkle' })}
+          <button class="link-quiet" data-act="menu">${esc(t('game.menu'))}</button>
+        </div>
+      </div>`;
+  }
+
+  // ───────────────────────── behaviour ─────────────────────────
+
+  private setCiv(civ: CivilizationId): void {
+    if (civ === this.draft.civ) return;
+    const before = this.draft.avatarId;
+    const { avatarId, changed } = avatarForCiv(civ, before);
+    this.draft = normalize({ ...this.draft, civ, avatarId });
+    if (changed) {
+      const name = findById(AVATARS, avatarId)?.name ?? t('setup.emblemAvatar');
+      this.notice = t('setup.avatarSwitched', { avatar: name, civ: t(civilizations.get(civ).nameKey) });
+    }
+    this.paint();
+    this.el.querySelector<HTMLElement>(`[data-civ-pick="${civ}"]`)?.focus({ preventScroll: true });
+  }
+
+  private validate(): boolean {
+    const n = cleanUsername(this.draft.username).length;
+    this.error = n < 2 ? t('profile.usernameError') : '';
+    return !this.error;
+  }
+
+  private onInput(e: Event): void {
+    const input = e.target as HTMLInputElement;
+    if (input.id !== 'profile-username') return;
+    this.draft.username = input.value;
+    if (this.error && cleanUsername(input.value).length >= 2) {
+      this.error = '';
+      const msg = this.el.querySelector<HTMLElement>('#username-msg')!;
+      msg.textContent = t('profile.usernameHint');
+      msg.classList.remove('is-error');
+      input.removeAttribute('aria-invalid');
+    }
+    this.el.querySelector('[data-role="card"]')!.innerHTML = profileCard(this.draft);
+  }
+
+  private onKey(e: KeyboardEvent): void {
+    // arrow keys move between radio cards
+    const card = (e.target as HTMLElement).closest<HTMLElement>('[role="radio"]');
+    if (!card || !['ArrowRight', 'ArrowLeft', 'ArrowDown', 'ArrowUp'].includes(e.key)) return;
+    const group = [...card.parentElement!.querySelectorAll<HTMLElement>('[role="radio"]')];
+    const i = group.indexOf(card) + (e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : -1);
+    const next = group[(i + group.length) % group.length];
+    e.preventDefault();
+    next.click();
+    this.el.querySelector<HTMLElement>(next.dataset.civPick ? `[data-civ-pick="${next.dataset.civPick}"]` : `[data-avatar="${next.dataset.avatar}"]`)?.focus();
+  }
+
+  private onClick(e: Event): void {
+    const el = (e.target as HTMLElement).closest<HTMLElement>('[data-civ-pick],[data-avatar],[data-act],[data-goto]');
+    if (!el || (el as HTMLButtonElement).disabled) return;
+    const ds = el.dataset;
+    if (ds.civPick) return this.setCiv(ds.civPick as CivilizationId);
+    if (ds.avatar !== undefined) {
+      this.avatarTouched = true;
+      this.notice = '';
+      this.draft = normalize({ ...this.draft, avatarId: ds.avatar || null });
+      this.el.querySelectorAll<HTMLElement>('.avatar-choice').forEach((b) => {
+        const on = b.dataset.avatar === ds.avatar;
+        b.classList.toggle('selected', on);
+        b.setAttribute('aria-checked', String(on));
+      });
+      this.el.querySelector('.sf-notice')?.remove();
+      this.el.querySelector('[data-role="card"]')!.innerHTML = profileCard(this.draft);
+      return;
+    }
+    if (ds.goto !== undefined) {
+      this.step = Number(ds.goto) as Step;
+      return this.paint();
+    }
+    switch (ds.act) {
+      case 'next':
+        // a sensible avatar default the first time the identity step opens
+        if (!this.avatarTouched && !this.draft.avatarId) this.draft = normalize({ ...this.draft, avatarId: defaultAvatar(this.draft.civ) });
+        this.step = 1;
+        this.paint();
+        this.el.querySelector<HTMLInputElement>('#profile-username')?.focus();
+        return;
+      case 'back':
+        this.step = 0;
+        this.notice = '';
+        return this.paint();
+      case 'create': {
+        if (this.creating) return;
+        if (!this.validate()) {
+          this.paint();
+          this.el.querySelector<HTMLInputElement>('#profile-username')?.focus();
+          return;
+        }
+        this.creating = true;
+        (el as HTMLButtonElement).disabled = true;
+        this.store.save({ ...this.draft, onboarded: true });
+        this.step = 2;
+        this.paint();
+        this.el.querySelector<HTMLElement>('[data-act="play"]')?.focus();
+        return;
+      }
+      case 'play':
+        return this.deps.play();
+      case 'customize':
+        return this.deps.customize();
+      case 'menu':
+        return this.deps.menu();
+    }
+  }
+}
