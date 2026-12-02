@@ -131,6 +131,16 @@ try {
   const scrollers = await page.evaluate(() => { const c = document.querySelector('.profile-content'); return { h: c.scrollWidth - c.clientWidth, nested: [...document.querySelectorAll('.screen *')].filter((e) => ['auto', 'scroll'].includes(getComputedStyle(e).overflowY) && e.scrollHeight > e.clientHeight + 1).length }; });
   check('profile: no horizontal scrollbar and no nested scroll areas', scrollers.h <= 0 && scrollers.nested === 0, JSON.stringify(scrollers));
   check('all 4 profile tabs render content', tabs.every((t) => +t.split(':')[1] > 40), tabs.join(' '));
+  // Civilizations tab: the set is shown as a collector's showcase, not on a board.
+  await page.click('[data-tab="civilizations"]');
+  const show1 = await page.evaluate(() => ({ board: document.querySelectorAll('.profile-content .board, .profile-content .piece-row').length, slots: [...document.querySelectorAll('.ss-slot img')].map((i) => i.getAttribute('src').replace(/.*pieces\//, '')), feat: document.querySelector('.ss-piece')?.getAttribute('src').replace(/.*pieces\//, ''), name: document.querySelector('.ss-name')?.textContent }));
+  await page.click('[data-show-color="b"]');
+  await page.click('[data-show-role="n"]');
+  const show2 = await page.evaluate(() => ({ feat: document.querySelector('.ss-piece').getAttribute('src').replace(/.*pieces\//, ''), name: document.querySelector('.ss-name').textContent, on: document.querySelector('.ss-slot.on').dataset.showRole, slots: [...document.querySelectorAll('.ss-slot img')].every((i) => /\/black\//.test(i.getAttribute('src'))) }));
+  check('Civilizations tab shows the set on a shelf (no board) and features a piece', show1.board === 0 && show1.slots.length === 6 && show1.slots.every((x) => x.startsWith('japanese/white/')) && show1.feat === 'japanese/white/king.webp' && show1.name === 'Shogun', JSON.stringify(show1));
+  check('showcase switches to the obsidian set and features the chosen piece', show2.feat === 'japanese/black/knight.webp' && show2.name === 'Samurai Cavalry' && show2.on === 'n' && show2.slots, JSON.stringify(show2));
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: `${OUT}/08g-civ-showcase.png` });
 
   // ── Appearance editor: draft, save, cancel, locked rewards ──
   await page.click('[data-act="appearance"]');

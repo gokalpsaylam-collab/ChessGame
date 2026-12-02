@@ -12,7 +12,8 @@ import { TITLES, findById, AVATARS } from '../profile/catalog';
 import { levelProgress } from '../profile/progression';
 import { h, esc, btn, iconBtn, heading, identity, civStyle, icon, hangingBanner } from './kit';
 import { rankInsignia } from './ranks';
-import { civCardsHTML, civFactsHTML, pieceRowHTML, avatarGridHTML, avatarForCiv } from './civPicker';
+import { civCardsHTML, avatarGridHTML, avatarForCiv } from './civPicker';
+import { CivShowcase, type ShowcaseState } from './civShowcase';
 
 export type ProfileTab = 'overview' | 'civilizations' | 'avatars' | 'statistics';
 const TABS: ProfileTab[] = ['overview', 'civilizations', 'avatars', 'statistics'];
@@ -38,6 +39,8 @@ export class ProfileView {
   private store: ProfileStore;
   private draft: Profile;
   private tab: ProfileTab;
+  /** Which set (ivory / obsidian) and piece the showcase features; kept while switching civilizations. */
+  private showcase: ShowcaseState = { color: 'w', role: 'k' };
   private notice = '';
   private el!: HTMLElement;
   private error = '';
@@ -142,6 +145,10 @@ export class ProfileView {
         avatars: () => this.avatarsHTML(),
         statistics: () => this.statsHTML(),
       }[key]?.() ?? '';
+    if (key === 'civilizations') {
+      const show = new CivShowcase(this.draft.civ, this.showcase, (st) => (this.showcase = st));
+      box.querySelector('[data-role="showcase"]')!.replaceWith(show.el);
+    }
     box.classList.remove('swap');
     void box.offsetWidth; // restart the content transition
     box.classList.add('swap');
@@ -228,20 +235,12 @@ export class ProfileView {
       </div>`;
   }
 
-  /** Same cards and real-piece detail as first-time setup. */
+  /** Civilization cards, then the chosen civilization's pieces shown as a collector's set. */
   private civsHTML(): string {
-    const c = civilizations.get(this.draft.civ);
     return `
       <p class="note">${icon('shield')}<span>${esc(t('setup.civHelp'))}</span></p>
       ${civCardsHTML(this.draft.civ)}
-      <section class="sf-detail compact">
-        <div class="sf-detail-text">
-          <h3>${esc(t(c.nameKey))}</h3>
-          <div class="field-label">${esc(t('setup.yourPieces'))}</div>
-          ${pieceRowHTML(c.id)}
-          ${civFactsHTML(c.id)}
-        </div>
-      </section>`;
+      <div data-role="showcase"></div>`;
   }
 
   private avatarsHTML(): string {
