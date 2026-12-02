@@ -67,6 +67,7 @@ try {
 
   // keyboard: g1 → f3
   await page.focus('.board');
+  await page.keyboard.press('ArrowUp'); // the first arrow shows the cursor (on e2) without moving it
   const goTo = async (from, to) => {
     // cursor starts at e2; move it with arrows to the target square
     const pos = await page.evaluate(() => document.querySelector('.square.kbd-cursor')?.dataset.square);
