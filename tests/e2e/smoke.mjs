@@ -253,7 +253,7 @@ try {
   // Settings round trip.
   await page.click('[data-act="settings"]');
   await page.waitForSelector('.screen-settings');
-  check('settings screen has 4 options', (await page.locator('.setting').count()) === 4);
+  check('settings screen has 5 options (incl. the sound pack chooser)', (await page.locator('.setting').count()) === 5);
   await page.waitForTimeout(900);
   await page.screenshot({ path: `${OUT}/01b-settings.png` });
   await page.click('[data-act="back"]');

@@ -128,7 +128,7 @@ Ekran görüntüleri `test-results/` klasörüne kaydedilir.
 - **Birim testleri: 43/43 başarılı** (profil, XP ve seviye testleri dahil)
   - Kurallar: başlangıç dizilişi, geçersiz hamlelerin reddedilmesi, sıra sistemi, taş alma, açmazdaki taş, şah tehdidi, kısa/uzun rok (şahtan, şahın içinden veya şaha rok yasağı; şah oynadıktan sonra hakkın kaybı), geçerken alma (yalnızca hemen ardından), dört taşa terfi, şah mat, pat, yetersiz materyal (K-K, K+F-K, K+A-K), üç konum tekrarı ve 50 hamle kuralı (yalnızca talep ile), beş konum tekrarı ve 75 hamle kuralı (otomatik), şah matın 75 hamle kuralına önceliği, 25 rastgele tam oyunda kararlılık.
   - Yapay zekâ: üç zorluk seviyesinde açılış, orta oyun, oyun sonu ve şah altındaki pozisyonlarda yalnızca geçerli hamle üretme; Zor ve Normal seviyede 1 hamlede matı bulma; Zor seviyede korumasız veziri alma; yedek yapay zekâ testleri.
-- **Maç özellikleri testi (`tests/e2e/features.mjs`): 11/11 başarılı.** Büstler, rakip adı, sürükle-bırak, klavye, geri alma, ipucu, PGN, sonuç figürü, taraf değiştirerek rövanş.
+- **Maç özellikleri testi (`tests/e2e/features.mjs`): 16/16 başarılı.** Ses paketleri (seçim, örnek, kalıcılık, olay başına doğru ses, varyantlar) dahil. Büstler, rakip adı, sürükle-bırak, klavye, geri alma, ipucu, PGN, sonuç figürü, taraf değiştirerek rövanş.
 - **Taş testi (`tests/e2e/pieces.mjs`): 20/20 başarılı.** Kapsananlar:
   - 48 dosyanın şeffaflığı ve yüklenmesi.
   - Motor konumuyla birebir eşleşme.
@@ -164,10 +164,17 @@ python3 -I scripts/extract-civ-assets.py
 ```
 public/assets/
   boards/default_board.png   (yoksa CSS ile çizilen tahta)
-  sounds/                    (select, move, capture, check, victory, defeat, draw, music – .mp3/.ogg/.wav)
+  sounds/                    (music – .mp3/.ogg/.wav; efektler sentezlenir)
 ```
 
-Ses dosyası yoksa efektler Web Audio ile üretilir; müzik yalnızca `sounds/music.*` varsa çalar.
+**Taş sesleri (`src/audio/soundPacks.ts`):** tüm efektler Web Audio ile üretilir; kayıtlı ya da başka oyunlardan alınmış ses yoktur. Müzik yalnızca `sounds/music.*` varsa çalar.
+- **Olaylar:** kendi hamlen, rakip hamlesi (biraz daha pes), taş alma (önce alınan taşa vuruş, sonra sert iniş), rok (iki vuruş), şah, terfi, geçersiz hamle (iki boğuk vuruş), oyun başlangıcı, zafer, yenilgi, beraberlik ve buton tıkı. Her hamlede tek ses çalar; en belirgin olay seçilir (şah > terfi > rok > taş alma > hamle).
+- **Ses paketleri** (Settings → Piece sounds, seçince kısa bir örnek çalar, seçim kaydedilir):
+  - *Classic Wood:* ahşap tahtada şimşir taşlar, sıcak ve kısa (spektral merkez ~2,7 kHz).
+  - *Marble:* parlak taş sesi, kısa tınlama (~4,6 kHz).
+  - *Soft Felt:* keçe tabanlı ağır taşlar, boğuk ve sakin (~1,4 kHz).
+- **Varyasyon:** her taş sesi 4 farklı varyantla üretilir. Her çalışta önceki varyanttan farklı biri seçilir, ayrıca ses perdesi ±%2,5 ve seviye hafifçe oynatılır; uzun maçta aynı tık art arda duyulmaz.
+- **Model:** filtrelenmiş kısa bir gürültü darbesi, taşın ve tahtanın sönümlü rezonanslarını ve alçak bir "tok" sesini tetikler. Paketler malzemeye göre farklı rezonans frekansları ve sönüm süreleri kullanır.
 
 ## Ana menü ve oyuncu profili (v2.0)
 

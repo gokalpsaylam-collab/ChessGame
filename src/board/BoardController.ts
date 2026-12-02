@@ -13,6 +13,8 @@ export interface BoardDelegate {
   /** Called when the user picks a legal target. */
   onMoveRequest(from: Square, to: Square): void;
   onSelect?(sq: Square): void;
+  /** The user tried a move that is not legal. */
+  onIllegal?(): void;
 }
 
 export interface BoardTheme {
@@ -175,6 +177,8 @@ export class BoardController {
     if (to && this.delegate && to !== d.from && this.delegate.targets(d.from).some((m) => m.to === to)) {
       this.clearSelection();
       this.delegate.onMoveRequest(d.from, to);
+    } else if (to && to !== d.from) {
+      this.delegate?.onIllegal?.();
     }
   }
 
@@ -292,6 +296,8 @@ export class BoardController {
       this.select(pick);
       this.delegate.onSelect?.(pick);
     } else {
+      // a piece was picked up and put on a square it cannot reach
+      if (this.selected) this.delegate.onIllegal?.();
       this.clearSelection();
     }
   }

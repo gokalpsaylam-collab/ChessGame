@@ -30,7 +30,7 @@ try {
   const errors = [];
   page.on('pageerror', (e) => errors.push(String(e)));
   page.on('console', (m) => m.type() === 'error' && !/Failed to load resource/.test(m.text()) && errors.push(m.text()));
-  await page.addInitScript(() => localStorage.setItem('chess-civilizations.settings.v1', JSON.stringify({ language: 'en' })));
+  await page.addInitScript(() => localStorage.getItem('chess-civilizations.settings.v1') || localStorage.setItem('chess-civilizations.settings.v1', JSON.stringify({ language: 'en' })));
   await page.goto(URL);
   await page.waitForSelector('.setup-flow');
   await page.click('[data-civ-pick="turkish"]');
@@ -132,6 +132,66 @@ try {
   await page.waitForTimeout(400);
   await page.screenshot({ path: `${OUT}/features-03-as-black.png` });
 
+  // ── sound packs: settings chooser, persistence, sounds per event ──
+  await page.evaluate(() => window.__chess.game.abandon());
+  await page.click('[data-act="match-menu"]');
+  await page.click('[data-act="menu"]');
+  const leave = page.locator('.modal [data-v="1"]');
+  if (await leave.count()) await leave.click();
+  await page.waitForSelector('.screen-menu');
+  await page.click('[data-act="settings"]');
+  await page.waitForSelector('.pack-opt');
+  const packs = await page.evaluate(() => [...document.querySelectorAll('.pack-opt')].map((b) => `${b.dataset.pack}:${b.getAttribute('aria-checked')}`));
+  check('settings offer 3 sound packs (Classic Wood selected by default)', JSON.stringify(packs) === '["wood:true","marble:false","felt:false"]', packs.join(' '));
+  await page.click('.pack-opt[data-pack="marble"]');
+  await page.waitForTimeout(1500);
+  const preview = await page.evaluate(() => window.__chess.audio.log.slice(-4).map((l) => `${l.name}/${l.pack}`));
+  const ctxState = await page.evaluate(() => window.__chess.audio.ctx?.state ?? 'none');
+  check('choosing a pack saves it and plays a preview with that pack', JSON.stringify(preview) === '["move/marble","moveOpponent/marble","capture/marble","check/marble"]' && (await page.evaluate(() => JSON.parse(localStorage.getItem('chess-civilizations.settings.v1')).soundPack)) === 'marble', `${preview.join(' ')} ctx=${ctxState}`);
+  await page.screenshot({ path: `${OUT}/features-04-sound-packs.png` });
+  await page.reload();
+  await page.waitForSelector('.screen-menu');
+  await page.click('[data-act="settings"]');
+  check('chosen pack persists after reload', (await page.locator('.pack-opt.selected').getAttribute('data-pack')) === 'marble');
+  await page.click('[data-act="back"]');
+  // play positions that trigger each event and read the sound log
+  await page.click('[data-act="play"]');
+  await page.click('[data-seg="color"][data-value="w"]');
+  await page.click('[data-act="start"]');
+  await page.waitForSelector('.screen-game .piece');
+  const lastSound = () => page.evaluate(() => window.__chess.audio.log.at(-1));
+  const setPos = (fen) => page.evaluate((f) => { const g = window.__chess.game; g.engine.reset(f); g.emit({ type: 'reset' }); g.emit({ type: 'turn', turn: 'w', aiThinking: false }); }, fen);
+  const heard = {};
+  heard.start = (await lastSound())?.name;
+  const tryMove = async (fen, from, to, key, promo) => {
+    await setPos(fen);
+    await page.click(`.square[data-square="${from}"]`);
+    await page.click(`.square[data-square="${to}"]`);
+    if (promo) { await page.waitForSelector('.promotion-option'); await page.click(`.promotion-option[data-piece="${promo}"]`); }
+    await page.waitForTimeout(80);
+    const log = await page.evaluate(() => window.__chess.audio.log.slice(-3).map((l) => l.name));
+    heard[key] = log.at(-1) === 'gameStart' ? log.at(-2) : log.at(-1);
+    await page.waitForFunction(() => !window.__chess.game.isAiThinking, null, { timeout: 30000 });
+  };
+  await tryMove('4k3/8/8/8/8/8/8/R3K2R w KQ - 0 1', 'a1', 'a2', 'move');
+  await tryMove('4k3/8/8/3p4/4P3/8/8/4K3 w - - 0 1', 'e4', 'd5', 'capture');
+  await tryMove('4k3/8/8/8/8/8/8/R3K2R w KQ - 0 1', 'e1', 'g1', 'castle');
+  await tryMove('4k3/8/8/8/8/8/8/R3K3 w Q - 0 1', 'a1', 'a8', 'check');
+  await tryMove('8/P6k/8/8/8/8/8/4K3 w - - 0 1', 'a7', 'a8', 'promote', 'q');
+  await setPos('4k3/8/8/8/8/8/8/R3K3 w Q - 0 1');
+  await page.click('.square[data-square="a1"]');
+  await page.click('.square[data-square="b3"]');
+  heard.illegal = (await lastSound())?.name;
+  await page.evaluate(() => { const g = window.__chess.game; g.engine.reset('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1'); g.emit({ type: 'reset' }); g.emit({ type: 'turn', turn: 'w', aiThinking: false }); });
+  await page.click('.square[data-square="e2"]');
+  await page.click('.square[data-square="e4"]');
+  await page.waitForFunction(() => window.__chess.game.engine.history().length === 2, null, { timeout: 30000 });
+  heard.opponent = (await lastSound())?.name;
+  const want = { start: 'gameStart', move: 'move', capture: 'capture', castle: 'castle', check: 'check', promote: 'promote', illegal: 'illegal' };
+  const opp = ['moveOpponent', 'capture', 'check', 'castle', 'promote'].includes(heard.opponent);
+  check('each event has its own sound (start, move, capture, castle, check, promotion, illegal, opponent)', Object.entries(want).every(([k, v]) => heard[k] === v) && opp, JSON.stringify(heard));
+  const rendered = await page.evaluate(() => [...(window.__chess.audio.buffers.get('marble')?.values() ?? [])].map((v) => v.length));
+  check('the pack is rendered into variants (4 per piece sound)', rendered.length === 12 && rendered.filter((n) => n === 4).length === 8, rendered.join(','));
   check('no page errors', errors.length === 0, errors.join(' | '));
 } finally {
   await browser.close();

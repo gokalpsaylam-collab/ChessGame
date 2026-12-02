@@ -44,7 +44,7 @@ async function boot(): Promise<void> {
   document.body.classList.add('booted');
 
   // Exposed for automated tests / debugging only.
-  (window as unknown as { __chess: unknown }).__chess = { game };
+  (window as unknown as { __chess: unknown }).__chess = { game, audio };
 }
 
 void boot();

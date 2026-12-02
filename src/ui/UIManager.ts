@@ -11,7 +11,7 @@ import { BoardController, DEFAULT_BOARD_THEME } from '../board/BoardController';
 import { createPortrait, pieceTitle } from '../board/PieceController';
 import { civilizations, type CivilizationId } from '../civ/CivilizationManager';
 import { assets } from '../assets/AssetManager';
-import { audio } from '../audio/AudioManager';
+import { audio, SOUND_PACKS, type SoundPackId } from '../audio/AudioManager';
 import { settings } from '../settings/SettingsManager';
 import { t } from '../i18n/i18n';
 import { icon, type IconName } from './icons';
@@ -50,16 +50,20 @@ export class UIManager {
       canSelect: (sq) => this.game.canPlayerMovePiece(sq),
       targets: (sq) => (this.game.canPlayerMovePiece(sq) ? this.game.engine.legalMovesFrom(sq) : []),
       onSelect: () => audio.play('select'),
+      onIllegal: () => audio.play('illegal'),
       onMoveRequest: (from, to) => void this.requestMove(from, to),
     });
     this.board.pieces.setCivResolver((color) => this.civFor(color));
     this.applyProfile();
     profiles.onChange(() => this.applyProfile());
     this.game.on((e) => {
-      if (e.type === 'move') this.onMove(e.move);
+      if (e.type === 'move') this.onMove(e.move, e.by);
       else if (e.type === 'turn') this.refreshGameInfo();
       else if (e.type === 'over') this.onGameOver(e.result);
-      else if (e.type === 'reset') this.onReset();
+      else if (e.type === 'reset') {
+        this.onReset();
+        audio.play('gameStart');
+      }
       else if (e.type === 'sync') this.onSync();
     });
     settings.onChange((s) => {
@@ -74,7 +78,9 @@ export class UIManager {
     window.addEventListener('keydown', (e) => this.onKey(e));
     // UI click feedback for every button.
     document.addEventListener('click', (e) => {
-      if ((e.target as HTMLElement).closest('.btn, .icon-btn')) audio.play('select');
+      // buttons tick, except those that start a game (the game-start sound plays instead)
+      const b = (e.target as HTMLElement).closest<HTMLElement>('.btn, .icon-btn');
+      if (b && !['start', 'again', 'swap', 'restart'].includes(b.dataset.act ?? '')) audio.play('select');
     });
   }
 
@@ -356,6 +362,13 @@ export class UIManager {
         <div class="settings-group">${heading(t('settings.audio'))}
           ${slider('musicVolume', 'music', t('settings.music'), t('settings.musicHint'))}
           ${slider('sfxVolume', 'sound', t('settings.sfx'), '')}
+          <div class="setting setting-packs" role="group" aria-labelledby="pack-label">${icon('sound')}<span class="setting-text"><span class="setting-label" id="pack-label">${esc(t('settings.soundPack'))}</span><span class="setting-hint">${esc(t('settings.soundPackHint'))}</span></span>
+            <div class="pack-options" role="radiogroup" aria-labelledby="pack-label">${SOUND_PACKS.map(
+              (p) => `<button class="pack-opt ${s.soundPack === p ? 'selected' : ''}" role="radio" aria-checked="${s.soundPack === p}" data-pack="${p}">
+                <span class="pack-name">${esc(t(`sound.${p}`))}</span><span class="pack-desc">${esc(t(`sound.${p}.desc`))}</span>
+                <span class="pack-play" aria-hidden="true">${icon('play')}</span></button>`,
+            ).join('')}</div>
+          </div>
         </div>
         <div class="settings-group">${heading(t('settings.gameplay'))}
           ${toggle('showLegalMoves', 'eye', t('settings.legalMoves'), t('settings.legalHint'))}
@@ -377,6 +390,17 @@ export class UIManager {
       const key = input.dataset.key;
       if (key === 'showLegalMoves' || key === 'animations') settings.update({ [key]: input.checked });
       if (key === 'sfxVolume') audio.play('move');
+    });
+    el.addEventListener('click', (e) => {
+      const b = (e.target as HTMLElement).closest<HTMLElement>('[data-pack]');
+      if (!b) return;
+      const pack = b.dataset.pack as SoundPackId;
+      settings.update({ soundPack: pack });
+      el.querySelectorAll<HTMLElement>('.pack-opt').forEach((o) => {
+        o.classList.toggle('selected', o === b);
+        o.setAttribute('aria-checked', String(o === b));
+      });
+      audio.preview(pack);
     });
     el.querySelector('[data-act="back"]')!.addEventListener('click', () => {
       this.show(this.previousScreen === 'game' && this.game.gameResult === null ? 'game' : 'menu');
@@ -580,6 +604,7 @@ export class UIManager {
 
   /** After a take-back: redraw everything from the engine, keep the board orientation. */
   private onSync(): void {
+    audio.play('moveOpponent');
     this.board.clearSelection();
     this.board.pieces.render(this.game.engine.pieces());
     this.rebuildHistory();
@@ -639,11 +664,13 @@ export class UIManager {
     this.game.playerMove(from, to, promotion);
   }
 
-  private onMove(move: MoveResult): void {
+  private onMove(move: MoveResult, by: 'player' | 'ai' = 'player'): void {
     this.board.clearSelection();
     this.board.pieces.applyMove(move);
-    if (move.isCheck) audio.play('check');
-    else audio.play(move.captured ? 'capture' : 'move');
+    // one sound per move, like online chess: the most specific event wins
+    audio.play(
+      move.isCheck ? 'check' : move.promotion ? 'promote' : move.rookMove ? 'castle' : move.captured ? 'capture' : by === 'ai' ? 'moveOpponent' : 'move',
+    );
     this.rebuildHistory();
     this.refreshGameInfo();
   }

@@ -1,5 +1,6 @@
 /** Settings Manager – persisted user preferences (localStorage, best-effort). */
 import type { Lang } from '../i18n/i18n';
+import type { SoundPackId } from '../audio/soundPacks';
 
 export interface Settings {
   musicVolume: number; // 0..1
@@ -7,6 +8,8 @@ export interface Settings {
   showLegalMoves: boolean;
   animations: boolean;
   language: Lang;
+  /** Piece sound pack. */
+  soundPack: SoundPackId;
 }
 
 const KEY = 'chess-civilizations.settings.v1';
@@ -17,6 +20,7 @@ export const DEFAULT_SETTINGS: Settings = {
   showLegalMoves: true,
   animations: true,
   language: 'en',
+  soundPack: 'wood',
 };
 
 type Listener = (s: Settings) => void;
@@ -27,6 +31,7 @@ export class SettingsManager {
 
   constructor() {
     this.current = { ...DEFAULT_SETTINGS, ...this.load() };
+    if (!['wood', 'marble', 'felt'].includes(this.current.soundPack)) this.current.soundPack = DEFAULT_SETTINGS.soundPack;
   }
 
   get(): Readonly<Settings> {

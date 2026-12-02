@@ -1,71 +1,40 @@
 /**
- * Audio Manager – sound effects and optional background music.
+ * Audio Manager – piece and game sounds from the chosen sound pack, plus optional music.
  *
- * If a file exists in assets/sounds/ (select, move, capture, check, victory,
- * defeat, draw, music) it is used; otherwise effects are synthesized with the
- * Web Audio API so the game always has basic audio feedback.
+ * Sounds are rendered once per pack into AudioBuffers (see soundPacks.ts) when audio is
+ * unlocked or the pack changes. Every play picks a random variant and nudges pitch and
+ * level slightly, so a long game never repeats the exact same click.
+ * Background music is used only if assets/sounds/music.* exists.
  */
 import { assets } from '../assets/AssetManager';
 import { settings } from '../settings/SettingsManager';
+import { renderSound, SOUND_PACKS, type SoundName, type SoundPackId } from './soundPacks';
 
-export type SoundName = 'select' | 'move' | 'capture' | 'check' | 'victory' | 'defeat' | 'draw';
+export type { SoundName, SoundPackId };
+export { SOUND_PACKS };
 
-type Note = { f: number; t: number; d: number; type?: OscillatorType; g?: number };
-
-const SYNTH: Record<SoundName, Note[]> = {
-  select: [{ f: 880, t: 0, d: 0.06, type: 'triangle', g: 0.25 }],
-  move: [
-    { f: 220, t: 0, d: 0.08, type: 'triangle', g: 0.5 },
-    { f: 330, t: 0.02, d: 0.06, type: 'sine', g: 0.2 },
-  ],
-  capture: [
-    { f: 180, t: 0, d: 0.1, type: 'square', g: 0.25 },
-    { f: 120, t: 0.05, d: 0.12, type: 'triangle', g: 0.45 },
-  ],
-  check: [
-    { f: 660, t: 0, d: 0.12, type: 'sawtooth', g: 0.18 },
-    { f: 990, t: 0.12, d: 0.16, type: 'sawtooth', g: 0.18 },
-  ],
-  victory: [
-    { f: 523, t: 0, d: 0.18, type: 'triangle' },
-    { f: 659, t: 0.16, d: 0.18, type: 'triangle' },
-    { f: 784, t: 0.32, d: 0.18, type: 'triangle' },
-    { f: 1047, t: 0.48, d: 0.4, type: 'triangle' },
-  ],
-  defeat: [
-    { f: 392, t: 0, d: 0.25, type: 'sine' },
-    { f: 330, t: 0.22, d: 0.25, type: 'sine' },
-    { f: 262, t: 0.44, d: 0.5, type: 'sine' },
-  ],
-  draw: [
-    { f: 440, t: 0, d: 0.2, type: 'sine' },
-    { f: 440, t: 0.25, d: 0.3, type: 'sine' },
-  ],
-};
+const ALL: SoundName[] = ['select', 'move', 'moveOpponent', 'capture', 'castle', 'check', 'promote', 'illegal', 'gameStart', 'victory', 'defeat', 'draw'];
 
 export class AudioManager {
   private ctx: AudioContext | null = null;
-  private files = new Map<SoundName, HTMLAudioElement | null>();
+  private buffers = new Map<SoundPackId, Map<SoundName, AudioBuffer[]>>();
   private music: HTMLAudioElement | null = null;
   private musicRequested = false;
+  private lastVariant = new Map<SoundName, number>();
+  /** Last sounds asked for (name + pack), for tests and debugging. */
+  readonly log: { name: SoundName; pack: SoundPackId }[] = [];
 
   constructor() {
     settings.onChange((s) => {
       if (this.music) this.music.volume = s.musicVolume;
       if (this.music && s.musicVolume === 0) this.music.pause();
       else if (this.music && this.musicRequested && this.music.paused) void this.music.play().catch(() => {});
+      this.prepare(s.soundPack);
     });
   }
 
-  /** Resolve optional sound files (call once at startup). */
+  /** Resolve the optional music file (call once at startup). */
   async init(): Promise<void> {
-    const names = Object.keys(SYNTH) as SoundName[];
-    await Promise.all(
-      names.map(async (n) => {
-        const url = await assets.sound(n);
-        this.files.set(n, url ? new Audio(url) : null);
-      }),
-    );
     const musicUrl = await assets.sound('music');
     if (musicUrl) {
       this.music = new Audio(musicUrl);
@@ -84,6 +53,7 @@ export class AudioManager {
       }
     }
     void this.ctx?.resume();
+    this.prepare(settings.get().soundPack);
     this.startMusic();
   }
 
@@ -94,36 +64,51 @@ export class AudioManager {
     }
   }
 
-  play(name: SoundName): void {
-    const vol = settings.get().sfxVolume;
-    if (vol <= 0) return;
-    const file = this.files.get(name);
-    if (file) {
-      const a = file.cloneNode(true) as HTMLAudioElement;
-      a.volume = vol;
-      void a.play().catch(() => {});
-      return;
+  /** Renders a pack's sounds (once). */
+  private prepare(pack: SoundPackId): void {
+    const ctx = this.ctx;
+    if (!ctx || this.buffers.has(pack)) return;
+    const map = new Map<SoundName, AudioBuffer[]>();
+    for (const name of ALL) {
+      map.set(
+        name,
+        renderSound(pack, name, ctx.sampleRate).map((data) => {
+          const b = ctx.createBuffer(1, data.length, ctx.sampleRate);
+          b.copyToChannel(data as Float32Array<ArrayBuffer>, 0);
+          return b;
+        }),
+      );
     }
-    this.synth(SYNTH[name], vol);
+    this.buffers.set(pack, map);
   }
 
-  private synth(notes: Note[], vol: number): void {
+  play(name: SoundName, pack: SoundPackId = settings.get().soundPack): void {
+    this.log.push({ name, pack });
+    if (this.log.length > 50) this.log.shift();
+    const vol = settings.get().sfxVolume;
     const ctx = this.ctx;
-    if (!ctx || ctx.state !== 'running') return;
-    const now = ctx.currentTime;
-    for (const n of notes) {
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = n.type ?? 'sine';
-      osc.frequency.value = n.f;
-      const peak = (n.g ?? 0.3) * vol * 0.6;
-      gain.gain.setValueAtTime(0.0001, now + n.t);
-      gain.gain.exponentialRampToValueAtTime(peak, now + n.t + 0.01);
-      gain.gain.exponentialRampToValueAtTime(0.0001, now + n.t + n.d);
-      osc.connect(gain).connect(ctx.destination);
-      osc.start(now + n.t);
-      osc.stop(now + n.t + n.d + 0.02);
-    }
+    if (vol <= 0 || !ctx || ctx.state !== 'running') return;
+    this.prepare(pack);
+    const variants = this.buffers.get(pack)?.get(name);
+    if (!variants?.length) return;
+    // a different variant than last time
+    let i = Math.floor(Math.random() * variants.length);
+    if (variants.length > 1 && i === this.lastVariant.get(name)) i = (i + 1) % variants.length;
+    this.lastVariant.set(name, i);
+    const src = ctx.createBufferSource();
+    src.buffer = variants[i];
+    const musical = name === 'victory' || name === 'defeat' || name === 'draw' || name === 'gameStart';
+    if (!musical) src.playbackRate.value = 1 + (Math.random() - 0.5) * 0.05;
+    const gain = ctx.createGain();
+    gain.gain.value = vol * (musical ? 0.7 : 0.85 + Math.random() * 0.15);
+    src.connect(gain).connect(ctx.destination);
+    src.start();
+  }
+
+  /** A short demo of a pack: move, opponent move, capture, check. */
+  preview(pack: SoundPackId): void {
+    const seq: [SoundName, number][] = [['move', 0], ['moveOpponent', 380], ['capture', 760], ['check', 1180]];
+    for (const [n, t] of seq) setTimeout(() => this.play(n, pack), t);
   }
 }
 
