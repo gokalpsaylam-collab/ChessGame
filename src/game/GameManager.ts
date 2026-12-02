@@ -25,6 +25,8 @@ export type GameEvent =
   | { type: 'move'; move: MoveResult; by: 'player' | 'ai' }
   | { type: 'turn'; turn: Color; aiThinking: boolean }
   | { type: 'reset' }
+  /** The position changed without a move (take back): redraw from the engine. */
+  | { type: 'sync' }
   | { type: 'over'; result: GameResult };
 
 /** AI claims a claimable draw only when its own evaluation is worse than this. */
@@ -111,6 +113,43 @@ export class GameManager {
     this.emit({ type: 'move', move, by: 'player' });
     this.afterMove();
     return move;
+  }
+
+  /** A take-back is possible once the player has made a move in an unfinished game. */
+  canTakeBack(): boolean {
+    if (!this.cfg || this.result) return false;
+    const h = this.engine.history();
+    return h.some((m) => m.color === this.cfg!.playerColor);
+  }
+
+  /**
+   * Takes back the player's last move (and the AI's reply, if it already came), so it
+   * is the player's turn again. Match statistics only count finished games, so a
+   * take-back changes nothing there.
+   */
+  takeBack(): boolean {
+    if (!this.canTakeBack()) return false;
+    this.session++;
+    this.ai.cancel();
+    this.aiThinking = false;
+    const me = this.cfg!.playerColor;
+    // undo until the player's last move is gone
+    while (this.engine.history().length) {
+      const m = this.engine.undo();
+      if (m?.color === me) break;
+    }
+    this.emit({ type: 'sync' });
+    this.afterMove();
+    return true;
+  }
+
+  /** Best move for the player in the current position (null when it is not their turn). */
+  async hint(): Promise<{ from: Square; to: Square } | null> {
+    if (!this.isPlayerTurn()) return null;
+    const fen = this.engine.fen();
+    const uci = await this.ai.hint(fen, this.engine.legalMovesUci());
+    if (!uci || this.engine.fen() !== fen) return null;
+    return { from: uci.slice(0, 2) as Square, to: uci.slice(2, 4) as Square };
   }
 
   playerDrawClaims(): DrawClaim[] {

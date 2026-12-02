@@ -72,7 +72,7 @@ export function identity(p: { civ: CivilizationId; avatarId: string | null; fram
   const frame = findById(FRAMES, p.frameId) ?? FRAMES[0];
   const avatar = findById(AVATARS, p.avatarId);
   const avatarUrl = avatar && avatar.civ === p.civ ? assets.avatar(avatar.id) : null;
-  const url = avatarUrl ?? assets.civImage(p.civ, 'emblem') ?? assets.portrait(p.civ, 'k');
+  const url = avatarUrl ?? assets.civImage(p.civ, 'emblem') ?? '';
   const kind = avatarUrl ? 'is-avatar' : 'is-emblem';
   return `<span class="pframe pframe-${size} ${frame.className} ${kind}" data-civ="${p.civ}"><img src="${url}" alt="" draggable="false"></span>`;
 }

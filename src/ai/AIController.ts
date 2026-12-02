@@ -177,6 +177,31 @@ export class AIController {
     return id === this.requestId ? result : null;
   }
 
+  /**
+   * The strongest move for the side to move (for the player's hint), searched at full
+   * strength for a short time; the opponent's own skill level is restored afterwards.
+   */
+  async hint(fen: string, legalMoves: string[]): Promise<string | null> {
+    let uci: string | null = null;
+    if (await this.init()) {
+      const skill = DIFFICULTY_PROFILES[this.difficulty].skill;
+      uci = await this.serial(async () => {
+        const sf = this.sf;
+        if (!sf) return null;
+        sf.send('setoption name Skill Level value 20');
+        sf.send(`position fen ${fen}`);
+        try {
+          const line = await sf.waitFor('go movetime 700', (l) => l.startsWith('bestmove'));
+          return line.split(/\s+/)[1] ?? null;
+        } finally {
+          sf.send(`setoption name Skill Level value ${skill}`);
+        }
+      }).catch(() => null);
+    }
+    if (!uci || !legalMoves.includes(uci)) uci = (await this.fallbackMove(fen, 3))?.uci ?? null;
+    return uci && legalMoves.includes(uci) ? uci : null;
+  }
+
   private async stockfishMove(fen: string, p: StockfishProfile): Promise<AIMove> {
     const sf = this.sf!;
     let score: number | null = null;

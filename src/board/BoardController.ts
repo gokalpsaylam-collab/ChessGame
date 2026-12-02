@@ -51,9 +51,149 @@ export class BoardController {
     this.pieces = new PieceController(layer, (sq) => this.cell(sq));
     this.pieces.onChange = () => this.labelSquares();
     this.buildSquares();
+    const board = this.root.querySelector<HTMLElement>('.board')!;
     // Pieces ignore the pointer, so every click lands on its square.
-    this.root.querySelector('.board')!.addEventListener('click', (e) => this.handleClick(e));
+    board.addEventListener('click', (e) => this.handleClick(e));
+    // drag & drop (mouse, pen and touch)
+    board.addEventListener('pointerdown', (e) => this.dragStart(e));
+    board.addEventListener('pointermove', (e) => this.dragMove(e));
+    board.addEventListener('pointerup', (e) => this.dragEnd(e));
+    board.addEventListener('pointercancel', () => this.dragCancel());
+    // keyboard: a square cursor moved with the arrow keys, Enter / Space to pick and move
+    board.tabIndex = 0;
+    board.setAttribute('role', 'application');
+    board.setAttribute('aria-roledescription', 'chessboard');
+    board.addEventListener('keydown', (e) => this.onKey(e));
+    board.addEventListener('focus', () => this.showCursor(board.matches(':focus-visible')));
+    board.addEventListener('blur', () => this.showCursor(false));
+    this.live = document.createElement('div');
+    this.live.className = 'sr-only';
+    this.live.setAttribute('aria-live', 'polite');
+    this.root.append(this.live);
   }
+
+  // ───────── keyboard ─────────
+  private cursor: Square = 'e2';
+  private live: HTMLElement;
+  /** Label for the board itself (set by the screen). */
+  setLabel(label: string): void {
+    this.root.querySelector('.board')!.setAttribute('aria-label', label);
+  }
+
+  private showCursor(on: boolean): void {
+    for (const el of this.squareEls.values()) el.classList.remove('kbd-cursor');
+    if (on) {
+      this.squareEls.get(this.cursor)?.classList.add('kbd-cursor');
+      this.announce();
+    }
+  }
+
+  private announce(): void {
+    const el = this.squareEls.get(this.cursor);
+    const target = this.selected && el && (el.classList.contains('target') || el.classList.contains('capture-target'));
+    this.live.textContent = `${el?.getAttribute('aria-label') ?? this.cursor}${target ? ' · ✓' : ''}`;
+  }
+
+  private onKey(e: KeyboardEvent): void {
+    const dirs: Record<string, [number, number]> = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] };
+    if (dirs[e.key]) {
+      e.preventDefault();
+      if (!this.root.querySelector('.kbd-cursor')) return this.showCursor(true);
+      const { col, row } = this.cell(this.cursor);
+      const c = Math.min(7, Math.max(0, col + dirs[e.key][0]));
+      const r = Math.min(7, Math.max(0, row + dirs[e.key][1]));
+      // back from screen cell to square name
+      const f = this.orientation === 'w' ? c : 7 - c;
+      const rank = this.orientation === 'w' ? 8 - r : r + 1;
+      this.cursor = `${FILES[f]}${rank}` as Square;
+      this.showCursor(true);
+      return;
+    }
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      this.squareEls.get(this.cursor)?.click();
+      this.showCursor(true);
+      return;
+    }
+    if (e.key === 'Escape' && this.selected) {
+      e.stopPropagation();
+      this.clearSelection();
+    }
+  }
+
+  // ───────── drag & drop ─────────
+  private drag: { from: Square; id: number; x: number; y: number; ghost: HTMLElement | null; moved: boolean } | null = null;
+  private suppressClick = false;
+
+  private squareAt(x: number, y: number): Square | null {
+    const el = document.elementFromPoint(x, y)?.closest<HTMLElement>('.square');
+    return (el?.dataset.square as Square) ?? null;
+  }
+
+  private dragStart(e: PointerEvent): void {
+    if (!this.delegate || this.root.classList.contains('locked') || e.button !== 0) return;
+    const sq = this.squareAt(e.clientX, e.clientY);
+    if (!sq || !this.delegate.canSelect(sq)) return;
+    this.drag = { from: sq, id: e.pointerId, x: e.clientX, y: e.clientY, ghost: null, moved: false };
+  }
+
+  private dragMove(e: PointerEvent): void {
+    const d = this.drag;
+    if (!d || e.pointerId !== d.id) return;
+    if (!d.moved) {
+      if (Math.hypot(e.clientX - d.x, e.clientY - d.y) < 6) return;
+      d.moved = true;
+      (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
+      if (this.selected !== d.from) this.select(d.from);
+      const piece = this.pieces.pieceElement(d.from);
+      const art = piece?.querySelector('img');
+      if (piece && art) {
+        const r = piece.getBoundingClientRect();
+        const ghost = document.createElement('div');
+        ghost.className = 'drag-ghost';
+        ghost.style.width = `${r.width}px`;
+        ghost.style.height = `${r.height}px`;
+        ghost.append(art.cloneNode());
+        document.body.append(ghost);
+        d.ghost = ghost;
+        piece.classList.add('dragging');
+      }
+    }
+    if (d.ghost) d.ghost.style.transform = `translate(${e.clientX - d.ghost.offsetWidth / 2}px, ${e.clientY - d.ghost.offsetHeight * 0.75}px) scale(1.12)`;
+  }
+
+  private dragEnd(e: PointerEvent): void {
+    const d = this.drag;
+    if (!d || e.pointerId !== d.id) return;
+    this.drag = null;
+    if (!d.moved) return; // a plain click: the click handler takes it
+    this.suppressClick = true;
+    setTimeout(() => (this.suppressClick = false), 0);
+    d.ghost?.remove();
+    this.pieces.pieceElement(d.from)?.classList.remove('dragging');
+    const to = this.squareAt(e.clientX, e.clientY);
+    if (to && this.delegate && to !== d.from && this.delegate.targets(d.from).some((m) => m.to === to)) {
+      this.clearSelection();
+      this.delegate.onMoveRequest(d.from, to);
+    }
+  }
+
+  private dragCancel(): void {
+    if (!this.drag) return;
+    this.drag.ghost?.remove();
+    this.pieces.pieceElement(this.drag.from)?.classList.remove('dragging');
+    this.drag = null;
+  }
+
+  /** Shows a suggested move for a few seconds. */
+  showHint(from: Square, to: Square): void {
+    this.clearMarks(['hint-from', 'hint-to']);
+    this.squareEls.get(from)?.classList.add('hint-from');
+    this.squareEls.get(to)?.classList.add('hint-to');
+    clearTimeout(this.hintTimer);
+    this.hintTimer = setTimeout(() => this.clearMarks(['hint-from', 'hint-to']), 3500);
+  }
+  private hintTimer: ReturnType<typeof setTimeout> | undefined;
 
   setDelegate(d: BoardDelegate): void {
     this.delegate = d;
@@ -128,7 +268,7 @@ export class BoardController {
 
   /** Clicks always resolve to a square (pieces never take the pointer). */
   private handleClick(e: Event): void {
-    if (!this.delegate) return;
+    if (!this.delegate || this.suppressClick) return;
     const square = (e.target as HTMLElement).closest<HTMLElement>('.square')?.dataset.square as Square | undefined;
     const candidates = square ? [square] : [];
     if (!candidates.length) return;

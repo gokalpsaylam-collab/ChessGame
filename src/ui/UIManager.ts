@@ -23,7 +23,7 @@ import { profiles, cleanUsername, type MatchSummary } from '../profile/ProfileSt
 import { AVATARS, BOARDS, TITLES, findById } from '../profile/catalog';
 import { levelProgress } from '../profile/progression';
 import { rankInsignia } from './ranks';
-import { pieceAsset, preloadPieceSets, ROLE } from '../board/pieceArt';
+import { pieceAsset, pieceBust, preloadPieceSets, ROLE } from '../board/pieceArt';
 
 type ScreenId = 'menu' | 'setup' | 'game' | 'settings' | 'profile' | 'onboarding' | 'appearance';
 
@@ -45,6 +45,7 @@ export class UIManager {
 
   constructor(root: HTMLElement, private game: GameManager) {
     this.app = root;
+    this.board.setLabel(t('game.boardLabel'));
     this.board.setDelegate({
       canSelect: (sq) => this.game.canPlayerMovePiece(sq),
       targets: (sq) => (this.game.canPlayerMovePiece(sq) ? this.game.engine.legalMovesFrom(sq) : []),
@@ -59,6 +60,7 @@ export class UIManager {
       else if (e.type === 'turn') this.refreshGameInfo();
       else if (e.type === 'over') this.onGameOver(e.result);
       else if (e.type === 'reset') this.onReset();
+      else if (e.type === 'sync') this.onSync();
     });
     settings.onChange((s) => {
       document.body.classList.toggle('no-anim', !s.animations);
@@ -220,6 +222,7 @@ export class UIManager {
             <span class="civ-panel-fact">${esc(t(`${civ.nameKey}.symbol`))}</span>
             ${btn(t('menu.change'), { act: 'change-civ', icon: 'swords', size: 'sm' })}
           </div>
+          <img class="civ-panel-king" src="${pieceAsset(p.civ, 'k', 'w')}" alt="" draggable="false">
         </aside>
       </div>
       <footer class="menu-footer">${esc(t('menu.version'))}</footer>`;
@@ -273,6 +276,19 @@ export class UIManager {
 
     el.innerHTML = `
       <header class="screen-header">${heading(t('setup.title'), 'h2')}</header>
+      <div class="faceoff" aria-hidden="true">
+        ${(['player', 'ai'] as const)
+          .map((who) => {
+            const civ = who === 'player' ? this.setup.playerCiv : this.setup.aiCiv;
+            const col: Color = who === 'player' ? this.setup.playerColor : aiColor;
+            return `<figure class="fo-side fo-${who} side-${col === 'w' ? 'white' : 'black'}" style="${civStyle(civ)}">
+                <span class="fo-glow"></span>
+                <img src="${pieceAsset(civ, 'k', col)}" alt="" draggable="false">
+                <figcaption><b>${esc(t(civilizations.get(civ).nameKey))}</b><span>${esc(t(`char.${civ}.king`))}</span></figcaption>
+              </figure>`;
+          })
+          .join('<span class="fo-vs">VS</span>')}
+      </div>
       <div class="setup-armies">
         <div class="panel army" data-side="player">
           <header class="army-head">${icon('user')}<h3>${esc(t('setup.playerCiv'))}</h3><em class="side-tag"><span class="side-chip side-chip-${this.setup.playerColor === 'w' ? 'white' : 'black'}"></span>${esc(t(this.setup.playerColor === 'w' ? 'setup.white' : 'setup.black'))}</em></header>
@@ -386,7 +402,7 @@ export class UIManager {
     const strip = (who: 'ai' | 'player') => {
       const civ = civilizations.get(who === 'ai' ? cfg.aiCiv : cfg.playerCiv);
       const color = who === 'ai' ? aiColor : cfg.playerColor;
-      const name = who === 'ai' ? t('game.opponent') : cleanUsername(pp.username) || t('game.you');
+      const name = who === 'ai' ? t(`ai.${cfg.aiCiv}.${cfg.difficulty}`) : cleanUsername(pp.username) || t('game.you');
       const meta = [t(civ.nameKey), t(color === 'w' ? 'setup.white' : 'setup.black')];
       if (who === 'ai') meta.push(t('game.aiLevel', { level: t(`difficulty.${cfg.difficulty}`) }));
       return `<div class="player-strip strip-${who}" data-who="${who}" style="${civStyle(civ.id)}">
@@ -407,6 +423,7 @@ export class UIManager {
             <button class="icon-btn" data-act="match-menu" aria-haspopup="menu" aria-expanded="false" aria-controls="match-menu" aria-label="${esc(t('game.matchMenu'))}" title="${esc(t('game.matchMenu'))}"><span class="btn-face">${icon('history')}</span></button>
             <div class="match-menu" id="match-menu" role="menu" hidden>
               <button role="menuitem" data-act="restart">${icon('restart')}<span>${esc(t('game.restart'))}</span></button>
+              <button role="menuitem" data-act="pgn">${icon('history')}<span>${esc(t('game.copyPgn'))}</span></button>
               <button role="menuitem" data-act="menu">${icon('home')}<span>${esc(t('game.menu'))}</span></button>
             </div>
           </div>
@@ -434,17 +451,21 @@ export class UIManager {
             <div data-role="captured"></div>
           </section>
           <div class="mp-footer">
-            ${btn(t('game.flip'), { act: 'flip', icon: 'restart', size: 'sm', attrs: 'aria-pressed="false" data-role="flip"' })}
+            <div class="mp-tools">
+              ${btn(t('game.takeBack'), { act: 'takeback', icon: 'back', size: 'sm', attrs: 'data-role="takeback"' })}
+              ${btn(t('game.hint'), { act: 'hint', icon: 'sparkle', size: 'sm', attrs: 'data-role="hint"' })}
+              ${btn(t('game.flip'), { act: 'flip', icon: 'restart', size: 'sm', attrs: 'aria-pressed="false" data-role="flip"' })}
+            </div>
             <span class="engine-note" data-role="note"></span>
           </div>
         </aside>
       </div>`;
     el.querySelector('.board-slot')!.append(this.board.root);
-    // Portraits stay in the player strips (the board shows classic pieces).
-    const avatarImg = (civ: CivilizationId, alt: string) => `<img src="${assets.portrait(civ, 'k')}" alt="${esc(alt)}">`;
-    el.querySelector('[data-role="avatar-ai"]')!.innerHTML = avatarImg(cfg.aiCiv, t(civilizations.get(cfg.aiCiv).nameKey));
+    // Strips: the player's avatar, or the king of that side's set as a bust.
+    const avatarImg = (civ: CivilizationId, alt: string, color: Color) => `<img class="strip-bust" style="${civStyle(civ)}" src="${pieceBust(civ, 'k', color)}" alt="${esc(alt)}">`;
+    el.querySelector('[data-role="avatar-ai"]')!.innerHTML = avatarImg(cfg.aiCiv, t(civilizations.get(cfg.aiCiv).nameKey), aiColor);
     const playerAvatar = pp.civ === cfg.playerCiv && pp.avatarId && findById(AVATARS, pp.avatarId) ? assets.avatar(pp.avatarId) : null;
-    el.querySelector('[data-role="avatar-player"]')!.innerHTML = playerAvatar ? `<img src="${playerAvatar}" alt="">` : avatarImg(cfg.playerCiv, '');
+    el.querySelector('[data-role="avatar-player"]')!.innerHTML = playerAvatar ? `<img src="${playerAvatar}" alt="">` : avatarImg(cfg.playerCiv, '', cfg.playerColor);
     const q = (r: string) => el.querySelector<HTMLElement>(`[data-role="${r}"]`)!;
     this.gameEls = {
       col: el.querySelector('.match-col')!,
@@ -456,6 +477,8 @@ export class UIManager {
       claim: q('claim'),
       note: q('note'),
       flip: q('flip'),
+      takeback: q('takeback'),
+      hint: q('hint'),
       ai: el.querySelector('.strip-ai')!,
       player: el.querySelector('.strip-player')!,
     };
@@ -482,7 +505,10 @@ export class UIManager {
       const target = e.target as HTMLElement;
       const act = target.closest<HTMLElement>('[data-act]')?.dataset.act;
       if (act === 'match-menu') return setMenu(menuBtn.getAttribute('aria-expanded') !== 'true');
-      if (act === 'restart' || act === 'menu') setMenu(false);
+      if (act === 'restart' || act === 'menu' || act === 'pgn') setMenu(false);
+      if (act === 'pgn') void this.copyPgn();
+      if (act === 'takeback') this.game.takeBack();
+      if (act === 'hint') void this.showHint();
       if (act === 'settings') this.show('settings');
       if (act === 'flip') this.flipBoard();
       if (act === 'restart') void this.confirmIfPlaying('game.confirmRestart', () => void this.game.restart());
@@ -523,6 +549,13 @@ export class UIManager {
       const eng = this.game.engine;
       this.board.markState(last, eng.isCheck() ? eng.kingSquare(eng.turn()) : null);
     }
+    // each side's emblem in the frame corners nearest to it
+    const emblem = (c: Color) => {
+      const url = assets.civImage(this.civFor(c), 'emblem');
+      return url ? `url("${new URL(url, document.baseURI).href}")` : 'none';
+    };
+    this.board.root.style.setProperty('--emblem-bottom', emblem(bottom));
+    this.board.root.style.setProperty('--emblem-top', emblem(bottom === 'w' ? 'b' : 'w'));
     // The strip of whoever sits at the bottom of the board moves below it.
     this.gameEls.col?.classList.toggle('flipped', this.flipped);
     this.gameEls.flip?.setAttribute('aria-pressed', String(this.flipped));
@@ -543,6 +576,57 @@ export class UIManager {
     this.board.markState(null, null);
     this.rebuildHistory();
     this.refreshGameInfo();
+  }
+
+  /** After a take-back: redraw everything from the engine, keep the board orientation. */
+  private onSync(): void {
+    this.board.clearSelection();
+    this.board.pieces.render(this.game.engine.pieces());
+    this.rebuildHistory();
+    this.refreshGameInfo();
+  }
+
+  private hintBusy = false;
+  private async showHint(): Promise<void> {
+    if (this.hintBusy || !this.game.isPlayerTurn()) return;
+    this.hintBusy = true;
+    this.gameEls.hint?.setAttribute('aria-busy', 'true');
+    this.gameEls.statusSub.textContent = t('game.hintThinking');
+    try {
+      const h = await this.game.hint();
+      if (h && this.game.isPlayerTurn()) {
+        this.board.showHint(h.from, h.to);
+        this.gameEls.statusSub.textContent = t('game.hintShown', { move: `${h.from}–${h.to}` });
+      } else {
+        this.refreshGameInfo();
+        this.toast(t('game.noHint'));
+      }
+    } finally {
+      this.hintBusy = false;
+      this.gameEls.hint?.removeAttribute('aria-busy');
+    }
+  }
+
+  private async copyPgn(): Promise<void> {
+    const cfg = this.setup;
+    const me = cleanUsername(profiles.get().username) || t('game.you');
+    const ai = t(`ai.${cfg.aiCiv}.${cfg.difficulty}`);
+    const d = new Date();
+    const r = this.game.gameResult;
+    const pgn = this.game.engine.pgn({
+      Event: 'Chess Civilizations',
+      Site: 'Chess Civilizations',
+      Date: `${d.getFullYear()}.${String(d.getMonth() + 1).padStart(2, '0')}.${String(d.getDate()).padStart(2, '0')}`,
+      White: cfg.playerColor === 'w' ? me : ai,
+      Black: cfg.playerColor === 'w' ? ai : me,
+      Result: !r ? '*' : r.winner === 'w' ? '1-0' : r.winner === 'b' ? '0-1' : '1/2-1/2',
+    });
+    try {
+      await navigator.clipboard.writeText(pgn);
+      this.toast(t('game.pgnCopied'));
+    } catch {
+      this.toast(t('game.pgnFailed'));
+    }
   }
 
   private async requestMove(from: Square, to: Square): Promise<void> {
@@ -615,6 +699,9 @@ export class UIManager {
       .join('');
 
     this.gameEls.note.textContent = this.game.aiUsesFallback ? t('game.engineFallback') : '';
+    (this.gameEls.takeback as HTMLButtonElement).disabled = !this.game.canTakeBack();
+    (this.gameEls.hint as HTMLButtonElement).disabled = !playerTurn;
+    this.gameEls.ai.classList.toggle('thinking', aiThinking);
     this.renderCaptured();
   }
 
@@ -740,7 +827,7 @@ export class UIManager {
       'div',
       `result result-${r.outcome}`,
       `<div class="result-rays" aria-hidden="true"></div>
-       <div class="result-portrait medallion medallion-xl"></div>
+       <div class="result-figure" aria-hidden="true"><span class="result-glow"></span><img alt=""></div>
        <p class="result-kicker">${esc(t('game.over'))}</p>
        <h2>${esc(t(`result.${r.outcome}`))}</h2>
        <div class="result-divider" aria-hidden="true"></div>
@@ -749,16 +836,26 @@ export class UIManager {
        ${this.lastSummary ? `<p class="result-xp">${esc(t('result.xp', { n: this.lastSummary.xp }))}${this.lastSummary.levelAfter > this.lastSummary.levelBefore ? ` · <b>${esc(t('result.levelUp', { n: this.lastSummary.levelAfter }))}</b>` : ''}</p>` : ''}
        <div class="modal-buttons">
          ${btn(t('result.playAgain'), { act: 'again', icon: 'restart', variant: 'primary' })}
+         ${btn(t('result.rematchSwap', { side: t(this.setup.playerColor === 'w' ? 'setup.black' : 'setup.white') }), { act: 'swap', icon: 'swords', variant: 'ghost' })}
          ${btn(t('result.mainMenu'), { act: 'menu', icon: 'home', variant: 'ghost' })}
        </div>`,
     );
     const winnerColor = r.winner ?? this.setup.playerColor;
-    content.querySelector('.result-portrait')!.append(createPortrait(this.civFor(winnerColor), 'k', winnerColor));
+    const winCiv = this.civFor(winnerColor);
+    const fig = content.querySelector<HTMLElement>('.result-figure')!;
+    fig.style.cssText = civStyle(winCiv);
+    fig.querySelector('img')!.src = pieceAsset(winCiv, 'k', winnerColor);
+    fig.classList.toggle('side-black', winnerColor === 'b');
     content.addEventListener('click', (e) => {
       const act = (e.target as HTMLElement).closest<HTMLElement>('[data-act]')?.dataset.act;
       if (act === 'again') {
         this.closeModal();
         void this.game.restart();
+      }
+      if (act === 'swap') {
+        this.closeModal();
+        this.setup.playerColor = this.setup.playerColor === 'w' ? 'b' : 'w';
+        void this.startGame();
       }
       if (act === 'menu') {
         this.closeModal();

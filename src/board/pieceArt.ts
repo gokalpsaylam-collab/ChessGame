@@ -112,6 +112,11 @@ export function pieceAsset(civ: CivilizationId, type: PieceType, color: Color, m
   return `${ASSET_BASE}${civ}/${color === 'w' ? 'white' : 'black'}/${mini ? 'mini/' : ''}${ROLE[type]}.webp`;
 }
 
+/** Head-and-shoulders crop of a piece (round medallions: setup list, player strips). */
+export function pieceBust(civ: CivilizationId, type: PieceType, color: Color): string {
+  return `${ASSET_BASE}${civ}/${color === 'w' ? 'white' : 'black'}/bust/${ROLE[type]}.webp`;
+}
+
 const preloaded = new Map<string, HTMLImageElement>();
 const missing = new Set<string>();
 

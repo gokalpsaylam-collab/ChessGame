@@ -7,9 +7,9 @@
  */
 import type { BoardPiece, Color, MoveResult, PieceType, Square } from '../core/ChessEngine';
 import type { CivilizationId } from '../civ/CivilizationManager';
-import { assets } from '../assets/AssetManager';
 import { t } from '../i18n/i18n';
-import { pieceAsset, pieceUrl, reportMissing, ROLE } from './pieceArt';
+import { pieceAsset, pieceBust, pieceUrl, reportMissing, ROLE } from './pieceArt';
+import { civStyle } from '../ui/kit';
 
 export const PIECE_SYMBOL: Record<PieceType, string> = { k: 'K', q: 'Q', b: 'B', n: 'N', r: 'R', p: 'P' };
 
@@ -20,17 +20,19 @@ export function pieceTitle(civ: CivilizationId, type: PieceType): string {
 
 export type SquareToCell = (sq: Square) => { col: number; row: number };
 
+/**
+ * Round medallion with the head and shoulders of a piece from the civilization's
+ * set (the same figure that stands on the board), lit in the civilization's colour.
+ */
 export function createPortrait(civ: CivilizationId, type: PieceType, color: Color, extraClass = ''): HTMLDivElement {
   const el = document.createElement('div');
-  el.className = `portrait side-${color === 'w' ? 'white' : 'black'} ${extraClass}`.trim();
+  el.className = `portrait bust side-${color === 'w' ? 'white' : 'black'} ${extraClass}`.trim();
+  el.style.cssText = civStyle(civ);
   const img = document.createElement('img');
-  img.src = assets.portrait(civ, type);
-  img.alt = t(`piece.${type}`);
+  img.src = pieceBust(civ, type, color);
+  img.alt = pieceTitle(civ, type);
   img.draggable = false;
-  const badge = document.createElement('span');
-  badge.className = 'badge';
-  badge.textContent = PIECE_SYMBOL[type];
-  el.append(img, badge);
+  el.append(img);
   return el;
 }
 

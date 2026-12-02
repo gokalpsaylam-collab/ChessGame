@@ -32,7 +32,7 @@ Stockfish GPL-3.0 olduğu için proje de **GPL-3.0-or-later** ile lisanslanmış
   - **Tahta:** perspektifsiz, üstten görünen 2D. Fildişi ve antrasit kareler, ince ceviz çerçeve, a–h / 1–8 koordinatları. **Flip board** ile çevrilebilir; koordinatlar, tıklamalar ve şeritler birlikte döner.
   - **Taşlar (medeniyet karakterleri):** `public/assets/pieces/<civ>/<white|black>/<king|queen|bishop|knight|rook|pawn>.webp`. Toplam 48 dosya; her biri 384×384, şeffaf arka planlı. Alınan taşlar için 96 piksellik kopyalar `mini/` klasöründedir.
     - Kaynak: `art/piece-sheets/<civ>.webp` paftaları (beyaz ve siyah set). Her karakter, bineği, silahı ve kaidesiyle ayrı çıkarılmıştır. At rolü binici ve hayvanı birlikte gösterir; Mısır'da deve süvarisidir.
-    - Ortak tuval ve taban hizası kullanılır. Ölçek medeniyet başına sabittir ve şaha göre ayarlanır. Piyonlar paftadaki gibi biraz daha küçüktür.
+    - Ortak tuval ve taban hizası kullanılır. Her rolün yüksekliği tüm medeniyetlerde aynıdır (şah %97, piyon %85). Kaide üstü hizasındaki zemin şeritleri at rolünde kaide genişliğinde kesilir.
     - Görsel seçimi medeniyet + renk + rol ile yapılır (`pieceAsset`, `src/board/pieceArt.ts`; motor harfleri k/q/b/n/r/p → king/queen/bishop/knight/rook/pawn). Konumlar her zaman motordan gelir. Beyaz taşlar beyaz oyuncunun, siyah taşlar siyah oyuncunun medeniyetinden seçilir.
     - Tahtada her karakter kendi karesinde oranı korunarak durur. Tahta çevrilince karakterler dönmez. Siyah taşlarda koyu karede okunurluk için hafif açık kontur vardır. Görseller tıklamayı engellemez.
     - Kare üzerine gelince rol ve karakter adı görünür (ör. "Knight · Roman Cavalry"). Kareler ayrıca erişilebilir ad taşır (ör. "g8, Black Knight · Steppe Horse Archer").
@@ -40,6 +40,16 @@ Stockfish GPL-3.0 olduğu için proje de **GPL-3.0-or-later** ile lisanslanmış
     - Maç başlarken iki aktif set önceden yüklenir. Eksik bir dosya konsola bir kez bildirilir ve yerine rolü ile tarafı belli olan SVG siluet gösterilir.
     - Üretim: `python3 -I scripts/piece-cutout/cutout.py` (OpenCV). Karakter kutuları, zemin ve kaide çizgileri `scripts/piece-cutout/boxes.py` içindedir. `contact.py` tüm taşları açık ve koyu karelerde gösteren kontrol sayfası üretir.
     - Ayırma iki geçişli grabCut ile yapılır. Paftanın bulanık arka planı ile keskin figür arasındaki detay farkından, arka plan ve zemin renklerinden ve kaidenin simetrisinden yararlanılır.
+  - **Maç araçları (v7):**
+    - **Take back:** oyuncunun son hamlesini ve yapay zekânın cevabını geri alır. İstatistikler yalnızca biten maçlardan hesaplandığı için etkilenmez.
+    - **Hint:** Stockfish tam güçte kısa bir arama yapar ve önerilen hamleyi tahtada yeşil kareyle gösterir.
+    - **Sürükle-bırak:** fare, kalem ve dokunmatik ile çalışır; tıklayarak oynama da devam eder.
+    - **Klavye:** tahtaya odaklanınca ok tuşları imleci taşır, Enter/Space taşı seçer ve oynar, Escape seçimi kaldırır. Seçili kare ekran okuyucuya bildirilir.
+    - **Copy PGN:** maç menüsünden oyunu başlıklarıyla birlikte panoya kopyalar.
+    - **Rakip adları:** medeniyete ve zorluğa göre (ör. "Marcus the Recruit", "Shogun Nobunaga", "Pharaoh Ramesses").
+    - **Rövanş:** sonuç ekranında taraf değiştirerek yeniden oynama.
+  - **Görsel (v7):** kumlu açık kareler ve hafif taş dokusu, fildişi taşlarda ince kontur, taş altı gölgesi, belirgin son hamle çerçevesi, hamlede yükselme, taş almada sönümlenme, şahta nabız, çerçeve köşelerinde iki tarafın amblemi, maç arkasında bulanık salon.
+  - **Portreler kaldırıldı:** maç hazırlığı listesi, oyuncu şeritleri ve sonuç ekranı artık taş setinden alınan büstleri ve şah figürünü kullanır (`assets/pieces/<civ>/<side>/bust/<role>.webp`). Hazırlık ekranında iki şah karşı karşıya durur; ana menüdeki medeniyet kartında şah figürü vardır.
   - **Geri bildirim:** her durumun ayrı bir biçimi vardır:
     - Seçili kare: çerçeve.
     - Yasal hamle: nokta.
@@ -116,6 +126,7 @@ Ekran görüntüleri `test-results/` klasörüne kaydedilir.
 - **Birim testleri: 43/43 başarılı** (profil, XP ve seviye testleri dahil)
   - Kurallar: başlangıç dizilişi, geçersiz hamlelerin reddedilmesi, sıra sistemi, taş alma, açmazdaki taş, şah tehdidi, kısa/uzun rok (şahtan, şahın içinden veya şaha rok yasağı; şah oynadıktan sonra hakkın kaybı), geçerken alma (yalnızca hemen ardından), dört taşa terfi, şah mat, pat, yetersiz materyal (K-K, K+F-K, K+A-K), üç konum tekrarı ve 50 hamle kuralı (yalnızca talep ile), beş konum tekrarı ve 75 hamle kuralı (otomatik), şah matın 75 hamle kuralına önceliği, 25 rastgele tam oyunda kararlılık.
   - Yapay zekâ: üç zorluk seviyesinde açılış, orta oyun, oyun sonu ve şah altındaki pozisyonlarda yalnızca geçerli hamle üretme; Zor ve Normal seviyede 1 hamlede matı bulma; Zor seviyede korumasız veziri alma; yedek yapay zekâ testleri.
+- **Maç özellikleri testi (`tests/e2e/features.mjs`): 11/11 başarılı.** Büstler, rakip adı, sürükle-bırak, klavye, geri alma, ipucu, PGN, sonuç figürü, taraf değiştirerek rövanş.
 - **Taş testi (`tests/e2e/pieces.mjs`): 20/20 başarılı.** Kapsananlar:
   - 48 dosyanın şeffaflığı ve yüklenmesi.
   - Motor konumuyla birebir eşleşme.

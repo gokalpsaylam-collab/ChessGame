@@ -25,11 +25,14 @@ import cv2
 import numpy as np
 
 sys.path.insert(0, os.path.dirname(__file__))
-from boxes import BOXES, FLOOR, PLINTH, ROLES  # noqa: E402
+from boxes import BOXES, FLOOR, PLINTH, PLINTH_OVERRIDE, ROLES  # noqa: E402
 
 CANVAS = 384
 BASE_PAD = 6            # transparent rows under the plinth
-KING_HEIGHT = 368       # king height on the canvas (other pieces keep their sheet proportions)
+# height of each role on the canvas – the same in every civilization, so the sets read
+# alike on the board; pawns a little smaller than the court pieces
+ROLE_HEIGHT = {'king': 0.97, 'queen': 0.95, 'bishop': 0.95, 'knight': 0.9, 'rook': 0.93, 'pawn': 0.85}
+BUST = 256
 MINI = 96
 
 
@@ -83,7 +86,7 @@ def plinth_top(fg):
     return None
 
 
-def cut(img, box, floor_y, plinth_y, pad=14):
+def cut(img, box, floor_y, plinth_y, pad=14, cap_plinth=False):
     x0, y0, x1, y1 = box
     H, W = img.shape[:2]
     X0, Y0, X1, Y1 = max(0, x0 - pad), max(0, y0 - pad), min(W, x1 + pad), min(H, y1 + pad)
@@ -185,6 +188,28 @@ def cut(img, box, floor_y, plinth_y, pad=14):
                     hw = min(cx - xs.min(), xs.max() - cx) + 1
                     cols = np.arange(m.shape[1])
                     m[r, np.abs(cols - cx) > hw] = 0
+    # thin floor strips beside the plinth top (thick capes and hems survive the opening)
+    band0, band1 = max(0, plinth_y - Y0 - 14), min(m.shape[0], plinth_y - Y0 + 14)
+    if band1 > band0:
+        rows_below = m[min(m.shape[0] - 1, plinth_y - Y0 + 20):]
+        cols = np.nonzero(rows_below.any(0))[0]
+        if len(cols):
+            band = m[band0:band1].copy()
+            opened = cv2.morphologyEx(band, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (9, 9)))
+            outside = np.ones(band.shape[1], bool)
+            outside[cols.min(): cols.max() + 1] = False
+            band[:, outside] = opened[:, outside]
+            m[band0:band1] = band
+    # mounts stand on the plinth with nothing hanging past it: cap the width of the
+    # rows around the plinth top at the plinth body's width
+    if cap_plinth:
+        body = m[min(m.shape[0] - 1, plinth_y - Y0 + 16):]
+        ext = [(np.nonzero(r)[0].min(), np.nonzero(r)[0].max()) for r in body if r.any()]
+        if ext:
+            left = int(np.median([a for a, _ in ext]))
+            right = int(np.median([b for _, b in ext]))
+            m[max(0, plinth_y - Y0 - 6):, : max(0, left - 2)] = 0
+            m[max(0, plinth_y - Y0 - 6):, right + 3:] = 0
     # fill pin holes (small enclosed gaps that are not background-coloured)
     inv = (1 - m).astype(np.uint8)
     n, lbl, stats, _ = cv2.connectedComponentsWithStats(inv, 4)
@@ -249,6 +274,24 @@ def place(rgba, scale):
     return canvas, clipped
 
 
+def bust(rgba):
+    """Head-and-shoulders crop for round medallions: a square around the head."""
+    a = rgba[..., 3] > 128
+    ys, xs = np.nonzero(a)
+    top, h = ys.min(), ys.max() - ys.min()
+    head_rows = a[top: top + max(4, int(h * 0.12))]
+    hx = np.nonzero(head_rows.any(0))[0]
+    cx = (hx.min() + hx.max()) / 2 if len(hx) else a.shape[1] / 2
+    side = int(h * 0.42)
+    y0 = int(top - side * 0.06)
+    x0 = int(cx - side / 2)
+    out = np.zeros((side, side, 4), np.uint8)
+    sy0, sx0 = max(0, y0), max(0, x0)
+    sy1, sx1 = min(rgba.shape[0], y0 + side), min(rgba.shape[1], x0 + side)
+    out[sy0 - y0: sy1 - y0, sx0 - x0: sx1 - x0] = rgba[sy0:sy1, sx0:sx1]
+    return out
+
+
 def save_webp(path, bgra, size=None):
     if size:
         a = bgra[..., 3:4].astype(np.float32) / 255
@@ -269,19 +312,16 @@ def main():
     report = []
     for civ in civs:
         img = cv2.imread(f'art/piece-sheets/{civ}.webp')
-        cuts = {side: [cut(img, b, FLOOR[civ][side], PLINTH[civ][side]) for b in BOXES[civ][side]] for side in ('white', 'black')}
-        # one scale per civilization: the white king reaches KING_HEIGHT; but never let
-        # the widest piece exceed the canvas
-        scale = KING_HEIGHT / cuts['white'][0].shape[0]
-        widest = max(c.shape[1] for s in cuts.values() for c in s)
-        tallest = max(c.shape[0] for s in cuts.values() for c in s)
-        scale = min(scale, (CANVAS - 8) / widest, (CANVAS - BASE_PAD - 2) / tallest)
+        cuts = {side: [cut(img, b, FLOOR[civ][side], PLINTH_OVERRIDE.get((civ, side, role), PLINTH[civ][side]), cap_plinth=role == 'knight') for b, role in zip(BOXES[civ][side], ROLES)] for side in ('white', 'black')}
         for side, pieces in cuts.items():
             for role, rgba in zip(ROLES, pieces):
+                h, w = rgba.shape[:2]
+                scale = min(ROLE_HEIGHT[role] * (CANVAS - BASE_PAD) / h, (CANVAS - 8) / w)
                 canvas, clipped = place(rgba, scale)
                 save_webp(f'public/assets/pieces/{civ}/{side}/{role}.webp', canvas)
                 save_webp(f'public/assets/pieces/{civ}/{side}/mini/{role}.webp', canvas, MINI)
-                report.append(f'{civ}/{side}/{role}: {rgba.shape[1]}x{rgba.shape[0]} -> scale {scale:.3f}{" CLIPPED" if clipped else ""}')
+                save_webp(f'public/assets/pieces/{civ}/{side}/bust/{role}.webp', bust(rgba), BUST)
+                report.append(f'{civ}/{side}/{role}: {w}x{h} -> scale {scale:.3f}{" CLIPPED" if clipped else ""}')
                 if debug:
                     os.makedirs(debug, exist_ok=True)
                     cv2.imwrite(f'{debug}/{civ}-{side}-{role}.png', canvas)

@@ -37,3 +37,7 @@ PLINTH = {
   'egyptian': {'white': 388, 'black': 838},
   'turkish': {'white': 396, 'black': 848},
 }
+
+# per-piece plinth tops where a piece differs from its row
+PLINTH_OVERRIDE = {
+}

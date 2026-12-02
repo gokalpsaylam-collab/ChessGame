@@ -441,10 +441,10 @@ try {
     return {
       pieces: pieces.length,
       classic: pieces.filter((i) => /\/pieces\/(turkish|japanese|egyptian|roman)\/(white|black)\/(king|queen|bishop|knight|rook|pawn)\.webp$/.test(i.getAttribute('src')) && loaded(i)).length,
-      portraits: [...document.querySelectorAll('.strip-avatar img')].filter((i) => /\/(civilizations|avatars)\//.test(i.getAttribute('src')) && loaded(i)).length,
+      portraits: [...document.querySelectorAll('.strip-avatar img')].filter((i) => /\/(pieces\/\w+\/(white|black)\/bust|avatars)\//.test(i.getAttribute('src')) && loaded(i)).length,
     };
   });
-  check('board uses the civilization character pieces (per civ & side); portraits stay in the player strips', art.pieces === 32 && art.classic === 32 && art.portraits === 2, JSON.stringify(art));
+  check('board uses the civilization character pieces (per civ & side); player strips show the avatar or a bust from the set', art.pieces === 32 && art.classic === 32 && art.portraits === 2, JSON.stringify(art));
   // Statistics come from the real result above (abandoned games are not counted).
   await page.evaluate(() => window.__chess.game.abandon());
   await page.click('[data-act="match-menu"]');

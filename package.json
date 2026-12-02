@@ -12,7 +12,7 @@
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "test:e2e": "node tests/e2e/smoke.mjs && node tests/e2e/pieces.mjs"
+    "test:e2e": "node tests/e2e/smoke.mjs && node tests/e2e/pieces.mjs && node tests/e2e/features.mjs"
   },
   "dependencies": {
     "chess.js": "1.4.0",

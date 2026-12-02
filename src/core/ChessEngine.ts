@@ -154,6 +154,24 @@ export class ChessEngine {
     return this.move(uci.slice(0, 2) as Square, uci.slice(2, 4) as Square, (uci[4] as PromotionPiece) || undefined);
   }
 
+  /** Takes back the last move (restores position, repetition counts and history). */
+  undo(): MoveResult | null {
+    if (!this.moveLog.length) return null;
+    const key = positionKey(this.fen());
+    const n = (this.positionCounts.get(key) ?? 1) - 1;
+    if (n > 0) this.positionCounts.set(key, n);
+    else this.positionCounts.delete(key);
+    this.chess.undo();
+    this.claimedDraw = null;
+    return this.moveLog.pop() ?? null;
+  }
+
+  /** The game so far in PGN, with the given header tags. */
+  pgn(headers: Record<string, string> = {}): string {
+    for (const [k, v] of Object.entries(headers)) this.chess.setHeader(k, v);
+    return this.chess.pgn();
+  }
+
   history(): readonly MoveResult[] {
     return this.moveLog;
   }
