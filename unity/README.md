@@ -60,12 +60,16 @@ XP and profile rules.
   lists the profile frames (with a preview) and the six ranks (Recruit, Novice, Tactician,
   Sentinel, Regent, Sovereign) with their insignia; locked ones show a lock and level. YOUR ARMY
   shows the civilization's six pieces (the web game's animated showcase is not ported yet).
-- Match screen: the board sits between two hanging commander banners (emblem, portrait, name,
-  civilization and side, rank insignia) with each civilization's own flag outside them, red curtains
-  on the sides and a dock below with Move history (and the status), Captured and Undo / Hint /
-  Flip board. Restart, Copy PGN and Main menu are in the menu at the top right; the web game's
-  settings button on the match screen is not ported. The AI's rank follows its difficulty
-  (Tactician, Regent, Sovereign).
+- Match screen: in a muted plum, antique gold and ivory palette over a smoky hall with soft draped
+  curtains (`Ui/match-backdrop`). The board sits between two mirrored damask banners with braided
+  gold borders and a fringed point (`Ui/match-banner`): the civilization's symbol in gold, the
+  portrait in a laurel ring, name, civilization and side, rank insignia and a seal. Each
+  civilization's own flag, recoloured to the same palette (`Civ/<civ>/banner-match`), hangs from the
+  same rod on the outer side. A dock below holds Move history (and the status), Captured and
+  Undo / Hint / Flip board. Restart, Copy PGN and Main menu are in the menu at the top right; the
+  web game's settings button on the match screen is not ported. The AI's rank follows its
+  difficulty (Tactician, Regent, Sovereign). The match art is rebuilt with
+  `scripts/build-match-art.py`, `build-match-backdrop.mjs` and `build-match-laurel.mjs`.
 - Rank progress (XP, level, title, frame) is kept separately for each civilization: a level 20
   Roman starts Japan at level 1. Old saves give their XP to the civilization they were playing.
 - Text uses Unity's built-in UI Text with the game's fonts (no TextMeshPro setup step needed).

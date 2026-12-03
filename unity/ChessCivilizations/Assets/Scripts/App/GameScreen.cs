@@ -34,22 +34,20 @@ namespace ChessCiv.App
         static readonly int[] Value = { 0, 1, 3, 3, 5, 9, 0 };
 
         RectTransform aiBanner, playerBanner, menuPop;
-        const float BoardSize = 760, BoardY = 50, ClothW = 300, ClothH = 732, FlagW = 104;
+        const float BoardSize = 760, BoardY = 50, ClothW = 300, ClothH = 752, FlagW = 102, FlagGap = 15, RodY = -6, RodH = 10;
+        static readonly Color MGold = Theme.Hex("#c9a466"), MGoldHi = Theme.Hex("#ead3a0"), MIvory = Theme.Hex("#efe1c3"), MMuted = Theme.Hex("#bca88a");
         static readonly string[] AiRank = { "tactician", "regent", "sovereign" };   // easy, normal, hard
 
         public override void Build()
         {
             playerCiv = app.MatchPlayerCiv; aiCiv = app.MatchAiCiv; playerSide = app.MatchPlayerSide; level = app.MatchDifficulty;
             board = new ChessBoard();
-            // backdrop: the hall pushed far back, deep red curtains on both sides
-            var shade = Ui.Image(root, "Shade", Color.white, Theme.Gradient(true, 0, Theme.Hex("#0e0806", 0.93f), Theme.Hex("#1a0e0a", 0.8f), Theme.Hex("#0e0806", 0.93f)));
-            shade.rectTransform.Fill();
-            for (int i = 0; i < 2; i++)
-            {
-                var c = Ui.Image(root, i == 0 ? "CurtainLeft" : "CurtainRight", Color.white, Theme.Art("Ui/curtain"));
-                c.rectTransform.Place(new Vector2(i, 0), new Vector2(i, 1), new Vector2(0, 0.5f), Vector2.zero, new Vector2(330, 0));
-                if (i == 1) c.rectTransform.localScale = new Vector3(-1, 1, 1);
-            }
+            // backdrop: the smoky hall with soft draped curtains, in the match palette (cover-fit)
+            var back = Ui.Image(root, "Backdrop", Color.white, Theme.Art("Ui/match-backdrop"));
+            back.rectTransform.anchorMin = back.rectTransform.anchorMax = new Vector2(0.5f, 0.5f);
+            back.rectTransform.sizeDelta = new Vector2(1920, 1080);
+            var fit = back.gameObject.AddComponent<UnityEngine.UI.AspectRatioFitter>();
+            fit.aspectMode = UnityEngine.UI.AspectRatioFitter.AspectMode.EnvelopeParent; fit.aspectRatio = 16f / 9f;
             TopBar();
 
             boardHolder = Ui.Rect("BoardHolder", root).At(0, BoardY, BoardSize, BoardSize);
@@ -105,69 +103,66 @@ namespace ChessCiv.App
             else NewGame();
         }
 
-        /// <summary>A commander's long cloth banner: emblem, portrait, name, side, rank; the civilization's own flag hangs outside it.</summary>
+        /// <summary>A commander's long damask banner (braided gold borders, fringe under the point): gold symbol, laurel portrait, name,
+        /// civilization · side, rank, seal. The civilization's own flag, in the match colours, hangs from the same rod outside it.</summary>
         RectTransform Banner(bool ai)
         {
             var civ = ai ? aiCiv : playerCiv;
             var side = ai ? Piece.Other(playerSide) : playerSide;
             var def = Catalog.Get(civ);
             var holder = Ui.Rect(ai ? "AiBanner" : "PlayerBanner", root);
-            holder.At(0, BoardY + BoardSize / 2, ClothW + FlagW + 10, ClothH + 30, 0.5f, 0.5f);
+            holder.At(0, BoardY + BoardSize / 2, ClothW + FlagGap + FlagW, ClothH + 10, 0.5f, 0.5f);
             holder.pivot = new Vector2(0.5f, 1);
 
-            var flag = Ui.Picture(holder, "Flag", Theme.Banner(civ));
-            flag.rectTransform.At(0, 6, FlagW, FlagW * 1.6f, 0, 1);
             var cloth = Ui.Image(holder, "Cloth", Color.white, Theme.Art("Ui/match-banner"));
-            cloth.rectTransform.At(0, 0, ClothW, ClothH + 20, 1, 1);
+            cloth.rectTransform.At(0, 0, ClothW, ClothH, 1, 1);
             var cs = cloth.gameObject.AddComponent<UnityEngine.UI.Shadow>();
             cs.effectColor = new Color(0, 0, 0, 0.55f); cs.effectDistance = new Vector2(0, -14);
-            var rod = Ui.Image(cloth.transform, "Rod", Color.white, Theme.Gradient(true, 4, Theme.Hex("#f6dc98"), Theme.Hex("#b8863c"), Theme.Hex("#6e4b1c")));
-            rod.rectTransform.At(0, 6, ClothW + 40, 10, 0.5f, 1);
+            var rod = Ui.Image(holder, "Rod", Color.white, Theme.Gradient(true, 4, Theme.Hex("#f2dca8"), MGold, Theme.Hex("#6e5230")));
+            rod.rectTransform.At(0, RodY, ClothW + FlagW / 2 + FlagGap + 14, RodH, 0, 1);
+            var flag = Ui.Picture(holder, "Flag", Theme.Art($"Civ/{def.Key}/banner-match"));
+            flag.rectTransform.At(0, RodY + 2, FlagW, FlagW * 1.6f, 0, 1);
             var c = cloth.transform;
 
-            Medallion(c, "Emblem", Theme.Emblem(civ), 0, -26, 96);
-            // portrait: the player's avatar, or the king of that side's set
-            var ring = Ui.Image(c, "Portrait", Color.white, Theme.Circle);
-            ring.color = Theme.Hex("#e3c287");
-            ring.rectTransform.At(0, -140, 196, 196, 0.5f, 1);
-            var back = Ui.Image(ring.transform, "Back", Theme.Hex("#2a1812"), Theme.Circle);
-            back.rectTransform.Fill(6, 6, 6, 6);
+            // the civilization's symbol in gold, without a medallion
+            var sym = Ui.Picture(c, "Symbol", Theme.Art($"Civ/{def.Key}/symbol-gold"));
+            sym.rectTransform.At(0, -30, 120, 110, 0.5f, 1);
+            // portrait inside a laurel ring: the player's avatar, or the king of that side's set
+            var wrap = Ui.Rect("Portrait", c).At(0, -152, 210, 210, 0.5f, 1);
+            var back = Ui.Image(wrap, "Back", Theme.Hex("#241614"), Theme.Circle);
+            back.rectTransform.Fill(19, 19, 19, 19);
             back.gameObject.AddComponent<UnityEngine.UI.Mask>().showMaskGraphic = true;
             var face = Ui.Image(back.transform, "Face", Color.white, ai || Store.Profile.avatar == 0 || Store.Profile.Civ != civ ? Theme.Piece(civ, side, PieceType.King, "bust/") : Theme.Avatar(civ, Store.Profile.avatar));
             face.preserveAspect = false;
             face.rectTransform.Fill();
+            var laurel = Ui.Picture(wrap, "Laurel", Theme.Art("Ui/laurel-ring"));
+            laurel.rectTransform.Fill();
 
             string name = ai ? def.AiNames[(int)level] : (Store.Profile.username.Length > 0 ? Store.Profile.username : "You");
-            var n = Ui.Label(c, "Name", Ui.Spaced(name.ToUpperInvariant(), 1), Theme.Display, 22, Theme.Hex("#f3e3c0"), TextAnchor.MiddleCenter);
-            n.rectTransform.At(0, -350, ClothW - 30, 32, 0.5f, 1);
+            var n = Ui.Label(c, "Name", Ui.Spaced(name.ToUpperInvariant(), 1), Theme.Display, 22, MIvory, TextAnchor.MiddleCenter);
+            n.rectTransform.At(0, -372, ClothW - 40, 32, 0.5f, 1);
             n.horizontalOverflow = HorizontalWrapMode.Wrap; n.resizeTextForBestFit = true; n.resizeTextMinSize = 14; n.resizeTextMaxSize = 22;
-            string meta = $"{def.Name} · {(side == Side.White ? "White" : "Black")}" + (ai ? $" · AI {level}" : "");
-            var m = Ui.Label(c, "Meta", meta, Theme.Name, 17, Theme.Hex("#d8c4a0"), TextAnchor.MiddleCenter);
-            m.rectTransform.At(0, -384, ClothW - 30, 24, 0.5f, 1);
+            var m = Ui.Label(c, "Meta", $"{def.Name} · {(side == Side.White ? "White" : "Black")}", Theme.Name, 17, MMuted, TextAnchor.MiddleCenter);
+            m.rectTransform.At(0, -406, ClothW - 40, 24, 0.5f, 1);
 
             var titleId = ai ? AiRank[(int)level] : Store.Profile.RankOf(civ).titleId;
             var title = Catalog.Title(titleId);
             var ins = Ui.Picture(c, "Insignia", Theme.Art("Ranks/" + title.Id));
-            ins.rectTransform.At(0, -420, 76, 76, 0.5f, 1);
-            var rn = Ui.Label(c, "Rank", Ui.Spaced(title.Name.ToUpperInvariant(), 1), Theme.Display, 17, Win.GoldHi, TextAnchor.MiddleCenter);
-            rn.rectTransform.At(0, -500, ClothW - 30, 24, 0.5f, 1);
-            var turn = Ui.Label(c, "Turn", "", Theme.BodyBold, 15, Win.GoldHi, TextAnchor.MiddleCenter);
-            turn.rectTransform.At(0, -532, ClothW - 30, 24, 0.5f, 1);
+            ins.rectTransform.At(0, -442, 80, 80, 0.5f, 1);
+            var rn = Ui.Label(c, "Rank", Ui.Spaced(title.Name.ToUpperInvariant(), 1), Theme.Display, 17, MGoldHi, TextAnchor.MiddleCenter);
+            rn.rectTransform.At(0, -526, ClothW - 40, 24, 0.5f, 1);
+            var turn = Ui.Label(c, "Turn", "", Theme.BodyBold, 15, MGoldHi, TextAnchor.MiddleCenter);
+            turn.rectTransform.At(0, -556, ClothW - 40, 24, 0.5f, 1);
             if (ai) aiFlag = turn; else playerFlag = turn;
-            Medallion(c, "Seal", Theme.Emblem(civ), 0, 36, 58, 0);
-            return holder;
-        }
 
-        static void Medallion(Transform parent, string name, Sprite art, float x, float y, float size, float ay = 1)
-        {
-            var ring = Ui.Image(parent, name, Theme.Hex("#c99a4e"), Theme.Circle);
-            ring.rectTransform.At(x, y, size, size, 0.5f, ay);
-            var inner = Ui.Image(ring.transform, "Inner", Theme.Hex("#2b1210"), Theme.Circle);
-            inner.rectTransform.Fill(3, 3, 3, 3);
-            inner.gameObject.AddComponent<UnityEngine.UI.Mask>().showMaskGraphic = true;
-            var pic = Ui.Image(inner.transform, "Art", Color.white, art);
-            pic.preserveAspect = false;
-            pic.rectTransform.Fill(2, 2, 2, 2);
+            // seal in the point: the symbol inside a thin gold ring
+            var seal = Ui.Image(c, "Seal", MGold, Theme.Circle);
+            seal.rectTransform.At(0, -617, 90, 90, 0.5f, 1);
+            var sealIn = Ui.Image(seal.transform, "Inner", Theme.Hex("#2a1b1a"), Theme.Circle);
+            sealIn.rectTransform.Fill(2, 2, 2, 2);
+            var sealSym = Ui.Picture(sealIn.transform, "Symbol", Theme.Art($"Civ/{def.Key}/symbol-gold"));
+            sealSym.rectTransform.Fill(16, 16, 16, 16);
+            return holder;
         }
 
         /// <summary>The banner of the side at the top of the board hangs on the left, the bottom side's on the right.</summary>
@@ -178,19 +173,24 @@ namespace ChessCiv.App
             PlaceBanner(playerBanner, !playerBottom);
         }
 
+        /// <summary>Mirrors a banner: the flag always hangs on the outer side, from the same rod as the cloth.</summary>
         static void PlaceBanner(RectTransform b, bool left)
         {
-            float half = (ClothW + FlagW + 10) / 2;
-            float x = BoardSize / 2 + 26 + half;
+            float w = ClothW + FlagGap + FlagW;
+            float x = BoardSize / 2 + 26 + w / 2;
             b.anchoredPosition = new Vector2(left ? -x : x, BoardY + BoardSize / 2);
-            var flag = (RectTransform)b.Find("Flag");
-            var cloth = (RectTransform)b.Find("Cloth");
-            flag.anchorMin = flag.anchorMax = new Vector2(left ? 0 : 1, 1);
-            flag.pivot = new Vector2(left ? 0 : 1, 1);
-            flag.anchoredPosition = new Vector2(0, 6);
-            cloth.anchorMin = cloth.anchorMax = new Vector2(left ? 1 : 0, 1);
-            cloth.pivot = new Vector2(left ? 1 : 0, 1);
-            cloth.anchoredPosition = Vector2.zero;
+            void Pin(string name, float side, float px)
+            {
+                var r = (RectTransform)b.Find(name);
+                r.anchorMin = r.anchorMax = new Vector2(side, 1);
+                r.pivot = new Vector2(side, 1);
+                r.anchoredPosition = new Vector2(px, r.anchoredPosition.y);
+            }
+            float outer = left ? 0 : 1, inner = left ? 1 : 0, dir = left ? 1 : -1;
+            Pin("Cloth", inner, 0);
+            Pin("Flag", outer, 0);
+            // the rod runs from the flag's centre to just past the cloth's inner edge
+            Pin("Rod", outer, dir * FlagW / 2);
         }
 
         /// <summary>The dock under the board: move history (with the status) · captured · undo / hint / flip.</summary>

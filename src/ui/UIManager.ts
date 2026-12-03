@@ -429,37 +429,32 @@ export class UIManager {
     const cfg = this.setup;
     const aiColor: Color = cfg.playerColor === 'w' ? 'b' : 'w';
     const pp = profiles.get();
-    const absUrl = (u: string | null) => (u ? new URL(u, document.baseURI).href : '');
-    // Each side hangs a long cloth banner: emblem, portrait, name, side and rank, plus its own flag outside.
+    const art = (path: string) => (import.meta.env?.BASE_URL ?? './') + 'assets/' + path;
+    // Each side hangs a long cloth banner (symbol, portrait in a laurel ring, name, side, rank, seal);
+    // the civilization's own banner, in the match colours, hangs from the same rod outside it.
     const banner = (who: 'ai' | 'player') => {
       const civId = who === 'ai' ? cfg.aiCiv : cfg.playerCiv;
       const civ = civilizations.get(civId);
       const color = who === 'ai' ? aiColor : cfg.playerColor;
       const name = who === 'ai' ? t(`ai.${cfg.aiCiv}.${cfg.difficulty}`) : cleanUsername(pp.username) || t('game.you');
       const meta = [t(civ.nameKey), t(color === 'w' ? 'setup.white' : 'setup.black')];
-      if (who === 'ai') meta.push(t('game.aiLevel', { level: t(`difficulty.${cfg.difficulty}`) }));
       const titleId = who === 'ai' ? AI_RANK[cfg.difficulty] : civRank(pp, cfg.playerCiv).titleId;
       const title = findById(TITLES, titleId) ?? TITLES[0];
-      const emblem = assets.civImage(civId, 'emblem');
-      const flag = assets.civImage(civId, 'cloth') ?? assets.civImage(civId, 'banner');
+      const symbol = art(`civilizations/${civId}/symbol-gold.webp`);
       return `<div class="player-strip mb-side strip-${who}" data-who="${who}" style="${civStyle(civ.id)}">
-          ${flag ? `<img class="mb-flag" src="${flag}" alt="" draggable="false">` : ''}
+          <span class="mb-rod" aria-hidden="true"></span>
+          <img class="mb-flag" src="${art(`civilizations/${civId}/banner-match.webp`)}" alt="" draggable="false">
           <div class="mb-cloth">
-            <svg class="mb-shape" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
-              <defs><linearGradient id="mb-fabric-${who}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3d1a17"/><stop offset="0.55" stop-color="#2b1210"/><stop offset="1" stop-color="#3a1815"/></linearGradient></defs>
-              <polygon points="1,0.6 99,0.6 99,86 50,99.4 1,86" fill="url(#mb-fabric-${who})" stroke="#c99a4e" stroke-width="3" vector-effect="non-scaling-stroke"/>
-              <polygon points="5,2 95,2 95,84 50,96 5,84" fill="none" stroke="#a87a35" stroke-width="1.2" stroke-dasharray="1 0" vector-effect="non-scaling-stroke" opacity="0.8"/>
-            </svg>
-            <span class="mb-rod" aria-hidden="true"></span>
-            ${emblem ? `<span class="mb-emblem" style="--emb:url('${absUrl(emblem)}')" aria-hidden="true"></span>` : ''}
-            <span class="strip-avatar mb-portrait" data-role="avatar-${who}"></span>
+            <span class="mb-fringe" aria-hidden="true"></span><span class="mb-braid" aria-hidden="true"></span><span class="mb-fabric" aria-hidden="true"></span>
+            <img class="mb-symbol" src="${symbol}" alt="" draggable="false">
+            <span class="mb-portrait-wrap"><span class="strip-avatar mb-portrait" data-role="avatar-${who}"></span><img class="mb-laurel" src="${art('ui/match/laurel-ring.webp')}" alt="" draggable="false"></span>
             <span class="strip-text">
               <span class="strip-name uname">${esc(name)}</span>
-              <span class="strip-meta"><span class="side-chip side-chip-${color === 'w' ? 'white' : 'black'}" aria-hidden="true"></span>${meta.map(esc).join(' · ')}</span>
+              <span class="strip-meta"><span class="side-chip side-chip-${color === 'w' ? 'white' : 'black'}" aria-hidden="true"></span>${meta.map(esc).join(' · ')}${who === 'ai' ? `<span class="sr-only"> · ${esc(t('game.aiLevel', { level: t(`difficulty.${cfg.difficulty}`) }))}</span>` : ''}</span>
             </span>
-            <span class="mb-rank">${rankInsignia(title.id, 72, 'mb-insignia')}<span class="mb-rank-name">${esc(title.name)}</span></span>
+            <span class="mb-rank">${rankInsignia(title.id, 96, 'mb-insignia')}<span class="mb-rank-name">${esc(title.name)}</span></span>
             <span class="turn-flag" data-role="turn-${who}">${icon('play')}<span>${esc(t('game.toMoveShort'))}</span></span>
-            ${emblem ? `<span class="mb-seal" style="--emb:url('${absUrl(emblem)}')" aria-hidden="true"></span>` : ''}
+            <span class="mb-seal" aria-hidden="true"><img src="${symbol}" alt="" draggable="false"></span>
           </div>
         </div>`;
     };
@@ -478,7 +473,7 @@ export class UIManager {
           </div>
         </div>
       </header>
-      <div class="match-curtains" aria-hidden="true"><i></i><i></i></div>
+      <div class="match-backdrop" aria-hidden="true" style="background-image:url('${new URL(art('ui/match/backdrop.webp'), document.baseURI).href}')"></div>
       <div class="match-layout match-col">
         ${banner('ai')}
         <div class="board-slot"></div>
