@@ -39,9 +39,10 @@ namespace ChessCiv.App
             var holder = Ui.Rect("ActiveCiv", root);
             holder.Place(new Vector2(0, 1), new Vector2(0, 1), new Vector2(0, 1), Vector2.zero, new Vector2(900, 160));
 
-            var glyph = Ui.Picture(holder, "Glyph", Theme.Art("Ui/glyph-" + civ.Key));
-            glyph.rectTransform.At(58, -58, 64, 56, 0, 1);
-            glyph.gameObject.AddComponent<UnityEngine.UI.Shadow>().effectColor = new Color(0, 0, 0, 0.6f);
+            // the active civilization's banner (same art as the profile and civilization picker)
+            var banner = Ui.Picture(holder, "Banner", Theme.Banner(p.Civ));
+            banner.rectTransform.At(50, -20, 78, 125, 0, 1);
+            banner.gameObject.AddComponent<UnityEngine.UI.Shadow>().effectColor = new Color(0, 0, 0, 0.6f);
             VRule(holder, 151, -36, 98);
 
             var kicker = Shadowed(Ui.Label(holder, "Kicker", Ui.Spaced("ACTIVE CIVILIZATION", 1), Theme.Display, 15, Parchment, TextAnchor.UpperLeft));

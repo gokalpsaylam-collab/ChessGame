@@ -24,7 +24,6 @@ import { profiles, cleanUsername, type MatchSummary } from '../profile/ProfileSt
 import { AVATARS, TITLES, findById } from '../profile/catalog';
 import { boardLook } from '../profile/boardLook';
 import { levelProgress } from '../profile/progression';
-import { civGlyph } from './civGlyphs';
 import { pieceAsset, pieceBust, preloadPieceSets, ROLE } from '../board/pieceArt';
 
 type ScreenId = 'menu' | 'setup' | 'game' | 'settings' | 'profile' | 'onboarding';
@@ -181,7 +180,7 @@ export class UIManager {
     el.innerHTML = `
       <header class="mm-top">
         <div class="mm-civ" aria-label="${esc(t('menu.activeCiv'))}">
-          <span class="mm-emblem">${civGlyph(p.civ)}</span>
+          <span class="mm-emblem">${bannerImg(p.civ, 'mm-banner')}</span>
           <span class="mm-rule" aria-hidden="true"></span>
           <span class="mm-civ-text">
             <span class="mm-kicker">${esc(t('menu.activeCiv'))}</span>
