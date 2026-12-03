@@ -1849,3 +1849,15 @@ body[data-screen="game"] .hall-img { filter: blur(4px) saturate(0.85); transform
 .ap-grid.square .ap-thumb { aspect-ratio: 1; }
 .board-swatch { display: block; padding: 9%; border-radius: 4px; background: linear-gradient(135deg, #4a3223, #36251a 55%, #432c1f); }
 .board-swatch::before { content: ''; display: block; width: 100%; height: 100%; background: repeating-conic-gradient(#e7dcc5 0 25%, #4a4f57 0 50%) 0 0 / 25% 25%; }
+
+/* v11 – readability pass (approved preview): figures on a common foot line at 92.5 % of the
+   square, ivory team with a thin warm contour, charcoal team with a faint light rim,
+   short low contact shadow, calmer shared board */
+.piece-art { filter: drop-shadow(0 0 0.6px rgba(58, 42, 26, 0.85)); }
+.piece[data-piece^="w"] .piece-art { filter: drop-shadow(0 0 0.6px rgba(58, 42, 26, 0.85)) drop-shadow(0 0 0.35px rgba(58, 42, 26, 0.6)); }
+.piece[data-piece^="b"] .piece-art { filter: drop-shadow(0 0 0.6px rgba(214, 206, 190, 0.42)); }
+.piece::before { left: 32%; right: 32%; bottom: 5%; height: 4.5%; background: radial-gradient(ellipse at center, rgba(0, 0, 0, 0.34), transparent 70%); }
+.screen-game, .match-preview { --sq-ivory: #e6e0d2; --sq-ivory-2: #ddd6c6; }
+.board-frame.has-art::after { background-size: auto calc(var(--frame-pad) * 0.5); background-position: center 52%; }
+.board-frame.has-art .coords-files span:nth-child(4), .board-frame.has-art .coords-files span:nth-child(5) { text-align: center; padding: 0; }
+.set-showcase[data-color="b"] .ss-piece, .set-showcase[data-color="b"] .ss-slot img, .promotion-art.side-black img, .fo-side.side-black img, .result-figure.side-black img { filter: drop-shadow(0 0 1px rgba(214, 206, 190, 0.42)) drop-shadow(0 10px 10px rgba(0, 0, 0, 0.5)); }

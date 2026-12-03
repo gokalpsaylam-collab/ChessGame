@@ -22,7 +22,30 @@ import cv2
 import numpy as np
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'piece-cutout'))
-from cutout import BUST, CANVAS, BASE_PAD, MINI, ROLE_HEIGHT, bust, place, save_webp  # noqa: E402
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from cutout import BUST, CANVAS, MINI, bust, save_webp  # noqa: E402
+from style import styled  # noqa: E402
+
+# Visible figure height as a share of the square (the canvas is drawn square-sized in the
+# game): court pieces 84 %, pawns 71 %; never wider than 90 %; all feet on one line.
+ROLE_HEIGHT = {'king': 0.84, 'queen': 0.84, 'bishop': 0.84, 'knight': 0.84, 'rook': 0.84, 'pawn': 0.71}
+MAX_WIDTH = 0.9
+BASE_LINE = 0.925
+
+
+def place(fig, scale):
+    h, w = fig.shape[:2]
+    nh, nw = max(1, round(h * scale)), max(1, round(w * scale))
+    a = fig[..., 3:4].astype(np.float32) / 255
+    pm = cv2.resize(fig[..., :3].astype(np.float32) * a, (nw, nh), interpolation=cv2.INTER_AREA)
+    na = cv2.resize(a, (nw, nh), interpolation=cv2.INTER_AREA)[..., None]
+    col = np.where(na > 1e-3, pm / np.maximum(na, 1e-3), 0)
+    small = np.dstack([np.clip(col, 0, 255), np.clip(na * 255, 0, 255)]).astype(np.uint8)
+    canvas = np.zeros((CANVAS, CANVAS, 4), np.uint8)
+    top = round(CANVAS * BASE_LINE) - nh
+    left = (CANVAS - nw) // 2
+    canvas[top: top + nh, left: left + nw] = small
+    return canvas, top < 0
 
 CIV_IDS = {'turkish': 'turkish', 'turks': 'turkish', 'japan': 'japanese', 'japanese': 'japanese',
            'rome': 'roman', 'roman': 'roman', 'egypt': 'egyptian', 'egyptian': 'egyptian'}
@@ -74,17 +97,21 @@ def main():
                         missing.append(f'{civ}/{side}/{role} (no alpha channel)')
                         continue
                     fig = clean(img)
+                    # readability style (matte ivory / charcoal, thin plinth) on a BGRA→RGBA copy
+                    from PIL import Image as _I
+                    rgba = _I.fromarray(cv2.cvtColor(fig, cv2.COLOR_BGRA2RGBA))
+                    styled_fig = cv2.cvtColor(np.array(styled(rgba, side)), cv2.COLOR_RGBA2BGRA)
                     keep = f'art/pieces-source/{civ}/{side}/{role}.webp'
                     if os.path.abspath(src) != os.path.abspath(keep):
                         os.makedirs(os.path.dirname(keep), exist_ok=True)
                         cv2.imwrite(keep, fig, [cv2.IMWRITE_WEBP_QUALITY, 95])
-                    h, w = fig.shape[:2]
-                    scale = min(ROLE_HEIGHT[role] * (CANVAS - BASE_PAD) / h, (CANVAS - 8) / w)
-                    canvas, clipped = place(fig, scale)
+                    h, w = styled_fig.shape[:2]
+                    scale = min(ROLE_HEIGHT[role] * CANVAS / h, MAX_WIDTH * CANVAS / w)
+                    canvas, clipped = place(styled_fig, scale)
                     base = f'public/assets/pieces/{civ}/{side}'
                     save_webp(f'{base}/{role}.webp', canvas)
                     save_webp(f'{base}/mini/{role}.webp', canvas, MINI)
-                    save_webp(f'{base}/bust/{role}.webp', bust(fig), BUST)
+                    save_webp(f'{base}/bust/{role}.webp', bust(styled_fig), BUST)
                     done.append(f'{civ}/{side}/{role}: {w}x{h} scale {scale:.3f}{" CLIPPED" if clipped else ""}')
     print('\n'.join(done))
     print(f'\n{len(done)} pieces imported')
