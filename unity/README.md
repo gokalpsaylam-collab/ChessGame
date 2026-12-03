@@ -68,14 +68,15 @@ XP and profile rules.
   own colours (`Civ/<civ>/symbol`), the portrait in a laurel ring, name, civilization and side, rank
   insignia and a seal in the V. Text colours follow the banner (navy on Japan's ivory cloth; Rome's
   laurel and insignia are tinted silver). The civilization's small flag (`banner-cloth`) hangs on its
-  own rod outside it. The curtains, dock and metal follow the player's civilization
-  (`Ui/match-backdrop-navy` for Japan, `-crimson` for the others; teal dock for Egypt, charcoal and
-  silver for Rome). Each civilization has one board cut from the same reference (Crimson Velvet,
+  own rod outside it, clear of the long rod's ends. The cloaks, dock and metal follow the host (the profile's
+  player): `Ui/match-backdrop-navy` (Japan), `-charcoal` (Rome), `-crimson` (Türks), `-teal` (Egypt); teal dock
+  for Egypt, charcoal and silver for Rome. The web game's 1672 × 941 reference grid is not ported: the Unity
+  match screen keeps its own 1920 × 1080 layout. Each civilization has one board cut from the same reference (Crimson Velvet,
   Navy & Ivory, Marble & Silver, Nile Teal) plus the shared Stone & Walnut. A dock below holds Move
   history (and the status), Captured and Undo / Hint / Flip board. Restart, Copy PGN and Main menu are
   in the menu at the top right. The AI's rank follows its difficulty (Tactician, Regent, Sovereign).
   The art is rebuilt with `scripts/build-boards.py`, `build-match-art.py`, `build-match-banners.py`
-  and `build-match-backdrop.mjs crimson|navy`.
+  and `build-match-backdrop.mjs navy|charcoal|crimson|teal`.
 - Rank progress (XP, level, title, frame) is kept separately for each civilization: a level 20
   Roman starts Japan at level 1. Old saves give their XP to the civilization they were playing.
 - Text uses Unity's built-in UI Text with the game's fonts (no TextMeshPro setup step needed).

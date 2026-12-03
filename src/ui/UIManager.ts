@@ -34,6 +34,8 @@ const CAPTURE_ORDER: PieceType[] = ['q', 'r', 'b', 'n', 'p'];
 const DIFFICULTIES: Difficulty[] = ['easy', 'normal', 'hard'];
 /** The AI commander's rank on its banner, by difficulty. */
 const AI_RANK: Record<Difficulty, string> = { easy: 'tactician', normal: 'regent', hard: 'sovereign' };
+/** The cloaks draped around the match, by the host's civilization. */
+const MATCH_CURTAIN: Record<CivilizationId, string> = { japanese: 'navy', roman: 'charcoal', turkish: 'crimson', egyptian: 'teal' };
 
 export class UIManager {
   private app: HTMLElement;
@@ -442,7 +444,9 @@ export class UIManager {
       const title = findById(TITLES, titleId) ?? TITLES[0];
       const symbol = art(`civilizations/${civId}/symbol.webp`);
       const laurel = art('ui/match/laurel-ring.webp');
-      return `<div class="player-strip mb-side strip-${who}" data-who="${who}" data-civ="${civId}" style="${civStyle(civ.id)};--banner-art:url('${new URL(art(`civilizations/${civId}/banner-plain.webp`), document.baseURI).href}')">
+      // long names step the type down so the column keeps its shape (and an ellipsis catches the rest)
+      const len = name.length > 15 ? 'l' : name.length > 11 ? 'm' : 's';
+      return `<div class="player-strip mb-side strip-${who}" data-who="${who}" data-civ="${civId}" data-len="${len}" style="${civStyle(civ.id)};--banner-art:url('${new URL(art(`civilizations/${civId}/banner-plain.webp`), document.baseURI).href}')">
           <img class="mb-flag" src="${art(`civilizations/${civId}/banner-cloth.webp`)}" alt="" draggable="false">
           <div class="mb-cloth">
             <span class="mb-banner" aria-hidden="true"></span>
@@ -451,7 +455,7 @@ export class UIManager {
               <span class="mb-portrait-wrap"><span class="strip-avatar mb-portrait" data-role="avatar-${who}"></span><img class="mb-laurel" src="${laurel}" alt="" draggable="false">
                 <span class="turn-flag" data-role="turn-${who}">${icon('play')}<span>${esc(t('game.toMoveShort'))}</span></span></span>
               <span class="strip-text">
-                <span class="strip-name uname">${esc(name)}</span>
+                <span class="strip-name uname" title="${esc(name)}">${esc(name)}</span>
                 <span class="strip-meta"><span class="side-chip side-chip-${color === 'w' ? 'white' : 'black'}" aria-hidden="true"></span>${meta.map(esc).join(' · ')}${who === 'ai' ? `<span class="sr-only"> · ${esc(t('game.aiLevel', { level: t(`difficulty.${cfg.difficulty}`) }))}</span>` : ''}</span>
               </span>
               <span class="mb-rank">${rankInsignia(title.id, 96, 'mb-insignia')}<span class="mb-rank-name">${esc(title.name)}</span></span>
@@ -460,8 +464,9 @@ export class UIManager {
           </div>
         </div>`;
     };
-    // the hall around the match follows the player's civilization (curtains, dock, metal)
-    const curtain = cfg.playerCiv === 'japanese' ? 'navy' : 'crimson';
+    // the hall around the match follows the host's civilization (curtains, dock, metal); the host is the profile's
+    // player (the human side of the match), whichever colour they play. Each banner keeps its own civilization's palette.
+    const curtain = MATCH_CURTAIN[cfg.playerCiv];
     el.dataset.mtheme = cfg.playerCiv;
     el.innerHTML = `
       <header class="match-bar">

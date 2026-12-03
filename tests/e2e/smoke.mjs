@@ -322,10 +322,10 @@ try {
     // commander banners hang on both sides of the board, as tall as its frame
     const fr = document.querySelector('.board-frame').getBoundingClientRect();
     const sides = [...document.querySelectorAll('.player-strip')].map((e) => e.getBoundingClientRect());
-    const aligned = sides.length === 2 && sides.every((r) => Math.abs(r.height - fr.height) < 2 && Math.abs(r.top - fr.top) < 2) && sides[0].right <= fr.left && sides[1].left >= fr.right;
+    const aligned = sides.length === 2 && sides.every((r) => Math.abs(r.bottom - fr.bottom) < 2 && r.top <= fr.top && fr.top - r.top < 8) && sides[0].right <= fr.left && sides[1].left >= fr.right;   // the rods hang a little above the frame, the fringe ends with it
     return { square: Math.abs(b.width - b.height) < 1, n: sq.length, equal: new Set(sq.map((r) => Math.round(r.width * 4))).size === 1, out, aligned, flat: getComputedStyle(document.querySelector('.board-frame')).transform === 'none' };
   });
-  check('board is flat, square, 8×8 equal squares; pieces stay inside; banners hang left and right of the board, as tall as its frame', boardGeo.square && boardGeo.n === 64 && boardGeo.equal && boardGeo.out === 0 && boardGeo.aligned && boardGeo.flat, JSON.stringify(boardGeo));
+  check('board is flat, square, 8×8 equal squares; pieces stay inside; banners hang left and right of the board, from just above its frame to its foot', boardGeo.square && boardGeo.n === 64 && boardGeo.equal && boardGeo.out === 0 && boardGeo.aligned && boardGeo.flat, JSON.stringify(boardGeo));
   check('status says "Your move" and the player strip is marked to move', (await page.locator('[data-role="status"]').textContent()) === 'Your move' && (await page.locator('.strip-player.active .turn-flag').isVisible()));
   check('empty move list says "No moves yet"', /No moves yet/.test(await page.locator('.move-list').textContent()));
   const banner = await page.evaluate(async () => {
@@ -350,7 +350,7 @@ try {
       ranks: [ai.querySelector('.mb-rank-name').textContent, me.querySelector('.mb-rank-name').textContent],
       insignia: [ai, me].every((b) => loaded(b.querySelector('.mb-insignia'))),
       dockBelow: dock.top >= frame.bottom - 1,
-      theme: (() => { const sc = document.querySelector('.screen-game'), civ = me.dataset.civ, bg = document.querySelector('.match-backdrop').style.backgroundImage; return sc.dataset.mtheme === civ && new RegExp(`backdrop-${civ === 'japanese' ? 'navy' : 'crimson'}\\.webp`).test(bg) ? true : { m: sc.dataset.mtheme, civ, bg }; })(),
+      theme: (() => { const sc = document.querySelector('.screen-game'), civ = me.dataset.civ, bg = document.querySelector('.match-backdrop').style.backgroundImage; return sc.dataset.mtheme === civ && new RegExp(`backdrop-${{ japanese: 'navy', roman: 'charcoal', turkish: 'crimson', egyptian: 'teal' }[civ]}\\.webp`).test(bg) ? true : { m: sc.dataset.mtheme, civ, bg }; })(),
       tools: [...document.querySelectorAll('.mp-tools .plate span')].map((e) => e.textContent.trim()).join('|'),
       titles: [...document.querySelectorAll('.match-panel .mp-title')].map((e) => e.firstChild.textContent.trim()).join('|'),
     };

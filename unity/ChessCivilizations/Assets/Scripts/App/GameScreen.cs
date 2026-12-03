@@ -34,13 +34,13 @@ namespace ChessCiv.App
         static readonly int[] Value = { 0, 1, 3, 3, 5, 9, 0 };
 
         RectTransform aiBanner, playerBanner, menuPop;
-        const float BoardSize = 760, BoardY = 50, ClothW = 300, ClothH = 752, FlagW = 112, FlagGap = 10, S = ClothW / 416f;   // S: banner art px → canvas (the poles span 416 px of the 600 px art)
+        const float BoardSize = 760, BoardY = 50, ClothW = 300, ClothH = 752, FlagW = 104, S = ClothW / 416f, FlagGap = 92 * S + 12;   // S: banner art px → canvas (poles span 416 px of the 600 px art); the flag clears the rod ends
         static readonly Color MGold = Theme.Hex("#c9a466");
         /// <summary>Text and seal colours of each civilization's banner (as on the web).</summary>
         struct BannerInk { public Color Name, Meta, Rank, Seal, Ring; public bool Silver, Wreath; }
         static BannerInk InkOf(Civ c) => c switch
         {
-            Civ.Egyptian => new BannerInk { Name = Theme.Hex("#f4e5b0"), Meta = Theme.Hex("#ddd2a6"), Rank = Theme.Hex("#f2d58e"), Seal = Theme.Hex("#0c3133"), Ring = Theme.Hex("#e0b25e"), Wreath = true },
+            Civ.Egyptian => new BannerInk { Name = Theme.Hex("#f4e5b0"), Meta = Theme.Hex("#ddd2a6"), Rank = Theme.Hex("#f2d58e"), Seal = Theme.Hex("#0f3a3c"), Ring = Theme.Hex("#d8ac58"), Wreath = true },
             Civ.Japanese => new BannerInk { Name = Theme.Hex("#1c2440"), Meta = Theme.Hex("#3d4561"), Rank = Theme.Hex("#22305a"), Seal = Theme.Hex("#ebe1cb"), Ring = Theme.Hex("#d9a94e") },
             Civ.Roman => new BannerInk { Name = Theme.Hex("#f0eeea"), Meta = Theme.Hex("#cfccc6"), Rank = Theme.Hex("#ebe9e5"), Seal = Theme.Hex("#141313"), Ring = Theme.Hex("#c9c6c0"), Silver = true },
             _ => new BannerInk { Name = Theme.Hex("#f6e6c0"), Meta = Theme.Hex("#e3cca4"), Rank = Theme.Hex("#f2d390"), Seal = Theme.Hex("#5a0f12"), Ring = Theme.Hex("#e0b25e") },
@@ -70,8 +70,9 @@ namespace ChessCiv.App
             playerCiv = app.MatchPlayerCiv; aiCiv = app.MatchAiCiv; playerSide = app.MatchPlayerSide; level = app.MatchDifficulty;
             board = new ChessBoard();
             // backdrop: the smoky hall with soft draped curtains, in the match palette (cover-fit)
-            // navy curtains around a Japanese player, crimson for the others
-            var back = Ui.Image(root, "Backdrop", Color.white, Theme.Art(playerCiv == Civ.Japanese ? "Ui/match-backdrop-navy" : "Ui/match-backdrop-crimson"));
+            // the cloaks around the match follow the host (the profile's player): navy, charcoal, faded bordeaux or teal
+            var curtain = playerCiv switch { Civ.Japanese => "navy", Civ.Roman => "charcoal", Civ.Egyptian => "teal", _ => "crimson" };
+            var back = Ui.Image(root, "Backdrop", Color.white, Theme.Art("Ui/match-backdrop-" + curtain));
             back.rectTransform.anchorMin = back.rectTransform.anchorMax = new Vector2(0.5f, 0.5f);
             back.rectTransform.sizeDelta = new Vector2(1920, 1080);
             var fit = back.gameObject.AddComponent<UnityEngine.UI.AspectRatioFitter>();
@@ -191,11 +192,11 @@ namespace ChessCiv.App
 
             // seal in the V point: the symbol on the cloth colour inside a thin ring (Egypt: inside a laurel wreath)
             float sealD = ClothW * 0.27f;
-            var seal = Ui.Image(c, "Seal", ink.Wreath ? Color.clear : ink.Ring, Theme.Circle);
+            var seal = Ui.Image(c, "Seal", ink.Ring, Theme.Circle);
             seal.rectTransform.sizeDelta = new Vector2(sealD, sealD);
             seal.rectTransform.anchorMin = seal.rectTransform.anchorMax = seal.rectTransform.pivot = new Vector2(0.5f, 0);
             seal.rectTransform.anchoredPosition = new Vector2(0, 158 * S);
-            var sealIn = Ui.Image(seal.transform, "Inner", ink.Wreath ? Color.clear : ink.Seal, Theme.Circle);
+            var sealIn = Ui.Image(seal.transform, "Inner", ink.Seal, Theme.Circle);
             sealIn.rectTransform.Fill(2, 2, 2, 2);
             if (ink.Wreath) { var w = Ui.Picture(seal.transform, "Wreath", Theme.Art("Ui/laurel-ring")); w.rectTransform.Fill(); }
             var sealSym = Ui.Picture(sealIn.transform, "Symbol", Theme.Art($"Civ/{def.Key}/symbol"));
