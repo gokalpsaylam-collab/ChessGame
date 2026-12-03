@@ -2399,3 +2399,34 @@ body:not([data-screen="menu"]):not([data-screen="game"]) { background-color: var
 .screen-game .mp-tools .plate .icon { width: 13px; height: 13px; }
 .screen-game .mp-tools .plate[aria-pressed="true"] { border-image-source: var(--ui-plate-gold); color: #2f1f0b; text-shadow: none; }
 .screen-game .mp-tools .plate .icon { display: none; }
+
+/* ═════════ v7 · Prepare for battle: compact, one column of four civilizations per army ═════════ */
+.su-window { max-width: 1120px; }
+.su-window .w-head { padding-block: 12px; }
+.su-window .w-head .w-title { font-size: clamp(30px, 3.2vw, 40px); }
+.su-window .fo-side img { height: clamp(52px, 7vh, 72px); }
+.su-body { gap: 12px; padding-block: 14px 12px; }
+.su-window .setup-armies { grid-template-columns: minmax(0, 1fr) 34px minmax(0, 1fr); gap: 12px; align-items: stretch; }
+.su-window .army { padding: 12px 14px 14px; gap: 10px; }
+.su-window .army-head { padding-bottom: 9px; }
+.su-window .civ-cards, .su-window .setup-armies .civ-cards { display: flex !important; flex-direction: column; gap: 7px; }
+.su-window .setup-armies .civ-card { position: relative; display: grid; grid-template-columns: 44px minmax(0, 1fr); grid-template-rows: auto auto; column-gap: 14px; row-gap: 3px; align-items: center;
+  width: 100%; height: 58px; min-height: 58px; padding: 0 44px 0 10px; transform: none !important; }
+.su-window .setup-armies .civ-portrait.emblem-medallion { grid-row: 1 / span 2; width: 44px; height: 44px; }
+.su-window .setup-armies .civ-name { align-self: end; font: 600 15px/1 var(--f-display); letter-spacing: 0.08em; color: var(--w-ivory); }
+.su-window .setup-armies .civ-tag { align-self: start; font: 500 14px/1.1 var(--f-name); color: #cdb994; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.su-window .setup-armies .civ-card.selected { border-color: rgba(222, 182, 98, 0.85); background: linear-gradient(90deg, rgba(150, 108, 44, 0.28), rgba(60, 42, 22, 0.35) 60%, rgba(30, 22, 15, 0.3)); box-shadow: inset 0 0 0 1px rgba(240, 200, 120, 0.18), 0 0 10px rgba(214, 170, 80, 0.12); }
+.su-window .setup-armies .civ-check { top: 50%; right: 14px; transform: translateY(-50%) scale(0.6); opacity: 0; }
+.su-window .setup-armies .civ-card.selected .civ-check { transform: translateY(-50%); opacity: 1; }
+.su-window .setup-armies .versus { align-self: center; }
+.su-window .setup-armies .versus span { width: 30px !important; height: 30px !important; transform: rotate(45deg) !important; border: 1px solid #8a6a3a !important; background: radial-gradient(circle, #3a2c20, #17110c) !important; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.5) !important; }
+.su-window .setup-armies .versus span::after { content: 'VS' !important; display: block; transform: rotate(-45deg); font: 700 11px/1 var(--f-display); letter-spacing: 0.04em; background: none; color: var(--w-gold); -webkit-text-fill-color: currentColor; }
+.su-window .setup-options { padding: 12px 14px; gap: 14px; }
+.su-window .setup-options .option-group { gap: 8px; }
+.su-window .setup-options .seg-opt { min-height: 60px; padding-block: 6px; }
+.su-window .setup-options .seg-desc { color: #cdb994; }
+.su-window .w-foot { min-height: 0; }
+@media (max-width: 760px) {
+  .su-window .setup-armies { grid-template-columns: minmax(0, 1fr); }
+  .su-window .setup-armies .versus { display: grid; }
+}

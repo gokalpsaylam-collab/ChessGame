@@ -395,18 +395,21 @@ namespace ChessCiv.App
             Army(f.Body, "Your civilization", 44, aw, app.MatchPlayerCiv, app.MatchPlayerSide, c => { app.MatchPlayerCiv = c; Paint(); });
             Army(f.Body, "Opponent", 44 + aw + 40, aw, app.MatchAiCiv, aiSide, c => { app.MatchAiCiv = c; Paint(); });
             var vsGem = Ui.Image(f.Body, "VsGem", Theme.Hex("#3a2d1f"));
-            vsGem.rectTransform.At(44 + aw + 20, -170, 34, 34, 0, 1);
+            vsGem.rectTransform.At(44 + aw + 20, -26 - ArmyH / 2, 40, 40, 0, 1);
             vsGem.rectTransform.pivot = new Vector2(0.5f, 0.5f);
             vsGem.rectTransform.localRotation = Quaternion.Euler(0, 0, 45);
             var gemO = vsGem.gameObject.AddComponent<UnityEngine.UI.Outline>(); gemO.effectColor = Win.Gold;
+            var vsText = Ui.Label(vsGem.transform, "VS", "VS", Theme.Display, 15, Win.Gold, TextAnchor.MiddleCenter);
+            vsText.rectTransform.Fill();
+            vsText.rectTransform.localRotation = Quaternion.Euler(0, 0, -45);
 
             // side + difficulty share one well, split by a rule with a diamond
             var opts = Win.Well(f.Body, "Options");
-            opts.rectTransform.At(44, -364, 1680 - 88, 196, 0, 1);
+            opts.rectTransform.At(44, -26 - ArmyH - 14, 1680 - 88, 172, 0, 1);
             Win.Caption(opts.transform, "SideLabel", "Your side", 26, -24, 300);
             Segment(opts.transform, new[] { "White", "Black" }, new[] { "", "" }, app.MatchPlayerSide == Side.White ? 0 : 1, 26, aw - 30, i => { app.MatchPlayerSide = i == 0 ? Side.White : Side.Black; Paint(); });
             var rule = Ui.Image(opts.transform, "Rule", Win.Line);
-            rule.rectTransform.At(aw + 20, -20, 1.5f, 156, 0, 1);
+            rule.rectTransform.At(aw + 20, -18, 1.5f, 136, 0, 1);
             Win.Caption(opts.transform, "DiffLabel", "AI difficulty", aw + 50, -24, 300);
             Segment(opts.transform, new[] { "Easy", "Normal", "Hard" }, new[] { "Relaxed play", "A worthy rival", "Grandmaster strength" }, (int)app.MatchDifficulty, aw + 50, aw - 30, i => { app.MatchDifficulty = (Difficulty)i; Paint(); });
 
@@ -428,33 +431,36 @@ namespace ChessCiv.App
             c.rectTransform.At(nameRight, -16, 170, 24, 1, 0.5f);
         }
 
+        // one column of four civilization rows per army (same order and heights on both sides)
+        const float ArmyH = 446, RowH = 82, RowGap = 10, RowTop = 72;
+
         static void Army(RectTransform body, string header, float x, float w, Civ selected, Side side, System.Action<Civ> pick)
         {
             var well = Win.Well(body, header);
-            well.rectTransform.At(x, -26, w, 318, 0, 1);
+            well.rectTransform.At(x, -26, w, ArmyH, 0, 1);
             var h = Ui.Label(well.transform, "Header", Ui.Spaced(header.ToUpperInvariant(), 1), Theme.BodyBold, 16, Win.Ivory, TextAnchor.MiddleLeft);
             h.rectTransform.At(26, -30, 400, 26, 0, 1);
             var sideTag = Ui.Label(well.transform, "Side", Ui.Spaced((side == Side.White ? "WHITE" : "BLACK"), 1), Theme.BodyBold, 13, Win.Text, TextAnchor.MiddleRight);
             sideTag.rectTransform.At(-26, -30, 200, 26, 1, 1);
             var rule = Ui.Image(well.transform, "Rule", Win.LineSoft);
             rule.rectTransform.At(0, -56, w - 40, 1, 0.5f, 1);
-            float cw = (w - 52 - 12) / 2f;
+            float cw = w - 52;
             for (int i = 0; i < 4; i++)
             {
                 var c = Catalog.Civs[i];
                 var id = c.Id;
                 bool sel = id == selected;
                 var row = Win.Choice(well.transform, "Row" + c.Key, sel, () => pick(id));
-                row.GetComponent<RectTransform>().At(26 + (i % 2) * (cw + 12), -72 - (i / 2) * 120, cw, 108, 0, 1);
+                row.GetComponent<RectTransform>().At(26, -RowTop - i * (RowH + RowGap), cw, RowH, 0, 1);
                 var medal = Ui.Image(row.transform, "Medal", Theme.Hex(c.Primary), Theme.Circle);
-                medal.rectTransform.At(20, 0, 66, 66, 0, 0.5f);
+                medal.rectTransform.At(14, 0, 62, 62, 0, 0.5f);
                 var em = Ui.Picture(medal.transform, "Emblem", Theme.Emblem(id));
-                em.rectTransform.Fill(6, 6, 6, 6);
-                var n = Ui.Label(row.transform, "Name", Ui.Spaced(c.Name.ToUpperInvariant(), 1), Theme.Display, 22, Win.Ivory, TextAnchor.LowerLeft);
-                n.rectTransform.Place(new Vector2(0, 0.5f), new Vector2(1, 0.5f), new Vector2(0, 0), new Vector2(104, 0), new Vector2(-150, 30));
-                var t = Ui.Label(row.transform, "Tag", c.Tag, Theme.Name, 17, Win.Muted, TextAnchor.UpperLeft);
-                t.rectTransform.Place(new Vector2(0, 0.5f), new Vector2(1, 0.5f), new Vector2(0, 1), new Vector2(104, -4), new Vector2(-150, 24));
-                if (sel) Win.Check(row.transform, -16, -42, 26);
+                em.rectTransform.Fill(4, 4, 4, 4);
+                var n = Ui.Label(row.transform, "Name", Ui.Spaced(c.Name.ToUpperInvariant(), 1), Theme.Display, 21, Win.Ivory, TextAnchor.LowerLeft);
+                n.rectTransform.Place(new Vector2(0, 0.5f), new Vector2(1, 0.5f), new Vector2(0, 0), new Vector2(96, 1), new Vector2(-160, 28));
+                var t = Ui.Label(row.transform, "Tag", c.Tag, Theme.Name, 18, Theme.Hex("#cdb994"), TextAnchor.UpperLeft);
+                t.rectTransform.Place(new Vector2(0, 0.5f), new Vector2(1, 0.5f), new Vector2(0, 1), new Vector2(96, -3), new Vector2(-160, 24));
+                if (sel) Win.Check(row.transform, -18, -(RowH - 26) / 2, 26);
             }
         }
 
@@ -466,12 +472,12 @@ namespace ChessCiv.App
                 int idx = i;
                 bool sel = i == selected;
                 var b = Win.Choice(parent, labels[i], sel, () => pick(idx));
-                b.GetComponent<RectTransform>().At(x + i * (bw + 12), -58, bw, 112, 0, 1);
+                b.GetComponent<RectTransform>().At(x + i * (bw + 12), -54, bw, 100, 0, 1);
                 var l = Ui.Label(b.transform, "Label", Ui.Spaced(labels[i].ToUpperInvariant(), 1), Theme.Display, 22, Win.Ivory, TextAnchor.MiddleCenter);
                 l.rectTransform.At(0, subs[i].Length > 0 ? 14 : 0, bw - 16, 32);
                 if (subs[i].Length > 0)
                 {
-                    var s = Ui.Label(b.transform, "Sub", subs[i], Theme.Name, 17, Win.Muted, TextAnchor.MiddleCenter);
+                    var s = Ui.Label(b.transform, "Sub", subs[i], Theme.Name, 17, Theme.Hex("#cdb994"), TextAnchor.MiddleCenter);
                     s.rectTransform.At(0, -20, bw - 16, 24);
                 }
             }

@@ -257,9 +257,12 @@ try {
     const cols = new Set(firstPanel.map((r) => Math.round(r.left))).size;
     const rows = new Set(firstPanel.map((r) => Math.round(r.top))).size;
     const clipped = [...document.querySelectorAll('.civ-name, .civ-tag, .army-head h3, .seg-title')].filter((e) => e.scrollWidth > e.clientWidth + 1).length;
-    return { minW: Math.round(Math.min(...cards.map((r) => r.width))), cols, rows, clipped };
+    const secondPanel = [...document.querySelectorAll('.army')[1].querySelectorAll('.civ-card')].map((c) => c.getBoundingClientRect());
+    const aligned = firstPanel.every((r, i) => Math.abs(r.top - secondPanel[i].top) < 1 && Math.abs(r.height - secondPanel[i].height) < 1);
+    const order = [...document.querySelectorAll('.army')].map((a) => [...a.querySelectorAll('.civ-card')].map((c) => c.dataset.civ).join(','));
+    return { minW: Math.round(Math.min(...cards.map((r) => r.width))), cols, rows, clipped, aligned, h: Math.round(firstPanel[0].height), order };
   });
-  check('setup: civilizations in a 2×2 grid per army (no collapse, no clipped text)', setupLayout.minW >= 180 && setupLayout.cols === 2 && setupLayout.rows === 2 && setupLayout.clipped === 0, JSON.stringify(setupLayout));
+  check('setup: one column of four civilizations per army, both sides aligned (no clipped text)', setupLayout.minW >= 180 && setupLayout.cols === 1 && setupLayout.rows === 4 && setupLayout.clipped === 0 && setupLayout.aligned && setupLayout.order.every((o) => o === 'turkish,japanese,egyptian,roman'), JSON.stringify(setupLayout));
   check('setup: side and difficulty share one panel, separated by a divider', (await page.locator('.setup-options > .option-group').count()) === 2 && (await page.locator('.setup-options > .option-divider').count()) === 1);
   check('selected civ is highlighted', await page.locator('.civ-card.selected[data-group="playerCiv"][data-civ="egyptian"]').isVisible());
   await page.waitForTimeout(900);
