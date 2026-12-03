@@ -1,7 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import { ProfileStore, defaultProfile, normalize, winRate, cleanUsername } from '../../src/profile/ProfileStore';
 import { levelFromXp, levelProgress, matchXp, xpForLevel } from '../../src/profile/progression';
-import { avatarsFor, AVATARS, BACKGROUNDS, backgroundsFor, backgroundForCiv } from '../../src/profile/catalog';
+import { avatarsFor, AVATARS, BACKGROUNDS, BOARDS, backgroundsFor, backgroundForCiv, boardsFor, boardForCiv } from '../../src/profile/catalog';
+import { BOARD_ART } from '../../src/profile/boardArt';
 
 class MemoryStorage implements Storage {
   private m = new Map<string, string>();
@@ -163,5 +164,27 @@ describe('civilization halls', () => {
   it('switching civilization keeps a shared hall and swaps an own hall', () => {
     expect(backgroundForCiv('turkish', 'celestial-hall')).toEqual({ backgroundId: 'celestial-hall', changed: false });
     expect(backgroundForCiv('japanese', 'steppe-dawn')).toEqual({ backgroundId: 'sakura-garden', changed: true });
+  });
+});
+
+describe('civilization boards', () => {
+  const civs = ['turkish', 'japanese', 'roman', 'egyptian'] as const;
+  it('each civilization has two painted boards with slice data; one board is shared', () => {
+    for (const c of civs) {
+      const own = BOARDS.filter((b) => b.civ === c);
+      expect(own).toHaveLength(2);
+      for (const b of own) expect(BOARD_ART[b.id]?.slice).toHaveLength(4);
+    }
+    expect(BOARDS.filter((b) => !b.civ).map((b) => b.id)).toEqual(['marble-walnut']);
+  });
+  it('a civilization is offered only its own boards and the shared one', () => {
+    for (const c of civs) expect(boardsFor(c).every((b) => !b.civ || b.civ === c)).toBe(true);
+  });
+  it("normalize and civ changes never keep another civilization's board", () => {
+    const p = { ...defaultProfile(), civ: 'roman' as const, boardId: 'roman-mosaic' };
+    expect(normalize(p).boardId).toBe('roman-mosaic');
+    expect(normalize({ ...p, civ: 'japanese' }).boardId).toBe('japanese-washi');
+    expect(boardForCiv('egyptian', 'marble-walnut')).toEqual({ boardId: 'marble-walnut', changed: false });
+    expect(boardForCiv('egyptian', 'turkish-walnut')).toEqual({ boardId: 'egyptian-malachite', changed: true });
   });
 });

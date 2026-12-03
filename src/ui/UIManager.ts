@@ -21,7 +21,8 @@ import { ProfileView, type ProfileTab } from './ProfileView';
 import { SetupView } from './SetupView';
 import { AppearanceEditor } from './AppearanceEditor';
 import { profiles, cleanUsername, type MatchSummary } from '../profile/ProfileStore';
-import { AVATARS, BOARDS, TITLES, findById } from '../profile/catalog';
+import { AVATARS, TITLES, findById } from '../profile/catalog';
+import { boardLook } from '../profile/boardLook';
 import { levelProgress } from '../profile/progression';
 import { rankInsignia } from './ranks';
 import { pieceAsset, pieceBust, preloadPieceSets, ROLE } from '../board/pieceArt';
@@ -99,8 +100,7 @@ export class UIManager {
       this.setup.playerCiv = p.civ;
       if (this.setup.aiCiv === p.civ) this.setup.aiCiv = civilizations.all().find((c) => c.id !== p.civ)!.id;
     }
-    const board = findById(BOARDS, p.boardId) ?? BOARDS[0];
-    BOARDS.forEach((b) => this.board.root.classList.toggle(b.className, b.id === board.id));
+    this.board.setLook(boardLook(p.boardId));
   }
 
   private openProfile(tab: ProfileTab = 'overview'): void {

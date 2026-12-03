@@ -1830,3 +1830,22 @@ body[data-screen="game"] .hall-img { filter: blur(4px) saturate(0.85); transform
 .vc-en { font: 500 var(--fs-sm)/1.2 var(--f-body); color: var(--silver-200); }
 @keyframes vc-in { 0% { opacity: 0; transform: scale(0.85); } 10% { opacity: 1; transform: scale(1.04); } 18% { transform: none; } 80% { opacity: 1; } 100% { opacity: 0; transform: translateY(-8px); } }
 @media (prefers-reduced-motion: reduce) { .voice-callout { animation: vc-fade 2.6s linear both; } @keyframes vc-fade { 0%, 85% { opacity: 1; } 100% { opacity: 0; } } }
+
+/* v10 – painted civilization boards: one image gives frame and squares.
+   border-image maps the painting's frame onto the frame padding and its grid onto the board;
+   the emblem is drawn separately so it keeps its proportions at any frame thickness. */
+.board-frame.has-art { background: none; box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45); border-radius: 2px; }
+.board-frame.has-art::before { content: ''; position: absolute; inset: 0; box-sizing: border-box; pointer-events: none;
+  border: var(--frame-pad) solid transparent; border-image-source: var(--board-art); border-image-slice: var(--board-slice) fill; border-image-width: var(--frame-pad); border-image-repeat: stretch; }
+.board-frame.has-art .board { box-shadow: none; }
+.board-frame.has-art .square.light, .board-frame.has-art .square.dark { background: none; }
+.board-frame.has-art .squares::after { display: none; }                 /* the painting has its own texture */
+.board-frame.has-art::after { inset: auto 0 0; height: var(--frame-pad); opacity: 1;   /* emblem replaces the corner emblems */
+  background: var(--board-emblem) center 55% / auto calc(var(--frame-pad) * 0.62) no-repeat; }
+.board-frame.has-art .coords { color: var(--coord-ink, #e3d5bf); }
+/* keep the centre file letters clear of the emblem */
+.board-frame.has-art .coords-files span:nth-child(4) { text-align: left; padding-left: 12%; }
+.board-frame.has-art .coords-files span:nth-child(5) { text-align: right; padding-right: 12%; }
+.ap-grid.square .ap-thumb { aspect-ratio: 1; }
+.board-swatch { display: block; padding: 9%; border-radius: 4px; background: linear-gradient(135deg, #4a3223, #36251a 55%, #432c1f); }
+.board-swatch::before { content: ''; display: block; width: 100%; height: 100%; background: repeating-conic-gradient(#e7dcc5 0 25%, #4a4f57 0 50%) 0 0 / 25% 25%; }

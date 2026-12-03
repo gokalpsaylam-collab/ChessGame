@@ -142,6 +142,18 @@ try {
   await page.waitForTimeout(400);
   await page.screenshot({ path: `${OUT}/08g-civ-showcase.png` });
 
+  // ── civilization boards (Japan): own boards first, applied as a painted board ──
+  await page.click('[data-act="appearance"]');
+  await page.click('[data-cat="board"]');
+  const jpBoards = await page.evaluate(() => [...document.querySelectorAll('.ap-card[data-board]')].map((b) => b.dataset.board));
+  check('Japan is offered its own 2 boards and the shared one (no other civilization\'s boards)', JSON.stringify(jpBoards) === '["japanese-washi","japanese-indigo","marble-walnut"]', JSON.stringify(jpBoards));
+  await page.click('.ap-card[data-board="japanese-indigo"]');
+  const boardArt = await page.evaluate(() => { const f = document.querySelector('.ap-stage .board-frame'); return { art: f.classList.contains('has-art'), img: getComputedStyle(f, '::before').borderImageSource, sq: getComputedStyle(document.querySelector('.ap-stage .square.dark')).backgroundImage }; });
+  check('choosing Indigo Sun draws the painted board (frame + squares from the image)', boardArt.art && /japanese-indigo\.webp/.test(boardArt.img) && boardArt.sq === 'none', JSON.stringify(boardArt));
+  await page.click('[data-act="save"]');
+  await page.waitForSelector('.toast');
+  await page.click('[data-act="close"]');
+  await page.waitForSelector('.screen-profile');
   // ── Appearance editor: draft, save, cancel, locked rewards ──
   await page.click('[data-act="appearance"]');
   await page.waitForSelector('.appearance');
@@ -166,7 +178,8 @@ try {
   await page.click('[data-act="save"]');
   await page.waitForTimeout(300);
   const romeHall = await page.evaluate(() => JSON.parse(localStorage.getItem('chess-civilizations.profile.v1')).backgroundId);
-  check('changing civilization replaces its own hall with the new civilization\'s hall and says so', romeHall === 'forum-night' && /Forum by Moonlight/.test(swapNote), `${romeHall} "${swapNote}"`);
+  const romeBoard = await page.evaluate(() => JSON.parse(localStorage.getItem('chess-civilizations.profile.v1')).boardId);
+  check('changing civilization replaces its own hall and board with the new civilization\'s and says so', romeHall === 'forum-night' && romeBoard === 'roman-mosaic' && /Forum by Moonlight/.test(swapNote) && /Forum Mosaic/.test(swapNote), `${romeHall} ${romeBoard} "${swapNote}"`);
   await page.click('[data-act="appearance"]');
   await page.click('[data-cat="hall"]');
   const romeList = await page.evaluate(() => [...document.querySelectorAll('.ap-card[data-bg]')].map((b) => b.dataset.bg));

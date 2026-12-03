@@ -58,10 +58,47 @@ export interface BoardDef {
   description: string;
   /** CSS class applied to the board frame. */
   className: string;
+  /** Civilization this board belongs to (only selectable while playing it). Shared when absent. */
+  civ?: CivilizationId;
+  /** Painted board: frame + squares (border-image), chooser thumbnail and the frame emblem. */
+  image?: string;
+  thumb?: string;
+  emblem?: string;
 }
+const civBoard = (id: string, civ: CivilizationId, name: string, description: string): BoardDef => ({
+  id,
+  civ,
+  name,
+  description,
+  className: 'board-art',
+  image: `${BASE}boards/${id}.webp`,
+  thumb: `${BASE}boards/${id}-thumb.webp`,
+  emblem: `${BASE}boards/${id}-emblem.webp`,
+});
+/** The shared board first, then two boards per civilization (only for that civilization). */
 export const BOARDS: BoardDef[] = [
   { id: 'marble-walnut', name: 'Marble & Walnut', description: 'Veined marble squares in a walnut frame.', className: 'board-marble-walnut' },
+  civBoard('turkish-walnut', 'turkish', 'Walnut & Crimson', 'Crimson and ivory squares in a dark walnut frame, the grey wolf below.'),
+  civBoard('turkish-crimson', 'turkish', 'Crimson Felt', 'Deep red felt with gold lines and the wolf emblem.'),
+  civBoard('japanese-washi', 'japanese', 'Washi & Indigo', 'Indigo-stained wood on washi paper, framed in red lacquer.'),
+  civBoard('japanese-indigo', 'japanese', 'Indigo Sun', 'Navy squares under the rising sun over the waves.'),
+  civBoard('roman-mosaic', 'roman', 'Forum Mosaic', 'Black and ivory tesserae set in travertine, with a laurel sprig.'),
+  civBoard('roman-obsidian', 'roman', 'Obsidian & Marble', 'White marble and black stone beneath the silver eagle.'),
+  civBoard('egyptian-malachite', 'egyptian', 'Malachite', 'Deep green and papyrus squares with the Eye of Horus in gold.'),
+  civBoard('egyptian-sand', 'egyptian', 'Desert Sand', 'Teal faience on sandstone, the Eye of Horus below.'),
 ];
+
+/** Boards a civilization may use: the shared one and its own. */
+export function boardsFor(civ: CivilizationId): BoardDef[] {
+  return BOARDS.filter((b) => !b.civ || b.civ === civ);
+}
+
+/** Board to use after a civilization change: keep a shared or matching board, else the new civilization's first. */
+export function boardForCiv(civ: CivilizationId, current: string): { boardId: string; changed: boolean } {
+  const b = findById(BOARDS, current);
+  if (b && (!b.civ || b.civ === civ)) return { boardId: current, changed: false };
+  return { boardId: (BOARDS.find((x) => x.civ === civ) ?? BOARDS[0]).id, changed: true };
+}
 
 /* ── backgrounds for the throne hall ── */
 export interface BackgroundDef {

@@ -9,6 +9,7 @@ import { ChessEngine } from '../core/ChessEngine';
 import { BoardController } from '../board/BoardController';
 import { civilizations, type CivilizationId } from '../civ/CivilizationManager';
 import { BOARDS, BACKGROUNDS, TITLES, findById } from '../profile/catalog';
+import { boardLook } from '../profile/boardLook';
 import { levelProgress } from '../profile/progression';
 import { cleanUsername, type Profile } from '../profile/ProfileStore';
 import { t } from '../i18n/i18n';
@@ -54,7 +55,7 @@ export class MatchPreview {
     this.board.pieces.setCivResolver((c: Color) => (c === 'w' ? look.white : look.black));
     if (!prev || prev.white !== look.white || prev.black !== look.black) this.board.pieces.render(showcasePieces());
     const board = findById(BOARDS, look.boardId) ?? BOARDS[0];
-    BOARDS.forEach((b) => this.board.root.classList.toggle(b.className, b.id === board.id));
+    this.board.setLook(boardLook(board.id));
     const bg = look.backgroundId ? findById(BACKGROUNDS, look.backgroundId) : undefined;
     this.el.classList.toggle('has-hall', !!bg);
     this.el.style.backgroundImage = bg ? `url("${new URL(bg.preview, document.baseURI).href}")` : '';

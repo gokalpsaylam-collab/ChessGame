@@ -9,7 +9,7 @@
 import { civilizations } from '../civ/CivilizationManager';
 import { t } from '../i18n/i18n';
 import { profiles, normalize, type Profile, type ProfileStore } from '../profile/ProfileStore';
-import { BOARDS, BACKGROUNDS, FRAMES, TITLES, backgroundsFor, pieceSetsFor, findById } from '../profile/catalog';
+import { BOARDS, BACKGROUNDS, FRAMES, TITLES, backgroundsFor, boardsFor, pieceSetsFor, findById } from '../profile/catalog';
 import { levelProgress } from '../profile/progression';
 import { h, esc, btn, iconBtn, icon, identity } from './kit';
 import { rankInsignia } from './ranks';
@@ -137,8 +137,14 @@ export class AppearanceEditor {
   }
 
   private boardHTML(): string {
-    if (BOARDS.length <= 1) return this.single(t('appearance.board'), BOARDS[0].name, BOARDS[0].description);
-    return this.cards(BOARDS.map((b) => ({ id: b.id, name: b.name, desc: b.description, attr: 'data-board', selected: b.id === this.draft.boardId, inUse: b.id === this.store.get().boardId })));
+    const civ = t(civilizations.get(this.draft.civ).nameKey);
+    const card = (b: (typeof BOARDS)[number]) => ({ id: b.id, name: b.name, desc: b.description, img: b.thumb, media: b.thumb ? undefined : '<span class="ap-thumb board-swatch" aria-hidden="true"></span>', attr: 'data-board', selected: b.id === this.draft.boardId, inUse: b.id === this.store.get().boardId });
+    const own = boardsFor(this.draft.civ).filter((b) => b.civ);
+    const shared = BOARDS.filter((b) => !b.civ);
+    return `
+      <h3 class="ap-sub">${esc(t('appearance.boardsOf', { civ }))}</h3>${this.cards(own.map(card), 'small square')}
+      <h3 class="ap-sub">${esc(t('appearance.boardsShared'))}</h3>${this.cards(shared.map(card), 'small square')}
+      <p class="muted ap-note">${esc(t('appearance.boardsNote'))}</p>`;
   }
 
   /** The civilization's own halls first, then the shared ones; other civilizations' halls are not offered. */

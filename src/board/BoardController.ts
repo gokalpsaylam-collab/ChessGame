@@ -212,6 +212,27 @@ export class BoardController {
     board.style.backgroundImage = img ? `url("${img}")` : '';
   }
 
+  /**
+   * Board look from the catalog: a painted board (frame + squares from one image, drawn
+   * with border-image so the frame fits any frame thickness, emblem on its own layer)
+   * or the plain CSS board.
+   */
+  setLook(look: { className: string; image?: string; emblem?: string; slice?: [number, number, number, number]; ink?: string }): void {
+    const root = this.root;
+    root.className = root.className
+      .split(' ')
+      .filter((c) => !c.startsWith('board-') || c === 'board-frame')
+      .join(' ');
+    root.classList.add(look.className);
+    root.classList.toggle('has-art', !!look.image);
+    const abs = (u?: string) => (u ? `url("${new URL(u, document.baseURI).href}")` : 'none');
+    root.style.setProperty('--board-art', abs(look.image));
+    root.style.setProperty('--board-emblem', abs(look.emblem));
+    root.style.setProperty('--board-slice', look.slice ? look.slice.join(' ') : '0');
+    if (look.ink) root.style.setProperty('--coord-ink', look.ink);
+    else root.style.removeProperty('--coord-ink');
+  }
+
   setShowLegalMoves(v: boolean): void {
     this.showLegal = v;
     if (this.selected) this.select(this.selected);
