@@ -292,8 +292,9 @@ namespace ChessCiv.App
             {
                 var check = Image(bg.transform, "Check", Theme.Gold, Theme.Circle);
                 check.rectTransform.At(-10, -10, 22, 22, 1, 1);
-                var tick = Label(check.transform, "Tick", "✓", Theme.BodyBold, 15, Theme.Hex("#241a06"), TextAnchor.MiddleCenter);
-                tick.rectTransform.Fill();
+                var tick = Picture(check.transform, "Tick", Theme.Icon("check"));
+                tick.color = Theme.Hex("#241a06");
+                tick.rectTransform.Fill(4, 4, 4, 4);
             }
             return b;
         }

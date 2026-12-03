@@ -1,0 +1,308 @@
+// Window kit – the framed "player space" look shared by every menu screen (profile, appearance,
+// settings, battle setup, first steps, dialogs), the same design as the web game:
+//   app bar      brand · section · main-menu link
+//   window       brown panel texture, engraved head (gold kicker + title + optional aside)
+//   plates       carved stone buttons and brushed-gold buttons (9-sliced from the menu artwork)
+//   wells        stone trays that hold plates
+//   foot bar     stone strip with a gold edge and a diamond: status on the left, actions on the right
+// All sizes are in the 1920×1080 reference canvas.
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.Events;
+using UnityEngine.UI;
+using ChessCiv.Core;
+
+namespace ChessCiv.App
+{
+    public static class Win
+    {
+        public static readonly Color Page = Theme.Hex("#17110d", 0.9f);
+        public static readonly Color WinBg = Theme.Hex("#2c241e");
+        public static readonly Color Line = Theme.Hex("#4a3a2c");
+        public static readonly Color LineSoft = Theme.Hex("#967654", 0.28f);
+        public static readonly Color Gold = Theme.Hex("#c99a4e");
+        public static readonly Color GoldHi = Theme.Hex("#e3c287");
+        public static readonly Color Ivory = Theme.Hex("#efe4cf");
+        public static readonly Color Text = Theme.Hex("#d8cab2");
+        public static readonly Color Muted = Theme.Hex("#a3927b");
+        public static readonly Color WellTint = Theme.Hex("#36313a");
+        public static readonly Color Ink = Theme.Hex("#2f1f0b");
+
+        public const float BarH = 92, HeadH = 132, FootH = 104, Bottom = 54;
+
+        static readonly Dictionary<string, Sprite> sliced = new Dictionary<string, Sprite>();
+
+        /// <summary>A texture from Resources/Art as a 9-slice sprite with an even border (pixels).</summary>
+        static Sprite Sliced(string path, int border)
+        {
+            if (sliced.TryGetValue(path, out var s) && s != null) return s;
+            var tex = Resources.Load<Texture2D>("Art/" + path);
+            if (tex == null) { Debug.LogWarning("[Chess Civilizations] missing art: " + path); return Theme.Rounded; }
+            s = Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0.5f, 0.5f), 100f, 0, SpriteMeshType.FullRect, new Vector4(border, border, border, border));
+            sliced[path] = s;
+            return s;
+        }
+
+        public static Sprite PlateDark => Sliced("Ui/plate-dark-ui", 16);
+        public static Sprite PlateGold => Sliced("Ui/plate-gold-ui", 16);
+        public static Sprite StoneTile => Theme.Art("Ui/stone-tile");
+        public static Sprite PanelTile => Theme.Art("Ui/panel-tile");
+
+        /// <summary>A tiled texture fill (stone or brown panel) with an optional tint.</summary>
+        public static Image Tiled(Transform parent, string name, Sprite tile, Color tint, bool raycast = false)
+        {
+            var img = Ui.Image(parent, name, tint, tile, raycast);
+            img.type = Image.Type.Tiled;
+            img.pixelsPerUnitMultiplier = 1.4f;
+            return img;
+        }
+
+        static void Edge(Transform parent, string name, Color c, float y, float h, bool top)
+        {
+            var e = Ui.Image(parent, name, c);
+            e.rectTransform.Place(new Vector2(0, top ? 1 : 0), new Vector2(1, top ? 1 : 0), new Vector2(0.5f, top ? 1 : 0), new Vector2(0, y), new Vector2(0, h));
+        }
+
+        public class Frame
+        {
+            public RectTransform Window, Head, Body, Foot, Aside;
+        }
+
+        /// <summary>Page shade, app bar, window with head, body and (optionally) a foot bar.</summary>
+        public static Frame Build(Transform root, string section, string kicker, string title, UnityAction home, float width = 1680, bool foot = true, string tagline = "One identity. A world of civilizations.", float headH = HeadH)
+        {
+            var page = Ui.Image(root, "Page", Page, null, true);
+            page.rectTransform.Fill();
+
+            // app bar
+            var bar = Ui.Rect("AppBar", root);
+            bar.Place(new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0.5f, 1), Vector2.zero, new Vector2(width, BarH));
+            var brand = Link(bar, "Brand", "CHESS   CIVILIZATIONS", 24, GoldHi, home, true);
+            brand.GetComponent<RectTransform>().At(0, 0, 460, 50, 0, 0.5f);
+            var crown = Ui.Picture(brand.transform, "Crown", Theme.Art("Ui/crown"));
+            crown.rectTransform.At(-18, 0, 22, 30, 0, 0.5f);
+            var sec = Ui.Label(bar, "Section", Ui.Spaced(section.ToUpperInvariant(), 1), Theme.Display, 15, Muted, TextAnchor.MiddleCenter);
+            sec.rectTransform.At(0, 0, 600, 30);
+            if (home != null)
+            {
+                var back = Link(bar, "Home", "‹   M A I N   M E N U", 15, Muted, home, false);
+                back.GetComponent<RectTransform>().At(0, 0, 260, 40, 1, 0.5f);
+                ((Text)back.targetGraphic).alignment = TextAnchor.MiddleRight;
+            }
+
+            var f = new Frame();
+            var win = Ui.Image(root, "Window", WinBg, null, true);
+            f.Window = win.rectTransform;
+            float bottom = tagline != null ? Bottom : 24;
+            f.Window.Place(new Vector2(0.5f, 0), new Vector2(0.5f, 1), new Vector2(0.5f, 0.5f), new Vector2(0, (bottom - BarH) / 2), new Vector2(width, -(BarH + bottom)));
+            var tex = Tiled(f.Window, "Texture", PanelTile, new Color(1, 1, 1, 0.55f));
+            tex.rectTransform.Fill();
+            var glow = Ui.Image(f.Window, "Glow", Color.white, Theme.Gradient(true, 0, Theme.Hex("#463a2f", 0.55f), Theme.Hex("#1e1814", 0.2f), new Color(0, 0, 0, 0)));
+            glow.rectTransform.Fill();
+            var rim = win.gameObject.AddComponent<Outline>();
+            rim.effectColor = Theme.Hex("#55432f"); rim.effectDistance = new Vector2(1.5f, -1.5f);
+            var drop = win.gameObject.AddComponent<Shadow>();
+            drop.effectColor = new Color(0, 0, 0, 0.55f); drop.effectDistance = new Vector2(0, -14);
+
+            // head
+            f.Head = Ui.Rect("Head", f.Window);
+            f.Head.Place(new Vector2(0, 1), new Vector2(1, 1), new Vector2(0.5f, 1), Vector2.zero, new Vector2(0, headH));
+            var headShade = Ui.Image(f.Head, "Shade", Theme.Hex("#463a2f", 0.35f));
+            headShade.rectTransform.Fill();
+            Edge(f.Head, "Rule", Line, 0, 1.5f, false);
+            var k = Ui.Label(f.Head, "Kicker", Ui.Spaced(kicker.ToUpperInvariant(), 1), Theme.BodyBold, 16, Gold, TextAnchor.MiddleLeft);
+            k.rectTransform.Place(new Vector2(0, 0.5f), new Vector2(0.6f, 0.5f), new Vector2(0, 0.5f), new Vector2(52, 30), new Vector2(-52, 26));
+            var tt = Ui.Label(f.Head, "Title", Ui.Spaced(title.ToUpperInvariant(), 1), Theme.Display, 50, Ivory, TextAnchor.MiddleLeft);
+            tt.rectTransform.Place(new Vector2(0, 0.5f), new Vector2(0.7f, 0.5f), new Vector2(0, 0.5f), new Vector2(50, -14), new Vector2(-50, 62));
+            var ts = tt.gameObject.AddComponent<Shadow>();
+            ts.effectColor = new Color(0, 0, 0, 0.5f); ts.effectDistance = new Vector2(0, -2);
+            f.Aside = Ui.Rect("Aside", f.Head);
+            f.Aside.Place(new Vector2(1, 0.5f), new Vector2(1, 0.5f), new Vector2(1, 0.5f), new Vector2(-48, 0), new Vector2(720, headH - 30));
+
+            // foot
+            float footH = foot ? FootH : 0;
+            if (foot)
+            {
+                f.Foot = Tiled(f.Window, "Foot", StoneTile, Theme.Hex("#8a8290")).rectTransform;
+                f.Foot.Place(new Vector2(0, 0), new Vector2(1, 0), new Vector2(0.5f, 0), Vector2.zero, new Vector2(0, footH));
+                var line = Ui.Image(f.Foot, "GoldEdge", Color.white, Theme.Gradient(false, 0, new Color(0.49f, 0.36f, 0.15f, 0), Theme.Hex("#7c5d26"), Theme.Hex("#d8b46c"), Theme.Hex("#7c5d26"), new Color(0.49f, 0.36f, 0.15f, 0)));
+                line.rectTransform.Place(new Vector2(0, 1), new Vector2(1, 1), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(0, 3));
+                var gem = Ui.Image(f.Foot, "Gem", GoldHi);
+                gem.rectTransform.Place(new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(13, 13));
+                gem.rectTransform.localRotation = Quaternion.Euler(0, 0, 45);
+            }
+
+            f.Body = Ui.Rect("Body", f.Window);
+            f.Body.Place(Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), new Vector2(0, (footH - headH) / 2), new Vector2(0, -(headH + footH)));
+
+            if (tagline != null)
+            {
+                var tg = Ui.Label(root, "Tagline", tagline, Theme.Name, 20, Muted, TextAnchor.MiddleCenter, FontStyle.Italic);
+                tg.rectTransform.At(0, 26, 900, 30, 0.5f, 0);
+            }
+            return f;
+        }
+
+        /// <summary>Text-only link (app bar).</summary>
+        static Button Link(Transform parent, string name, string label, int size, Color color, UnityAction onClick, bool display)
+        {
+            var t = Ui.Label(parent, name, label, display ? Theme.Display : Theme.BodyBold, size, color, TextAnchor.MiddleLeft);
+            t.raycastTarget = true;
+            var b = t.gameObject.AddComponent<Button>();
+            b.targetGraphic = t;
+            var c = b.colors; c.highlightedColor = new Color(1.25f, 1.2f, 1.1f, 1); c.colorMultiplier = 1.3f; b.colors = c;
+            if (onClick != null) b.onClick.AddListener(() => { Sfx.Play(SoundName.Select); onClick(); });
+            return b;
+        }
+
+        /// <summary>Carved stone plate or brushed-gold plate with spaced capitals.</summary>
+        public static Button Plate(Transform parent, string name, string label, bool gold, UnityAction onClick, int size = 18, string icon = null)
+        {
+            var img = Ui.Image(parent, name, Color.white, gold ? PlateGold : PlateDark, true);
+            img.type = Image.Type.Sliced;
+            var b = img.gameObject.AddComponent<Button>();
+            var c = b.colors;
+            c.normalColor = Color.white; c.highlightedColor = new Color(1.14f, 1.12f, 1.08f, 1); c.pressedColor = new Color(0.86f, 0.84f, 0.8f, 1);
+            c.selectedColor = Color.white; c.disabledColor = new Color(0.62f, 0.6f, 0.58f, 0.8f); c.colorMultiplier = 1.2f; c.fadeDuration = 0.12f;
+            b.colors = c;
+            b.targetGraphic = img;
+            if (onClick != null) b.onClick.AddListener(() => { Sfx.Play(SoundName.Select); onClick(); });
+            var ink = gold ? Ink : Theme.Hex("#e8dfcf");
+            var t = Ui.Label(img.transform, "Label", Ui.Spaced(label.ToUpperInvariant(), 1), Theme.BodyBold, size, ink, TextAnchor.MiddleCenter);
+            t.rectTransform.Fill(14, 0, 14, 0);
+            var sh = t.gameObject.AddComponent<Shadow>();
+            sh.effectColor = gold ? new Color(1, 0.9f, 0.67f, 0.45f) : new Color(0, 0, 0, 0.8f);
+            sh.effectDistance = new Vector2(0, -1.2f);
+            if (icon != null)
+            {
+                float tw = t.preferredWidth, isz = size + 2;
+                var ic = Ui.Picture(img.transform, "Icon", Theme.Icon(icon));
+                ic.color = ink;
+                ic.rectTransform.At(-(tw + isz + 10) / 2 + isz / 2, 0, isz, isz);
+                t.rectTransform.Fill(14 + isz + 10, 0, 14, 0);
+            }
+            return b;
+        }
+
+        /// <summary>Stone tray that holds plates.</summary>
+        public static Image Well(Transform parent, string name)
+        {
+            var w = Tiled(parent, name, StoneTile, Theme.Hex("#8f8796"));
+            var o = w.gameObject.AddComponent<Outline>();
+            o.effectColor = new Color(0, 0, 0, 0.55f); o.effectDistance = new Vector2(1.5f, -1.5f);
+            var inner = Ui.Image(w.transform, "InnerShade", Color.white, Theme.Gradient(true, 0, new Color(0, 0, 0, 0.45f), new Color(0, 0, 0, 0), new Color(0, 0, 0, 0)));
+            inner.rectTransform.Fill();
+            return w;
+        }
+
+        /// <summary>Segmented toggle in a well; the active option is a gold plate.</summary>
+        public static void Toggle(Transform parent, string[] labels, int active, System.Action<int> pick, float plateW = 200, float plateH = 58)
+        {
+            var well = Well(parent, "Toggle");
+            float w = labels.Length * plateW + (labels.Length - 1) * 8 + 16;
+            well.rectTransform.At(0, 0, w, plateH + 16, 1, 0.5f);
+            for (int i = 0; i < labels.Length; i++)
+            {
+                int idx = i;
+                var p = Plate(well.transform, "Mode" + i, labels[i], i == active, () => pick(idx), 17);
+                p.GetComponent<RectTransform>().At(8 + i * (plateW + 8), 0, plateW, plateH, 0, 0.5f);
+            }
+        }
+
+        /// <summary>Kicker + title + optional note on the right; returns the y below it.</summary>
+        public static float SectionHead(Transform parent, string kicker, string title, string note, float y, float pad = 44)
+        {
+            if (!string.IsNullOrEmpty(kicker))
+            {
+                var k = Ui.Label(parent, "Kicker", Ui.Spaced(kicker.ToUpperInvariant(), 1), Theme.BodyBold, 15, Gold, TextAnchor.MiddleLeft);
+                k.rectTransform.Place(new Vector2(0, 1), new Vector2(1, 1), new Vector2(0, 1), new Vector2(pad, y), new Vector2(-2 * pad, 22));
+                y -= 26;
+            }
+            var t = Ui.Label(parent, "Heading", Ui.Spaced(title.ToUpperInvariant(), 1), Theme.Display, 34, Ivory, TextAnchor.MiddleLeft);
+            t.rectTransform.Place(new Vector2(0, 1), new Vector2(1, 1), new Vector2(0, 1), new Vector2(pad, y), new Vector2(-2 * pad, 44));
+            if (!string.IsNullOrEmpty(note))
+            {
+                var n = Ui.Label(parent, "Note", note, Theme.Name, 20, Theme.Hex("#cdbb9c"), TextAnchor.MiddleRight);
+                n.rectTransform.Place(new Vector2(0, 1), new Vector2(1, 1), new Vector2(1, 1), new Vector2(-pad, y - 8), new Vector2(-2 * pad, 32));
+            }
+            return y - 58;
+        }
+
+        /// <summary>Small spaced label (field captions).</summary>
+        public static Text Caption(Transform parent, string name, string text, float x, float y, float w, TextAnchor align = TextAnchor.MiddleLeft)
+        {
+            var l = Ui.Label(parent, name, Ui.Spaced(text.ToUpperInvariant(), 1), Theme.BodyBold, 14, Muted, align);
+            l.rectTransform.At(x, y, w, 22, 0, 1);
+            return l;
+        }
+
+        /// <summary>Status text in the foot bar (bold line + note).</summary>
+        public static void Status(Frame f, string title, string note, Color? titleColor = null)
+        {
+            var t = Ui.Label(f.Foot, "StatusTitle", title, Theme.Name, 22, titleColor ?? Ivory, TextAnchor.MiddleLeft, FontStyle.Bold);
+            t.rectTransform.At(40, 14, 900, 30, 0, 0.5f);
+            var n = Ui.Label(f.Foot, "StatusNote", note, Theme.Name, 18, Muted, TextAnchor.MiddleLeft);
+            n.rectTransform.At(40, -16, 900, 26, 0, 0.5f);
+        }
+
+        /// <summary>Foot-bar actions, right-aligned, in the given order (left to right).</summary>
+        public static List<Button> Actions(Frame f, params (string label, bool gold, UnityAction act)[] items)
+        {
+            var list = new List<Button>();
+            float x = -36;
+            for (int i = items.Length - 1; i >= 0; i--)
+            {
+                float w = items[i].gold ? 300 : 210;
+                var b = Plate(f.Foot, items[i].label, items[i].label, items[i].gold, items[i].act, 18);
+                b.GetComponent<RectTransform>().At(x - w / 2, 0, w, 64, 1, 0.5f);
+                x -= w + 16;
+                list.Insert(0, b);
+            }
+            return list;
+        }
+
+        /// <summary>A selectable card in the window palette: brown panel, gold edge when chosen.</summary>
+        public static Button Choice(Transform parent, string name, bool selected, UnityAction onClick)
+        {
+            var bg = Tiled(parent, name, PanelTile, selected ? Theme.Hex("#b08d63") : Theme.Hex("#7d6a5a"), true);
+            var o = bg.gameObject.AddComponent<Outline>();
+            o.effectColor = selected ? Gold : Theme.Hex("#967654", 0.4f);
+            o.effectDistance = selected ? new Vector2(2, -2) : new Vector2(1, -1);
+            if (selected)
+            {
+                var g = Ui.Image(bg.transform, "Glow", Color.white, Theme.Gradient(true, 0, Theme.Hex("#e3c287", 0.22f), Theme.Hex("#78542a", 0.1f)));
+                g.rectTransform.Fill();
+            }
+            var b = bg.gameObject.AddComponent<Button>();
+            b.targetGraphic = bg;
+            var c = b.colors; c.highlightedColor = new Color(1.15f, 1.12f, 1.08f, 1); c.colorMultiplier = 1.2f; b.colors = c;
+            if (onClick != null) b.onClick.AddListener(() => { Sfx.Play(SoundName.Select); onClick(); });
+            return b;
+        }
+
+        /// <summary>Small gold check badge in a corner.</summary>
+        public static void Check(Transform parent, float x = -12, float y = -12, float size = 24)
+        {
+            var c = Ui.Image(parent, "Check", GoldHi, Theme.Circle);
+            c.rectTransform.At(x, y, size, size, 1, 1);
+            var t = Ui.Picture(c.transform, "Tick", Theme.Icon("check"));
+            t.color = Ink;
+            t.rectTransform.Fill(size * 0.16f, size * 0.16f, size * 0.16f, size * 0.16f);
+        }
+
+        /// <summary>Dark text field (legacy InputField) in the window palette.</summary>
+        public static InputField Field(Transform parent, string name, string value, string placeholder, int limit = 18)
+        {
+            var bg = Ui.Image(parent, name, Theme.Hex("#0a0705", 0.6f), Theme.Rounded, true);
+            var o = bg.gameObject.AddComponent<Outline>();
+            o.effectColor = Line; o.effectDistance = new Vector2(1, -1);
+            var text = Ui.Label(bg.transform, "Text", "", Theme.Name, 28, Ivory, TextAnchor.MiddleLeft, FontStyle.Bold);
+            text.rectTransform.Fill(18, 0, 18, 0); text.supportRichText = false;
+            var ph = Ui.Label(bg.transform, "Placeholder", placeholder, Theme.Name, 24, Muted, TextAnchor.MiddleLeft, FontStyle.Italic);
+            ph.rectTransform.Fill(18, 0, 18, 0);
+            var input = bg.gameObject.AddComponent<InputField>();
+            input.textComponent = text; input.placeholder = ph; input.characterLimit = limit; input.text = value;
+            return input;
+        }
+    }
+}

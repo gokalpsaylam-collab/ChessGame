@@ -11,7 +11,7 @@ namespace ChessCiv.App
         // info top-left, player top-right, crown + title centred, and the designed stone band with its
         // carved Profile | PLAY | Settings plates along the bottom.
         static readonly Color Ivory = Theme.Hex("#f1e8d6"), Parchment = Theme.Hex("#e4d9c3"), Rule = Theme.Hex("#e4d9c3", 0.42f);
-        static readonly Dictionary<Civ, string> Born = new Dictionary<Civ, string>
+        internal static readonly Dictionary<Civ, string> Born = new Dictionary<Civ, string>
         {
             { Civ.Turkish, "Born of the Steppe." }, { Civ.Japanese, "Born of the Rising Sun." },
             { Civ.Egyptian, "Born of the Nile." }, { Civ.Roman, "Born of the Seven Hills." },
@@ -66,7 +66,7 @@ namespace ChessCiv.App
             var btn = change.gameObject.AddComponent<UnityEngine.UI.Button>();
             btn.targetGraphic = label;
             Hover(btn, Parchment, Theme.Hex("#e6c98d"));
-            btn.onClick.AddListener(() => { Sfx.Play(SoundName.Select); ProfileScreen.OpenOnCivilization = true; app.Show(ScreenId.Profile); });
+            btn.onClick.AddListener(() => { Sfx.Play(SoundName.Select); ProfileScreen.OpenOnAppearance = true; app.Show(ScreenId.Profile); });
         }
 
         // ───────── top right: player ─────────
@@ -234,6 +234,7 @@ namespace ChessCiv.App
     }
 
     /// <summary>First launch: choose a civilization, then a name and an avatar.</summary>
+    /// <summary>First steps: 1 Civilization → 2 Identity, in the window design.</summary>
     public class OnboardingScreen : ScreenBase
     {
         int step;
@@ -247,90 +248,113 @@ namespace ChessCiv.App
         void Paint()
         {
             Ui.Clear(root);
-            var shade = Ui.Image(root, "Shade", new Color(0.05f, 0.05f, 0.07f, 0.72f));
-            shade.rectTransform.Fill();
-            var eyebrow = Ui.Label(root, "Eyebrow", $"CREATE YOUR PROFILE  ·  STEP {step + 1} OF 2", Theme.BodyBold, 18, Theme.TextDim, TextAnchor.MiddleCenter);
-            eyebrow.rectTransform.At(0, -60, 900, 30, 0.5f, 1);
-            var title = Ui.Label(root, "Title", step == 0 ? "Choose your civilization" : "Create your identity", Theme.Display, 48, Theme.White, TextAnchor.MiddleCenter, FontStyle.Bold);
-            title.rectTransform.At(0, -110, 1200, 64, 0.5f, 1);
-            if (step == 0) CivStep(); else IdentityStep();
+            var f = Win.Build(root, "First steps", $"Create your profile  ·  Step {step + 1} of 2", step == 0 ? "Choose your civilization" : "Create your identity", null);
+            Stepper(f.Aside);
+            if (step == 0) CivStep(f); else IdentityStep(f);
         }
 
-        void CivStep()
+        void Stepper(RectTransform aside)
         {
-            var help = Ui.Label(root, "Help", "Civilizations change how your army looks – the rules stay the same. You can change this later.", Theme.Body, 21, Theme.TextDim, TextAnchor.MiddleCenter);
-            help.rectTransform.At(0, -170, 1200, 30, 0.5f, 1);
+            string[] names = { "Civilization", "Identity" };
+            for (int i = 0; i < 2; i++)
+            {
+                bool on = i == step, done = i < step;
+                float x = -250 + i * 250;
+                var dot = Ui.Image(aside, "Step" + i, on || done ? Win.GoldHi : Theme.Hex("#2a2330"), Theme.Circle);
+                dot.rectTransform.At(x - 90, 0, 30, 30, 1, 0.5f);
+                if (done) { var tk = Ui.Picture(dot.transform, "Tick", Theme.Icon("check")); tk.color = Win.Ink; tk.rectTransform.Fill(6, 6, 6, 6); }
+                else { var n = Ui.Label(dot.transform, "No", (i + 1).ToString(), Theme.BodyBold, 15, on ? Win.Ink : Win.Muted, TextAnchor.MiddleCenter); n.rectTransform.Fill(); }
+                var l = Ui.Label(aside, "StepName" + i, Ui.Spaced(names[i].ToUpperInvariant(), 1), Theme.BodyBold, 14, on ? Win.Ivory : Win.Muted, TextAnchor.MiddleLeft);
+                l.rectTransform.At(x + 40, 0, 170, 26, 1, 0.5f);
+            }
+            var line = Ui.Image(aside, "Line", Win.Line);
+            line.rectTransform.At(-268, 0, 40, 1.5f, 1, 0.5f);
+        }
+
+        void CivStep(Win.Frame f)
+        {
+            var help = Ui.Label(f.Body, "Help", "Civilizations change the look, never the rules. You can switch civilization later in your profile.", Theme.Name, 21, Theme.Hex("#cdbb9c"), TextAnchor.MiddleCenter);
+            help.rectTransform.At(0, -34, 1400, 30, 0.5f, 1);
+            float cw = (1680 - 88 - 60) / 4f;
             for (int i = 0; i < 4; i++)
             {
                 var c = Catalog.Civs[i];
                 var id = c.Id;
-                var card = Ui.Card(root, "Civ" + c.Key, Theme.Banner(id), c.Name, c.Tag, id == civ, () => { civ = id; avatar = 1; Paint(); });
-                card.GetComponent<RectTransform>().At(-435 + i * 290, 150, 260, 380);
+                bool sel = id == civ;
+                var card = Win.Choice(f.Body, "Civ" + c.Key, sel, () => { civ = id; avatar = 1; Paint(); });
+                card.GetComponent<RectTransform>().At(44 + i * (cw + 20), -70, cw, 286, 0, 1);
+                var flag = Ui.Picture(card.transform, "Banner", Theme.Banner(id));
+                flag.rectTransform.At(0, -14, 120, 190, 0.5f, 1);
+                var n = Ui.Label(card.transform, "Name", Ui.Spaced(c.Name.ToUpperInvariant(), 1), Theme.Display, 24, Win.Ivory, TextAnchor.MiddleCenter);
+                n.rectTransform.At(0, 52, cw - 20, 32, 0.5f, 0);
+                var tg = Ui.Label(card.transform, "Tag", c.Tag, Theme.Name, 17, Win.Muted, TextAnchor.MiddleCenter);
+                tg.rectTransform.At(0, 24, cw - 20, 24, 0.5f, 0);
+                if (sel) Win.Check(card.transform);
             }
             // the chosen civilization's real pieces
-            var row = Ui.Panel(root, "Pieces");
-            row.rectTransform.At(0, -170, 1000, 190);
-            var lbl = Ui.Label(row.transform, "Label", $"Your pieces – {Catalog.Get(civ).Name}", Theme.BodyBold, 18, Theme.TextDim, TextAnchor.MiddleLeft);
-            lbl.rectTransform.At(24, -24, 600, 26, 0, 1);
+            var well = Win.Well(f.Body, "Pieces");
+            well.rectTransform.At(44, -380, 1680 - 88, 210, 0, 1);
+            var def = Catalog.Get(civ);
+            var nm = Ui.Label(well.transform, "Civ", Ui.Spaced(def.Name.ToUpperInvariant(), 1), Theme.Display, 30, Win.Ivory, TextAnchor.MiddleLeft);
+            nm.rectTransform.At(30, -28, 400, 40, 0, 1);
+            var tag = Ui.Label(well.transform, "Tag", def.Tag + "  ·  " + MenuScreen.Born[civ], Theme.Name, 19, Theme.Hex("#cdbb9c"), TextAnchor.MiddleLeft);
+            tag.rectTransform.At(30, -66, 400, 26, 0, 1);
+            Win.Caption(well.transform, "PiecesLabel", "Your pieces", 30, -110, 300);
             var types = new[] { PieceType.King, PieceType.Queen, PieceType.Bishop, PieceType.Knight, PieceType.Rook, PieceType.Pawn };
             for (int i = 0; i < 6; i++)
                 for (int s = 0; s < 2; s++)
                 {
                     var side = s == 0 ? Side.White : Side.Black;
-                    var sq = Ui.Image(row.transform, $"Sq{i}{s}", (i + s) % 2 == 0 ? Theme.Hex("#e6e0d2") : Theme.Hex("#4a4f57"));
-                    sq.rectTransform.At(40 + i * 156 + s * 72, -18, 70, 70, 0, 0.5f);
+                    var sq = Ui.Image(well.transform, $"Sq{i}{s}", (i + s) % 2 == 0 ? Theme.Hex("#e6dcc6") : Theme.Hex("#4a3f36"));
+                    sq.rectTransform.At(470 + i * 176 + s * 82, 0, 80, 80, 0, 0.5f);
                     var pc = Ui.Picture(sq.transform, "P", Theme.Piece(civ, side, types[i]));
-                    pc.rectTransform.Fill();
+                    pc.rectTransform.Fill(2, 2, 2, 2);
                 }
-            var next = Ui.Button(root, "Continue", "Continue", Ui.ButtonKind.Primary, () => { step = 1; Paint(); }, 24);
-            next.GetComponent<RectTransform>().At(0, 60, 320, 64, 0.5f, 0);
+            Win.Status(f, "Create your profile", "Choose the army you will lead. You can change it later.");
+            Win.Actions(f, ("Continue", true, () => { step = 1; Paint(); }));
         }
 
-        void IdentityStep()
+        void IdentityStep(Win.Frame f)
         {
-            var nameLbl = Ui.Label(root, "NameLabel", "Your name", Theme.BodyBold, 20, Theme.TextDim, TextAnchor.MiddleLeft);
-            nameLbl.rectTransform.At(-550, -200, 500, 30, 0.5f, 1);
-            var fieldBg = Ui.Panel(root, "NameField", Theme.Hex("#121418", 0.95f));
-            fieldBg.rectTransform.At(-520, -260, 560, 64, 0.5f, 1);
-            var text = Ui.Label(fieldBg.transform, "Text", "", Theme.Name, 30, Theme.White, TextAnchor.MiddleLeft, FontStyle.Bold);
-            text.rectTransform.Fill(18, 0, 18, 0);
-            text.supportRichText = false;
-            var placeholder = Ui.Label(fieldBg.transform, "Placeholder", "Commander name", Theme.Body, 24, Theme.TextDim, TextAnchor.MiddleLeft);
-            placeholder.rectTransform.Fill(18, 0, 18, 0);
-            var input = fieldBg.gameObject.AddComponent<UnityEngine.UI.InputField>();
-            input.textComponent = text; input.placeholder = placeholder; input.characterLimit = 18; input.text = username;
-            input.onValueChanged.AddListener(v => username = v);
-            var msg = Ui.Label(root, "Msg", error.Length > 0 ? error : "2–18 characters. Shown on your profile and in matches.", Theme.Body, 17, error.Length > 0 ? Theme.Danger : Theme.TextDim, TextAnchor.MiddleLeft);
-            msg.rectTransform.At(-500, -332, 600, 26, 0.5f, 1);
+            Win.Caption(f.Body, "NameLabel", "Username", 44, -34, 400);
+            var input = Win.Field(f.Body, "NameField", username, "Commander name");
+            input.GetComponent<RectTransform>().At(44, -62, 620, 64, 0, 1);
+            var msg = Ui.Label(f.Body, "Msg", error.Length > 0 ? error : "2–18 characters. Shown on your profile and in matches.", Theme.Name, 17, error.Length > 0 ? Theme.Danger : Win.Muted, TextAnchor.MiddleLeft);
+            msg.rectTransform.At(44, -134, 700, 24, 0, 1);
 
-            var avLbl = Ui.Label(root, "AvatarLabel", "Avatar", Theme.BodyBold, 20, Theme.TextDim, TextAnchor.MiddleLeft);
-            avLbl.rectTransform.At(-550, -390, 500, 30, 0.5f, 1);
+            Win.Caption(f.Body, "AvatarLabel", "Avatar", 44, -184, 400);
             var c = Catalog.Get(civ);
             for (int i = 0; i <= 4; i++)
             {
                 int idx = i == 4 ? 0 : i + 1;
-                string label = idx == 0 ? "Civilization emblem" : c.AvatarNames[idx - 1];
-                var card = Ui.Card(root, "Avatar" + idx, Theme.Avatar(civ, idx), label, null, avatar == idx, () => { avatar = idx; Paint(); });
-                card.GetComponent<RectTransform>().At(-726 + i * 158, -440, 148, 190, 0.5f, 1);
+                bool sel = avatar == idx;
+                var card = Win.Choice(f.Body, "Avatar" + idx, sel, () => { avatar = idx; Paint(); });
+                card.GetComponent<RectTransform>().At(44 + i * 196, -214, 180, 230, 0, 1);
+                var pic = Ui.Picture(card.transform, "Art", Theme.Avatar(civ, idx));
+                pic.rectTransform.At(0, -14, 140, 140, 0.5f, 1);
+                var l = Ui.Label(card.transform, "Name", idx == 0 ? "Civilization emblem" : c.AvatarNames[idx - 1], Theme.Name, 17, Win.Ivory, TextAnchor.MiddleCenter);
+                l.rectTransform.At(0, 18, 168, 44, 0.5f, 0);
+                if (sel) Win.Check(card.transform);
             }
 
             // live preview card
-            var prev = Ui.Panel(root, "Preview");
-            prev.rectTransform.At(560, 30, 400, 420);
-            var pic = Ui.Picture(prev.transform, "Avatar", Theme.Avatar(civ, avatar));
-            pic.rectTransform.At(0, -40, 170, 170, 0.5f, 1);
-            var nm = Ui.Label(prev.transform, "Name", username.Length > 0 ? username : "Your name", Theme.Name, 34, Theme.White, TextAnchor.MiddleCenter, FontStyle.Bold);
-            nm.rectTransform.At(0, -240, 360, 46, 0.5f, 1);
-            input.onValueChanged.AddListener(v => nm.text = v.Length > 0 ? v : "Your name");
-            var cv = Ui.Label(prev.transform, "Civ", $"{c.Name} · {c.Tag}", Theme.Body, 19, Theme.TextDim, TextAnchor.MiddleCenter);
-            cv.rectTransform.At(0, -286, 360, 28, 0.5f, 1);
-            var later = Ui.Label(prev.transform, "Later", "You can change these later.", Theme.Body, 16, Theme.TextDim, TextAnchor.MiddleCenter);
-            later.rectTransform.At(0, 24, 360, 24, 0.5f, 0);
+            Win.Caption(f.Body, "PreviewLabel", "Preview", 1100, -34, 300);
+            var prev = Win.Well(f.Body, "Preview");
+            prev.rectTransform.At(1100, -62, 536, 382, 0, 1);
+            var frame = Ui.Image(prev.transform, "Frame", Color.white, Theme.Gradient(true, 8, Win.GoldHi, Theme.Hex("#8a6528"), Win.GoldHi));
+            frame.rectTransform.At(0, -30, 170, 170, 0.5f, 1);
+            var pic2 = Ui.Image(frame.transform, "Avatar", Color.white, Theme.Avatar(civ, avatar));
+            pic2.rectTransform.Fill(5, 5, 5, 5);
+            var nm = Ui.Label(prev.transform, "Name", username.Length > 0 ? username : "Your name", Theme.Name, 34, Win.Ivory, TextAnchor.MiddleCenter, FontStyle.Bold);
+            nm.rectTransform.At(0, -228, 480, 46, 0.5f, 1);
+            input.onValueChanged.AddListener(v => { username = v; nm.text = v.Length > 0 ? v : "Your name"; });
+            var cv = Ui.Label(prev.transform, "Civ", $"{c.Name}  ·  {c.Tag}", Theme.Name, 19, Win.Muted, TextAnchor.MiddleCenter);
+            cv.rectTransform.At(0, -274, 480, 28, 0.5f, 1);
+            var later = Ui.Label(prev.transform, "Later", "You can change your name, civilization and avatar later in your profile.", Theme.Name, 16, Win.Muted, TextAnchor.MiddleCenter);
+            later.rectTransform.At(0, 26, 480, 44, 0.5f, 0);
 
-            var back = Ui.Button(root, "Back", "Back", Ui.ButtonKind.Ghost, () => { step = 0; error = ""; Paint(); }, 22);
-            back.GetComponent<RectTransform>().At(-180, 60, 220, 60, 0.5f, 0);
-            var create = Ui.Button(root, "Create", "Create profile", Ui.ButtonKind.Primary, Create, 24);
-            create.GetComponent<RectTransform>().At(100, 60, 320, 64, 0.5f, 0);
+            Win.Status(f, "Create your profile", "Your name and portrait appear in every match.");
+            Win.Actions(f, ("Back", false, () => { step = 0; error = ""; Paint(); }), ("Create profile", true, Create));
         }
 
         void Create()
@@ -348,7 +372,7 @@ namespace ChessCiv.App
         }
     }
 
-    /// <summary>Prepare for battle: both civilizations, side and difficulty.</summary>
+    /// <summary>Prepare for battle: both civilizations, side and difficulty, in the window design.</summary>
     public class MatchSetupScreen : ScreenBase
     {
         public override void Build() => Paint();
@@ -356,82 +380,99 @@ namespace ChessCiv.App
         void Paint()
         {
             Ui.Clear(root);
-            var shade = Ui.Image(root, "Shade", new Color(0.05f, 0.05f, 0.07f, 0.55f));
-            shade.rectTransform.Fill();
-            var title = Ui.Label(root, "Title", "PREPARE FOR BATTLE", Theme.Display, 52, Theme.White, TextAnchor.MiddleCenter, FontStyle.Bold);
-            title.rectTransform.At(0, -60, 1200, 70, 0.5f, 1);
+            var f = Win.Build(root, "Battle setup", "Two armies. One board.", "Prepare for battle", () => app.Show(ScreenId.Menu));
 
-            // face-off: the two kings
+            // face-off in the head: the two kings
             var aiSide = Piece.Other(app.MatchPlayerSide);
-            FaceOff(app.MatchPlayerCiv, app.MatchPlayerSide, -260, false);
-            FaceOff(app.MatchAiCiv, aiSide, 260, true);
-            var vs = Ui.Label(root, "VS", "VS", Theme.Display, 40, Theme.Text, TextAnchor.MiddleCenter, FontStyle.Bold);
-            vs.rectTransform.At(0, -190, 120, 60, 0.5f, 1);
+            // right to left: [king][name]  VS  [name][king]
+            FaceOff(f.Aside, app.MatchPlayerCiv, app.MatchPlayerSide, -565, -350, false);
+            FaceOff(f.Aside, app.MatchAiCiv, aiSide, -35, -80, true);
+            var vs = Ui.Label(f.Aside, "VS", "VS", Theme.Display, 34, Win.Gold, TextAnchor.MiddleCenter);
+            vs.rectTransform.At(-260, 0, 80, 50, 1, 0.5f);
 
-            CivList("YOUR CIVILIZATION", -470, app.MatchPlayerCiv, c => { app.MatchPlayerCiv = c; Paint(); });
-            CivList("OPPONENT", 470, app.MatchAiCiv, c => { app.MatchAiCiv = c; Paint(); });
+            float aw = (1680 - 88 - 40) / 2f;
+            Army(f.Body, "Your civilization", 44, aw, app.MatchPlayerCiv, app.MatchPlayerSide, c => { app.MatchPlayerCiv = c; Paint(); });
+            Army(f.Body, "Opponent", 44 + aw + 40, aw, app.MatchAiCiv, aiSide, c => { app.MatchAiCiv = c; Paint(); });
+            var vsGem = Ui.Image(f.Body, "VsGem", Theme.Hex("#3a2d1f"));
+            vsGem.rectTransform.At(44 + aw + 20, -170, 34, 34, 0, 1);
+            vsGem.rectTransform.pivot = new Vector2(0.5f, 0.5f);
+            vsGem.rectTransform.localRotation = Quaternion.Euler(0, 0, 45);
+            var gemO = vsGem.gameObject.AddComponent<UnityEngine.UI.Outline>(); gemO.effectColor = Win.Gold;
 
-            // side + difficulty
-            var opts = Ui.Panel(root, "Options");
-            opts.rectTransform.At(0, 150, 1660, 130, 0.5f, 0);
-            var sideLbl = Ui.Label(opts.transform, "SideLabel", "YOUR SIDE", Theme.BodyBold, 17, Theme.TextDim, TextAnchor.MiddleLeft);
-            sideLbl.rectTransform.At(30, -26, 300, 24, 0, 1);
-            Segment(opts.transform, new[] { "White", "Black" }, app.MatchPlayerSide == Side.White ? 0 : 1, 30, i => { app.MatchPlayerSide = i == 0 ? Side.White : Side.Black; Paint(); });
-            var diffLbl = Ui.Label(opts.transform, "DiffLabel", "AI DIFFICULTY", Theme.BodyBold, 17, Theme.TextDim, TextAnchor.MiddleLeft);
-            diffLbl.rectTransform.At(860, -26, 300, 24, 0, 1);
-            Segment(opts.transform, new[] { "Easy", "Normal", "Hard" }, (int)app.MatchDifficulty, 860, i => { app.MatchDifficulty = (Difficulty)i; Paint(); });
+            // side + difficulty share one well, split by a rule with a diamond
+            var opts = Win.Well(f.Body, "Options");
+            opts.rectTransform.At(44, -364, 1680 - 88, 196, 0, 1);
+            Win.Caption(opts.transform, "SideLabel", "Your side", 26, -24, 300);
+            Segment(opts.transform, new[] { "White", "Black" }, new[] { "", "" }, app.MatchPlayerSide == Side.White ? 0 : 1, 26, aw - 30, i => { app.MatchPlayerSide = i == 0 ? Side.White : Side.Black; Paint(); });
+            var rule = Ui.Image(opts.transform, "Rule", Win.Line);
+            rule.rectTransform.At(aw + 20, -20, 1.5f, 156, 0, 1);
+            Win.Caption(opts.transform, "DiffLabel", "AI difficulty", aw + 50, -24, 300);
+            Segment(opts.transform, new[] { "Easy", "Normal", "Hard" }, new[] { "Relaxed play", "A worthy rival", "Grandmaster strength" }, (int)app.MatchDifficulty, aw + 50, aw - 30, i => { app.MatchDifficulty = (Difficulty)i; Paint(); });
 
-            var back = Ui.Button(root, "Back", "Back", Ui.ButtonKind.Ghost, () => app.Show(ScreenId.Menu), 22);
-            back.GetComponent<RectTransform>().At(-190, 50, 240, 64, 0.5f, 0);
-            var start = Ui.Button(root, "Start", "Begin battle", Ui.ButtonKind.Primary, () => app.Show(ScreenId.Game), 24);
-            start.GetComponent<RectTransform>().At(120, 50, 340, 68, 0.5f, 0);
+            var pc = Catalog.Get(app.MatchPlayerCiv); var ac = Catalog.Get(app.MatchAiCiv);
+            Win.Status(f, $"{pc.Name} vs {ac.Name}", $"You play {app.MatchPlayerSide} · {app.MatchDifficulty} AI. Different civilizations, the same rules.");
+            Win.Actions(f, ("Back", false, () => app.Show(ScreenId.Menu)), ("Begin battle", true, () => app.Show(ScreenId.Game)));
         }
 
-        void FaceOff(Civ civ, Side side, float x, bool mirror)
+        /// <summary>A king figure (centre at <paramref name="kingX"/>) and its name block (right edge at <paramref name="nameRight"/>), both from the right edge of the head.</summary>
+        static void FaceOff(RectTransform aside, Civ civ, Side side, float kingX, float nameRight, bool mirror)
         {
-            var king = Ui.Picture(root, "King" + x, Theme.Piece(civ, side, PieceType.King));
-            king.rectTransform.At(x, -140, 120, 140, 0.5f, 1);
-            if (mirror) king.rectTransform.localScale = new Vector3(-1, 1, 1);
-            var n = Ui.Label(root, "Name" + x, Catalog.Get(civ).Name, Theme.Display, 30, Theme.White, mirror ? TextAnchor.MiddleRight : TextAnchor.MiddleLeft, FontStyle.Bold);
-            n.rectTransform.At(x + (mirror ? -170 : 170), -190, 220, 40, 0.5f, 1);
-            var c = Ui.Label(root, "Char" + x, Catalog.Get(civ).Characters[0], Theme.Body, 18, Theme.TextDim, mirror ? TextAnchor.MiddleRight : TextAnchor.MiddleLeft);
-            c.rectTransform.At(x + (mirror ? -170 : 170), -224, 220, 26, 0.5f, 1);
+            var king = Ui.Picture(aside, "King" + kingX, Theme.Piece(civ, side, PieceType.King));
+            king.rectTransform.Place(new Vector2(1, 0.5f), new Vector2(1, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(kingX, 0), new Vector2(70, 96));
+            if (mirror) king.rectTransform.localScale = new Vector3(-1, 1, 1);   // the two kings face each other
+            var align = mirror ? TextAnchor.MiddleRight : TextAnchor.MiddleLeft;
+            var n = Ui.Label(aside, "Name" + kingX, Ui.Spaced(Catalog.Get(civ).Name.ToUpperInvariant(), 1), Theme.Display, 24, Win.Ivory, align);
+            n.rectTransform.At(nameRight, 12, 170, 32, 1, 0.5f);
+            var c = Ui.Label(aside, "Char" + kingX, Catalog.Get(civ).Characters[0], Theme.Name, 17, Win.Muted, align);
+            c.rectTransform.At(nameRight, -16, 170, 24, 1, 0.5f);
         }
 
-        void CivList(string header, float x, Civ selected, System.Action<Civ> pick)
+        static void Army(RectTransform body, string header, float x, float w, Civ selected, Side side, System.Action<Civ> pick)
         {
-            var panel = Ui.Panel(root, header);
-            panel.rectTransform.At(x, 25, 780, 470);
-            var h = Ui.Label(panel.transform, "Header", header, Theme.BodyBold, 18, Theme.TextDim, TextAnchor.MiddleLeft);
-            h.rectTransform.At(28, -30, 400, 26, 0, 1);
+            var well = Win.Well(body, header);
+            well.rectTransform.At(x, -26, w, 318, 0, 1);
+            var h = Ui.Label(well.transform, "Header", Ui.Spaced(header.ToUpperInvariant(), 1), Theme.BodyBold, 16, Win.Ivory, TextAnchor.MiddleLeft);
+            h.rectTransform.At(26, -30, 400, 26, 0, 1);
+            var sideTag = Ui.Label(well.transform, "Side", Ui.Spaced((side == Side.White ? "WHITE" : "BLACK"), 1), Theme.BodyBold, 13, Win.Text, TextAnchor.MiddleRight);
+            sideTag.rectTransform.At(-26, -30, 200, 26, 1, 1);
+            var rule = Ui.Image(well.transform, "Rule", Win.LineSoft);
+            rule.rectTransform.At(0, -56, w - 40, 1, 0.5f, 1);
+            float cw = (w - 52 - 12) / 2f;
             for (int i = 0; i < 4; i++)
             {
                 var c = Catalog.Civs[i];
                 var id = c.Id;
                 bool sel = id == selected;
-                var row = Ui.Panel(panel.transform, "Row" + c.Key, sel ? Theme.Hex("#2e2a20", 0.95f) : Theme.PanelSoft);
-                if (sel) { var o = row.GetComponent<UnityEngine.UI.Outline>(); o.effectColor = Theme.Selected; o.effectDistance = new Vector2(2, -2); }
-                row.rectTransform.At(0, -70 - i * 96, 724, 84, 0.5f, 1);
-                var btn = row.gameObject.AddComponent<UnityEngine.UI.Button>();
-                btn.onClick.AddListener(() => { Sfx.Play(SoundName.Select); pick(id); });
+                var row = Win.Choice(well.transform, "Row" + c.Key, sel, () => pick(id));
+                row.GetComponent<RectTransform>().At(26 + (i % 2) * (cw + 12), -72 - (i / 2) * 120, cw, 108, 0, 1);
                 var medal = Ui.Image(row.transform, "Medal", Theme.Hex(c.Primary), Theme.Circle);
-                medal.rectTransform.At(20, 0, 60, 60, 0, 0.5f);
+                medal.rectTransform.At(20, 0, 66, 66, 0, 0.5f);
                 var em = Ui.Picture(medal.transform, "Emblem", Theme.Emblem(id));
                 em.rectTransform.Fill(6, 6, 6, 6);
-                var n = Ui.Label(row.transform, "Name", c.Name.ToUpperInvariant(), Theme.Display, 26, Theme.White, TextAnchor.LowerLeft, FontStyle.Bold);
-                n.rectTransform.Place(new Vector2(0, 0.5f), new Vector2(1, 0.5f), new Vector2(0, 0), new Vector2(98, -2), new Vector2(-140, 32));
-                var t = Ui.Label(row.transform, "Tag", c.Tag, Theme.Body, 18, Theme.TextDim, TextAnchor.UpperLeft);
-                t.rectTransform.Place(new Vector2(0, 0.5f), new Vector2(1, 0.5f), new Vector2(0, 1), new Vector2(98, -4), new Vector2(-140, 26));
+                var n = Ui.Label(row.transform, "Name", Ui.Spaced(c.Name.ToUpperInvariant(), 1), Theme.Display, 22, Win.Ivory, TextAnchor.LowerLeft);
+                n.rectTransform.Place(new Vector2(0, 0.5f), new Vector2(1, 0.5f), new Vector2(0, 0), new Vector2(104, 0), new Vector2(-150, 30));
+                var t = Ui.Label(row.transform, "Tag", c.Tag, Theme.Name, 17, Win.Muted, TextAnchor.UpperLeft);
+                t.rectTransform.Place(new Vector2(0, 0.5f), new Vector2(1, 0.5f), new Vector2(0, 1), new Vector2(104, -4), new Vector2(-150, 24));
+                if (sel) Win.Check(row.transform, -16, -42, 26);
             }
         }
 
-        void Segment(Transform parent, string[] labels, int selected, float x, System.Action<int> pick)
+        static void Segment(Transform parent, string[] labels, string[] subs, int selected, float x, float w, System.Action<int> pick)
         {
+            float bw = (w - (labels.Length - 1) * 12) / labels.Length;
             for (int i = 0; i < labels.Length; i++)
             {
                 int idx = i;
-                var b = Ui.Button(parent, labels[i], labels[i], i == selected ? Ui.ButtonKind.Primary : Ui.ButtonKind.Ghost, () => pick(idx), 20);
-                b.GetComponent<RectTransform>().At(x + i * 230, -88, 220, 56, 0, 1);
+                bool sel = i == selected;
+                var b = Win.Choice(parent, labels[i], sel, () => pick(idx));
+                b.GetComponent<RectTransform>().At(x + i * (bw + 12), -58, bw, 112, 0, 1);
+                var l = Ui.Label(b.transform, "Label", Ui.Spaced(labels[i].ToUpperInvariant(), 1), Theme.Display, 22, Win.Ivory, TextAnchor.MiddleCenter);
+                l.rectTransform.At(0, subs[i].Length > 0 ? 14 : 0, bw - 16, 32);
+                if (subs[i].Length > 0)
+                {
+                    var s = Ui.Label(b.transform, "Sub", subs[i], Theme.Name, 17, Win.Muted, TextAnchor.MiddleCenter);
+                    s.rectTransform.At(0, -20, bw - 16, 24);
+                }
             }
         }
     }

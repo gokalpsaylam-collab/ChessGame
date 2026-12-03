@@ -52,7 +52,10 @@ XP and profile rules.
 
 - Battle cries are shown as captions only (Unity has no built-in text-to-speech).
 - No music track, no ambient hall animation, no keyboard play on the board yet.
-- The profile shows identity, civilization, avatar, board, hall and statistics; the web
-  game's piece showcase, rank insignia artwork, frames and the appearance editor's live preview
-  are not ported yet.
+- Every menu uses the same window design as the web game (`App/Window.cs`: app bar, framed
+  window, stone/gold plates, foot bar). The Player Profile window has the PROFILE / APPEARANCE
+  toggle; the Appearance studio shows a live preview (hall + board + pieces) and offers the
+  civilization's own avatars, boards and halls first, then the shared ones. The web game's piece
+  showcase, title selection and profile frames are not ported yet (the Unity profile shows the
+  rank ladder read-only).
 - Text uses Unity's built-in UI Text with the game's fonts (no TextMeshPro setup step needed).

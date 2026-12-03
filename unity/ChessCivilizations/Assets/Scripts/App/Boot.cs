@@ -129,10 +129,17 @@ namespace ChessCiv.App
         public RectTransform OpenModal(float width, float height)
         {
             CloseModal();
-            var shade = Ui.Image(ModalLayer, "Shade", new Color(0, 0, 0, 0.62f), null, true);
+            var shade = Ui.Image(ModalLayer, "Shade", new Color(0.02f, 0.015f, 0.01f, 0.72f), null, true);
             shade.rectTransform.Fill();
-            var panel = Ui.Panel(shade.transform, "Dialog");
+            // the window material: brown panel, gold edge along the bottom
+            var panel = Ui.Image(shade.transform, "Dialog", Win.WinBg, null, true);
             panel.rectTransform.At(0, 0, width, height);
+            var tex = Win.Tiled(panel.transform, "Texture", Win.PanelTile, new Color(1, 1, 1, 0.55f));
+            tex.rectTransform.Fill();
+            var rim = panel.gameObject.AddComponent<UnityEngine.UI.Outline>();
+            rim.effectColor = Theme.Hex("#55432f"); rim.effectDistance = new Vector2(1.5f, -1.5f);
+            var edge = Ui.Image(panel.transform, "GoldEdge", Color.white, Theme.Gradient(false, 0, new Color(0.49f, 0.36f, 0.15f, 0), Theme.Hex("#d8b46c"), new Color(0.49f, 0.36f, 0.15f, 0)));
+            edge.rectTransform.Place(new Vector2(0, 0), new Vector2(1, 0), new Vector2(0.5f, 0), Vector2.zero, new Vector2(0, 3));
             return panel.rectTransform;
         }
 
@@ -140,13 +147,15 @@ namespace ChessCiv.App
 
         public void Confirm(string message, string yes, System.Action onYes)
         {
-            var d = OpenModal(620, 260);
-            var t = Ui.Label(d, "Message", message, Theme.Body, 24, Theme.Text, TextAnchor.MiddleCenter);
-            t.rectTransform.Fill(30, 30, 30, 100);
-            var no = Ui.Button(d, "No", "Cancel", Ui.ButtonKind.Ghost, CloseModal);
-            no.GetComponent<RectTransform>().At(-110, 30, 190, 56, 0.5f, 0);
-            var ok = Ui.Button(d, "Yes", yes, Ui.ButtonKind.Primary, () => { CloseModal(); onYes(); });
-            ok.GetComponent<RectTransform>().At(110, 30, 190, 56, 0.5f, 0);
+            var d = OpenModal(640, 290);
+            var k = Ui.Label(d, "Kicker", Ui.Spaced("CONFIRM", 1), Theme.BodyBold, 15, Win.Gold, TextAnchor.MiddleCenter);
+            k.rectTransform.At(0, -34, 400, 24, 0.5f, 1);
+            var t = Ui.Label(d, "Message", message, Theme.Name, 26, Win.Ivory, TextAnchor.MiddleCenter);
+            t.rectTransform.Fill(36, 60, 36, 110);
+            var no = Win.Plate(d, "No", "Cancel", false, CloseModal);
+            no.GetComponent<RectTransform>().At(-120, 40, 210, 62, 0.5f, 0);
+            var ok = Win.Plate(d, "Yes", yes, true, () => { CloseModal(); onYes(); });
+            ok.GetComponent<RectTransform>().At(120, 40, 210, 62, 0.5f, 0);
         }
 
         public void Toast(string message)

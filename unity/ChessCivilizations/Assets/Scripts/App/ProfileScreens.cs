@@ -1,91 +1,322 @@
-// Profile (identity, civilization, avatar, board, hall, statistics) and Settings.
-// Changes are made on a draft and stored with Save; a civilization's own boards and halls
-// are only offered while playing it (same rule as the web game).
+// Player Profile window (PROFILE / APPEARANCE) and Settings, in the shared window design (Window.cs).
+// Changes are made on a draft and stored with Save Changes; a civilization's own boards and halls are
+// only offered while playing it, then the shared ones (same rule as the web game).
 using System.Linq;
 using ChessCiv.Core;
 using UnityEngine;
+using UnityEngine.UI;
 
 namespace ChessCiv.App
 {
     public class ProfileScreen : ScreenBase
     {
-        enum Tab { Overview, Civilization, Avatar, Board, Hall }
-        Tab tab;
-        /// <summary>Set before showing the profile to open it on the Civilization tab (the menu's "Change").</summary>
-        public static bool OpenOnCivilization;
+        enum Mode { Profile, Appearance }
+        Mode mode = Mode.Profile;
+        /// <summary>Set before showing the profile to open it on APPEARANCE (the menu's "Change").</summary>
+        public static bool OpenOnAppearance;
         Profile draft;
-        string notice = "";
+        string error = "";
+
+        const float IdW = 340;
 
         public override void Build()
         {
             draft = JsonUtility.FromJson<Profile>(JsonUtility.ToJson(Store.Profile));
-            if (OpenOnCivilization) tab = Tab.Civilization;
-            OpenOnCivilization = false;
+            if (OpenOnAppearance) mode = Mode.Appearance;
+            OpenOnAppearance = false;
             Paint();
         }
 
         bool Dirty => JsonUtility.ToJson(draft) != JsonUtility.ToJson(Store.Profile);
+        static string Two(int n) => n.ToString("00");
 
         void Paint()
         {
             Ui.Clear(root);
-            var shade = Ui.Image(root, "Shade", new Color(0.05f, 0.05f, 0.07f, 0.55f));
-            shade.rectTransform.Fill();
+            var f = Win.Build(root, "Player space", "Your identity. Your legacy.", "Player Profile", Close);
+            Win.Toggle(f.Aside, new[] { "Profile", "Appearance" }, (int)mode, i => { mode = (Mode)i; Paint(); }, 210);
 
-            // identity column
-            var id = Ui.Panel(root, "Identity");
-            id.rectTransform.At(80, 0, 400, 860, 0, 0.5f);
-            var av = Ui.Picture(id.transform, "Avatar", Theme.Avatar(draft.Civ, draft.avatar));
-            av.rectTransform.At(0, -50, 200, 200, 0.5f, 1);
-            var nm = Ui.Label(id.transform, "Name", draft.username, Theme.Name, 38, Theme.White, TextAnchor.MiddleCenter, FontStyle.Bold);
-            nm.rectTransform.At(0, -290, 360, 50, 0.5f, 1);
-            var title = Progression.TitleFor(draft.Level);
-            var rank = Ui.Label(id.transform, "Rank", $"{title.Name.ToUpperInvariant()} · LEVEL {draft.Level}", Theme.BodyBold, 18, Theme.Gold, TextAnchor.MiddleCenter);
-            rank.rectTransform.At(0, -336, 360, 26, 0.5f, 1);
-            int start = Progression.XpForLevel(draft.Level), end = Progression.XpForLevel(draft.Level + 1);
-            var bar = Ui.Image(id.transform, "XpBar", Theme.Hex("#24262b"), Theme.Rounded);
-            bar.rectTransform.At(0, -380, 320, 10, 0.5f, 1);
-            var fill = Ui.Image(bar.transform, "Fill", Theme.Gold, Theme.Rounded).rectTransform;
-            fill.Place(Vector2.zero, new Vector2(Mathf.Clamp01((draft.xp - start) / (float)Mathf.Max(1, end - start)), 1), new Vector2(0, 0.5f), Vector2.zero, Vector2.zero);
-            var xp = Ui.Label(id.transform, "Xp", $"{draft.xp - start} / {end - start} XP", Theme.Body, 16, Theme.TextDim, TextAnchor.MiddleCenter);
-            xp.rectTransform.At(0, -404, 320, 24, 0.5f, 1);
-            var civ = Ui.Picture(id.transform, "Banner", Theme.Banner(draft.Civ));
-            civ.rectTransform.At(0, -450, 140, 224, 0.5f, 1);
-            var reset = Ui.Button(id.transform, "Reset", "Reset profile", Ui.ButtonKind.Quiet, () => app.Confirm("Delete this profile and start again?", "Reset", () => { Store.ResetProfile(); app.Show(ScreenId.Onboarding); }), 17);
-            reset.GetComponent<RectTransform>().At(0, 24, 220, 40, 0.5f, 0);
+            Identity(f.Body);
+            var main = Ui.Rect("Main", f.Body);
+            main.Place(Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), new Vector2(IdW / 2, 0), new Vector2(-IdW, 0));
+            if (mode == Mode.Appearance) Appearance(main); else ProfileMode(main);
 
-            // tabs
-            var tabs = new[] { Tab.Overview, Tab.Civilization, Tab.Avatar, Tab.Board, Tab.Hall };
-            for (int i = 0; i < tabs.Length; i++)
+            // foot: status + actions
+            if (error.Length > 0) Win.Status(f, error, "Fix the name to save your changes.", Theme.Danger);
+            else if (Dirty) Win.Status(f, "Unsaved changes", "Save to keep them, or cancel to discard them.", Win.GoldHi);
+            else if (mode == Mode.Appearance) Win.Status(f, "Your appearance is up to date", "Preview only. Your game progress stays unchanged.");
+            else Win.Status(f, "Your profile is up to date", "Statistics and history are recorded after every match.");
+            var acts = Win.Actions(f, ("Cancel", false, Close), ("Save changes", true, Save));
+            acts[1].interactable = Dirty;
+            if (mode == Mode.Profile)
             {
-                var t = tabs[i];
-                var b = Ui.Button(root, "Tab" + t, t.ToString(), t == tab ? Ui.ButtonKind.Primary : Ui.ButtonKind.Ghost, () => { tab = t; Paint(); }, 19);
-                b.GetComponent<RectTransform>().At(520 + i * 200, -90, 190, 54, 0, 1);
+                var reset = Ui.Button(f.Foot, "Reset", "RESET PROFILE", Ui.ButtonKind.Quiet, () => app.Confirm("Delete this profile and start again?", "Reset", () => { Store.ResetProfile(); app.Show(ScreenId.Onboarding); }), 15);
+                reset.GetComponent<RectTransform>().At(-610, 0, 190, 40, 1, 0.5f);
             }
-            var content = Ui.Panel(root, "Content").rectTransform;
-            content.Place(new Vector2(0, 0), new Vector2(1, 1), new Vector2(0, 0), new Vector2(520, 140), new Vector2(-600, -300));
-            switch (tab)
-            {
-                case Tab.Overview: Overview(content); break;
-                case Tab.Civilization: Civilizations(content); break;
-                case Tab.Avatar: Avatars(content); break;
-                case Tab.Board: Boards(content); break;
-                case Tab.Hall: Halls(content); break;
-            }
-
-            if (notice.Length > 0)
-            {
-                var n = Ui.Label(root, "Notice", notice, Theme.Body, 18, Theme.Hex("#dfe8ff"), TextAnchor.MiddleLeft);
-                n.rectTransform.At(520, 104, 1000, 26, 0, 0);
-            }
-            var dirty = Ui.Label(root, "Dirty", Dirty ? "Unsaved changes" : "", Theme.BodyBold, 17, Theme.Gold, TextAnchor.MiddleRight);
-            dirty.rectTransform.At(-560, 62, 300, 30, 1, 0);
-            var cancel = Ui.Button(root, "Close", Dirty ? "Cancel" : "Back", Ui.ButtonKind.Ghost, Close, 20);
-            cancel.GetComponent<RectTransform>().At(-330, 40, 200, 60, 1, 0);
-            var save = Ui.Button(root, "Save", "Save profile", Ui.ButtonKind.Primary, Save, 22);
-            save.GetComponent<RectTransform>().At(-80, 40, 240, 64, 1, 0);
-            save.interactable = Dirty;
         }
+
+        // ───────────────────────── identity column ─────────────────────────
+
+        void Identity(RectTransform body)
+        {
+            var col = Ui.Rect("Identity", body);
+            col.Place(new Vector2(0, 0), new Vector2(0, 1), new Vector2(0, 0.5f), Vector2.zero, new Vector2(IdW, 0));
+            var rule = Ui.Image(col, "Rule", Win.Line);
+            rule.rectTransform.Place(new Vector2(1, 0), new Vector2(1, 1), new Vector2(1, 0.5f), Vector2.zero, new Vector2(1.5f, 0));
+
+            var banner = Ui.Picture(col, "Banner", Theme.Banner(draft.Civ));
+            banner.rectTransform.At(0, -18, 78, 124, 0.5f, 1);
+            var frame = Ui.Image(col, "AvatarFrame", Color.white, Theme.Gradient(true, 8, Win.GoldHi, Theme.Hex("#8a6528"), Win.GoldHi));
+            frame.rectTransform.At(0, -152, 180, 180, 0.5f, 1);
+            var av = Ui.Image(frame.transform, "Avatar", Color.white, Theme.Avatar(draft.Civ, draft.avatar));
+            av.preserveAspect = false;
+            av.rectTransform.Fill(5, 5, 5, 5);
+            Win.Caption(col, "PlayerLabel", "Player", 0, -344, IdW, TextAnchor.MiddleCenter);
+            var nm = Ui.Label(col, "Name", Profile.CleanName(draft.username) is var n && n.Length > 0 ? n : "—", Theme.Name, 36, Win.Ivory, TextAnchor.MiddleCenter, FontStyle.Bold);
+            nm.rectTransform.At(0, -370, IdW - 30, 46, 0, 1);
+
+            // rank card
+            var card = Ui.Image(col, "Rank", Theme.Hex("#120d0a", 0.55f));
+            card.rectTransform.At(0, -432, 290, 176, 0.5f, 1);
+            var co = card.gameObject.AddComponent<Outline>();
+            co.effectColor = Win.LineSoft; co.effectDistance = new Vector2(1, -1);
+            var title = Progression.TitleFor(draft.Level);
+            Win.Caption(card.transform, "RankLabel", "Current rank", 22, -22, 250);
+            var rk = Ui.Label(card.transform, "RankName", Ui.Spaced(title.Name.ToUpperInvariant(), 1), Theme.Display, 26, Win.Ivory, TextAnchor.MiddleLeft);
+            rk.rectTransform.At(22, -46, 250, 34, 0, 1);
+            int start = Progression.XpForLevel(draft.Level), end = Progression.XpForLevel(draft.Level + 1);
+            var lv = Ui.Label(card.transform, "Level", $"<size=13>L E V E L</size>   {Two(draft.Level)}", Theme.Display, 26, Win.Ivory, TextAnchor.MiddleLeft);
+            lv.rectTransform.At(22, -96, 160, 32, 0, 1);
+            var xp = Ui.Label(card.transform, "Xp", $"{draft.xp - start} <size=14>/ {end - start} XP</size>", Theme.Display, 20, Win.Text, TextAnchor.MiddleRight);
+            xp.rectTransform.At(-22, -96, 150, 32, 1, 1);
+            var bar = Ui.Image(card.transform, "XpBar", Theme.Hex("#0a0705"), Theme.Rounded);
+            bar.rectTransform.At(0, -128, 246, 6, 0.5f, 1);
+            var fill = Ui.Image(bar.transform, "Fill", Win.GoldHi, Theme.Rounded).rectTransform;
+            fill.Place(Vector2.zero, new Vector2(Mathf.Clamp01((draft.xp - start) / (float)Mathf.Max(1, end - start)), 1), new Vector2(0, 0.5f), Vector2.zero, Vector2.zero);
+            var next = Ui.Label(card.transform, "Next", $"{end - draft.xp} XP to next level", Theme.Name, 15, Win.Muted, TextAnchor.MiddleLeft);
+            next.rectTransform.At(22, -152, 160, 22, 0, 1);
+            var lv2 = Ui.Label(card.transform, "NextLevel", Ui.Spaced($"LEVEL {Two(draft.Level + 1)}", 1), Theme.BodyBold, 12, Win.Muted, TextAnchor.MiddleRight);
+            lv2.rectTransform.At(-22, -152, 120, 22, 1, 1);
+
+            Win.Caption(col, "CivLabel", "Active civilization", 0, -626, IdW, TextAnchor.MiddleCenter);
+            var def = Catalog.Get(draft.Civ);
+            var cv = Ui.Label(col, "Civ", Ui.Spaced(def.Name.ToUpperInvariant(), 1), Theme.Display, 24, Win.Ivory, TextAnchor.MiddleCenter);
+            cv.rectTransform.At(0, -646, IdW - 20, 30, 0, 1);
+            var ct = Ui.Label(col, "CivTag", "◇  " + def.Tag, Theme.Name, 18, Win.GoldHi, TextAnchor.MiddleCenter);
+            ct.rectTransform.At(0, -674, IdW - 20, 22, 0, 1);
+        }
+
+        // ───────────────────────── appearance studio ─────────────────────────
+
+        void Appearance(RectTransform main)
+        {
+            float y = Win.SectionHead(main, "Appearance studio", "Choose your legacy", "Different civilizations. The same rules.", -22);
+            var civs = Win.Well(main, "Civilizations");
+            civs.rectTransform.Place(new Vector2(0, 1), new Vector2(1, 1), new Vector2(0.5f, 1), new Vector2(0, y + 4), new Vector2(-88, 92));
+            float pw = (1340 - 88 - 16 - 30) / 4f;
+            for (int i = 0; i < 4; i++)
+            {
+                var c = Catalog.Civs[i];
+                var id = c.Id;
+                bool sel = id == draft.Civ;
+                var p = Win.Plate(civs.transform, "Civ" + c.Key, "", sel, () => SetCiv(id));
+                p.GetComponent<RectTransform>().At(8 + i * (pw + 10), 0, pw, 76, 0, 0.5f);
+                var flag = Ui.Picture(p.transform, "Flag", Theme.Banner(id));
+                flag.rectTransform.At(30, 0, 38, 60, 0, 0.5f);
+                var nm = Ui.Label(p.transform, "Name", Ui.Spaced(c.Name.ToUpperInvariant(), 1), Theme.Display, 22, sel ? Win.Ink : Win.Ivory, TextAnchor.LowerLeft);
+                nm.rectTransform.At(82, 4, pw - 120, 28, 0, 0.5f);
+                nm.rectTransform.pivot = new Vector2(0, 0);
+                var tg = Ui.Label(p.transform, "Tag", c.Tag, Theme.Name, 15, sel ? Theme.Hex("#4a3214") : Theme.Hex("#bfae92"), TextAnchor.UpperLeft);
+                tg.rectTransform.At(82, -2, pw - 120, 22, 0, 0.5f);
+                tg.rectTransform.pivot = new Vector2(0, 1);
+                if (sel)
+                {
+                    var tick = Ui.Picture(p.transform, "Mark", Theme.Icon("check"));
+                    tick.color = Win.Ink;
+                    tick.rectTransform.At(-14, 0, 20, 20, 1, 0.5f);
+                }
+                else
+                {
+                    var mark = Ui.Label(p.transform, "Mark", "◇", Theme.Name, 20, Win.Gold, TextAnchor.MiddleCenter);
+                    mark.rectTransform.At(-14, 0, 24, 24, 1, 0.5f);
+                }
+            }
+
+            float top = y - 110;
+            // live preview: the hall behind the real board with the civilization's pieces
+            const float stageW = 740;
+            var stage = Ui.Image(main, "Stage", Color.black, null, true);
+            stage.rectTransform.Place(new Vector2(0, 1), new Vector2(0, 1), new Vector2(0, 1), new Vector2(44, top), new Vector2(stageW, 460));
+            stage.gameObject.AddComponent<RectMask2D>();
+            var so = stage.gameObject.AddComponent<Outline>();
+            so.effectColor = Theme.Hex("#55432f"); so.effectDistance = new Vector2(1.5f, -1.5f);
+            Ui.Cover(stage.transform, "Hall", Theme.Hall(draft.hallId), Color.white);
+            var shade = Ui.Image(stage.transform, "Shade", Color.white, Theme.Gradient(true, 0, new Color(0, 0, 0, 0.55f), new Color(0, 0, 0, 0.05f), new Color(0, 0, 0, 0.6f)));
+            shade.rectTransform.Fill();
+            var lp = Ui.Label(stage.transform, "LiveLabel", Ui.Spaced("LIVE PREVIEW", 1), Theme.BodyBold, 13, Win.GoldHi, TextAnchor.MiddleLeft);
+            lp.rectTransform.At(22, -22, 400, 20, 0, 1);
+            var hn = Ui.Label(stage.transform, "HallName", Ui.Spaced(Catalog.Hall(draft.hallId).Name.ToUpperInvariant(), 1), Theme.Display, 24, Win.Ivory, TextAnchor.MiddleLeft);
+            hn.rectTransform.At(22, -48, stageW - 40, 32, 0, 1);
+            var holder = Ui.Rect("BoardHolder", stage.transform);
+            holder.At(0, -14, 330, 330);
+            var view = BoardView.Create(holder, 330, draft.boardId, draft.Civ, draft.Civ, Side.White);
+            view.SetPosition(new ChessBoard());
+            view.SetInteractive(false);
+            var def = Catalog.Get(draft.Civ);
+            var setName = Ui.Label(stage.transform, "SetName", $"{def.Name} collector's set", Theme.Name, 18, Win.Ivory, TextAnchor.MiddleLeft);
+            setName.rectTransform.At(22, 22, 360, 26, 0, 0);
+            var setTag = Ui.Label(stage.transform, "SetTag", "◇  " + def.Tag, Theme.Name, 18, Win.GoldHi, TextAnchor.MiddleRight);
+            setTag.rectTransform.At(-22, 22, 360, 26, 1, 0);
+
+            // pickers
+            float px = 44 + stageW + 30, pwid = 1340 - px - 44;
+            var pick = Ui.Rect("Pickers", main);
+            pick.Place(new Vector2(0, 1), new Vector2(0, 1), new Vector2(0, 1), new Vector2(px, top), new Vector2(pwid, 460));
+
+            // avatars: the civilization's 4 photos and its emblem
+            PickTitle(pick, "Avatar", 0, draft.avatar > 0 ? $"{Two(draft.avatar)} — 04" : "— — 04", pwid);
+            for (int i = 0; i <= 4; i++)
+            {
+                int idx = i == 4 ? 0 : i + 1;
+                bool sel = draft.avatar == idx;
+                var ring = Ui.Image(pick, "Avatar" + idx, sel ? Win.GoldHi : Theme.Hex("#55432f"), Theme.Circle, true);
+                ring.rectTransform.At(i * 82, -36, 66, 66, 0, 1);
+                var face = Ui.Image(ring.transform, "Face", Color.white, Theme.Avatar(draft.Civ, idx));
+                face.rectTransform.Fill(4, 4, 4, 4);
+                face.gameObject.AddComponent<Mask>().showMaskGraphic = true;
+                face.sprite = Theme.Circle;
+                var pic = Ui.Picture(face.transform, "Pic", Theme.Avatar(draft.Civ, idx));
+                pic.preserveAspect = false;
+                pic.rectTransform.Fill();
+                var b = ring.gameObject.AddComponent<Button>();
+                b.targetGraphic = ring;
+                b.onClick.AddListener(() => { Sfx.Play(SoundName.Select); draft.avatar = idx; error = ""; Paint(); });
+                if (sel) Win.Check(ring.transform, 4, 4, 22);
+            }
+
+            // boards: the civilization's own boards first, then the shared one
+            var boards = Catalog.BoardsFor(draft.Civ).ToList();
+            PickTitle(pick, "Board", -114, "", pwid);
+            int rows = (boards.Count + 1) / 2;
+            var well = Win.Well(pick, "Boards");
+            well.rectTransform.At(0, -144, pwid, rows * 58 + 14, 0, 1);
+            float bw = (pwid - 24) / 2f;
+            for (int i = 0; i < boards.Count; i++)
+            {
+                var bd = boards[i];
+                bool sel = bd.Id == draft.boardId;
+                var p = Win.Plate(well.transform, "Board" + bd.Id, "", sel, () => { draft.boardId = bd.Id; Paint(); });
+                p.GetComponent<RectTransform>().At(8 + (i % 2) * (bw + 8), -7 - (i / 2) * 58, bw, 54, 0, 1);
+                var sw = Ui.Image(p.transform, "Swatch", Color.white, Theme.BoardThumb(bd.Id));
+                sw.rectTransform.At(26, 0, 30, 30, 0, 0.5f);
+                var nm = Ui.Label(p.transform, "Name", bd.Name.ToUpperInvariant() + (bd.Civ == null ? "  ·  SHARED" : ""), Theme.BodyBold, 14, sel ? Win.Ink : Theme.Hex("#e8dfcf"), TextAnchor.MiddleLeft);
+                nm.rectTransform.Fill(52, 0, 12, 0);
+            }
+
+            // halls: own halls first, then the shared ones
+            var halls = Catalog.HallsFor(draft.Civ).ToList();
+            float hy = -144 - (rows * 58 + 14) - 18;
+            PickTitle(pick, "Hall", hy, "Own, then shared", pwid);
+            float hw = (pwid - 24) / 4f, hh = hw * 0.58f;
+            for (int i = 0; i < halls.Count; i++)
+            {
+                var hd = halls[i];
+                bool sel = hd.Id == draft.hallId;
+                var card = Ui.Image(pick, "Hall" + hd.Id, sel ? Win.GoldHi : Theme.Hex("#55432f"), null, true);
+                card.rectTransform.At((i % 4) * (hw + 8), hy - 30 - (i / 4) * (hh + 8), hw, hh, 0, 1);
+                var inner = Ui.Rect("Clip", card.transform).Fill(sel ? 3 : 1, sel ? 3 : 1, sel ? 3 : 1, sel ? 3 : 1);
+                inner.gameObject.AddComponent<RectMask2D>();
+                Ui.Cover(inner, "Img", Theme.Hall(hd.Id, true), Color.white);
+                var b = card.gameObject.AddComponent<Button>();
+                b.targetGraphic = card;
+                b.onClick.AddListener(() => { Sfx.Play(SoundName.Select); draft.hallId = hd.Id; Paint(); });
+                if (sel) Win.Check(card.transform, -4, -4, 20);
+            }
+        }
+
+        static void PickTitle(RectTransform parent, string title, float y, string aside, float w)
+        {
+            var t = Ui.Label(parent, title + "Title", Ui.Spaced(title.ToUpperInvariant(), 1), Theme.Display, 22, Win.Ivory, TextAnchor.MiddleLeft);
+            t.rectTransform.At(0, y, w, 28, 0, 1);
+            if (aside.Length > 0)
+            {
+                var a = Ui.Label(parent, title + "Aside", aside, Theme.Name, 16, Win.Muted, TextAnchor.MiddleRight);
+                a.rectTransform.At(0, y, w, 28, 0, 1);
+            }
+        }
+
+        void SetCiv(Civ civId)
+        {
+            if (civId == draft.Civ) return;
+            string oldBoard = draft.boardId, oldHall = draft.hallId;
+            draft.Civ = civId;
+            if (draft.avatar > 0) draft.avatar = 1;   // photos belong to their civilization
+            draft.Normalize();
+            var parts = new System.Collections.Generic.List<string>();
+            if (draft.boardId != oldBoard) parts.Add($"board: {Catalog.Board(draft.boardId).Name}");
+            if (draft.hallId != oldHall) parts.Add($"hall: {Catalog.Hall(draft.hallId).Name}");
+            if (parts.Count > 0) app.Toast($"{Catalog.Get(civId).Name} has its own items – your {string.Join(", ", parts)}.");
+            Paint();
+        }
+
+        // ───────────────────────── profile ─────────────────────────
+
+        void ProfileMode(RectTransform main)
+        {
+            float y = Win.SectionHead(main, "Commander's record", "Your profile", "Progress is saved after every match.", -22);
+            const float colW = 560;
+            // name + rank ladder (titles unlock with levels)
+            var card = Ui.Image(main, "IdentityCard", Theme.Hex("#120d0a", 0.4f));
+            card.rectTransform.At(44, y, colW, 470, 0, 1);
+            var co = card.gameObject.AddComponent<Outline>();
+            co.effectColor = Win.LineSoft; co.effectDistance = new Vector2(1, -1);
+            Win.Caption(card.transform, "NameLabel", "Username", 24, -24, 300);
+            var input = Win.Field(card.transform, "NameField", draft.username, "Commander name");
+            input.GetComponent<RectTransform>().At(24, -54, colW - 48, 60, 0, 1);
+            input.onValueChanged.AddListener(v => { draft.username = v; });
+            input.onEndEdit.AddListener(v => { draft.username = v; error = ""; Paint(); });
+            var hint = Ui.Label(card.transform, "Hint", "2–18 characters", Theme.Name, 15, Win.Muted, TextAnchor.MiddleLeft);
+            hint.rectTransform.At(24, -120, 300, 22, 0, 1);
+
+            Win.Caption(card.transform, "RanksLabel", "Rank ladder", 24, -164, 300);
+            float cw = (colW - 48 - 16) / 3f;
+            for (int i = 0; i < Catalog.Titles.Length; i++)
+            {
+                var ti = Catalog.Titles[i];
+                bool unlocked = ti.UnlockLevel <= draft.Level, current = Progression.TitleFor(draft.Level).Id == ti.Id;
+                var p = Win.Plate(card.transform, "Rank" + ti.Id, "", current, null);
+                p.interactable = unlocked;
+                p.GetComponent<RectTransform>().At(24 + (i % 3) * (cw + 8), -194 - (i / 3) * 60, cw, 52, 0, 1);
+                var l = Ui.Label(p.transform, "Name", ti.Name.ToUpperInvariant() + (unlocked ? "" : $"  <size=11>LV {ti.UnlockLevel}</size>"), Theme.BodyBold, 13, current ? Win.Ink : Theme.Hex("#e8dfcf"), TextAnchor.MiddleCenter);
+                l.rectTransform.Fill(8, 0, 8, 0);
+            }
+
+            // statistics: 8 tiles + recent matches
+            string Rate() => draft.matches == 0 ? "–" : Mathf.RoundToInt(100f * draft.victories / draft.matches) + "%";
+            var stats = new (string, string)[] { ("Total matches", draft.matches.ToString()), ("Victories", draft.victories.ToString()), ("Defeats", draft.defeats.ToString()), ("Draws", draft.draws.ToString()), ("Win rate", Rate()), ("Checkmates", draft.checkmates.ToString()), ("Level", draft.Level.ToString()), ("Total XP", draft.xp.ToString()) };
+            float sx = 44 + colW + 24, sw = (1340 - sx - 44 - 3 * 10) / 4f;
+            for (int i = 0; i < stats.Length; i++)
+            {
+                var box = Win.Well(main, "Stat" + i);
+                box.rectTransform.At(sx + (i % 4) * (sw + 10), y - (i / 4) * 104, sw, 94, 0, 1);
+                var v = Ui.Label(box.transform, "Value", stats[i].Item2, Theme.Display, 34, Win.Ivory, TextAnchor.MiddleLeft);
+                v.rectTransform.At(18, 12, sw - 30, 44, 0, 0.5f);
+                var l = Ui.Label(box.transform, "Label", Ui.Spaced(stats[i].Item1.ToUpperInvariant(), 1), Theme.BodyBold, 11, Win.Muted, TextAnchor.MiddleLeft);
+                l.rectTransform.At(18, -24, sw - 24, 20, 0, 0.5f);
+            }
+            var recentY = y - 2 * 104 - 14;
+            Win.Caption(main, "RecentLabel", "Recent matches", sx, recentY, 400);
+            var lines = draft.history.Take(6).Select(r => $"{r.date}   <b>{r.outcome.ToUpperInvariant()}</b>   vs {Catalog.Get((Civ)r.opponentCiv).Name}  ·  {(Difficulty)r.difficulty}  ·  {r.moves} moves  ·  +{r.xp} XP");
+            var recent = Ui.Label(main, "Recent", draft.history.Count == 0 ? "No matches yet – your first battle awaits." : string.Join("\n", lines), Theme.Name, 19, Win.Text, TextAnchor.UpperLeft);
+            recent.rectTransform.At(sx, recentY - 30, 1340 - sx - 44, 200, 0, 1);
+            if (draft.history.Count == 0)
+            {
+                var go = Win.Plate(main, "FirstBattle", "Begin your first battle", true, () => app.Show(ScreenId.MatchSetup), 16);
+                go.GetComponent<RectTransform>().At(sx, recentY - 70, 360, 58, 0, 1);
+            }
+        }
+
+        // ───────────────────────── behaviour ─────────────────────────
 
         void Close()
         {
@@ -98,121 +329,16 @@ namespace ChessCiv.App
         void Save()
         {
             var nm = Profile.CleanName(draft.username);
-            if (nm.Length < 2) { notice = "Your name needs 2–18 characters."; Paint(); return; }
+            if (nm.Length < 2) { error = "Your name needs 2–18 characters."; mode = Mode.Profile; Paint(); return; }
             draft.username = nm;
+            error = "";
             JsonUtility.FromJsonOverwrite(JsonUtility.ToJson(draft), Store.Profile);
             Store.SaveProfile();
             app.MatchPlayerCiv = Store.Profile.Civ;
             if (app.MatchAiCiv == Store.Profile.Civ) app.MatchAiCiv = Store.Profile.Civ == Civ.Roman ? Civ.Turkish : Civ.Roman;
             app.SetBackground(Store.Profile.hallId, true);
-            notice = "";
-            app.Toast("Profile saved");
+            app.Toast(mode == Mode.Appearance ? "Appearance saved" : "Profile saved");
             Paint();
-        }
-
-        void Overview(RectTransform c)
-        {
-            var nameLbl = Ui.Label(c, "NameLabel", "Name", Theme.BodyBold, 18, Theme.TextDim, TextAnchor.MiddleLeft);
-            nameLbl.rectTransform.At(40, -40, 300, 26, 0, 1);
-            var field = Ui.Panel(c, "NameField", Theme.Hex("#121418", 0.95f));
-            field.rectTransform.At(40, -76, 520, 60, 0, 1);
-            var text = Ui.Label(field.transform, "Text", "", Theme.Name, 28, Theme.White, TextAnchor.MiddleLeft, FontStyle.Bold);
-            text.rectTransform.Fill(16, 0, 16, 0); text.supportRichText = false;
-            var input = field.gameObject.AddComponent<UnityEngine.UI.InputField>();
-            input.textComponent = text; input.characterLimit = 18; input.text = draft.username;
-            input.onEndEdit.AddListener(v => { draft.username = v; Paint(); });
-
-            string Rate() => draft.matches == 0 ? "–" : Mathf.RoundToInt(100f * draft.victories / draft.matches) + "%";
-            var stats = new (string, string)[] { ("Matches", draft.matches.ToString()), ("Victories", draft.victories.ToString()), ("Defeats", draft.defeats.ToString()), ("Draws", draft.draws.ToString()), ("Win rate", Rate()), ("Checkmates", draft.checkmates.ToString()), ("Total XP", draft.xp.ToString()), ("Level", draft.Level.ToString()) };
-            for (int i = 0; i < stats.Length; i++)
-            {
-                var box = Ui.Panel(c, "Stat" + i, Theme.PanelSoft);
-                box.rectTransform.At(40 + (i % 4) * 280, -180 - (i / 4) * 130, 260, 112, 0, 1);
-                var v = Ui.Label(box.transform, "Value", stats[i].Item2, Theme.Display, 40, Theme.White, TextAnchor.MiddleLeft, FontStyle.Bold);
-                v.rectTransform.At(20, 10, 220, 50, 0, 0.5f);
-                var l = Ui.Label(box.transform, "Label", stats[i].Item1.ToUpperInvariant(), Theme.BodyBold, 15, Theme.TextDim, TextAnchor.MiddleLeft);
-                l.rectTransform.At(20, -28, 220, 24, 0, 0.5f);
-            }
-            var recentLbl = Ui.Label(c, "RecentLabel", "RECENT MATCHES", Theme.BodyBold, 16, Theme.TextDim, TextAnchor.MiddleLeft);
-            recentLbl.rectTransform.At(40, -460, 400, 24, 0, 1);
-            var lines = draft.history.Take(6).Select(r => $"{r.date}   {r.outcome.ToUpperInvariant(),-8}  vs {Catalog.Get((Civ)r.opponentCiv).Name}  ·  {(Difficulty)r.difficulty}  ·  {r.moves} moves  ·  +{r.xp} XP");
-            var recent = Ui.Label(c, "Recent", draft.history.Count == 0 ? "No matches yet." : string.Join("\n", lines), Theme.Body, 19, Theme.Text, TextAnchor.UpperLeft);
-            recent.rectTransform.At(40, -494, 1100, 200, 0, 1);
-        }
-
-        void Civilizations(RectTransform c)
-        {
-            for (int i = 0; i < 4; i++)
-            {
-                var def = Catalog.Civs[i];
-                var civId = def.Id;
-                var card = Ui.Card(c, "Civ" + def.Key, Theme.Banner(civId), def.Name, def.Tag, civId == draft.Civ, () => SetCiv(civId));
-                card.GetComponent<RectTransform>().At(40 + i * 280, -30, 260, 360, 0, 1);
-            }
-            var lbl = Ui.Label(c, "SetLabel", $"THE {Catalog.Get(draft.Civ).Name.ToUpperInvariant()} SET", Theme.BodyBold, 16, Theme.TextDim, TextAnchor.MiddleLeft);
-            lbl.rectTransform.At(40, -420, 500, 24, 0, 1);
-            var types = new[] { PieceType.King, PieceType.Queen, PieceType.Bishop, PieceType.Knight, PieceType.Rook, PieceType.Pawn };
-            for (int i = 0; i < 6; i++)
-            {
-                for (int s = 0; s < 2; s++)
-                {
-                    var side = s == 0 ? Side.White : Side.Black;
-                    var pic = Ui.Picture(c, $"P{i}{s}", Theme.Piece(draft.Civ, side, types[i]));
-                    pic.rectTransform.At(40 + i * 186 + s * 84, -456, 90, 140, 0, 1);
-                }
-                var role = Ui.Label(c, "Role" + i, $"{Catalog.RoleTitles[i]}\n<color=#a7a9ad>{Catalog.Get(draft.Civ).Characters[i]}</color>", Theme.Body, 16, Theme.Text, TextAnchor.UpperCenter);
-                role.rectTransform.At(40 + i * 186, -600, 170, 50, 0, 1);
-            }
-        }
-
-        void SetCiv(Civ civId)
-        {
-            if (civId == draft.Civ) return;
-            string oldBoard = draft.boardId, oldHall = draft.hallId;
-            draft.Civ = civId;
-            draft.Normalize();
-            var parts = new System.Collections.Generic.List<string>();
-            if (draft.boardId != oldBoard) parts.Add($"board: {Catalog.Board(draft.boardId).Name}");
-            if (draft.hallId != oldHall) parts.Add($"hall: {Catalog.Hall(draft.hallId).Name}");
-            notice = parts.Count > 0 ? $"{Catalog.Get(civId).Name} has its own items – your {string.Join(", ", parts)}." : "";
-            Paint();
-        }
-
-        void Avatars(RectTransform c)
-        {
-            var def = Catalog.Get(draft.Civ);
-            for (int i = 0; i <= 4; i++)
-            {
-                int idx = i == 4 ? 0 : i + 1;
-                var card = Ui.Card(c, "Avatar" + idx, Theme.Avatar(draft.Civ, idx), idx == 0 ? "Civilization emblem" : def.AvatarNames[idx - 1], null, draft.avatar == idx, () => { draft.avatar = idx; Paint(); });
-                card.GetComponent<RectTransform>().At(40 + i * 230, -30, 210, 260, 0, 1);
-            }
-        }
-
-        void Boards(RectTransform c)
-        {
-            var list = Catalog.BoardsFor(draft.Civ).ToList();
-            var lbl = Ui.Label(c, "Label", $"Boards of {Catalog.Get(draft.Civ).Name}, then the shared board. Other civilizations' boards open when you play them.", Theme.Body, 18, Theme.TextDim, TextAnchor.MiddleLeft);
-            lbl.rectTransform.At(40, -30, 1100, 26, 0, 1);
-            for (int i = 0; i < list.Count; i++)
-            {
-                var b = list[i];
-                var card = Ui.Card(c, "Board" + b.Id, Theme.BoardThumb(b.Id), b.Name, b.Description, draft.boardId == b.Id, () => { draft.boardId = b.Id; Paint(); });
-                card.GetComponent<RectTransform>().At(40 + i * 300, -76, 280, 360, 0, 1);
-            }
-        }
-
-        void Halls(RectTransform c)
-        {
-            var list = Catalog.HallsFor(draft.Civ).ToList();
-            var lbl = Ui.Label(c, "Label", $"Halls of {Catalog.Get(draft.Civ).Name} first, then the shared halls.", Theme.Body, 18, Theme.TextDim, TextAnchor.MiddleLeft);
-            lbl.rectTransform.At(40, -30, 1100, 26, 0, 1);
-            for (int i = 0; i < list.Count; i++)
-            {
-                var h = list[i];
-                var card = Ui.Card(c, "Hall" + h.Id, Theme.Hall(h.Id), h.Name, null, draft.hallId == h.Id, () => { draft.hallId = h.Id; Paint(); }, true);
-                card.GetComponent<RectTransform>().At(40 + (i % 4) * 280, -76 - (i / 4) * 210, 266, 196, 0, 1);
-            }
         }
     }
 
@@ -224,61 +350,81 @@ namespace ChessCiv.App
         {
             Ui.Clear(root);
             var s = Store.Settings;
-            var shade = Ui.Image(root, "Shade", new Color(0.05f, 0.05f, 0.07f, 0.55f));
-            shade.rectTransform.Fill();
-            var title = Ui.Label(root, "Title", "SETTINGS", Theme.Display, 52, Theme.White, TextAnchor.MiddleCenter, FontStyle.Bold);
-            title.rectTransform.At(0, -70, 800, 70, 0.5f, 1);
-            var panel = Ui.Panel(root, "Panel");
-            panel.rectTransform.At(0, 10, 900, 640);
-            var t = panel.transform;
+            var f = Win.Build(root, "Game settings", "Sound. Motion. Clarity.", "Settings", () => app.Show(ScreenId.Menu), 1500);
+            var body = f.Body;
 
-            Row(t, "Effects volume", "", 0);
-            var sliderBg = Ui.Image(t, "Slider", Theme.Hex("#2a2e34"), Theme.Rounded, true);
-            sliderBg.rectTransform.At(-40, -40, 300, 12, 1, 1);
+            // audio column
+            float y = Win.SectionHead(body, "", "Audio", "Music, effects and the voice of your army.", -26);
+            var colW = 760f;
+            Row(body, "Effects volume", "", 44, y, colW);
+            var sliderBg = Ui.Image(body, "Slider", Theme.Hex("#120d0a"), Theme.Rounded, true);
+            sliderBg.rectTransform.At(44 + colW - 250, y - 22, 240, 8, 0, 1);
             var fillArea = Ui.Rect("Fill Area", sliderBg.transform).Fill();
-            var fill = Ui.Image(fillArea, "Fill", Theme.Gold, Theme.Rounded);
+            var fill = Ui.Image(fillArea, "Fill", Win.GoldHi, Theme.Rounded);
             fill.rectTransform.Fill();
             var handleArea = Ui.Rect("Handle Area", sliderBg.transform).Fill();
-            var handle = Ui.Image(handleArea, "Handle", Theme.White, Theme.Circle, true);
-            handle.rectTransform.sizeDelta = new Vector2(28, 28);
-            var slider = sliderBg.gameObject.AddComponent<UnityEngine.UI.Slider>();
+            var handle = Ui.Image(handleArea, "Handle", Win.Ivory, Theme.Circle, true);
+            handle.rectTransform.sizeDelta = new Vector2(26, 26);
+            var slider = sliderBg.gameObject.AddComponent<Slider>();
             slider.fillRect = fill.rectTransform; slider.handleRect = handle.rectTransform; slider.targetGraphic = handle;
             slider.minValue = 0; slider.maxValue = 1; slider.value = s.sfxVolume;
             slider.onValueChanged.AddListener(v => { s.sfxVolume = v; Store.SaveSettings(); });
 
-            Row(t, "Piece sounds", "Choose a sound pack – a short preview plays.", 1);
+            y -= 76;
+            Row(body, "Piece sounds", "Choose a sound pack – a short preview plays.", 44, y, colW);
             string[] packs = { "Classic Wood", "Marble", "Soft Felt" };
+            string[] desc = { "Heavy wooden pieces, a deep round tok", "Weighted stone pieces, a firm clack", "Felt-based pieces, soft and deep" };
+            var well = Win.Well(body, "Packs");
+            well.rectTransform.At(44, y - 64, colW, 3 * 62 + 14, 0, 1);
             for (int i = 0; i < 3; i++)
             {
                 int idx = i;
-                var b = Ui.Button(t, "Pack" + i, packs[i], s.soundPack == i ? Ui.ButtonKind.Primary : Ui.ButtonKind.Ghost, () => { s.soundPack = idx; Store.SaveSettings(); Sfx.Preview((SoundPack)idx); Paint(); }, 18);
-                b.GetComponent<RectTransform>().At(40 + i * 280, -230, 260, 52, 0, 1);
+                bool sel = s.soundPack == i;
+                var b = Win.Plate(well.transform, "Pack" + i, "", sel, () => { s.soundPack = idx; Store.SaveSettings(); Sfx.Preview((SoundPack)idx); Paint(); });
+                b.GetComponent<RectTransform>().At(8, -7 - i * 62, colW - 16, 58, 0, 1);
+                var n = Ui.Label(b.transform, "Name", Ui.Spaced(packs[i].ToUpperInvariant(), 1), Theme.BodyBold, 15, sel ? Win.Ink : Theme.Hex("#e8dfcf"), TextAnchor.MiddleLeft);
+                n.rectTransform.At(24, 0, 300, 24, 0, 0.5f);
+                var d = Ui.Label(b.transform, "Desc", desc[i], Theme.Name, 17, sel ? Theme.Hex("#4a3214") : Theme.Hex("#bfae92"), TextAnchor.MiddleLeft);
+                d.rectTransform.At(300, 0, colW - 380, 24, 0, 0.5f);
+                var play = Ui.Label(b.transform, "Play", "▶", Theme.Name, 18, sel ? Win.Ink : Win.GoldHi, TextAnchor.MiddleCenter);
+                play.rectTransform.At(-30, 0, 24, 24, 1, 0.5f);
             }
-            Toggle(t, "Show legal moves", "Highlight the squares a piece can reach.", 3, s.showLegalMoves, v => s.showLegalMoves = v);
-            Toggle(t, "Battle cries", "When you give check, your army calls it in its own language (caption).", 4, s.battleCries, v => s.battleCries = v);
-            Toggle(t, "Animations", "Moves slide and pieces react.", 5, s.animations, v => s.animations = v);
+            y -= 64 + 3 * 62 + 14 + 26;
+            Toggle(body, "Battle cries", "When you give check, your army calls it in its own language.", 44, y, colW, s.battleCries, v => s.battleCries = v);
 
-            var back = Ui.Button(root, "Back", "Back", Ui.ButtonKind.Secondary, () => app.Show(ScreenId.Menu), 22);
-            back.GetComponent<RectTransform>().At(0, 60, 240, 60, 0.5f, 0);
+            // gameplay column
+            float gx = 44 + colW + 60, gw = 1500 - gx - 44;
+            var gameplay = Ui.Rect("Gameplay", body);
+            gameplay.Place(new Vector2(0, 0), new Vector2(0, 1), new Vector2(0, 0.5f), new Vector2(gx - 44, 0), new Vector2(gw + 88, 0));
+            float gy = Win.SectionHead(gameplay, "", "Gameplay", "", -26);
+            var note = Ui.Label(gameplay, "Note", "How the board helps you read the game.", Theme.Name, 20, Theme.Hex("#cdbb9c"), TextAnchor.MiddleLeft);
+            note.rectTransform.At(44, gy + 14, gw, 28, 0, 1);
+            gy -= 40;
+            Toggle(gameplay, "Show legal moves", "Highlight the squares a piece can reach.", 44, gy, gw, s.showLegalMoves, v => s.showLegalMoves = v);
+            Toggle(gameplay, "Animations", "Moves slide and pieces react.", 44, gy - 96, gw, s.animations, v => s.animations = v);
+
+            Win.Status(f, "Changes are saved instantly", "They apply to every match and every civilization.");
+            Win.Actions(f, ("Back", true, () => app.Show(ScreenId.Menu)));
         }
 
-        static void Row(Transform t, string label, string hint, int i)
+        static void Row(Transform t, string label, string hint, float x, float y, float w)
         {
-            float y = -30 - i * 100;
-            var l = Ui.Label(t, "L" + i, label, Theme.BodyBold, 24, Theme.White, TextAnchor.MiddleLeft);
-            l.rectTransform.At(40, y, 500, 32, 0, 1);
+            var l = Ui.Label(t, "L" + label, Ui.Spaced(label.ToUpperInvariant(), 1), Theme.BodyBold, 17, Win.Ivory, TextAnchor.MiddleLeft);
+            l.rectTransform.At(x, y, w - 280, 26, 0, 1);
             if (hint.Length > 0)
             {
-                var h = Ui.Label(t, "H" + i, hint, Theme.Body, 17, Theme.TextDim, TextAnchor.MiddleLeft);
-                h.rectTransform.At(40, y - 32, 760, 24, 0, 1);
+                var h = Ui.Label(t, "H" + label, hint, Theme.Name, 18, Win.Muted, TextAnchor.MiddleLeft);
+                h.rectTransform.At(x, y - 28, w - 150, 24, 0, 1);
             }
+            var rule = Ui.Image(t, "R" + label, Win.LineSoft);
+            rule.rectTransform.At(x, y + 14, w, 1, 0, 1);
         }
 
-        void Toggle(Transform t, string label, string hint, int i, bool value, System.Action<bool> set)
+        void Toggle(Transform t, string label, string hint, float x, float y, float w, bool value, System.Action<bool> set)
         {
-            Row(t, label, hint, i);
-            var b = Ui.Button(t, "T" + i, value ? "On" : "Off", value ? Ui.ButtonKind.Primary : Ui.ButtonKind.Ghost, () => { set(!value); Store.SaveSettings(); Paint(); }, 18);
-            b.GetComponent<RectTransform>().At(-40, -30 - i * 100, 120, 48, 1, 1);
+            Row(t, label, hint, x, y, w);
+            var b = Win.Plate(t, "T" + label, value ? "On" : "Off", value, () => { set(!value); Store.SaveSettings(); Paint(); }, 15);
+            b.GetComponent<RectTransform>().At(x + w - 120, y - 2, 120, 50, 0, 1);
         }
     }
 }
