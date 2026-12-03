@@ -1,25 +1,24 @@
 /**
  * Line-art civilization glyphs for the main menu header (one stroke colour per civ),
- * drawn in the same hand as the Egyptian Eye of Horus from the menu design.
+ * matching the symbols on the civilization banners.
  */
 import type { CivilizationId } from '../civ/CivilizationManager';
 
 export const GLYPH_COLOR: Record<CivilizationId, string> = {
-  egyptian: '#2fb4c7',
-  turkish: '#d8574a',
+  egyptian: '#e0b04a',
+  turkish: '#efe3cc',
   japanese: '#e2523f',
-  roman: '#d6ad55',
+  roman: '#c9ccd2',
 };
 
 const PATHS: Record<CivilizationId, string> = {
-  // Eye of Horus: brow, almond eye with pupil, spiral, tear line with spur
+  // Ankh: looped cross with a banded knot, as on the Egyptian banner
   egyptian: `
-    <path d="M7 10c14-4 32-5 50-1" stroke-width="4.2"/>
-    <path d="M5 24c8-1 12-9 26-9 11 0 19 5 26 9"/>
-    <path d="M57 24c-9 3-17 6-26 6-7 0-13-2-18-5"/>
-    <circle cx="31" cy="21.5" r="5.4" fill="currentColor" stroke="none"/>
-    <path d="M24 29c-3 7-9 12-14 11-4-1-5-6-2-8 3-2 6 0 5 3"/>
-    <path d="M40 29l4 23"/><path d="M43 44l7-5"/>`,
+    <path d="M32 24c-7-4-10-9-10-13 0-5 4-8 10-8s10 3 10 8c0 4-3 9-10 13z"/>
+    <path d="M12 25h40" stroke-width="5"/>
+    <path d="M32 25v26" stroke-width="5"/>
+    <path d="M26 53h12"/>
+    <path d="M28.5 21.5h7"/>`,
   // Bozkurt: wolf head in profile, ears up, open muzzle
   turkish: `
     <path d="M12 52c0-10 1-18 4-24L14 6l11 11 6-10 4 13c7 1 15 5 23 10l-2 4-11 1 7 5c-6 3-12 4-18 3l-4 9"/>
