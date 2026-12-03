@@ -160,10 +160,15 @@ namespace ChessCiv.App
 
         public void Toast(string message)
         {
-            var p = Ui.Panel(CanvasRoot, "Toast", Theme.Hex("#1f2328", 0.96f));
-            p.rectTransform.At(0, 40, 640, 56, 0.5f, 0);
-            var t = Ui.Label(p.transform, "Text", message, Theme.Body, 20, Theme.Text, TextAnchor.MiddleCenter);
-            t.rectTransform.Fill(16, 0, 16, 0);
+            // in the game's own type: ivory serif on dark leather in a thin gold frame
+            var p = Ui.Panel(CanvasRoot, "Toast", Theme.Hex("#241a14", 0.98f));
+            float h = message.Length > 80 ? 92 : 60;
+            p.rectTransform.At(0, 40, 760, h, 0.5f, 0);
+            var o = p.gameObject.AddComponent<UnityEngine.UI.Outline>();
+            o.effectColor = Theme.Hex("#8a6a3c"); o.effectDistance = new Vector2(1, -1);
+            var t = Ui.Label(p.transform, "Text", message, Theme.Name, 20, Theme.Hex("#efe1c3"), TextAnchor.MiddleCenter);
+            t.horizontalOverflow = HorizontalWrapMode.Wrap;
+            t.rectTransform.Fill(24, 8, 24, 8);
             Destroy(p.gameObject, 2.4f);
         }
     }

@@ -19,6 +19,8 @@ export const en: Record<string, string> = {
   'pw.sameRules': 'Different civilizations. The same rules.',
   'pw.livePreview': 'Live preview',
   'pw.avatar': 'Avatar',
+  'pw.changeAvatar': 'Change profile photo',
+  'pw.editName': 'Edit name',
   'pw.board': 'Board',
   'pw.hall': 'Hall',
   'pw.shared': 'Shared',

@@ -47,6 +47,8 @@ export class ProfileView {
   private el!: HTMLElement;
   private error = '';
   private preview = new MatchPreview('lg');
+  /** The avatar picker under the portrait (opened by clicking the portrait or its edit button). */
+  private avatarOpen = false;
 
   constructor(private deps: ProfileViewDeps, initial: ProfileTab = 'profile') {
     this.store = deps.store ?? profiles;
@@ -59,6 +61,16 @@ export class ProfileView {
     this.el.style.cssText = civStyle(this.draft.civ);
     this.el.addEventListener('click', (e) => void this.onClick(e));
     this.el.addEventListener('input', (e) => this.onInput(e));
+    this.el.addEventListener('pointerdown', (e) => {
+      if (this.avatarOpen && !(e.target as HTMLElement).closest('.pf-avatar')) this.closeAvatar();
+    });
+    this.el.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && this.avatarOpen) {
+        e.stopPropagation();
+        this.closeAvatar();
+        this.el.querySelector<HTMLElement>('.pf-avatar-btn')?.focus();
+      }
+    });
     this.paint();
     return this.el;
   }
@@ -119,9 +131,13 @@ export class ProfileView {
     const title = findById(TITLES, d.titleId) ?? TITLES[0];
     const two = (n: number) => String(n).padStart(2, '0');
     box.innerHTML = `
-      <div class="pf-avatar">${identity(d, 'xl')}</div>
+      <div class="pf-avatar">
+        <button class="pf-avatar-btn" data-act="edit-avatar" aria-expanded="${this.avatarOpen}" aria-label="${esc(t('pw.changeAvatar'))}" title="${esc(t('pw.changeAvatar'))}">${identity(d, 'xl')}</button>
+        <button class="pf-edit pf-edit-avatar" data-act="edit-avatar" tabindex="-1" aria-hidden="true" title="${esc(t('pw.changeAvatar'))}">${icon('edit')}</button>
+        ${this.avatarOpen ? this.avatarHTML() : ''}
+      </div>
       <label class="pf-name-field"><span class="w-label">${esc(t('pw.player'))}</span>
-        <input id="profile-username" class="pf-name-input" type="text" maxlength="18" autocomplete="nickname" spellcheck="false" value="${esc(this.draft.username)}" aria-label="${esc(t('profile.username'))}" placeholder="${esc(t('profile.username'))}">
+        <span class="pf-name-row"><input id="profile-username" class="pf-name-input" type="text" maxlength="18" autocomplete="nickname" spellcheck="false" value="${esc(this.draft.username)}" aria-label="${esc(t('profile.username'))}" placeholder="${esc(t('profile.username'))}"><button type="button" class="pf-edit pf-edit-name" data-act="edit-name" aria-label="${esc(t('pw.editName'))}" title="${esc(t('pw.editName'))}">${icon('edit')}</button></span>
         <small>${esc(t('profile.usernameHint'))}</small></label>
       <div class="pf-rank">
         <div class="pf-rank-head">${rankInsignia(title.id, 46)}<div><span class="w-label">${esc(t('pw.currentRank'))}</span><b>${esc(title.name)}</b></div></div>
@@ -173,6 +189,11 @@ export class ProfileView {
     this.paintFoot();
   }
 
+  private closeAvatar(): void {
+    this.avatarOpen = false;
+    this.paintIdentity();
+  }
+
   // ───────────────────────── appearance ─────────────────────────
 
   private appearanceHTML(): string {
@@ -195,13 +216,15 @@ export class ProfileView {
         })
         .join('')}</div>
       <div class="pf-studio">
+        <section class="pf-pick pf-stage-col">
+        <h4 class="pf-pick-title">${esc(t('pw.livePreview'))}</h4>
         <figure class="pf-stage" style="--hall:url('${hallUrl}')">
-          <figcaption class="pf-stage-head"><span class="w-kicker">${esc(t('pw.livePreview'))}</span><b>${esc(hall.name)}</b></figcaption>
+          <figcaption class="pf-stage-head"><b>${esc(hall.name)}</b></figcaption>
           <div class="pf-stage-board" data-role="preview-board"></div>
           <div class="pf-stage-foot"><span>${esc(pieceSet?.name ?? '')}</span><span>◇ ${esc(t(`${civ.nameKey}.tag`))}</span></div>
         </figure>
+        </section>
         <div class="pf-pickers">
-          ${this.avatarHTML()}
           ${this.boardsHTML()}
         </div>
         ${this.hallsHTML()}
@@ -219,8 +242,8 @@ export class ProfileView {
         </button>`;
     };
     const index = list.findIndex((a) => a.id === this.draft.avatarId);
-    return `<section class="pf-pick">
-        <h4 class="pf-pick-title">${esc(t('pw.avatar'))}<small>${index >= 0 ? two(index + 1) : '—'} — ${two(list.length)}</small></h4>
+    return `<section class="pf-avpop" role="dialog" aria-label="${esc(t('pw.avatar'))}">
+        <h4 class="pf-avpop-title">${esc(t('pw.avatar'))}<small>${index >= 0 ? two(index + 1) : '—'} — ${two(list.length)}</small></h4>
         <div class="pf-avs" role="radiogroup" aria-label="${esc(t('pw.avatar'))}">${list.map((a) => opt(a.id, assets.avatar(a.id), a.name)).join('')}${opt(null, emblem, t('setup.emblemAvatar'))}</div>
       </section>`;
   }
@@ -389,13 +412,29 @@ export class ProfileView {
       return;
     }
     if (ds.civPick) return this.pickCiv(ds.civPick as CivilizationId);
-    if (ds.avatar !== undefined) return this.setDraft({ avatarId: ds.avatar || null });
+    if (ds.avatar !== undefined) {
+      this.avatarOpen = false;
+      this.setDraft({ avatarId: ds.avatar || null });
+      this.el.querySelector<HTMLElement>('.pf-avatar-btn')?.focus({ preventScroll: true });
+      return;
+    }
     if (ds.board) return this.setDraft({ boardId: ds.board });
     if (ds.bg) return this.setDraft({ backgroundId: ds.bg });
     if (ds.titlePick) return this.setDraft({ titleId: ds.titlePick });
     if (ds.framePick) return this.setDraft({ frameId: ds.framePick });
 
     switch (ds.act) {
+      case 'edit-avatar':
+        this.avatarOpen = !this.avatarOpen;
+        this.paintIdentity();
+        (this.el.querySelector<HTMLElement>('.pf-av.selected') ?? this.el.querySelector<HTMLElement>('.pf-av'))?.focus({ preventScroll: true });
+        return;
+      case 'edit-name': {
+        const input = this.el.querySelector<HTMLInputElement>('#profile-username');
+        input?.focus();
+        input?.select();
+        return;
+      }
       case 'close':
       case 'cancel':
         if (this.isDirty() && !(await this.deps.confirm(t('profile.confirmDiscard')))) return;

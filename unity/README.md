@@ -55,8 +55,11 @@ XP and profile rules.
 - Every menu uses the same window design as the web game (`App/Window.cs`: app bar, framed
   window, stone/gold plates, foot bar). The Player Profile window shows the active civilization's
   banner, name and tag in its head and has the PROFILE / APPEARANCE / YOUR ARMY toggle; the
-  username is edited under the avatar. APPEARANCE shows a live preview (hall + board + pieces)
-  with the avatars and boards beside it and the halls in two rows (own, shared) under it. PROFILE
+  username is edited under the avatar. The portrait and the name carry small gold pencil buttons;
+  clicking the portrait opens the avatar picker under it. APPEARANCE shows a live preview (hall +
+  board + pieces) and the board list side by side, sharing one title line and the same top and
+  bottom edges, with the halls in two rows (own, shared) under them. Notices use the game's serif
+  on dark leather in a thin gold frame. PROFILE
   lists the profile frames (with a preview) and the six ranks (Recruit, Novice, Tactician,
   Sentinel, Regent, Sovereign) with their insignia; locked ones show a lock and level. YOUR ARMY
   shows the civilization's six pieces (the web game's animated showcase is not ported yet).

@@ -152,6 +152,21 @@ try {
 
   // ── Appearance studio: civ plates, live preview, avatar / board / hall organised per civilization ──
   await mode('appearance');
+  const openAv = async () => { if (!(await page.locator('.pf-avpop').count())) await page.click('.pf-avatar-btn'); await page.waitForSelector('.pf-avpop .pf-av'); };
+  const editUi = await page.evaluate(() => ({
+    avatarEdit: !!document.querySelector('.pf-avatar .pf-edit-avatar .icon'),
+    nameEdit: !!document.querySelector('.pf-name-row .pf-edit-name .icon'),
+    noAvatarList: !document.querySelector('.pf-main .pf-av') && !document.querySelector('.pf-avpop'),
+    firstPick: document.querySelector('.pf-pickers .pf-pick-title')?.textContent.trim(),
+  }));
+  await page.click('.pf-edit-name');
+  const nameFocus = await page.evaluate(() => document.activeElement?.id);
+  check('profile photo and name carry small edit buttons; the avatar list left the studio and Board took its place', editUi.avatarEdit && editUi.nameEdit && editUi.noAvatarList && editUi.firstPick === 'Board' && nameFocus === 'profile-username', JSON.stringify({ ...editUi, nameFocus }));
+  await openAv();
+  check('clicking the profile photo opens the avatar picker under it', (await page.locator('.pf-id .pf-avpop .pf-av').count()) === 5);
+  await page.keyboard.press('Escape');
+  check('Escape closes the avatar picker and stays on the profile', (await page.locator('.pf-avpop').count()) === 0 && (await page.locator('.profile-screen').count()) === 1);
+  await openAv();
   const studio = await page.evaluate(() => ({
     civs: [...document.querySelectorAll('.pf-civ')].map((b) => `${b.dataset.civPick}${b.classList.contains('gold') ? '*' : ''}`),
     stage: !!document.querySelector('.pf-stage [data-role="preview-board"] .board'),
@@ -167,8 +182,10 @@ try {
     const stage = document.querySelector('.pf-stage').getBoundingClientRect();
     const boards = document.querySelector('.pf-pickers > .pf-pick:last-child .pf-boards').getBoundingClientRect();
     const rows = [...document.querySelectorAll('.pf-hall-row')].map((r) => ({ label: r.querySelector('.pf-hall-label').textContent, tops: new Set([...r.querySelectorAll('.pf-hall')].map((h) => Math.round(h.getBoundingClientRect().top))).size, below: r.getBoundingClientRect().top >= stage.bottom }));
-    return { endGap: Math.round(Math.abs(boards.bottom - stage.bottom)), rows };
+    const titles = [...document.querySelectorAll('.pf-studio .pf-pick-title')].map((t) => t.getBoundingClientRect());
+    return { endGap: Math.round(Math.abs(boards.bottom - stage.bottom)), topGap: Math.round(Math.abs(boards.top - stage.top)), titleGap: Math.round(Math.abs(titles[0].top - titles[1].top)), rows };
   });
+  check('studio: the live preview shares its title line, top and bottom edges with the board list', studioLayout.topGap <= 1 && studioLayout.titleGap <= 1, JSON.stringify(studioLayout));
   check('studio: the board list ends with the preview; halls sit under it in two single rows (Hall, Shared)', studioLayout.endGap <= 1 && studioLayout.rows.map((r) => r.label).join() === 'Hall,Shared' && studioLayout.rows.every((r) => r.tops === 1 && r.below), JSON.stringify(studioLayout));
   check('a new Japanese profile starts in its own hall (Sakura Garden)', (await prof()).backgroundId === 'sakura-garden');
   await page.click('.pf-board[data-board="japanese-indigo"]');
@@ -184,16 +201,21 @@ try {
   // switching to Rome swaps the Japanese hall/board/photo for Roman ones, with a notice
   await page.click('.pf-civ[data-civ-pick="roman"]');
   const swapNote = await page.locator('.toast').last().textContent();
+  const toastType = await page.evaluate(() => { const c = getComputedStyle(document.querySelector('.toast')); return { tt: c.textTransform, font: c.fontFamily, bg: c.backgroundImage }; });
+  check('notices use the game\'s own type (no grey bar, no capitals)', toastType.tt === 'none' && !/#3d434b|61, 67, 75/.test(toastType.bg) && /Cormorant/.test(toastType.font.split(',')[0]), JSON.stringify(toastType));
   const romeList = await page.evaluate(() => [...document.querySelectorAll('.pf-hall[data-bg]')].map((b) => b.dataset.bg));
+  await openAv();
   const romeAv = await page.evaluate(() => [...document.querySelectorAll('.pf-av[data-avatar]')].map((b) => b.dataset.avatar).filter(Boolean));
   await saveNow();
   const rp = await prof();
   check('changing civilization replaces its own hall and board with the new civilization\'s and says so', rp.backgroundId === 'forum-night' && rp.boardId === 'roman-mosaic' && /Forum by Moonlight/.test(swapNote) && /Forum Mosaic/.test(swapNote), `${rp.backgroundId} ${rp.boardId} "${swapNote}"`);
   check('Rome sees only Roman and shared halls, and its 4 photos', romeList.slice(0, 2).join() === 'forum-night,colosseum' && !romeList.some((x) => ['sakura-garden', 'castle-rain', 'steppe-dawn', 'khagan-court', 'nile-moon', 'giza-dusk'].includes(x)) && JSON.stringify(romeAv) === '["roman-1","roman-2","roman-3","roman-4"]', romeList.join() + ' ' + romeAv);
   await page.click('.pf-civ[data-civ-pick="turkish"]');
+  await openAv();
   const trAv = await page.evaluate(() => [...document.querySelectorAll('.pf-av[data-avatar]')].map((b) => b.dataset.avatar).filter(Boolean));
   check('Türks offer their 4 profile photos', JSON.stringify(trAv) === '["turkish-1","turkish-2","turkish-3","turkish-4"]', JSON.stringify(trAv));
   await page.click('.pf-av[data-avatar="turkish-4"]');
+  check('choosing a photo closes the picker and shows it on the portrait', (await page.locator('.pf-avpop').count()) === 0 && /turkish\/avatar-4\.webp$/.test(await page.locator('.pf-avatar .pframe img').getAttribute('src')));
   await page.waitForTimeout(400);
   await page.screenshot({ path: `${OUT}/08d-turks-appearance.png` });
   // back to Japan, then cancel keeps the last saved hall
@@ -229,6 +251,7 @@ try {
   await page.click('[data-act="profile"]');
   await mode('appearance');
   await page.click('.pf-civ[data-civ-pick="egyptian"]');
+  await openAv();
   const eg = await page.evaluate(() => [...document.querySelectorAll('.pf-av[data-avatar]')].map((b) => b.dataset.avatar).filter(Boolean));
   check('Egypt offers its 4 profile photos (and no Japanese ones)', JSON.stringify(eg) === '["egyptian-1","egyptian-2","egyptian-3","egyptian-4"]', JSON.stringify(eg));
   await mode('profile');
@@ -240,6 +263,7 @@ try {
   check('switching to Egypt replaces the Japanese photo with an Egyptian one', /avatars\/egyptian\/avatar-1\.webp$/.test(await page.locator('.mm-player .pframe img').getAttribute('src')));
   await page.click('[data-act="profile"]');
   await mode('appearance');
+  await openAv();
   await page.click('.pf-av[data-avatar="egyptian-3"]');
   await saveNow();
   await page.waitForTimeout(400);

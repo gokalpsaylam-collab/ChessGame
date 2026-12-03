@@ -19,6 +19,8 @@ export const tr: Record<string, string> = {
   'pw.sameRules': 'Farklı medeniyetler. Aynı kurallar.',
   'pw.livePreview': 'Canlı önizleme',
   'pw.avatar': 'Avatar',
+  'pw.changeAvatar': 'Profil fotoğrafını değiştir',
+  'pw.editName': 'İsmi düzenle',
   'pw.board': 'Tahta',
   'pw.hall': 'Salon',
   'pw.shared': 'Ortak',
