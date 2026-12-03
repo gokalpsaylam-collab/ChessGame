@@ -1,6 +1,8 @@
 export const en: Record<string, string> = {
   'app.title': 'Chess Civilizations',
   'app.subtitle': 'Four empires. One board.',
+  'menu.motto': 'Every move shapes an empire.',
+  'menu.title': 'Main menu',
   'menu.play': 'Play',
   'menu.settings': 'Settings',
   'menu.exit': 'Exit',

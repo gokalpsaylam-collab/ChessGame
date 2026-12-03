@@ -16,7 +16,7 @@ import { voice, CIV_VOICES } from '../audio/voice';
 import { settings } from '../settings/SettingsManager';
 import { t } from '../i18n/i18n';
 import { icon, type IconName } from './icons';
-import { h, esc, btn, iconBtn, sceneVar, hangingBanner, bannerImg, heading, isDesktopShell, identity, civStyle } from './kit';
+import { h, esc, btn, iconBtn, sceneVar, bannerImg, heading, isDesktopShell, identity, civStyle } from './kit';
 import { ProfileView, type ProfileTab } from './ProfileView';
 import { SetupView } from './SetupView';
 import { AppearanceEditor } from './AppearanceEditor';
@@ -24,8 +24,24 @@ import { profiles, cleanUsername, type MatchSummary } from '../profile/ProfileSt
 import { AVATARS, TITLES, findById } from '../profile/catalog';
 import { boardLook } from '../profile/boardLook';
 import { levelProgress } from '../profile/progression';
-import { rankInsignia } from './ranks';
 import { pieceAsset, pieceBust, preloadPieceSets, ROLE } from '../board/pieceArt';
+
+/** The title crest: a solid gold crown (gradient metal, jewels) instead of the line icon. */
+const GOLD_CROWN = `<svg viewBox="0 0 120 100" width="100%" height="100%">
+  <defs>
+    <linearGradient id="mmg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff1c2"/><stop offset=".35" stop-color="#e2b75a"/><stop offset=".7" stop-color="#a7752a"/><stop offset="1" stop-color="#6b4614"/></linearGradient>
+    <linearGradient id="mmh" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#7a5219"/><stop offset=".5" stop-color="#ffe7a6"/><stop offset="1" stop-color="#7a5219"/></linearGradient>
+  </defs>
+  <path d="M60 4v12M54 10h12" stroke="url(#mmh)" stroke-width="5" stroke-linecap="round"/>
+  <path d="M14 34c10 6 22 6 28-6 6 10 12 14 18 14s12-4 18-14c6 12 18 12 28 6l-8 42H22z" fill="url(#mmg)" stroke="#5a3a0e" stroke-width="1.5"/>
+  <path d="M60 18c4 6 6 12 0 22-6-10-4-16 0-22z" fill="url(#mmg)" stroke="#5a3a0e" stroke-width="1.2"/>
+  <rect x="18" y="74" width="84" height="12" rx="3" fill="url(#mmh)" stroke="#5a3a0e" stroke-width="1.2"/>
+  <circle cx="60" cy="58" r="6" fill="#9b1c1c" stroke="#ffe3a0" stroke-width="1.5"/>
+  <circle cx="36" cy="60" r="4" fill="#1c4d8a" stroke="#ffe3a0" stroke-width="1.2"/>
+  <circle cx="84" cy="60" r="4" fill="#1c4d8a" stroke="#ffe3a0" stroke-width="1.2"/>
+  <circle cx="14" cy="32" r="4" fill="url(#mmg)"/><circle cx="106" cy="32" r="4" fill="url(#mmg)"/>
+  <circle cx="42" cy="26" r="3.5" fill="url(#mmg)"/><circle cx="78" cy="26" r="3.5" fill="url(#mmg)"/>
+</svg>`;
 
 type ScreenId = 'menu' | 'setup' | 'game' | 'settings' | 'profile' | 'onboarding' | 'appearance';
 
@@ -193,46 +209,45 @@ export class UIManager {
     const el = h('section');
     const p = profiles.get();
     const civ = civilizations.get(p.civ);
-    const civIndex = civilizations.all().findIndex((c) => c.id === p.civ);
     const lp = levelProgress(p.xp);
     const title = findById(TITLES, p.titleId) ?? TITLES[0];
     const name = cleanUsername(p.username);
+    const emblem = assets.civImage(p.civ, 'emblem') ?? '';
     el.innerHTML = `
-      <button class="profile-card" data-act="profile" style="${civStyle(p.civ)}" aria-label="${esc(t('menu.profile'))}: ${esc(name)}">
-        ${identity(p, 'sm')}
-        <span class="pc-text">
-          <b class="uname">${esc(name)}</b>
-          <small>${rankInsignia(title.id, 18)}${esc(t('menu.level', { n: lp.level }))} · ${esc(title.name)}</small>
-          <span class="xpbar"><i style="width:${(lp.ratio * 100).toFixed(1)}%"></i></span>
-        </span>
-      </button>
-      <div class="menu-layout">
-        <div class="menu-main">
-          <div class="title-block">
-            <div class="title-crown">${icon('crown')}</div>
-            <h1 class="game-title"><span class="game-title-top" data-text="Chess">Chess</span><span class="game-title-main" data-text="Civilizations">Civilizations</span></h1>
-            <p class="game-tagline">${esc(t('app.subtitle'))}</p>
-          </div>
-          <nav class="menu-nav">
-            ${btn(t('menu.play'), { act: 'play', icon: 'play', variant: 'primary', size: 'lg' })}
-            ${btn(t('menu.profile'), { act: 'profile', icon: 'user', size: 'lg' })}
-            ${btn(t('menu.settings'), { act: 'settings', icon: 'settings', size: 'lg' })}
-            ${isDesktopShell() ? btn(t('menu.exitGame'), { act: 'exit', icon: 'exit', variant: 'ghost', size: 'lg' }) : ''}
-          </nav>
+      <header class="mm-top">
+        <div class="mm-civ" style="${civStyle(p.civ)}" aria-label="${esc(t('menu.activeCiv'))}">
+          <span class="mm-emblem"><img src="${emblem}" alt="" draggable="false"></span>
+          <span class="mm-rule" aria-hidden="true"></span>
+          <span class="mm-civ-text">
+            <span class="mm-kicker">${esc(t('menu.activeCiv'))}</span>
+            <span class="mm-civ-name">${esc(t(civ.nameKey))}</span>
+            <span class="mm-civ-tag">${esc(t(`${civ.nameKey}.tag`))}</span>
+          </span>
+          <span class="mm-rule mm-rule-short" aria-hidden="true"></span>
+          <button class="mm-change" data-act="change-civ">${icon('swap')}<span>${esc(t('menu.change'))}</span></button>
         </div>
-        <aside class="civ-panel" style="${civStyle(p.civ)}" aria-label="${esc(t('menu.activeCiv'))}">
-          <div class="civ-panel-banner">${hangingBanner(p.civ, civIndex)}</div>
-          <div class="civ-panel-info">
-            <span class="field-label">${esc(t('menu.activeCiv'))}</span>
-            <span class="civ-panel-name">${esc(t(civ.nameKey))}</span>
-            <span class="civ-panel-tag">${esc(t(`${civ.nameKey}.tag`))}</span>
-            <span class="civ-panel-fact">${esc(t(`${civ.nameKey}.symbol`))}</span>
-            ${btn(t('menu.change'), { act: 'change-civ', icon: 'swords', size: 'sm' })}
-          </div>
-          <img class="civ-panel-king" src="${pieceAsset(p.civ, 'k', 'w')}" alt="" draggable="false">
-        </aside>
+        <button class="mm-player" data-act="profile" aria-label="${esc(t('menu.profile'))}: ${esc(name)}">
+          ${identity(p, 'sm')}
+          <span class="mm-rule" aria-hidden="true"></span>
+          <span class="mm-player-text">
+            <b class="uname">${esc(name)}</b>
+            <small>${esc(t('menu.level', { n: lp.level }))} · ${esc(title.name)}</small>
+            <span class="mm-xp"><i style="width:${(lp.ratio * 100).toFixed(1)}%"></i></span>
+          </span>
+        </button>
+      </header>
+      <div class="mm-title">
+        <span class="mm-crown" aria-hidden="true">${GOLD_CROWN}</span>
+        <h1 class="mm-heading"><span class="mm-heading-top">Chess</span><span class="mm-heading-main">Civilizations</span></h1>
+        <p class="mm-motto"><span aria-hidden="true"></span>${esc(t('menu.motto'))}<span aria-hidden="true"></span></p>
       </div>
-      <footer class="menu-footer">${esc(t('menu.version'))}</footer>`;
+      <nav class="mm-band" aria-label="${esc(t('menu.title'))}">
+        <i class="mm-gem" aria-hidden="true"></i>
+        <button class="mm-btn mm-play" data-act="play">${icon('play')}<span>${esc(t('menu.play'))}</span></button>
+        <button class="mm-btn mm-profile" data-act="profile">${icon('user')}<span>${esc(t('menu.profile'))}</span></button>
+        <button class="mm-btn mm-settings" data-act="settings">${icon('settings')}<span>${esc(t('menu.settings'))}</span></button>
+        ${isDesktopShell() ? `<button class="mm-exit" data-act="exit" aria-label="${esc(t('menu.exitGame'))}" title="${esc(t('menu.exitGame'))}">${icon('exit')}</button>` : ''}
+      </nav>`;
     el.addEventListener('click', (e) => {
       const act = (e.target as HTMLElement).closest<HTMLElement>('[data-act]')?.dataset.act;
       if (act === 'play') this.show('setup');

@@ -95,6 +95,40 @@ namespace ChessCiv.App
             }
         }
 
+        static readonly System.Collections.Generic.Dictionary<string, Sprite> gradients = new System.Collections.Generic.Dictionary<string, Sprite>();
+
+        /// <summary>A gradient sprite: vertical (top colour first) or horizontal (left colour first), evenly spaced stops.
+        /// With a corner radius it is also a rounded 9-slice plate.</summary>
+        public static Sprite Gradient(bool vertical, int radius, params Color[] stops)
+        {
+            string key = (vertical ? "v" : "h") + radius + string.Join("|", System.Array.ConvertAll(stops, c => ColorUtility.ToHtmlStringRGBA(c)));
+            if (gradients.TryGetValue(key, out var cached) && cached != null) return cached;
+            int w = vertical ? Mathf.Max(32, radius * 2 + 4) : 256, h = vertical ? 128 : Mathf.Max(8, radius * 2 + 4);
+            var tex = new Texture2D(w, h, TextureFormat.RGBA32, false) { filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp };
+            for (int y = 0; y < h; y++)
+            for (int x = 0; x < w; x++)
+            {
+                float t = vertical ? 1f - y / (float)(h - 1) : x / (float)(w - 1);
+                float f = t * (stops.Length - 1);
+                int i = Mathf.Min(stops.Length - 2, Mathf.FloorToInt(f));
+                var c = stops.Length == 1 ? stops[0] : Color.Lerp(stops[i], stops[i + 1], f - i);
+                if (radius > 0)
+                {
+                    float dx = Mathf.Max(0, Mathf.Max(radius - x - 0.5f, x + 0.5f - (w - radius)));
+                    float dy = Mathf.Max(0, Mathf.Max(radius - y - 0.5f, y + 0.5f - (h - radius)));
+                    c.a *= Mathf.Clamp01(radius - Mathf.Sqrt(dx * dx + dy * dy) + 0.5f);
+                }
+                tex.SetPixel(x, y, c);
+            }
+            tex.Apply();
+            var border = radius > 0 ? new Vector4(radius, radius, radius, radius) : Vector4.zero;
+            var sprite = Sprite.Create(tex, new Rect(0, 0, w, h), new Vector2(0.5f, 0.5f), 100f, 0, SpriteMeshType.FullRect, border);
+            gradients[key] = sprite;
+            return sprite;
+        }
+
+        public static Sprite Icon(string name) => Art("Ui/icon-" + name);
+
         /// <summary>Anti-aliased filled circle.</summary>
         public static Sprite Circle
         {
@@ -262,6 +296,16 @@ namespace ChessCiv.App
                 tick.rectTransform.Fill();
             }
             return b;
+        }
+
+        /// <summary>Wide display lettering for legacy Text (no letter-spacing): letters split by
+        /// <paramref name="gap"/> spaces, words by three times as many.</summary>
+        public static string Spaced(string s, int gap)
+        {
+            string letterGap = new string(' ', gap), wordGap = new string(' ', gap * 3);
+            var words = s.Split(' ');
+            for (int i = 0; i < words.Length; i++) words[i] = string.Join(letterGap, words[i].ToCharArray());
+            return string.Join(wordGap, words);
         }
 
         public static void Clear(Transform t)

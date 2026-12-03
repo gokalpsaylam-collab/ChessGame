@@ -102,22 +102,22 @@ try {
 
   // ── Main menu ──
   const menu = await page.evaluate(() => ({
-    nav: [...document.querySelectorAll('.menu-nav .btn')].map((b) => b.textContent.trim()),
-    card: document.querySelector('.profile-card')?.textContent.replace(/\s+/g, ' ').trim(),
-    civ: document.querySelector('.civ-panel-name')?.textContent,
-    banners: document.querySelectorAll('.menu-layout .banner-hang').length,
+    nav: [...document.querySelectorAll('.mm-band .mm-btn')].map((b) => b.textContent.trim()),
+    card: document.querySelector('.mm-player')?.textContent.replace(/\s+/g, ' ').trim(),
+    civ: document.querySelector('.mm-civ-name')?.textContent,
+    banners: document.querySelectorAll('.mm-civ .mm-emblem img').length,
     portraits: document.querySelectorAll('.screen-menu .portrait').length,
     carousel: document.querySelectorAll('.crest-item, .civ-gallery').length,
   }));
-  check('menu profile card shows the Japanese photo', /avatar-4\.webp$/.test(await page.locator('.profile-card .pframe img').getAttribute('src')));
+  check('menu profile card shows the Japanese photo', /avatar-4\.webp$/.test(await page.locator('.mm-player .pframe img').getAttribute('src')));
   check('main menu: PLAY, PROFILE, SETTINGS', JSON.stringify(menu.nav) === '["Play","Profile","Settings"]', JSON.stringify(menu.nav));
   check('profile card shows name, level and title', /Commander Ada/.test(menu.card) && /Level 1/.test(menu.card) && /Recruit/.test(menu.card), menu.card);
-  check('active civilization panel shows only the chosen civ (one banner, no carousel/portraits)', menu.civ === 'Japan' && menu.banners === 1 && menu.carousel === 0 && menu.portraits === 0, JSON.stringify(menu));
+  check('active civilization panel shows only the chosen civ (one emblem, no carousel/portraits)', menu.civ === 'Japan' && menu.banners === 1 && menu.carousel === 0 && menu.portraits === 0, JSON.stringify(menu));
   await page.waitForTimeout(1400);
   await page.screenshot({ path: `${OUT}/01-menu.png` });
 
   // ── Profile: tabs, save, cancel, persistence ──
-  await page.click('.profile-card');
+  await page.click('.mm-player');
   await page.waitForSelector('.screen-profile');
   const tabs = [];
   for (const tab of ['overview', 'civilizations', 'avatars', 'statistics']) {
@@ -243,7 +243,7 @@ try {
   await page.waitForSelector('.modal .confirm');
   await page.click('.modal [data-v="1"]');
   await page.waitForSelector('.screen-menu');
-  check('cancel discards the change', (await page.locator('.civ-panel-name').textContent()) === 'Japan');
+  check('cancel discards the change', (await page.locator('.mm-civ-name').textContent()) === 'Japan');
   await page.click('[data-act="profile"]');
   await page.click('[data-tab="civilizations"]');
   await page.click('[data-civ-pick="egyptian"]');
@@ -253,7 +253,7 @@ try {
   await page.waitForSelector('.toast');
   await page.reload();
   await page.waitForSelector('.screen-menu');
-  check('switching to Egypt replaces the Japanese photo with an Egyptian one', /avatars\/egyptian\/avatar-1\.webp$/.test(await page.locator('.profile-card .pframe img').getAttribute('src')));
+  check('switching to Egypt replaces the Japanese photo with an Egyptian one', /avatars\/egyptian\/avatar-1\.webp$/.test(await page.locator('.mm-player .pframe img').getAttribute('src')));
   await page.click('[data-act="profile"]');
   await page.click('[data-tab="avatars"]');
   const eg = await page.evaluate(() => [...document.querySelectorAll('.avatar-choice[data-avatar]')].map((b) => b.dataset.avatar).filter(Boolean));
@@ -265,7 +265,7 @@ try {
   await page.screenshot({ path: `${OUT}/08b-egypt-avatars.png` });
   await page.click('[data-act="close"]');
   await page.waitForSelector('.screen-menu');
-  check('chosen Egyptian photo is saved and shown on the menu card', /avatars\/egyptian\/avatar-3\.webp$/.test(await page.locator('.profile-card .pframe img').getAttribute('src')));
+  check('chosen Egyptian photo is saved and shown on the menu card', /avatars\/egyptian\/avatar-3\.webp$/.test(await page.locator('.mm-player .pframe img').getAttribute('src')));
   await page.click('[data-act="profile"]');
   await page.click('[data-tab="civilizations"]');
   await page.click('[data-civ-pick="roman"]');
@@ -292,7 +292,7 @@ try {
   await page.waitForSelector('.toast');
   await page.click('[data-act="close"]');
   await page.waitForSelector('.screen-menu');
-  check('saved profile reloads automatically (no onboarding again)', (await page.locator('.civ-panel-name').textContent()) === 'Egypt' && /Ada of Thebes/.test(await page.locator('.profile-card').textContent()));
+  check('saved profile reloads automatically (no onboarding again)', (await page.locator('.mm-civ-name').textContent()) === 'Egypt' && /Ada of Thebes/.test(await page.locator('.mm-player').textContent()));
 
   // Settings round trip.
   await page.click('[data-act="settings"]');

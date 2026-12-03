@@ -11,12 +11,16 @@ namespace ChessCiv.App
     {
         enum Tab { Overview, Civilization, Avatar, Board, Hall }
         Tab tab;
+        /// <summary>Set before showing the profile to open it on the Civilization tab (the menu's "Change").</summary>
+        public static bool OpenOnCivilization;
         Profile draft;
         string notice = "";
 
         public override void Build()
         {
             draft = JsonUtility.FromJson<Profile>(JsonUtility.ToJson(Store.Profile));
+            if (OpenOnCivilization) tab = Tab.Civilization;
+            OpenOnCivilization = false;
             Paint();
         }
 
