@@ -1,13 +1,13 @@
 """
-Build the civilization chessboards.
+Build the chessboards.
 
   python3 -I scripts/build-boards.py
 
-The boards are drawn flat and calm from each civilization's palette (PALETTES below):
-matte frame of the same thickness on every board, one hairline around the grid and one
-near the outer edge, neutral light squares, slightly muted dark squares, a barely visible
-grain (a very faint tessera pattern for the Roman mosaic). The small emblem is cut from the
-painted reference in art/boards/<id>.webp and drawn on its own layer in the game.
+The shared board is drawn flat and calm from its palette (PALETTES below). Each civilization's
+own board (CIV_BOARDS) is cut from its match-screen reference in art/match-reference/<civ>.webp:
+the empty middle ranks give the square textures (each square keeps its own grain), and the
+clean top and right frame strips, mirrored, give the frame (the left and bottom strips carry
+the painted coordinates, the game draws its own).
 
 Writes public/assets/boards/<id>.webp (1024 px, used with CSS border-image),
 <id>-thumb.webp (with the emblem, for the chooser), <id>-emblem.webp and
@@ -19,6 +19,8 @@ import numpy as np
 from PIL import Image, ImageDraw
 
 SRC, OUT, TS = 'art/boards', 'public/assets/boards', 'src/profile/boardArt.ts'
+REF = 'art/match-reference'
+UNITY = 'unity/ChessCivilizations/Assets/Resources/Art/Boards'
 SIZE = 1024
 
 
@@ -82,18 +84,6 @@ LINE = 3              # hairline weight
 PALETTES = {
     # shared: walnut frame, light stone and warm walnut squares (charcoal figures stay readable)
     'marble-walnut': dict(frame=(52, 36, 26), dark=(122, 92, 66), light=(231, 225, 212), line=(150, 124, 86), outer=(98, 74, 54)),
-    # Türks: bordo, neutral ivory, limited aged gold
-    'turkish-walnut': dict(frame=(54, 36, 24), dark=(116, 36, 42), light=(231, 225, 211), line=(160, 132, 84), outer=(112, 86, 58)),
-    'turkish-crimson': dict(frame=(70, 20, 26), dark=(124, 38, 44), light=(231, 225, 211), line=(164, 134, 86), outer=(120, 64, 56)),
-    # Japan: indigo, warm light cream, a small red accent, limited gold
-    'japanese-washi': dict(frame=(232, 225, 208), dark=(42, 58, 100), light=(236, 230, 216), line=(168, 52, 44), outer=(42, 58, 100)),
-    'japanese-indigo': dict(frame=(22, 31, 54), dark=(46, 62, 104), light=(233, 227, 212), line=(170, 146, 98), outer=(96, 104, 120)),
-    # Rome: charcoal, light stone, silver and bronze grey – no gold, no red
-    'roman-mosaic': dict(frame=(206, 202, 194), dark=(70, 70, 72), light=(228, 224, 216), line=(118, 118, 120), outer=(150, 148, 144), tesserae=True),
-    'roman-obsidian': dict(frame=(26, 26, 28), dark=(64, 65, 68), light=(226, 224, 218), line=(168, 170, 174), outer=(92, 93, 96)),
-    # Egypt: petrol green, light sandstone / alabaster, small turquoise and gold accents
-    'egyptian-malachite': dict(frame=(16, 52, 50), dark=(32, 88, 84), light=(233, 227, 212), line=(172, 148, 98), outer=(60, 110, 104)),
-    'egyptian-sand': dict(frame=(214, 196, 162), dark=(34, 98, 98), light=(238, 232, 218), line=(34, 98, 98), outer=(150, 124, 84)),
 }
 
 
@@ -133,6 +123,57 @@ def draw_board(p, seed):
     return im, grid0
 
 
+# the reference screens: board grid and outer frame (px of the 1672 x 941 image)
+GX0, GX1, GY0, GY1 = 528, 1157, 97, 723
+OX1, OY0 = 1180, 70
+CIV_BOARDS = {
+    'turkish-velvet': dict(civ='turkish', ink='#efcf95'),
+    'egyptian-teal': dict(civ='egyptian', ink='#efd9a0'),
+    'japanese-navy': dict(civ='japanese', ink='#efd49c'),
+    'roman-silver': dict(civ='roman', ink='#e8e7e4'),
+}
+
+
+def cut_board(civ):
+    """A civilization's board from its match-screen reference: textured squares and the mirrored clean frame."""
+    ref = Image.open(f'{REF}/{civ}.webp').convert('RGB')
+    sx, sy = (GX1 - GX0) / 8, (GY1 - GY0) / 8
+    sq = (SIZE - 2 * FRAME) // 8
+    light, dark = [], []
+    for r in range(2, 6):                        # ranks 6..3 are empty
+        for c in range(8):
+            box = (round(GX0 + c * sx) + 2, round(GY0 + r * sy) + 2, round(GX0 + (c + 1) * sx) - 2, round(GY0 + (r + 1) * sy) - 2)
+            (light if (r + c) % 2 == 0 else dark).append(ref.crop(box).resize((sq, sq), Image.LANCZOS))
+    out = Image.new('RGB', (SIZE, SIZE))
+    for r in range(8):
+        for c in range(8):
+            pool = light if (r + c) % 2 == 0 else dark      # a8 and h1 light
+            tile = pool[(r * 5 + c * 3) % len(pool)]
+            if (r // 2 + c) % 2:
+                tile = tile.transpose(Image.FLIP_LEFT_RIGHT)
+            out.paste(tile, (FRAME + c * sq, FRAME + r * sq))
+    # one frame profile everywhere (the top strip), mitred at the corners, the corner ornament laid over it
+    top = ref.crop((GX0 + 36, OY0, GX1 - 36, GY0)).resize((8 * sq, FRAME), Image.LANCZOS)   # ends trimmed: they hold the painted mitres
+    right = top.rotate(-90, expand=True)                 # outer edge to the right
+    t, rt = np.array(top), np.array(right)
+    yy, xx = np.mgrid[0:FRAME, 0:FRAME]
+    corner = np.where((yy <= FRAME - 1 - xx)[..., None], t[:, -FRAME:], rt[:FRAME])
+    corner = Image.fromarray(corner.astype(np.uint8))
+    k = round(16 * FRAME / (GY0 - OY0))                  # the ornament: outer 16 px of the reference corner
+    orn = ref.crop((OX1 - 16, OY0, OX1, OY0 + 16)).resize((k, k), Image.LANCZOS)
+    fade = np.minimum(np.clip(np.arange(k)[None, :] / 7, 0, 1), np.clip((k - 1 - np.arange(k))[:, None] / 7, 0, 1))
+    corner.paste(orn, (FRAME - k, 0), Image.fromarray((np.clip(fade * 1.0, 0, 1) * 255).astype(np.uint8)))
+    out.paste(top, (FRAME, 0))
+    out.paste(top.transpose(Image.FLIP_TOP_BOTTOM), (FRAME, SIZE - FRAME))
+    out.paste(right, (SIZE - FRAME, FRAME))
+    out.paste(right.transpose(Image.FLIP_LEFT_RIGHT), (0, FRAME))
+    out.paste(corner, (SIZE - FRAME, 0))
+    out.paste(corner.transpose(Image.FLIP_LEFT_RIGHT), (0, 0))
+    out.paste(corner.transpose(Image.FLIP_TOP_BOTTOM), (SIZE - FRAME, SIZE - FRAME))
+    out.paste(corner.transpose(Image.ROTATE_180), (0, SIZE - FRAME))
+    return out
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
     entries = []
@@ -158,6 +199,15 @@ def main():
         ink = '#3a3128' if lum > 140 else '#e4ddcf'
         entries.append((bid, [grid0] * 4, ink, bool(emblem)))
         print(bid, 'grid inset', grid0, 'ink', ink, 'emblem', emblem.size if emblem else None)
+    os.makedirs(UNITY, exist_ok=True)
+    for bid, d in CIV_BOARDS.items():
+        board = cut_board(d['civ'])
+        board.save(f'{OUT}/{bid}.webp', quality=92, method=6)
+        board.resize((360, 360), Image.LANCZOS).save(f'{OUT}/{bid}-thumb.webp', quality=86, method=6)
+        board.save(f'{UNITY}/{bid}.png')
+        board.resize((256, 256), Image.LANCZOS).save(f'{UNITY}/{bid}-thumb.png')
+        entries.append((bid, [FRAME] * 4, d['ink'], False))
+        print(bid, 'from', d['civ'])
     with open(TS, 'w') as fh:
         fh.write('// Generated by scripts/build-boards.py – do not edit by hand.\n')
         fh.write('/** Board images: border-image slice insets (top right bottom left, px of the 1024 image), coordinate ink, emblem. */\n')

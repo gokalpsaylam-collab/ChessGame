@@ -2479,25 +2479,27 @@ body:not([data-screen="menu"]):not([data-screen="game"]) { background-color: var
 }
 
 /* ═════════ v10 · Match screen: hanging commander banners, board in the middle, a dock below ═════════
-   Palette of the match: plum cloth, antique gold, warm smoke; both sides mirror each other. */
+   Each side hangs its civilization's own banner; the hall around (curtains, dock, metal) follows the
+   player's civilization (data-mtheme). Both sides mirror each other. */
 .screen-game {
-  --side-w: clamp(196px, 15.5vw, 290px);          /* the long cloth banner */
-  --flag-w: calc(var(--side-w) * 0.34);           /* the civilization's own banner on the same rod */
-  --flag-gap: calc(var(--side-w) * 0.05);
-  --side-total: calc(var(--side-w) + var(--flag-gap) + var(--flag-w));
-  --braid: calc(var(--side-w) * 0.05);
-  --vdepth: calc(var(--side-w) * 0.4);
-  --fringe: calc(var(--side-w) * 0.11);
+  --side-w: clamp(196px, 15.5vw, 290px);          /* the long banner, between the outer edges of its poles */
+  --s: calc(var(--side-w) / 416);                 /* px of the 600 x 960 banner art -> screen */
+  --flag-w: calc(var(--side-w) * 0.27);           /* the civilization's small banner (between its poles) */
+  --flag-img: calc(var(--flag-w) * 600 / 416);
+  --flag-gap: calc(var(--side-w) * 0.03);
+  --side-total: calc(var(--side-w) + var(--flag-gap) + var(--flag-img));
+  --finial: calc(92 * var(--s));                   /* the rod's ends reach past the poles */
   --m-gold: #c9a466; --m-gold-hi: #ead3a0; --m-gold-lo: #7a5a2e; --m-ivory: #efe1c3; --m-muted: #bca88a; --m-cloth: #2f1f1e;
+  --metal: #d2a650; --metal-hi: #f3d590; --metal-lo: #7d5a24; --dock-1: #4a3123; --dock-2: #2a1b13; --dock-text: #f1e2c3; --dock-muted: #cdb48c;
   --bar-h: 54px;
   --dock-h: 112px;
   --match-gap: 14px;
   --board-size: min(
-    calc(100vw - 2 * max(2vw, 16px) - 2 * var(--side-total) - 2 * 26px - 2 * var(--frame-pad)),
+    calc(100vw - 2 * max(2vw, 16px) - 2 * var(--side-total) - 2 * (var(--finial) + 8px) - 2 * var(--frame-pad)),
     calc(100dvh - var(--bar-h) - var(--dock-h) - 2 * var(--match-gap) - 30px - 2 * var(--frame-pad)),
     860px);
   --mh: calc(var(--board-size) + 2 * var(--frame-pad));
-  --layout-w: calc(var(--mh) + 2 * var(--side-total) + 2 * 26px);
+  --layout-w: calc(var(--mh) + 2 * var(--side-total) + 2 * (var(--finial) + 8px));
   gap: var(--match-gap); padding: 8px max(2vw, 16px) 16px; justify-content: flex-start;
 }
 .screen-game > .match-bar, .screen-game > .match-layout, .screen-game > .match-panel { position: relative; z-index: 1; }
@@ -2516,68 +2518,64 @@ body:not([data-screen="menu"]):not([data-screen="game"]) { background-color: var
 .screen-game .match-actions .icon-btn .btn-face { border-radius: 7px; background: linear-gradient(180deg, #3a2d25, #1f1814); box-shadow: inset 0 0 0 1px rgba(201, 164, 102, 0.55), 0 4px 10px rgba(0, 0, 0, 0.5); color: var(--m-gold-hi); }
 
 /* three columns: banner · board · banner */
-.screen-game .match-layout { display: flex; flex-direction: row; align-items: stretch; justify-content: center; gap: 26px; width: var(--layout-w); max-width: 100%; }
+.screen-game .match-layout { display: flex; flex-direction: row; align-items: stretch; justify-content: center; gap: calc(var(--finial) + 8px); width: var(--layout-w); max-width: 100%; }
 .screen-game .match-col.flipped .strip-player { order: 1; }
 .screen-game .match-col.flipped .board-slot { order: 2; }
 .screen-game .match-col.flipped .strip-ai { order: 3; }
 .screen-game .board-slot { flex: none; }
 
 /* ── a commander's banner ── */
-.screen-game .player-strip.mb-side { position: relative; flex: none; display: block; width: var(--side-total); height: var(--mh); min-height: 0; padding: 0; border-radius: 0; background: none; box-shadow: none; }
-.mb-rod { position: absolute; top: 6px; height: 9px; z-index: 2; border-radius: 5px; background: linear-gradient(180deg, #ecd6a2, #a8844c 50%, #5c4322); box-shadow: 0 3px 6px rgba(0, 0, 0, 0.55); }
-.mb-rod::after { content: ''; position: absolute; top: 50%; width: 22px; height: 13px; translate: 0 -50%; border-radius: 50% 40% 40% 50%; background: radial-gradient(circle at 40% 35%, #f3e0b0, #a8844c 55%, #5c4322); box-shadow: 0 2px 4px rgba(0, 0, 0, 0.55); }
-.mb-flag { position: absolute; z-index: 3; top: calc(10.5px - var(--flag-w) * 1.6 * 0.0375); width: var(--flag-w); height: auto; filter: drop-shadow(0 8px 10px rgba(0, 0, 0, 0.55)); transform-origin: 50% 3%; animation: mb-sway 7s ease-in-out infinite alternate; }
+.screen-game .player-strip.mb-side { position: relative; flex: none; display: block; width: var(--side-total); height: var(--mh); min-height: 0; padding: 0; border-radius: 0; background: none; box-shadow: none;
+  --b-name: #f6e6c0; --b-meta: #e3cca4; --b-rank: #f2d390; --b-shadow: 0 2px 4px rgba(0, 0, 0, 0.85); --b-metal-filter: none; --b-cloth: #5a0f12;
+  --seal-bg: none; --seal-ring: none; --seal-wreath: none; }
+.screen-game .player-strip.mb-side[data-civ="turkish"] { --b-cloth: #5a0f12; --seal-bg: radial-gradient(circle, #6b1418, #4a0a0d 70%); --seal-ring: inset 0 0 0 calc(var(--side-w) * 0.014) #e0b25e, inset 0 0 0 calc(var(--side-w) * 0.022) #6b4416, 0 3px 8px rgba(0, 0, 0, 0.55); }
+.screen-game .player-strip.mb-side[data-civ="egyptian"] { --b-name: #f4e5b0; --b-meta: #ddd2a6; --b-rank: #f2d58e; --b-cloth: #0c3133; --seal-wreath: block; }
+.screen-game .player-strip.mb-side[data-civ="japanese"] { --b-name: #1c2440; --b-meta: #3d4561; --b-rank: #22305a; --b-shadow: 0 1px 0 rgba(255, 250, 238, 0.7); --b-cloth: #e9dfca;
+  --seal-bg: radial-gradient(circle, #f1e8d4, #e2d6bb 70%); --seal-ring: inset 0 0 0 calc(var(--side-w) * 0.014) #d9a94e, inset 0 0 0 calc(var(--side-w) * 0.022) #8a6420, 0 3px 8px rgba(0, 0, 0, 0.35); }
+.screen-game .player-strip.mb-side[data-civ="roman"] { --b-name: #f0eeea; --b-meta: #cfccc6; --b-rank: #ebe9e5; --b-metal-filter: grayscale(1) brightness(1.18) contrast(1.05); --b-cloth: #141313; }
+/* the small banner: the civilization's own banner file, on its own rod, outside the long banner */
+.mb-flag { position: absolute; z-index: 3; top: calc(70 * var(--s)); width: var(--flag-img); height: auto; filter: drop-shadow(0 8px 10px rgba(0, 0, 0, 0.55)); transform-origin: 50% 4%; animation: mb-sway 7s ease-in-out infinite alternate; }
 @keyframes mb-sway { from { rotate: -0.7deg; } to { rotate: 0.7deg; } }
 /* the right-hand flag sways as the mirror image of the left one */
 @keyframes mb-sway-r { from { rotate: 0.7deg; } to { rotate: -0.7deg; } }
 .match-col:not(.flipped) .strip-player .mb-flag, .match-col.flipped .strip-ai .mb-flag { animation-name: mb-sway-r; }
-.mb-cloth { position: absolute; top: 6px; bottom: var(--fringe); width: var(--side-w); z-index: 1; display: flex; flex-direction: column; align-items: center; isolation: isolate; text-align: center;
-  padding: calc(var(--mh) * 0.04) calc(var(--side-w) * 0.09) 0; filter: drop-shadow(0 18px 22px rgba(0, 0, 0, 0.55)); }
-/* left of the board: the small banner outside on the left; right of the board: mirrored */
+/* the long banner: the civilization's plain banner drawn in nine slices (rod and tabs, poles, V band and fringe keep their
+   proportions, only the cloth between grows); the box is the banner between the outer edges of its poles */
+.mb-cloth { position: absolute; top: 0; bottom: 0; width: var(--side-w); z-index: 1; isolation: isolate; text-align: center; filter: drop-shadow(0 18px 22px rgba(0, 0, 0, 0.55)); }
+.mb-banner { position: absolute; z-index: -1; top: 0; left: calc(-1 * var(--finial)); right: calc(-1 * var(--finial)); bottom: calc(-78 * var(--s)); pointer-events: none;
+  border-style: solid; border-color: transparent; border-width: calc(150 * var(--s)) calc(124 * var(--s)) calc(490 * var(--s));
+  border-image: var(--banner-art) 150 124 490 fill / calc(150 * var(--s)) calc(124 * var(--s)) calc(490 * var(--s)) stretch; }
 .match-col:not(.flipped) .strip-ai .mb-flag, .match-col.flipped .strip-player .mb-flag { left: 0; }
 .match-col:not(.flipped) .strip-ai .mb-cloth, .match-col.flipped .strip-player .mb-cloth { right: 0; }
-.match-col:not(.flipped) .strip-ai .mb-rod, .match-col.flipped .strip-player .mb-rod { left: calc(var(--flag-w) / 2); right: -14px; }
-.match-col:not(.flipped) .strip-ai .mb-rod::after, .match-col.flipped .strip-player .mb-rod::after { right: -12px; }
 .match-col:not(.flipped) .strip-player .mb-flag, .match-col.flipped .strip-ai .mb-flag { right: 0; }
 .match-col:not(.flipped) .strip-player .mb-cloth, .match-col.flipped .strip-ai .mb-cloth { left: 0; }
-.match-col:not(.flipped) .strip-player .mb-rod, .match-col.flipped .strip-ai .mb-rod { right: calc(var(--flag-w) / 2); left: -14px; }
-.match-col:not(.flipped) .strip-player .mb-rod::after, .match-col.flipped .strip-ai .mb-rod::after { left: -12px; transform: scaleX(-1); }
-/* cloth: braided gold borders, damask fabric, a gold line along the point and a thick fringe under it */
-.mb-fringe, .mb-braid, .mb-fabric { position: absolute; pointer-events: none; }
-.mb-fringe { z-index: -3; left: 1.5%; right: 1.5%; top: 0; bottom: calc(-1 * var(--fringe));
-  clip-path: polygon(0 calc(100% - var(--fringe) - var(--vdepth)), 50% calc(100% - var(--fringe) - 2px), 100% calc(100% - var(--fringe) - var(--vdepth)), 100% calc(100% - var(--vdepth)), 50% 100%, 0 calc(100% - var(--vdepth)));
-  background: linear-gradient(180deg, transparent 55%, rgba(0, 0, 0, 0.38)), repeating-linear-gradient(90deg, #d2ae72 0 1.5px, #a07c46 1.5px 2.4px, #5c4322 2.4px 3.4px); }
-.mb-braid { z-index: -2; inset: 0;
-  clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--vdepth)), 50% 100%, 0 calc(100% - var(--vdepth)));
-  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='18' viewBox='0 0 14 18'%3E%3Crect width='14' height='18' fill='%232a1c16'/%3E%3Crect width='1.8' height='18' fill='%23c9a466'/%3E%3Crect x='12.2' width='1.8' height='18' fill='%23c9a466'/%3E%3Cpath d='M3.2 0Q10.8 4.5 3.2 9Q10.8 13.5 3.2 18M10.8 0Q3.2 4.5 10.8 9Q3.2 13.5 10.8 18' stroke='%23c3a063' stroke-width='1.6' fill='none'/%3E%3C/svg%3E") left top / var(--braid) auto repeat-y,
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='18' viewBox='0 0 14 18'%3E%3Crect width='14' height='18' fill='%232a1c16'/%3E%3Crect width='1.8' height='18' fill='%23c9a466'/%3E%3Crect x='12.2' width='1.8' height='18' fill='%23c9a466'/%3E%3Cpath d='M3.2 0Q10.8 4.5 3.2 9Q10.8 13.5 3.2 18M10.8 0Q3.2 4.5 10.8 9Q3.2 13.5 10.8 18' stroke='%23c3a063' stroke-width='1.6' fill='none'/%3E%3C/svg%3E") right top / var(--braid) auto repeat-y,
-    linear-gradient(180deg, #d2ae72, #a8844c); }
-.mb-fabric { z-index: -1; top: 0; left: var(--braid); right: var(--braid); bottom: calc(var(--braid) * 0.42);
-  clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--vdepth) * 0.9), 50% 100%, 0 calc(100% - var(--vdepth) * 0.9));
-  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='44' height='60' viewBox='0 0 44 60'%3E%3Cg fill='none' stroke='%234d342f' stroke-width='1' opacity='0.5'%3E%3Cpath d='M22 0C34 10 34 20 22 30C10 40 10 50 22 60M22 0C10 10 10 20 22 30C34 40 34 50 22 60'/%3E%3Cpath d='M0 30C8 24 8 18 0 12M44 30C36 24 36 18 44 12M0 30C8 36 8 42 0 48M44 30C36 36 36 42 44 48'/%3E%3C/g%3E%3Cg fill='%234d342f' opacity='0.4'%3E%3Cpath d='M22 11l2.4 4-2.4 4-2.4-4zM22 41l2.4 4-2.4 4-2.4-4zM0 27l2.4 3-2.4 3zM44 27l-2.4 3 2.4 3z'/%3E%3C/g%3E%3C/svg%3E") center top / calc(var(--side-w) * 0.16) auto,
-    linear-gradient(90deg, rgba(0, 0, 0, 0.32), transparent 16%, transparent 84%, rgba(0, 0, 0, 0.32)),
-    linear-gradient(180deg, rgba(0, 0, 0, 0.35), transparent 8%, transparent 70%, rgba(0, 0, 0, 0.25)), var(--m-cloth); }
-/* contents */
-.mb-symbol { flex: none; width: auto; height: min(calc(var(--mh) * 0.15), calc(var(--side-w) * 0.5)); max-width: 72%; object-fit: contain; filter: drop-shadow(0 3px 4px rgba(0, 0, 0, 0.6)); }
-.mb-portrait-wrap { position: relative; flex: none; width: min(calc(var(--side-w) * 0.84), calc(var(--mh) * 0.3)); aspect-ratio: 1; margin-top: calc(var(--mh) * 0.016); filter: drop-shadow(0 8px 12px rgba(0, 0, 0, 0.55)); }
+/* contents on the cloth: between the tabs and the V band, inside the poles */
+.mb-content { position: absolute; top: calc(100 * var(--s)); bottom: calc(300 * var(--s)); left: calc(34 * var(--s)); right: calc(34 * var(--s)); display: flex; flex-direction: column; align-items: center; justify-content: space-between; }
+.mb-symbol { flex: none; width: calc(var(--side-w) * 0.5); height: min(calc(var(--mh) * 0.15), calc(var(--side-w) * 0.46)); max-width: 80%; object-fit: contain; filter: drop-shadow(0 3px 4px rgba(0, 0, 0, 0.55)); }
+.mb-portrait-wrap { position: relative; flex: none; width: min(calc(var(--side-w) * 0.78), calc(var(--mh) * 0.27)); aspect-ratio: 0.9; filter: drop-shadow(0 8px 12px rgba(0, 0, 0, 0.55)); }
 .screen-game .mb-portrait { position: absolute; inset: 9%; width: auto; height: auto; padding: 0; border-radius: 50%; background: #1e130f; box-shadow: none; }
 .screen-game .mb-portrait img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; background: radial-gradient(circle at 50% 35%, #5a3f30, #1e130f); }
-.mb-laurel { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
-.screen-game .mb-side .strip-text { flex: none; align-items: center; gap: 3px; margin-top: calc(var(--mh) * 0.016); width: 100%; }
-.screen-game .mb-side .strip-name, .screen-game .mb-side .strip-name.uname { max-width: 100%; font: 600 clamp(15px, calc(var(--side-w) * 0.074), 22px)/1.1 var(--f-display) !important; letter-spacing: 0.06em; text-transform: uppercase; color: var(--m-ivory); text-shadow: 0 2px 4px rgba(0, 0, 0, 0.8); }
-.screen-game .mb-side .strip-meta { justify-content: center; gap: 5px; font: 400 clamp(13px, calc(var(--side-w) * 0.056), 16px)/1.2 var(--f-name); color: var(--m-muted); white-space: nowrap; }
+.mb-laurel { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; filter: var(--b-metal-filter); }
+.screen-game .mb-side .strip-text { flex: none; align-items: center; gap: 3px; width: 100%; }
+.screen-game .mb-side .strip-name, .screen-game .mb-side .strip-name.uname { max-width: 100%; font: 600 clamp(14px, calc(var(--side-w) * 0.074), 22px)/1.1 var(--f-display) !important; letter-spacing: 0.06em; text-transform: uppercase; color: var(--b-name); text-shadow: var(--b-shadow); }
+.screen-game .mb-side .strip-meta { justify-content: center; gap: 5px; font: 500 clamp(12px, calc(var(--side-w) * 0.056), 16px)/1.2 var(--f-name); color: var(--b-meta); text-shadow: var(--b-shadow); white-space: nowrap; }
 .screen-game .mb-side .strip-meta .side-chip { display: none; }
-.mb-rank { display: flex; flex-direction: column; align-items: center; gap: 2px; margin-top: calc(var(--mh) * 0.012); }
-.mb-rank .mb-insignia { width: min(calc(var(--side-w) * 0.42), calc(var(--mh) * 0.12)); height: auto; filter: drop-shadow(0 4px 6px rgba(0, 0, 0, 0.6)); }
-.mb-rank-name { font: 600 clamp(13px, calc(var(--side-w) * 0.062), 18px)/1 var(--f-display); letter-spacing: 0.1em; text-transform: uppercase; color: var(--m-gold-hi); }
-/* the turn mark keeps its place on both banners, so they stay mirror images */
-.screen-game .mb-side .turn-flag { display: inline-flex; visibility: hidden; margin-top: calc(var(--mh) * 0.01); background: rgba(20, 12, 10, 0.55); color: var(--m-gold-hi); box-shadow: inset 0 0 0 1px rgba(201, 164, 102, 0.6); }
+.mb-rank { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.mb-rank .mb-insignia { width: min(calc(var(--side-w) * 0.36), calc(var(--mh) * 0.095)); height: auto; filter: var(--b-metal-filter) drop-shadow(0 4px 6px rgba(0, 0, 0, 0.6)); }
+.mb-rank-name { font: 600 clamp(12px, calc(var(--side-w) * 0.062), 18px)/1 var(--f-display); letter-spacing: 0.1em; text-transform: uppercase; color: var(--b-rank); text-shadow: var(--b-shadow); }
+/* whose turn: a small mark on the portrait's foot (the same place on both banners) */
+.screen-game .mb-side .turn-flag { position: absolute; left: 50%; bottom: -2%; translate: -50% 0; display: inline-flex; visibility: hidden; margin: 0; white-space: nowrap; background: rgba(20, 12, 10, 0.82); color: var(--metal-hi); box-shadow: inset 0 0 0 1px var(--metal); }
 .screen-game .player-strip.mb-side.active .turn-flag { visibility: visible; }
-.mb-seal { position: absolute; left: 50%; bottom: calc(var(--vdepth) * 0.1); translate: -50% 0; width: calc(var(--side-w) * 0.3); height: calc(var(--side-w) * 0.3); display: grid; place-items: center; border-radius: 50%;
-  box-shadow: inset 0 0 0 1.5px #b8935a, inset 0 0 0 4px rgba(0, 0, 0, 0.25), 0 0 0 1px rgba(0, 0, 0, 0.4); }
-.mb-seal img { width: 64%; height: 64%; min-height: 0; object-fit: contain; filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.6)); }
-/* whose turn: a soft gold glow around the banner */
-.screen-game .player-strip.mb-side.active .mb-cloth { filter: drop-shadow(0 0 12px rgba(234, 211, 160, 0.32)) drop-shadow(0 18px 22px rgba(0, 0, 0, 0.55)); }
+/* the seal in the V: the symbol in a ring (Türks, Japan), in a laurel wreath (Egypt) or on its own (Rome) */
+.mb-seal { position: absolute; left: 50%; bottom: calc(158 * var(--s)); translate: -50% 0; width: calc(var(--side-w) * 0.27); height: calc(var(--side-w) * 0.27); display: grid; place-items: center; border-radius: 50%;
+  background: var(--seal-bg); box-shadow: var(--seal-ring); }
+.mb-seal img { grid-area: 1 / 1; min-height: 0; object-fit: contain; }
+.mb-seal-symbol { width: 66%; height: 66%; filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.55)); }
+.mb-seal-wreath { display: var(--seal-wreath); width: 118%; height: 118%; }
+.mb-side[data-civ="egyptian"] .mb-seal-symbol { width: 56%; height: 56%; }
+.mb-side[data-civ="roman"] .mb-seal-symbol { width: 84%; height: 84%; }
+/* whose turn: a soft glow around the banner */
+.screen-game .player-strip.mb-side.active .mb-cloth { filter: drop-shadow(0 0 12px rgba(255, 228, 170, 0.32)) drop-shadow(0 18px 22px rgba(0, 0, 0, 0.55)); }
 
 /* ── the board: dark wood with gold rules ── */
 .screen-game .board-frame { background: linear-gradient(135deg, #3a2a20, #241a14 55%, #33251c); border-radius: 2px;
@@ -2645,18 +2643,18 @@ body:not([data-screen="menu"]):not([data-screen="game"]) { background-color: var
   .screen-game .match-layout { flex-direction: column; align-items: center; gap: var(--match-gap); }
   .screen-game .match-col .strip-ai { order: 1; } .screen-game .match-col .board-slot { order: 2; } .screen-game .match-col .strip-player { order: 3; }
   .screen-game .match-col.flipped .strip-player { order: 1; } .screen-game .match-col.flipped .strip-ai { order: 3; }
-  .screen-game .player-strip.mb-side { width: var(--layout-w); max-width: 100%; height: auto; min-height: var(--strip-h); border-radius: 4px; background: linear-gradient(90deg, rgba(47, 31, 30, 0.95), rgba(30, 20, 18, 0.95)); box-shadow: inset 0 0 0 1px rgba(201, 164, 102, 0.6); }
-  .screen-game .player-strip.mb-side.active { box-shadow: inset 0 0 0 1px var(--m-gold-hi), 0 0 16px -4px rgba(234, 211, 160, 0.45); }
-  .mb-flag, .mb-rod, .mb-symbol, .mb-seal, .mb-fringe, .mb-braid, .mb-fabric { display: none; }
-  .match-col .player-strip .mb-cloth { position: static; width: auto; flex-direction: row; gap: 12px; padding: 8px 12px; filter: none !important; text-align: left; }
+  .screen-game .player-strip.mb-side { width: var(--layout-w); max-width: 100%; height: auto; min-height: var(--strip-h); border-radius: 4px; background: var(--b-cloth); box-shadow: inset 0 0 0 1px var(--metal), inset 0 0 0 3px rgba(0, 0, 0, 0.25); }
+  .screen-game .player-strip.mb-side.active { box-shadow: inset 0 0 0 1px var(--metal-hi), 0 0 16px -4px rgba(255, 228, 170, 0.45); }
+  .mb-flag, .mb-banner, .mb-symbol, .mb-seal { display: none; }
+  .match-col .player-strip .mb-cloth { position: static; width: auto; display: block; padding: 0; filter: none !important; text-align: left; }
+  .match-col .player-strip .mb-content { position: static; flex-direction: row; justify-content: flex-start; gap: 12px; padding: 8px 12px; }
   .mb-portrait-wrap { width: 58px; margin: 0; filter: none; }
   .screen-game .mb-side .strip-text { flex: 1; align-items: flex-start; margin: 0; min-width: 0; }
   .screen-game .mb-side .strip-name, .screen-game .mb-side .strip-name.uname { font-size: 17px !important; }
   .screen-game .mb-side .strip-meta { justify-content: flex-start; }
   .mb-rank { flex-direction: row; margin: 0; gap: 6px; }
   .mb-rank .mb-insignia { width: 34px; }
-  .screen-game .mb-side .turn-flag { margin: 0; display: none; }
-  .screen-game .player-strip.mb-side.active .turn-flag { display: inline-flex; }
+  .screen-game .mb-side .turn-flag { display: none; }
   .screen-game .match-panel { grid-template-columns: minmax(0, 1fr); gap: 12px; }
   .screen-game .mp-section, .screen-game .mp-section + .mp-section { padding: 0 4px; border-left: 0; }
   .screen-game .mp-footer { padding: 0; border-left: 0; }
@@ -2717,3 +2715,32 @@ body:not([data-screen="menu"]):not([data-screen="game"]) { background-color: var
   border: 1px solid #8a6a3c; box-shadow: inset 0 0 0 3px #1d1510, inset 0 0 0 4px rgba(201, 164, 102, 0.3), 0 16px 30px rgba(0, 0, 0, 0.6); }
 .toast .icon { flex: none; color: #c9a466; }
 @media (max-width: 900px) { .pf-avpop { left: 0; translate: 0 0; } .pf-avpop::before { left: 36px; } }
+
+/* ── v13 · the hall of the match follows the player's civilization: metal, dock, title and tools ── */
+.screen-game[data-mtheme="egyptian"] { --dock-1: #1d3a37; --dock-2: #0d2220; --dock-muted: #c9c09a; }
+.screen-game[data-mtheme="japanese"] { --dock-1: #3a3027; --dock-2: #211a14; }
+.screen-game[data-mtheme="roman"] { --metal: #bdbab5; --metal-hi: #f1efeb; --metal-lo: #5e5c58; --dock-1: #3d3b3a; --dock-2: #1f1e1d; --dock-text: #f0eeea; --dock-muted: #c6c3bd; }
+.screen-game .match-brand { color: var(--metal-hi); }
+.screen-game .match-brand .icon { color: var(--metal); }
+.screen-game .mb-line { background: linear-gradient(90deg, transparent, var(--metal)); }
+.screen-game .match-actions .icon-btn .btn-face { background: linear-gradient(180deg, var(--dock-1), var(--dock-2)); box-shadow: inset 0 0 0 1px var(--metal), 0 4px 10px rgba(0, 0, 0, 0.5); color: var(--metal-hi); }
+.screen-game .match-panel { border-color: var(--metal-lo); background: linear-gradient(180deg, color-mix(in srgb, var(--dock-1) 92%, transparent), color-mix(in srgb, var(--dock-2) 92%, transparent)), var(--ui-panel) 0 0 / 256px 256px, var(--dock-2);
+  box-shadow: inset 0 0 0 3px rgba(0, 0, 0, 0.35), inset 0 0 0 4px color-mix(in srgb, var(--metal) 70%, transparent), 0 18px 40px rgba(0, 0, 0, 0.55); }
+.screen-game .match-panel::before { --c: var(--metal);
+  background: linear-gradient(var(--c), var(--c)) left top / 18px 2px, linear-gradient(var(--c), var(--c)) left top / 2px 18px,
+    linear-gradient(var(--c), var(--c)) right top / 18px 2px, linear-gradient(var(--c), var(--c)) right top / 2px 18px,
+    linear-gradient(var(--c), var(--c)) left bottom / 18px 2px, linear-gradient(var(--c), var(--c)) left bottom / 2px 18px,
+    linear-gradient(var(--c), var(--c)) right bottom / 18px 2px, linear-gradient(var(--c), var(--c)) right bottom / 2px 18px; background-repeat: no-repeat; }
+.screen-game .mp-section + .mp-section, .screen-game .mp-footer { border-left-color: color-mix(in srgb, var(--metal) 45%, transparent); }
+.screen-game .mp-title { color: var(--metal-hi); }
+.screen-game .mp-title::after { background: linear-gradient(90deg, color-mix(in srgb, var(--metal) 70%, transparent), transparent); }
+.screen-game .mp-status-title { color: var(--dock-text); }
+.screen-game .mp-status-sub, .screen-game .move-list li.move-empty, .screen-game .mp-captured .mp-empty, .screen-game .engine-note { color: var(--dock-muted); }
+.screen-game .move-list li { color: var(--dock-text); }
+.screen-game .move-list li .mv-no { color: var(--dock-muted); }
+.screen-game .move-list li .mv.latest { background: color-mix(in srgb, var(--metal) 28%, transparent); }
+.screen-game .cap-label { color: var(--dock-muted); }
+.screen-game .mp-tools .plate { color: var(--dock-text); border-color: color-mix(in srgb, var(--metal) 80%, transparent); background: linear-gradient(180deg, var(--dock-1), var(--dock-2)); }
+.screen-game .mp-tools .plate:hover:not([disabled]) { background: linear-gradient(180deg, color-mix(in srgb, var(--dock-1) 80%, white 8%), var(--dock-2)); border-color: var(--metal-hi); }
+.screen-game .mp-tools .plate .icon { color: var(--metal-hi); }
+.screen-game .mp-tools .plate[aria-pressed="true"] { background: linear-gradient(180deg, color-mix(in srgb, var(--metal) 35%, var(--dock-1)), var(--dock-2)); color: var(--metal-hi); border-color: var(--metal-hi); }

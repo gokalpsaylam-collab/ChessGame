@@ -211,10 +211,10 @@ describe('civilization halls', () => {
 
 describe('civilization boards', () => {
   const civs = ['turkish', 'japanese', 'roman', 'egyptian'] as const;
-  it('each civilization has two painted boards with slice data; one board is shared', () => {
+  it('each civilization has one painted board (cut from its match art) with slice data; one board is shared', () => {
     for (const c of civs) {
       const own = BOARDS.filter((b) => b.civ === c);
-      expect(own).toHaveLength(2);
+      expect(own).toHaveLength(1);
       for (const b of own) expect(BOARD_ART[b.id]?.slice).toHaveLength(4);
     }
     expect(BOARDS.filter((b) => !b.civ).map((b) => b.id)).toEqual(['marble-walnut']);
@@ -223,10 +223,12 @@ describe('civilization boards', () => {
     for (const c of civs) expect(boardsFor(c).every((b) => !b.civ || b.civ === c)).toBe(true);
   });
   it("normalize and civ changes never keep another civilization's board", () => {
-    const p = { ...defaultProfile(), civ: 'roman' as const, boardId: 'roman-mosaic' };
-    expect(normalize(p).boardId).toBe('roman-mosaic');
-    expect(normalize({ ...p, civ: 'japanese' }).boardId).toBe('japanese-washi');
+    const p = { ...defaultProfile(), civ: 'roman' as const, boardId: 'roman-silver' };
+    expect(normalize(p).boardId).toBe('roman-silver');
+    expect(normalize({ ...p, civ: 'japanese' }).boardId).toBe('japanese-navy');
+    // a board that no longer exists (the earlier civilization boards) moves to the civilization's own board
+    expect(normalize({ ...p, boardId: 'roman-mosaic' }).boardId).toBe('roman-silver');
     expect(boardForCiv('egyptian', 'marble-walnut')).toEqual({ boardId: 'marble-walnut', changed: false });
-    expect(boardForCiv('egyptian', 'turkish-walnut')).toEqual({ boardId: 'egyptian-malachite', changed: true });
+    expect(boardForCiv('egyptian', 'turkish-velvet')).toEqual({ boardId: 'egyptian-teal', changed: true });
   });
 });

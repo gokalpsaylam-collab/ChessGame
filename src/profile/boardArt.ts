@@ -2,12 +2,8 @@
 /** Board images: border-image slice insets (top right bottom left, px of the 1024 image), coordinate ink, emblem. */
 export const BOARD_ART: Record<string, { slice: [number, number, number, number]; ink: string; emblem: boolean }> = {
   'marble-walnut': { slice: [80, 80, 80, 80], ink: '#e4ddcf', emblem: false },
-  'turkish-walnut': { slice: [80, 80, 80, 80], ink: '#e4ddcf', emblem: true },
-  'turkish-crimson': { slice: [80, 80, 80, 80], ink: '#e4ddcf', emblem: true },
-  'japanese-washi': { slice: [80, 80, 80, 80], ink: '#3a3128', emblem: true },
-  'japanese-indigo': { slice: [80, 80, 80, 80], ink: '#e4ddcf', emblem: true },
-  'roman-mosaic': { slice: [80, 80, 80, 80], ink: '#3a3128', emblem: true },
-  'roman-obsidian': { slice: [80, 80, 80, 80], ink: '#e4ddcf', emblem: true },
-  'egyptian-malachite': { slice: [80, 80, 80, 80], ink: '#e4ddcf', emblem: true },
-  'egyptian-sand': { slice: [80, 80, 80, 80], ink: '#3a3128', emblem: true },
+  'turkish-velvet': { slice: [80, 80, 80, 80], ink: '#efcf95', emblem: false },
+  'egyptian-teal': { slice: [80, 80, 80, 80], ink: '#efd9a0', emblem: false },
+  'japanese-navy': { slice: [80, 80, 80, 80], ink: '#efd49c', emblem: false },
+  'roman-silver': { slice: [80, 80, 80, 80], ink: '#e8e7e4', emblem: false },
 };

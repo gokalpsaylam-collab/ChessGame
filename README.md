@@ -30,7 +30,8 @@ Stockfish GPL-3.0 olduğu için proje de **GPL-3.0-or-later** ile lisanslanmış
 - **Tipografi:** başlıklar anıtsal Cinzel, etiketler Barlow Condensed, açıklamalar normal büyük/küçük harfle okunur Barlow'dur.
 - **Bileşenler:** pahlı metal butonlar (`primary` eskitilmiş altın, `secondary` gunmetal, `ghost` koyu gunmetal), titanyum köşeli paneller, süslemeli başlıklar, madalyon portreler, metal anahtar/kaydırıcılar. Hepsi `src/ui/UIManager.ts` içindeki küçük bileşen yardımcılarından üretilir.
 - **İkonlar:** `src/ui/icons.ts` – 24px ızgara, tek çizgi kalınlığı, `currentColor`.
-- **Maç ekranı (v4):**
+- **Maç ekranı (medeniyete göre):** tahtanın iki yanında her medeniyetin kendi uzun sancağı asılır (`civilizations/<civ>/banner-plain.webp`, CSS `border-image` ile dokuz parçalı çizilir; çubuk, V ucu ve saçak oranını korur). Sancakta medeniyet sembolü kendi renklerinde (`symbol.webp`), defne halkalı portre, isim, "Medeniyet · Taraf", rütbe nişanı ve adı, V'nin içinde mühür bulunur. Yazı renkleri sancağa göre seçilir (Japonya'nın fildişi kumaşında lacivert; Roma'da defne ve nişan gümüş). Sancağın dışında medeniyetin küçük bayrağı kendi çubuğunda durur. Perdeler, alt panel ve metal tonları oyuncunun medeniyetini izler: Japonya için lacivert, diğerleri için kırmızı perde (`ui/match/backdrop-{navy,crimson}.webp`); Mısır'da turkuaz panel, Roma'da kömür rengi panel ve gümüş. Görseller `scripts/build-match-banners.py`, `build-match-art.py` ve `build-match-backdrop.mjs crimson|navy` ile üretilir.
+- **Maç ekranı (v4, ilk düzen):**
   - **Düzen:** solda tahta, üstünde rakibin, altında oyuncunun şeridi; sağda 300 piksellik maç paneli. Tahta her zaman karedir ve boyutu ekranın kullanılabilir genişlik ve yüksekliğinden hesaplanır. 900 pikselin altında panel tahtanın altına iner.
   - **Tahta:** perspektifsiz, üstten görünen 2D. Fildişi ve antrasit kareler, ince ceviz çerçeve, a–h / 1–8 koordinatları. **Flip board** ile çevrilebilir; koordinatlar, tıklamalar ve şeritler birlikte döner.
   - **Taşlar (medeniyet karakterleri):** `public/assets/pieces/<civ>/<white|black>/<king|queen|bishop|knight|rook|pawn>.webp`. Toplam 48 dosya; her biri 384×384, şeffaf arka planlı. Alınan taşlar için 96 piksellik kopyalar `mini/` klasöründedir.
@@ -235,12 +236,12 @@ public/assets/
 
   Kaynaklar `art/avatars/<civ>/` içinde, kırpılmış 512×512 hâlleri `public/assets/avatars/<civ>/avatar-1…4.webp` içinde. İsim ve adet `catalog.ts` içindeki `AVATAR_NAMES` listesinden gelir.
 - **Roma:** yeni siyah-gri-gümüş Roma sancağı ve karakterleri eklenecek. Mevcut Roma görselleri hâlâ kırmızı ve altın içeriyor.
-- **Satranç tahtaları:** her medeniyetin kendine ait 2 tahtası vardır ve yalnızca o medeniyet oynanırken seçilebilir; Stone & Walnut tahtası herkese açıktır (o da aynı sistemle, amblemsiz çizilir).
-  - Türkler: Walnut & Crimson, Crimson Felt (kurt amblemi).
-  - Japonya: Washi & Indigo, Indigo Sun (yükselen güneş).
-  - Roma: Forum Mosaic (defne dalı), Obsidian & Marble (gümüş kartal).
-  - Mısır: Malachite, Desert Sand (Horus'un Gözü).
-  - Tahtalar medeniyet paletlerinden düz ve sakin çizilir (`scripts/build-boards.py`): her tahtada aynı çerçeve kalınlığı, ızgara çevresinde ve dış kenarda birer ince çizgi, nötr açık kareler, doygunluğu hafif azaltılmış koyu kareler, neredeyse görünmez doku. Amblem referans görselden alınır. Tahta görseli CSS `border-image` ile çerçeveye ve karelere oturtulur. Amblem ayrı katmandır, çerçeve inceldiğinde ezilmez. Koordinat rengi çerçevenin açıklığına göre seçilir.
+- **Satranç tahtaları:** her medeniyetin maç ekranı referansından kesilmiş kendine ait 1 tahtası vardır ve yalnızca o medeniyet oynanırken seçilebilir; Stone & Walnut tahtası herkese açıktır.
+  - Türkler: Crimson Velvet (kırmızı kadife ve parşömen, altın çizgili çerçeve).
+  - Japonya: Navy & Ivory (lacivert ve fildişi, laké çerçeve).
+  - Roma: Marble & Silver (siyah-beyaz mermer, gümüş çizgili çerçeve).
+  - Mısır: Nile Teal (turkuaz ve papirüs, altın çizgili çerçeve).
+  - Referanslar `art/match-reference/<civ>.webp`. `python3 -I scripts/build-boards.py` kareleri referansın 6–3. sıralarından keser; çerçeveyi üst şeritten gönyeli köşelerle kurar ve köşe süslemesini üstüne bindirir. Oyun dosyalarını ve `src/profile/boardArt.ts`'i üretir. Görsel CSS `border-image` ile çerçeveye ve karelere oturtulur. Önceki 8 medeniyet tahtası kaldırıldı; kayıtlı profilde silinmiş bir tahta varsa medeniyetin kendi tahtasına geçilir.
   - Medeniyet değişince seçili tahta eski medeniyete aitse yeni medeniyetin ilk tahtasına geçilir ve bildirilir; `normalize` başka medeniyetin tahtasını kabul etmez.
   - Kaynaklar `art/boards/`; `python3 -I scripts/build-boards.py` ızgarayı kare kenarlarından bulur, amblemi ayırır, oyun dosyalarını ve `src/profile/boardArt.ts`'i üretir.
 - **Arka planlar (salonlar):** 5 ortak salon her medeniyete açıktır; her medeniyetin ayrıca kendine ait 2 salonu vardır ve bunlar yalnızca o medeniyet oynanırken seçilebilir.

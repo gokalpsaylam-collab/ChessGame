@@ -97,7 +97,7 @@ Check("XP: hard checkmate win = 188", Progression.MatchXp("victory", Difficulty.
 Check("levels at 100/300/600 XP", Progression.LevelFromXp(99) == 1 && Progression.LevelFromXp(100) == 2 && Progression.LevelFromXp(300) == 3 && Progression.LevelFromXp(600) == 4);
 var prof = new Profile { civ = (int)Civ.Roman, boardId = "turkish-walnut", hallId = "steppe-dawn" };
 prof.Normalize();
-Check("profile keeps only its own civilization's board and hall", prof.boardId == "roman-mosaic" && prof.hallId == "forum-night", prof.boardId + " " + prof.hallId);
+Check("profile keeps only its own civilization's board and hall", prof.boardId == "roman-silver" && prof.hallId == "forum-night", prof.boardId + " " + prof.hallId);
 var old = new Profile { civ = (int)Civ.Roman, xp = 700, titleId = "squire" };
 old.Normalize();
 Check("old save: XP and title move to the current civilization", old.ranks[(int)Civ.Roman].xp == 700 && old.titleId == "novice" && old.ranks[(int)Civ.Japanese].xp == 0);

@@ -119,8 +119,8 @@ export function normalize(p: Profile): Profile {
   // Piece set must belong to the chosen civilization.
   const set = findById(PIECE_SETS, out.pieceSetId);
   if (!set || set.civ !== out.civ) out.pieceSetId = pieceSetsFor(out.civ)[0].id;
-  if (!findById(BOARDS, out.boardId)) out.boardId = BOARDS[0].id;
-  else out.boardId = boardForCiv(out.civ, out.boardId).boardId;
+  // A removed or other civilization's board falls back to the civilization's own board.
+  out.boardId = boardForCiv(out.civ, out.boardId).boardId;
   // A civilization's own hall is only available while playing that civilization.
   if (!findById(BACKGROUNDS, out.backgroundId)) out.backgroundId = BACKGROUNDS[0].id;
   else out.backgroundId = backgroundForCiv(out.civ, out.backgroundId).backgroundId;

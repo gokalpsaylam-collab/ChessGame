@@ -73,19 +73,14 @@ const civBoard = (id: string, civ: CivilizationId, name: string, description: st
   className: 'board-art',
   image: `${BASE}boards/${id}.webp`,
   thumb: `${BASE}boards/${id}-thumb.webp`,
-  emblem: `${BASE}boards/${id}-emblem.webp`,
 });
-/** The shared board first, then two boards per civilization (only for that civilization). */
+/** The shared board first, then each civilization's own board (only for that civilization; the board of its match screen). */
 export const BOARDS: BoardDef[] = [
   { id: 'marble-walnut', name: 'Stone & Walnut', description: 'Light stone and warm walnut squares in a walnut frame.', className: 'board-art', image: `${BASE}boards/marble-walnut.webp`, thumb: `${BASE}boards/marble-walnut-thumb.webp` },
-  civBoard('turkish-walnut', 'turkish', 'Walnut & Crimson', 'Crimson and ivory squares in a dark walnut frame, the grey wolf below.'),
-  civBoard('turkish-crimson', 'turkish', 'Crimson Felt', 'Deep red felt with gold lines and the wolf emblem.'),
-  civBoard('japanese-washi', 'japanese', 'Washi & Indigo', 'Indigo-stained wood on washi paper, framed in red lacquer.'),
-  civBoard('japanese-indigo', 'japanese', 'Indigo Sun', 'Navy squares under the rising sun over the waves.'),
-  civBoard('roman-mosaic', 'roman', 'Forum Mosaic', 'Black and ivory tesserae set in travertine, with a laurel sprig.'),
-  civBoard('roman-obsidian', 'roman', 'Obsidian & Marble', 'White marble and black stone beneath the silver eagle.'),
-  civBoard('egyptian-malachite', 'egyptian', 'Malachite', 'Deep green and papyrus squares with the Eye of Horus in gold.'),
-  civBoard('egyptian-sand', 'egyptian', 'Desert Sand', 'Teal faience on sandstone, the Eye of Horus below.'),
+  civBoard('turkish-velvet', 'turkish', 'Crimson Velvet', 'Crimson velvet and parchment squares in a gold-lined frame.'),
+  civBoard('japanese-navy', 'japanese', 'Navy & Ivory', 'Navy and ivory squares in a lacquered frame with gold lines.'),
+  civBoard('roman-silver', 'roman', 'Marble & Silver', 'Black and white marble in a silver-lined frame.'),
+  civBoard('egyptian-teal', 'egyptian', 'Nile Teal', 'Teal and papyrus squares in a gold-lined frame.'),
 ];
 
 /** Boards a civilization may use: the shared one and its own. */

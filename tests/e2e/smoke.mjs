@@ -176,7 +176,7 @@ try {
     halls: [...document.querySelectorAll('.pf-hall[data-bg]')].map((b) => b.dataset.bg),
   }));
   check('studio: 4 civilization plates (Japan gold) and a live preview with the Japanese pieces', studio.civs.join() === 'turkish,japanese*,egyptian,roman' && studio.stage && studio.pieces >= 20, JSON.stringify({ ...studio, avatars: 0, boards: 0, halls: 0 }));
-  check('Japan is offered its 4 photos + emblem, its own 2 boards and the shared one', JSON.stringify(studio.avatars) === '["japanese-1","japanese-2","japanese-3","japanese-4",""]' && JSON.stringify(studio.boards) === '["japanese-washi","japanese-indigo","marble-walnut"]', JSON.stringify([studio.avatars, studio.boards]));
+  check('Japan is offered its 4 photos + emblem, its own board (cut from its match art) and the shared one', JSON.stringify(studio.avatars) === '["japanese-1","japanese-2","japanese-3","japanese-4",""]' && JSON.stringify(studio.boards) === '["japanese-navy","marble-walnut"]', JSON.stringify([studio.avatars, studio.boards]));
   check('Japan is offered its own 2 halls first, then the 5 shared ones (no other civilization\'s halls)', JSON.stringify(studio.halls) === '["sakura-garden","castle-rain","celestial-hall","knights-gambit","window-of-dawn","clockwork-board","storm-of-kings"]', JSON.stringify(studio.halls));
   const studioLayout = await page.evaluate(() => {
     const stage = document.querySelector('.pf-stage').getBoundingClientRect();
@@ -188,14 +188,17 @@ try {
   check('studio: the live preview shares its title line, top and bottom edges with the board list', studioLayout.topGap <= 1 && studioLayout.titleGap <= 1, JSON.stringify(studioLayout));
   check('studio: the board list ends with the preview; halls sit under it in two single rows (Hall, Shared)', studioLayout.endGap <= 1 && studioLayout.rows.map((r) => r.label).join() === 'Hall,Shared' && studioLayout.rows.every((r) => r.tops === 1 && r.below), JSON.stringify(studioLayout));
   check('a new Japanese profile starts in its own hall (Sakura Garden)', (await prof()).backgroundId === 'sakura-garden');
-  await page.click('.pf-board[data-board="japanese-indigo"]');
+  check('a new Japanese profile starts on its own board (Navy & Ivory)', (await prof()).boardId === 'japanese-navy', (await prof()).boardId);
+  await page.click('.pf-board[data-board="marble-walnut"]');
+  check('picking another board flags unsaved changes', /Unsaved/i.test(await page.locator('[data-role="dirty"]').textContent()));
+  await page.click('.pf-board[data-board="japanese-navy"]');
   const boardArt = await page.evaluate(() => { const f = document.querySelector('.pf-stage .board-frame'); return { art: f.classList.contains('has-art'), img: getComputedStyle(f, '::before').borderImageSource, sq: getComputedStyle(document.querySelector('.pf-stage .square.dark')).backgroundImage }; });
-  check('choosing Indigo Sun draws the painted board (frame + squares from the image)', boardArt.art && /japanese-indigo\.webp/.test(boardArt.img) && boardArt.sq === 'none', JSON.stringify(boardArt));
-  check('unsaved changes are flagged and Save Changes enables', /Unsaved/i.test(await page.locator('[data-role="dirty"]').textContent()) && !(await page.locator('[data-role="save"]').isDisabled()));
+  check('choosing Navy & Ivory draws the painted board (frame + squares from the image)', boardArt.art && /japanese-navy\.webp/.test(boardArt.img) && boardArt.sq === 'none', JSON.stringify(boardArt));
   await page.click('.pf-hall[data-bg="castle-rain"]');
+  check('choosing a hall flags unsaved changes and Save Changes enables', /Unsaved/i.test(await page.locator('[data-role="dirty"]').textContent()) && !(await page.locator('[data-role="save"]').isDisabled()));
   check('choosing Castle in the Rain previews it behind the board', /castle-rain/.test(await page.evaluate(() => document.querySelector('.pf-stage').style.getPropertyValue('--hall'))));
   await saveNow();
-  check('Save Changes stores board and hall, then disables again', (await prof()).boardId === 'japanese-indigo' && (await prof()).backgroundId === 'castle-rain' && (await page.locator('[data-role="save"]').isDisabled()));
+  check('Save Changes stores hall (board kept), then disables again', (await prof()).boardId === 'japanese-navy' && (await prof()).backgroundId === 'castle-rain' && (await page.locator('[data-role="save"]').isDisabled()));
   await page.waitForTimeout(400);
   await page.screenshot({ path: `${OUT}/08h-appearance.png` });
   // switching to Rome swaps the Japanese hall/board/photo for Roman ones, with a notice
@@ -208,7 +211,7 @@ try {
   const romeAv = await page.evaluate(() => [...document.querySelectorAll('.pf-av[data-avatar]')].map((b) => b.dataset.avatar).filter(Boolean));
   await saveNow();
   const rp = await prof();
-  check('changing civilization replaces its own hall and board with the new civilization\'s and says so', rp.backgroundId === 'forum-night' && rp.boardId === 'roman-mosaic' && /Forum by Moonlight/.test(swapNote) && /Forum Mosaic/.test(swapNote), `${rp.backgroundId} ${rp.boardId} "${swapNote}"`);
+  check('changing civilization replaces its own hall and board with the new civilization\'s and says so', rp.backgroundId === 'forum-night' && rp.boardId === 'roman-silver' && /Forum by Moonlight/.test(swapNote) && /Marble & Silver/.test(swapNote), `${rp.backgroundId} ${rp.boardId} "${swapNote}"`);
   check('Rome sees only Roman and shared halls, and its 4 photos', romeList.slice(0, 2).join() === 'forum-night,colosseum' && !romeList.some((x) => ['sakura-garden', 'castle-rain', 'steppe-dawn', 'khagan-court', 'nile-moon', 'giza-dusk'].includes(x)) && JSON.stringify(romeAv) === '["roman-1","roman-2","roman-3","roman-4"]', romeList.join() + ' ' + romeAv);
   await page.click('.pf-civ[data-civ-pick="turkish"]');
   await openAv();
@@ -331,27 +334,29 @@ try {
     const loaded = (i) => !!i && i.complete && i.naturalWidth > 0;
     const dock = document.querySelector('.match-panel').getBoundingClientRect(), frame = document.querySelector('.board-frame').getBoundingClientRect();
     return {
-      flags: [ai, me].every((b) => loaded(b.querySelector('.mb-flag')) && /civilizations\/\w+\/banner-match\.webp$/.test(b.querySelector('.mb-flag').getAttribute('src'))),
-      emblems: [ai, me].every((b) => loaded(b.querySelector('.mb-symbol')) && /symbol-gold\.webp$/.test(b.querySelector('.mb-symbol').getAttribute('src')) && loaded(b.querySelector('.mb-laurel'))),
+      flags: [ai, me].every((b) => loaded(b.querySelector('.mb-flag')) && /civilizations\/\w+\/banner-cloth\.webp$/.test(b.querySelector('.mb-flag').getAttribute('src'))),
+      emblems: [ai, me].every((b) => loaded(b.querySelector('.mb-symbol')) && /civilizations\/\w+\/symbol\.webp$/.test(b.querySelector('.mb-symbol').getAttribute('src')) && loaded(b.querySelector('.mb-laurel'))),
       // both banners mirror each other: same size, same heights for every part, flags on the outer side under one rod
       mirror: (() => {
         const fr = document.querySelector('.board-frame').getBoundingClientRect();
-        const parts = ['.mb-cloth', '.mb-flag', '.mb-rod', '.mb-symbol', '.mb-portrait-wrap', '.strip-name', '.mb-insignia', '.mb-seal'];
+        const parts = ['.mb-cloth', '.mb-flag', '.mb-symbol', '.mb-portrait-wrap', '.strip-name', '.mb-insignia', '.mb-seal'];
         const ra = parts.map((q) => ai.querySelector(q).getBoundingClientRect()), rb = parts.map((q) => me.querySelector(q).getBoundingClientRect());
         const same = ra.every((r, i) => Math.abs(r.top - rb[i].top) < 1.5 && Math.abs(r.height - rb[i].height) < 1.5);
         const sym = ra.every((r, i) => Math.abs((fr.left - (r.left + r.right) / 2) - ((rb[i].left + rb[i].right) / 2 - fr.right)) < 3);
         const flagOut = ra[1].right <= ra[0].left && rb[1].left >= rb[0].right;
-        const onRod = [ai, me].every((b) => { const rod = b.querySelector('.mb-rod').getBoundingClientRect(), f = b.querySelector('.mb-flag').getBoundingClientRect(), c = b.querySelector('.mb-cloth').getBoundingClientRect(); return rod.top <= c.top + 1 && rod.bottom >= c.top - 1 && f.top <= rod.top + 2 && f.bottom > rod.bottom; });
+        const onRod = [ai, me].every((b) => { const f = b.querySelector('.mb-flag').getBoundingClientRect(), c = b.querySelector('.mb-cloth').getBoundingClientRect(); return f.top >= c.top && f.bottom < c.bottom && /banner-plain\.webp/.test(b.style.getPropertyValue('--banner-art')) && getComputedStyle(b.querySelector('.mb-banner')).borderImageSource !== 'none'; });
         return same && sym && flagOut && onRod ? true : { same, sym, flagOut, onRod };
       })(),
       ranks: [ai.querySelector('.mb-rank-name').textContent, me.querySelector('.mb-rank-name').textContent],
       insignia: [ai, me].every((b) => loaded(b.querySelector('.mb-insignia'))),
       dockBelow: dock.top >= frame.bottom - 1,
+      theme: (() => { const sc = document.querySelector('.screen-game'), civ = me.dataset.civ, bg = document.querySelector('.match-backdrop').style.backgroundImage; return sc.dataset.mtheme === civ && new RegExp(`backdrop-${civ === 'japanese' ? 'navy' : 'crimson'}\\.webp`).test(bg) ? true : { m: sc.dataset.mtheme, civ, bg }; })(),
       tools: [...document.querySelectorAll('.mp-tools .plate span')].map((e) => e.textContent.trim()).join('|'),
       titles: [...document.querySelectorAll('.match-panel .mp-title')].map((e) => e.firstChild.textContent.trim()).join('|'),
     };
   });
   check('match banners: own civilization banner and symbol in the match colours, laurel portrait, rank insignia (AI by difficulty, player = Recruit), mirrored, flags on the same rod', banner.flags && banner.emblems && banner.insignia && banner.mirror === true && ['Tactician', 'Regent', 'Sovereign'].includes(banner.ranks[0]) && banner.ranks[1] === 'Recruit', JSON.stringify(banner));
+  check('the hall around the match follows the player\'s civilization (curtains, dock and metal theme)', banner.theme === true, JSON.stringify(banner.theme));
   check('dock under the board: Move history | Captured | Undo, Hint, Flip board', banner.dockBelow && banner.tools === 'Undo|Hint|Flip board' && /^Move history/.test(banner.titles) && /Captured/.test(banner.titles), JSON.stringify(banner));
 
   // Player (white) e2 → e4.

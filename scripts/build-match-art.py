@@ -1,10 +1,9 @@
 #!/usr/bin/env python3
 """
-Match-screen art in the match palette (plum cloth, antique gold), made from each
-civilization's own banner (public/assets/civilizations/<civ>/banner-cloth.webp):
+Match-screen symbol of each civilization, cut from its own banner
+(public/assets/civilizations/<civ>/banner-cloth.webp) in its own colours:
 
-  banner-match.webp  the whole banner (rod, cloth, fringe) recoloured: cloth -> plum, everything else -> gold
-  symbol-gold.webp   the banner's symbol alone, in gold, on transparency
+  symbol.webp   the banner's symbol alone (ivory wolf, gold ankh, sun and waves, silver eagle) on transparency
 
 The same files go to the Unity project (Resources/Art/Civ/<civ>/*.png).
 Run: python3 scripts/build-match-art.py
@@ -60,29 +59,31 @@ TH={'turkish':(40,90),'japanese':(30,70),'egyptian':(40,90),'roman':(35,80)}
 def banner(civ, path):
     return recolor_japan(path) if civ=='japanese' else recolor(path,BOXES[civ],*TH[civ],gold_gain=0.86 if civ=='turkish' else 1.0)
 def symbol(civ, path):
-    """The civilization's symbol alone, in gold, on transparency (cut from its banner)."""
-    out,mask=banner(civ,path)
+    """The civilization's symbol alone, in its own colours, on transparency (cut from its banner)."""
+    _,mask=banner(civ,path)
+    src=np.asarray(Image.open(path).convert('RGBA')).copy()
     h,w=mask.shape
     yy,xx=np.mgrid[0:h,0:w]
     # inside the cloth: between the side poles, above the V band
     vline=545+(690-545)*(1-np.abs(xx-300)/180)
     inside=sstep(xx,128,140)*(1-sstep(xx,460,472))*sstep(yy,118,130)*(1-sstep(yy,vline-30,vline-6))
     al=sstep(1-mask,0.5,0.9)*inside
-    o=out.copy(); o[...,3]=(al*255).astype(np.uint8)
-    img=Image.fromarray(o)
+    al=al*src[...,3]/255
+    al=np.where(al<0.35,0,al)                          # drop faint fringe and pole remains
+    src[...,3]=(al*255).astype(np.uint8)
+    img=Image.fromarray(src)
     bb=img.getchannel('A').point(lambda v:255 if v>110 else 0).getbbox()
-    return img.crop(bb)
+    img=img.crop(bb)
+    if civ=='japanese':                                 # flat foot under the waves (the banner's V cuts them)
+        img=img.crop((0,0,img.width,int(img.height*0.8)))
+    return img
 
 if __name__ == '__main__':
     for civ in CIVS:
         src = os.path.join(WEB, civ, 'banner-cloth.webp')
-        out, _ = banner(civ, src)
-        b = Image.fromarray(out).resize((300, 480), Image.LANCZOS)
         s = symbol(civ, src)
         s.thumbnail((360, 480), Image.LANCZOS)
-        b.save(os.path.join(WEB, civ, 'banner-match.webp'), quality=90, method=6)
-        s.save(os.path.join(WEB, civ, 'symbol-gold.webp'), quality=90, method=6)
+        s.save(os.path.join(WEB, civ, 'symbol.webp'), quality=92, method=6)
         os.makedirs(os.path.join(UNITY, civ), exist_ok=True)
-        b.save(os.path.join(UNITY, civ, 'banner-match.png'))
-        s.save(os.path.join(UNITY, civ, 'symbol-gold.png'))
-        print(civ, b.size, s.size)
+        s.save(os.path.join(UNITY, civ, 'symbol.png'))
+        print(civ, s.size)

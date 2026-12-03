@@ -430,8 +430,8 @@ export class UIManager {
     const aiColor: Color = cfg.playerColor === 'w' ? 'b' : 'w';
     const pp = profiles.get();
     const art = (path: string) => (import.meta.env?.BASE_URL ?? './') + 'assets/' + path;
-    // Each side hangs a long cloth banner (symbol, portrait in a laurel ring, name, side, rank, seal);
-    // the civilization's own banner, in the match colours, hangs from the same rod outside it.
+    // Each side hangs its civilization's own long banner (symbol, portrait in a laurel ring, name, side,
+    // rank, seal laid over the plain cloth); the civilization's small banner hangs on its own rod outside it.
     const banner = (who: 'ai' | 'player') => {
       const civId = who === 'ai' ? cfg.aiCiv : cfg.playerCiv;
       const civ = civilizations.get(civId);
@@ -440,24 +440,29 @@ export class UIManager {
       const meta = [t(civ.nameKey), t(color === 'w' ? 'setup.white' : 'setup.black')];
       const titleId = who === 'ai' ? AI_RANK[cfg.difficulty] : civRank(pp, cfg.playerCiv).titleId;
       const title = findById(TITLES, titleId) ?? TITLES[0];
-      const symbol = art(`civilizations/${civId}/symbol-gold.webp`);
-      return `<div class="player-strip mb-side strip-${who}" data-who="${who}" style="${civStyle(civ.id)}">
-          <span class="mb-rod" aria-hidden="true"></span>
-          <img class="mb-flag" src="${art(`civilizations/${civId}/banner-match.webp`)}" alt="" draggable="false">
+      const symbol = art(`civilizations/${civId}/symbol.webp`);
+      const laurel = art('ui/match/laurel-ring.webp');
+      return `<div class="player-strip mb-side strip-${who}" data-who="${who}" data-civ="${civId}" style="${civStyle(civ.id)};--banner-art:url('${new URL(art(`civilizations/${civId}/banner-plain.webp`), document.baseURI).href}')">
+          <img class="mb-flag" src="${art(`civilizations/${civId}/banner-cloth.webp`)}" alt="" draggable="false">
           <div class="mb-cloth">
-            <span class="mb-fringe" aria-hidden="true"></span><span class="mb-braid" aria-hidden="true"></span><span class="mb-fabric" aria-hidden="true"></span>
-            <img class="mb-symbol" src="${symbol}" alt="" draggable="false">
-            <span class="mb-portrait-wrap"><span class="strip-avatar mb-portrait" data-role="avatar-${who}"></span><img class="mb-laurel" src="${art('ui/match/laurel-ring.webp')}" alt="" draggable="false"></span>
-            <span class="strip-text">
-              <span class="strip-name uname">${esc(name)}</span>
-              <span class="strip-meta"><span class="side-chip side-chip-${color === 'w' ? 'white' : 'black'}" aria-hidden="true"></span>${meta.map(esc).join(' · ')}${who === 'ai' ? `<span class="sr-only"> · ${esc(t('game.aiLevel', { level: t(`difficulty.${cfg.difficulty}`) }))}</span>` : ''}</span>
-            </span>
-            <span class="mb-rank">${rankInsignia(title.id, 96, 'mb-insignia')}<span class="mb-rank-name">${esc(title.name)}</span></span>
-            <span class="turn-flag" data-role="turn-${who}">${icon('play')}<span>${esc(t('game.toMoveShort'))}</span></span>
-            <span class="mb-seal" aria-hidden="true"><img src="${symbol}" alt="" draggable="false"></span>
+            <span class="mb-banner" aria-hidden="true"></span>
+            <div class="mb-content">
+              <img class="mb-symbol" src="${symbol}" alt="" draggable="false">
+              <span class="mb-portrait-wrap"><span class="strip-avatar mb-portrait" data-role="avatar-${who}"></span><img class="mb-laurel" src="${laurel}" alt="" draggable="false">
+                <span class="turn-flag" data-role="turn-${who}">${icon('play')}<span>${esc(t('game.toMoveShort'))}</span></span></span>
+              <span class="strip-text">
+                <span class="strip-name uname">${esc(name)}</span>
+                <span class="strip-meta"><span class="side-chip side-chip-${color === 'w' ? 'white' : 'black'}" aria-hidden="true"></span>${meta.map(esc).join(' · ')}${who === 'ai' ? `<span class="sr-only"> · ${esc(t('game.aiLevel', { level: t(`difficulty.${cfg.difficulty}`) }))}</span>` : ''}</span>
+              </span>
+              <span class="mb-rank">${rankInsignia(title.id, 96, 'mb-insignia')}<span class="mb-rank-name">${esc(title.name)}</span></span>
+            </div>
+            <span class="mb-seal" aria-hidden="true"><img class="mb-seal-wreath" src="${laurel}" alt="" draggable="false"><img class="mb-seal-symbol" src="${symbol}" alt="" draggable="false"></span>
           </div>
         </div>`;
     };
+    // the hall around the match follows the player's civilization (curtains, dock, metal)
+    const curtain = cfg.playerCiv === 'japanese' ? 'navy' : 'crimson';
+    el.dataset.mtheme = cfg.playerCiv;
     el.innerHTML = `
       <header class="match-bar">
         <div class="match-brand"><i class="mb-line" aria-hidden="true"></i>${icon('crown')}<span>Chess Civilizations</span><i class="mb-line" aria-hidden="true"></i></div>
@@ -473,7 +478,7 @@ export class UIManager {
           </div>
         </div>
       </header>
-      <div class="match-backdrop" aria-hidden="true" style="background-image:url('${new URL(art('ui/match/backdrop.webp'), document.baseURI).href}')"></div>
+      <div class="match-backdrop" aria-hidden="true" style="background-image:url('${new URL(art(`ui/match/backdrop-${curtain}.webp`), document.baseURI).href}')"></div>
       <div class="match-layout match-col">
         ${banner('ai')}
         <div class="board-slot"></div>

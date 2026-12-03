@@ -62,14 +62,10 @@ namespace ChessCiv.Core
         public static readonly BoardDef[] Boards =
         {
             new BoardDef { Id = "marble-walnut", Name = "Stone & Walnut", Description = "Light stone and warm walnut squares.", Ink = "#e4ddcf" },
-            new BoardDef { Id = "turkish-walnut", Civ = Civ.Turkish, Name = "Walnut & Crimson", Description = "Crimson and ivory in a walnut frame.", Ink = "#e4ddcf", Emblem = true },
-            new BoardDef { Id = "turkish-crimson", Civ = Civ.Turkish, Name = "Crimson Felt", Description = "Deep red felt and the wolf emblem.", Ink = "#e4ddcf", Emblem = true },
-            new BoardDef { Id = "japanese-washi", Civ = Civ.Japanese, Name = "Washi & Indigo", Description = "Indigo on washi paper, red lacquer line.", Ink = "#3a3128", Emblem = true },
-            new BoardDef { Id = "japanese-indigo", Civ = Civ.Japanese, Name = "Indigo Sun", Description = "Navy squares under the rising sun.", Ink = "#e4ddcf", Emblem = true },
-            new BoardDef { Id = "roman-mosaic", Civ = Civ.Roman, Name = "Forum Mosaic", Description = "Charcoal and ivory tesserae in travertine.", Ink = "#3a3128", Emblem = true },
-            new BoardDef { Id = "roman-obsidian", Civ = Civ.Roman, Name = "Obsidian & Marble", Description = "White marble and black stone, silver eagle.", Ink = "#e4ddcf", Emblem = true },
-            new BoardDef { Id = "egyptian-malachite", Civ = Civ.Egyptian, Name = "Malachite", Description = "Petrol green and papyrus, Eye of Horus.", Ink = "#e4ddcf", Emblem = true },
-            new BoardDef { Id = "egyptian-sand", Civ = Civ.Egyptian, Name = "Desert Sand", Description = "Teal faience on sandstone.", Ink = "#3a3128", Emblem = true },
+            new BoardDef { Id = "turkish-velvet", Civ = Civ.Turkish, Name = "Crimson Velvet", Description = "Crimson velvet and parchment squares in a gold-lined frame.", Ink = "#efcf95" },
+            new BoardDef { Id = "japanese-navy", Civ = Civ.Japanese, Name = "Navy & Ivory", Description = "Navy and ivory squares in a lacquered frame with gold lines.", Ink = "#efd49c" },
+            new BoardDef { Id = "roman-silver", Civ = Civ.Roman, Name = "Marble & Silver", Description = "Black and white marble in a silver-lined frame.", Ink = "#e8e7e4" },
+            new BoardDef { Id = "egyptian-teal", Civ = Civ.Egyptian, Name = "Nile Teal", Description = "Teal and papyrus squares in a gold-lined frame.", Ink = "#efd9a0" },
         };
 
         public static readonly HallDef[] Halls =
@@ -119,7 +115,7 @@ namespace ChessCiv.Core
         public static HallDef Hall(string id) => Array.Find(Halls, h => h.Id == id) ?? Halls[0];
 
         /// <summary>Keep a shared or matching item, otherwise the civilization's first own one.</summary>
-        public static string BoardForCiv(Civ c, string current) { var b = Board(current); return b.Civ == null || b.Civ == c ? b.Id : Array.Find(Boards, x => x.Civ == c).Id; }
+        public static string BoardForCiv(Civ c, string current) { var b = Array.Find(Boards, x => x.Id == current); return b != null && (b.Civ == null || b.Civ == c) ? b.Id : Array.Find(Boards, x => x.Civ == c).Id; }   // a removed board falls back to the civilization's own
         public static string HallForCiv(Civ c, string current) { var h = Hall(current); return h.Civ == null || h.Civ == c ? h.Id : Array.Find(Halls, x => x.Civ == c).Id; }
         public static string FirstBoard(Civ c) => Array.Find(Boards, x => x.Civ == c).Id;
         public static string FirstHall(Civ c) => Array.Find(Halls, x => x.Civ == c).Id;
