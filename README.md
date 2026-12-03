@@ -128,7 +128,7 @@ Ekran görüntüleri `test-results/` klasörüne kaydedilir.
 - **Birim testleri: 43/43 başarılı** (profil, XP ve seviye testleri dahil)
   - Kurallar: başlangıç dizilişi, geçersiz hamlelerin reddedilmesi, sıra sistemi, taş alma, açmazdaki taş, şah tehdidi, kısa/uzun rok (şahtan, şahın içinden veya şaha rok yasağı; şah oynadıktan sonra hakkın kaybı), geçerken alma (yalnızca hemen ardından), dört taşa terfi, şah mat, pat, yetersiz materyal (K-K, K+F-K, K+A-K), üç konum tekrarı ve 50 hamle kuralı (yalnızca talep ile), beş konum tekrarı ve 75 hamle kuralı (otomatik), şah matın 75 hamle kuralına önceliği, 25 rastgele tam oyunda kararlılık.
   - Yapay zekâ: üç zorluk seviyesinde açılış, orta oyun, oyun sonu ve şah altındaki pozisyonlarda yalnızca geçerli hamle üretme; Zor ve Normal seviyede 1 hamlede matı bulma; Zor seviyede korumasız veziri alma; yedek yapay zekâ testleri.
-- **Maç özellikleri testi (`tests/e2e/features.mjs`): 16/16 başarılı.** Ses paketleri (seçim, örnek, kalıcılık, olay başına doğru ses, varyantlar) dahil. Büstler, rakip adı, sürükle-bırak, klavye, geri alma, ipucu, PGN, sonuç figürü, taraf değiştirerek rövanş.
+- **Maç özellikleri testi (`tests/e2e/features.mjs`): 19/19 başarılı.** Savaş naraları (dil, ses seçimi, altyazı) dahil. Ses paketleri (seçim, örnek, kalıcılık, olay başına doğru ses, varyantlar) dahil. Büstler, rakip adı, sürükle-bırak, klavye, geri alma, ipucu, PGN, sonuç figürü, taraf değiştirerek rövanş.
 - **Taş testi (`tests/e2e/pieces.mjs`): 20/20 başarılı.** Kapsananlar:
   - 48 dosyanın şeffaflığı ve yüklenmesi.
   - Motor konumuyla birebir eşleşme.
@@ -166,6 +166,14 @@ public/assets/
   boards/default_board.png   (yoksa CSS ile çizilen tahta)
   sounds/                    (music – .mp3/.ogg/.wav; efektler sentezlenir)
 ```
+
+**Savaş naraları (`src/audio/voice.ts`):** oyuncu şah çektiğinde ordusu bunu kendi dilinde söyler ve tahtanın üzerinde İngilizce çevirili bir altyazı belirir. Settings → Battle cries ile kapatılabilir.
+- Türkler: Türkçe ("Şah!", "Şahın tehlikede!", "Kaçacak yerin kalmadı!").
+- Japonya: Japonca ("王手！" Ōte!, "王手だ！", "覚悟せよ！").
+- Roma: Latince ("Cave, rex!", "Rex in periculo est!", "Ad regem!"). Latince ses motoru olmadığı için İtalyanca sesle okunur.
+- Mısır: Arapça ("كش ملك!" kiş melik, "الملك في خطر!", "احذر يا ملك!"). Eski Mısırca'nın telaffuzu bilinmediği için bugünkü Mısır'ın dili kullanılır.
+- Her seferinde öncekinden farklı bir cümle seçilir. Yalnızca oyuncunun şahlarında çalar, yapay zekânın şahlarında çalmaz.
+- Ses kaynağı: önce kayıtlı dosyalar (`public/assets/voices/`, şu an yok), sonra cihazın o dildeki konuşma sesi (Web Speech API). Cihazda o dilde ses yoksa yalnızca altyazı görünür; başka dilde bir ses asla kullanılmaz.
 
 **Taş sesleri (`src/audio/soundPacks.ts`):** tüm efektler Web Audio ile üretilir; kayıtlı ya da başka oyunlardan alınmış ses yoktur. Müzik yalnızca `sounds/music.*` varsa çalar.
 - **Olaylar:** kendi hamlen, rakip hamlesi (biraz daha pes), taş alma (önce alınan taşa vuruş, sonra sert iniş), rok (iki vuruş), şah, terfi, geçersiz hamle (iki boğuk vuruş), oyun başlangıcı, zafer, yenilgi, beraberlik ve buton tıkı. Her hamlede tek ses çalar; en belirgin olay seçilir (şah > terfi > rok > taş alma > hamle).

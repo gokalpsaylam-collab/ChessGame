@@ -178,6 +178,25 @@ try {
   await tryMove('4k3/8/8/8/8/8/8/R3K2R w KQ - 0 1', 'e1', 'g1', 'castle');
   await tryMove('4k3/8/8/8/8/8/8/R3K3 w Q - 0 1', 'a1', 'a8', 'check');
   await tryMove('8/P6k/8/8/8/8/8/4K3 w - - 0 1', 'a7', 'a8', 'promote', 'q');
+  // ── battle cry on check: language of the player's civilization ──
+  await page.evaluate(() => {
+    // fake device voices so the choice can be checked headless (Latin has none, so Rome uses Italian)
+    const fake = [['Tolga', 'tr-TR'], ['Haruka', 'ja-JP'], ['Elsa', 'it-IT'], ['Hoda', 'ar-EG'], ['Zira', 'en-US']].map(([name, lang]) => ({ name, lang, localService: true, default: false, voiceURI: name }));
+    speechSynthesis.getVoices = () => fake;
+    window.__spoken = [];
+    speechSynthesis.speak = (u) => window.__spoken.push({ text: u.text, lang: u.lang, voice: u.voice?.name });
+  });
+  await tryMove('4k3/8/8/8/8/8/8/R3K3 w Q - 0 1', 'a1', 'a8', 'check2');
+  await page.waitForSelector('.voice-callout', { state: 'attached', timeout: 3000 }).catch(() => {});
+  const cry = await page.evaluate(() => ({ text: document.querySelector('.voice-callout .vc-text')?.textContent, en: document.querySelector('.voice-callout .vc-en')?.textContent, spoken: window.__spoken.at(-1), log: window.__chess.voice.log.at(-1) }));
+  const trLines = ['Şah!', 'Şahın tehlikede!', 'Kaçacak yerin kalmadı!'];
+  check('giving check: Türk army calls it in Turkish (Turkish voice + caption with translation)', trLines.includes(cry.text) && cry.spoken?.lang === 'tr-TR' && cry.log?.voice === 'Tolga' && cry.spoken?.text === cry.text && /Türkçe/.test(cry.en) && cry.log?.via === 'speech', JSON.stringify(cry));
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: `${OUT}/features-05-battle-cry.png` });
+  const picks = await page.evaluate(() => Object.fromEntries(['turkish', 'japanese', 'roman', 'egyptian'].map((c) => [c, window.__chess.voice.speechVoice(c)?.lang ?? null])));
+  check('each civilization uses a voice of its own language (Rome: Italian for Latin, Egypt: Arabic)', JSON.stringify(picks) === '{"turkish":"tr-TR","japanese":"ja-JP","roman":"it-IT","egyptian":"ar-EG"}', JSON.stringify(picks));
+  const noVoice = await page.evaluate(() => { speechSynthesis.getVoices = () => [{ name: 'Zira', lang: 'en-US', localService: true }]; return window.__chess.voice.speechVoice('turkish'); });
+  check('no wrong-language voice: without a Turkish voice only the caption is shown', noVoice === null);
   await setPos('4k3/8/8/8/8/8/8/R3K3 w Q - 0 1');
   await page.click('.square[data-square="a1"]');
   await page.click('.square[data-square="b3"]');

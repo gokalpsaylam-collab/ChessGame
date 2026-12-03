@@ -5,6 +5,7 @@ import { UIManager } from './ui/UIManager';
 import { AmbientBackdrop } from './ui/ambient';
 import { ThroneHall } from './ui/hall';
 import { audio } from './audio/AudioManager';
+import { voice } from './audio/voice';
 import { settings } from './settings/SettingsManager';
 import { setLanguage, t } from './i18n/i18n';
 import { profiles } from './profile/ProfileStore';
@@ -44,7 +45,7 @@ async function boot(): Promise<void> {
   document.body.classList.add('booted');
 
   // Exposed for automated tests / debugging only.
-  (window as unknown as { __chess: unknown }).__chess = { game, audio };
+  (window as unknown as { __chess: unknown }).__chess = { game, audio, voice };
 }
 
 void boot();

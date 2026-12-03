@@ -33,6 +33,8 @@ export const en: Record<string, string> = {
   'game.noCaptures': 'No pieces captured yet',
   'game.flip': 'Flip board',
   'game.takeBack': 'Take back',
+  'settings.voiceLines': 'Battle cries',
+  'settings.voiceHint': 'When you give check, your army calls it in its own language',
   'settings.soundPack': 'Piece sounds',
   'settings.soundPackHint': 'Choose a sound pack. Selecting one plays a short preview.',
   'sound.wood': 'Classic Wood',

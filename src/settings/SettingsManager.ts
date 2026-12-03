@@ -10,6 +10,8 @@ export interface Settings {
   language: Lang;
   /** Piece sound pack. */
   soundPack: SoundPackId;
+  /** Spoken call in the civilization's language when the player gives check. */
+  voiceLines: boolean;
 }
 
 const KEY = 'chess-civilizations.settings.v1';
@@ -21,6 +23,7 @@ export const DEFAULT_SETTINGS: Settings = {
   animations: true,
   language: 'en',
   soundPack: 'wood',
+  voiceLines: true,
 };
 
 type Listener = (s: Settings) => void;

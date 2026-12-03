@@ -12,6 +12,7 @@ import { createPortrait, pieceTitle } from '../board/PieceController';
 import { civilizations, type CivilizationId } from '../civ/CivilizationManager';
 import { assets } from '../assets/AssetManager';
 import { audio, SOUND_PACKS, type SoundPackId } from '../audio/AudioManager';
+import { voice, CIV_VOICES } from '../audio/voice';
 import { settings } from '../settings/SettingsManager';
 import { t } from '../i18n/i18n';
 import { icon, type IconName } from './icons';
@@ -353,7 +354,7 @@ export class UIManager {
       return `<label class="setting">${icon(ic)}<span class="setting-text"><span class="setting-label">${esc(label)}</span><span class="setting-hint">${esc(hint)}</span></span>
         <span class="slider-wrap"><input type="range" class="slider" min="0" max="100" value="${v}" data-key="${key}" style="--val:${v}%"><output>${v}</output></span></label>`;
     };
-    const toggle = (key: 'showLegalMoves' | 'animations', ic: IconName, label: string, hint: string) =>
+    const toggle = (key: 'showLegalMoves' | 'animations' | 'voiceLines', ic: IconName, label: string, hint: string) =>
       `<label class="setting">${icon(ic)}<span class="setting-text"><span class="setting-label">${esc(label)}</span><span class="setting-hint">${esc(hint)}</span></span>
         <input type="checkbox" class="toggle" ${s[key] ? 'checked' : ''} data-key="${key}"></label>`;
     el.innerHTML = `
@@ -369,6 +370,7 @@ export class UIManager {
                 <span class="pack-play" aria-hidden="true">${icon('play')}</span></button>`,
             ).join('')}</div>
           </div>
+          ${toggle('voiceLines', 'sound', t('settings.voiceLines'), t('settings.voiceHint'))}
         </div>
         <div class="settings-group">${heading(t('settings.gameplay'))}
           ${toggle('showLegalMoves', 'eye', t('settings.legalMoves'), t('settings.legalHint'))}
@@ -388,7 +390,7 @@ export class UIManager {
     el.addEventListener('change', (e) => {
       const input = e.target as HTMLInputElement;
       const key = input.dataset.key;
-      if (key === 'showLegalMoves' || key === 'animations') settings.update({ [key]: input.checked });
+      if (key === 'showLegalMoves' || key === 'animations' || key === 'voiceLines') settings.update({ [key]: input.checked });
       if (key === 'sfxVolume') audio.play('move');
     });
     el.addEventListener('click', (e) => {
@@ -602,6 +604,26 @@ export class UIManager {
     this.refreshGameInfo();
   }
 
+  /** Voice line + caption over the board when the player gives check. */
+  private callCheck(): void {
+    if (this.screen !== 'game' || !settings.get().voiceLines) return;
+    const civ = this.setup.playerCiv;
+    const ev = voice.check(civ);
+    if (!ev) return;
+    const slot = this.board.root.parentElement;
+    if (!slot) return;
+    slot.querySelector('.voice-callout')?.remove();
+    const el = h(
+      'div',
+      'voice-callout',
+      `<span class="vc-text" lang="${CIV_VOICES[civ].langs[0].split('-')[0]}" dir="auto">${esc(ev.line.text)}</span><span class="vc-en">${esc(ev.line.en)} · ${esc(CIV_VOICES[civ].language)}</span>`,
+    );
+    el.setAttribute('role', 'status');
+    el.style.cssText = civStyle(civ);
+    slot.append(el);
+    setTimeout(() => el.remove(), 2600);
+  }
+
   /** After a take-back: redraw everything from the engine, keep the board orientation. */
   private onSync(): void {
     audio.play('moveOpponent');
@@ -671,6 +693,8 @@ export class UIManager {
     audio.play(
       move.isCheck ? 'check' : move.promotion ? 'promote' : move.rookMove ? 'castle' : move.captured ? 'capture' : by === 'ai' ? 'moveOpponent' : 'move',
     );
+    // the player's army calls the check in its own language
+    if (move.isCheck && by === 'player') setTimeout(() => this.callCheck(), 140);
     this.rebuildHistory();
     this.refreshGameInfo();
   }
