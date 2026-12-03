@@ -69,7 +69,7 @@ const measure = (page) =>
       frame: r(q('.board-frame')), board: r(q('.board')), dock: r(q('.match-panel')), bar: r(q('.match-bar')),
       squares: new Set([...document.querySelectorAll('.square')].map((s) => Math.round(s.getBoundingClientRect().width * 4))).size,
       left: side(left), right: side(right),
-      tools: [...document.querySelectorAll('.mp-tools .plate')].map(r),
+      tools: [...document.querySelectorAll('.mp-tools .tool-btn')].map(r),
       actions: [...document.querySelectorAll('.match-actions .icon-btn')].map(r),
     };
   });
@@ -92,12 +92,23 @@ try {
     check(`${civ}: symbol, portrait, name, civilization, rank and seal stacked on the portrait's axis without touching`, cols.every((c) => c.stacked && c.centred && c.inBox), JSON.stringify(cols));
     const flags = [m.left, m.right].map((s) => ({ clear: ![m.left.banner, m.right.banner, m.left.box, m.right.box].some((b) => overlaps(s.flag, b)), shown: inside(s.flag, 1672, 941) }));
     check(`${civ}: the small flags hang on their own rods, clear of both long banners`, flags.every((f) => f.clear && f.shown), JSON.stringify(flags));
+    // dock tools: one carved-hollow component, icon left of the label, themed metal (silver on Rome, never gold)
+    const tools = await page.evaluate(() => [...document.querySelectorAll('.mp-tools .tool-btn')].map((b) => {
+      const cs = getComputedStyle(b), ic = b.querySelector('svg.tool-ic'), lb = b.querySelector('.tool-label'), stop = ic && getComputedStyle(ic.querySelector('stop')).stopColor;
+      const rgb = (c) => { const v = (c.match(/[\d.]+/g) || []).slice(0, 3).map(Number); return c.startsWith('color(') ? v.map((x) => x * 255) : v; };
+      return { tag: b.tagName, icon: !!ic, label: lb?.textContent.trim(), iconLeft: ic && lb && ic.getBoundingClientRect().right <= lb.getBoundingClientRect().left, grain: cs.backgroundImage.includes('tool-grain.webp'),
+        hollow: cs.boxShadow.split('inset').length > 3, font: cs.fontFamily, ink: rgb(cs.color), metal: rgb(stop || ''), labelFits: lb.scrollWidth <= lb.clientWidth + 1 && lb.scrollHeight <= b.clientHeight };
+    }));
+    const warm = (c) => c[0] - c[2] > 40;
+    check(`${civ}: dock tools are carved hollows with a grain, a metal icon left of a serif label${civ === 'roman' ? ', all in silver' : ''}`,
+      tools.length === 3 && tools.every((t) => t.tag === 'BUTTON' && t.icon && t.iconLeft && t.grain && t.hollow && /Cinzel/.test(t.font) && t.labelFits && (civ === 'roman' ? !warm(t.ink) && !warm(t.metal) : warm(t.metal))), JSON.stringify(tools));
     await page.screenshot({ path: `${OUT}/layout-${civ}.png` });
     await ctx.close();
   }
   const g = geo.japanese;
   check('board frame at 490,70 (690²), squares 628² in equal cells', near(g.frame.x, 490) && near(g.frame.y, 70) && near(g.frame.w, 690) && near(g.frame.h, 690) && near(g.board.w, 628) && near(g.board.h, 628) && g.squares === 1, JSON.stringify([g.frame, g.board, g.squares]));
   check('banners 175–430 and 1242–1497, rod at 66, fringe at 760', near(g.left.box.x, 175) && near(g.left.box.w, 255) && near(g.right.box.x, 1242) && near(g.left.box.y, 66) && near(g.left.box.y + g.left.box.h, 760), JSON.stringify([g.left.box, g.right.box]));
+  check('the three tools share one height and width with even gaps (≈ x1165–1599, y812–871)', g.tools.every((t) => near(t.w, g.tools[0].w) && near(t.h, 59) && near(t.y, 812)) && near(g.tools[1].x - (g.tools[0].x + g.tools[0].w), g.tools[2].x - (g.tools[1].x + g.tools[1].w), 1) && near(g.tools[0].x, 1165, 4) && near(g.tools[2].x + g.tools[2].w, 1599, 4), JSON.stringify(g.tools));
   check('dock at 52,786, 1568 × 110, with three tools inside it', near(g.dock.x, 52) && near(g.dock.y, 786) && near(g.dock.w, 1568) && near(g.dock.h, 110) && g.tools.length === 3 && g.tools.every((t) => t.y >= g.dock.y && t.y + t.h <= g.dock.y + g.dock.h), JSON.stringify(g.dock));
   check('both banners mirror each other around the board', near(g.left.box.x + g.left.box.w / 2 + (g.right.box.x + g.right.box.w / 2), 2 * (g.frame.x + g.frame.w / 2), 2) && g.left.column.every((p, i) => near(p.y, g.right.column[i].y, 1.5)), '');
   const key = (m) => JSON.stringify([m.frame, m.board, m.dock, m.left.box, m.right.box, m.left.banner, m.left.flag, m.right.flag, m.left.column.map((p) => [p.y, p.h]), m.tools, m.actions]);
@@ -187,7 +198,7 @@ try {
     const v = await page.evaluate(() => {
       const els = ['.board-frame', '.mp-tools', '.match-actions', '.strip-ai .strip-name', '.strip-player .strip-name'].map((s) => document.querySelector(s).getBoundingClientRect());
       const ratio = (() => { const b = document.querySelector('.board').getBoundingClientRect(); return b.width / b.height; })();
-      const minFont = Math.min(...['.strip-name', '.strip-meta', '.mp-title', '.mp-tools .plate', '.move-list li'].map((s) => parseFloat(getComputedStyle(document.querySelector(s)).fontSize)));
+      const minFont = Math.min(...['.strip-name', '.strip-meta', '.mp-title', '.mp-tools .tool-btn', '.move-list li'].map((s) => parseFloat(getComputedStyle(document.querySelector(s)).fontSize)));
       return { onScreen: els.every((b) => b.left >= -0.5 && b.top >= -0.5 && b.right <= innerWidth + 0.5 && b.bottom <= innerHeight + 0.5), ratio, minFont, scrollX: document.documentElement.scrollWidth > innerWidth };
     });
     check(`${w}×${h}: board square, controls and names on screen, text ≥ 11 px, no sideways scroll`, v.onScreen && near(v.ratio, 1, 0.01) && v.minFont >= 11 && !v.scrollX, JSON.stringify(v));

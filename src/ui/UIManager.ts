@@ -19,7 +19,7 @@ import { icon, type IconName } from './icons';
 import { h, esc, btn, iconBtn, sceneVar, bannerImg, heading, isDesktopShell, identity, civStyle } from './kit';
 import { ProfileView, type ProfileTab } from './ProfileView';
 import { SetupView } from './SetupView';
-import { installUiArt, appBar, windowHead, sectionHead, footBar, plate } from './window';
+import { installUiArt, appBar, windowHead, sectionHead, footBar, plate, toolButton } from './window';
 import { profiles, cleanUsername, civRank, type MatchSummary } from '../profile/ProfileStore';
 import { rankInsignia } from './ranks';
 import { AVATARS, TITLES, findById } from '../profile/catalog';
@@ -468,6 +468,7 @@ export class UIManager {
     // player (the human side of the match), whichever colour they play. Each banner keeps its own civilization's palette.
     const curtain = MATCH_CURTAIN[cfg.playerCiv];
     el.dataset.mtheme = cfg.playerCiv;
+    el.style.setProperty('--tool-grain', `url('${new URL(art('ui/match/tool-grain.webp'), document.baseURI).href}')`);
     el.innerHTML = `
       <header class="match-bar">
         <div class="match-brand"><i class="mb-line" aria-hidden="true"></i>${icon('crown')}<span>Chess Civilizations</span><i class="mb-line" aria-hidden="true"></i></div>
@@ -502,9 +503,9 @@ export class UIManager {
         </section>
         <div class="mp-footer">
           <div class="mp-tools">
-            ${plate(t('game.takeBack'), { act: 'takeback', icon: 'undo', attrs: 'data-role="takeback"' })}
-            ${plate(t('game.hint'), { act: 'hint', icon: 'bulb', attrs: 'data-role="hint"' })}
-            ${plate(t('game.flip'), { act: 'flip', icon: 'flip', attrs: 'aria-pressed="false" data-role="flip"' })}
+            ${toolButton(t('game.takeBack'), { act: 'takeback', icon: 'undo', attrs: 'data-role="takeback"' })}
+            ${toolButton(t('game.hint'), { act: 'hint', icon: 'bulb', attrs: 'data-role="hint"' })}
+            ${toolButton(t('game.flip'), { act: 'flip', icon: 'flip', attrs: 'aria-pressed="false" data-role="flip"' })}
           </div>
         </div>
       </aside>`;

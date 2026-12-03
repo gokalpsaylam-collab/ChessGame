@@ -40,3 +40,28 @@ export type IconName = keyof typeof PATHS;
 export function icon(name: IconName, cls = ''): string {
   return `<svg class="icon ${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${PATHS[name]}</svg>`;
 }
+
+/**
+ * Dock tool icons – heavier than the line icons above (2.2 stroke, filled arrow heads) so they read as struck metal
+ * on the dark dock. Drawn with a vertical metal gradient whose stops follow the host theme (--metal-hi / --metal /
+ * --metal-lo), so one set serves all four civilizations (gold, or silver for Rome).
+ */
+const TOOL_PATHS = {
+  undo: '<path d="M8.6 9.4h5.6a5.4 5.4 0 0 1 0 10.8h-2.4" fill="none" stroke-width="2.6"/><path d="M2.6 9.4 9.6 3.4v12z" stroke-width="1.1"/>',
+  bulb:
+    '<path d="M12 1.6a7 7 0 0 0-4.2 12.6c.8.6 1.2 1.4 1.2 2.3v.8h6v-.8c0-.9.4-1.7 1.2-2.3A7 7 0 0 0 12 1.6z" fill="none" stroke-width="2"/>' +
+    '<path d="M12 17.2v-4.6" fill="none" stroke-width="1.5"/><circle cx="12" cy="10.4" r="1.6" fill="none" stroke-width="1.4"/>' +
+    '<path d="M8.9 19.8h6.2" fill="none" stroke-width="2"/><path d="M10.3 22.3h3.4" fill="none" stroke-width="2"/>',
+  flip:
+    '<path d="M4.4 11.6A7.6 7.6 0 0 1 16.4 5.4" fill="none" stroke-width="2.2"/><path d="M20.6 3.2v6.4h-6.4z" stroke-width="1"/>' +
+    '<path d="M19.6 12.4A7.6 7.6 0 0 1 7.6 18.6" fill="none" stroke-width="2.2"/><path d="M3.4 20.8v-6.4h6.4z" stroke-width="1"/>',
+} as const;
+
+export type ToolIconName = keyof typeof TOOL_PATHS;
+
+export function toolIcon(name: ToolIconName): string {
+  const id = `tool-metal-${name}`;
+  return `<svg class="tool-ic" viewBox="0 0 24 24" stroke="url(#${id})" fill="url(#${id})" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">` +
+    `<defs><linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="0" y1="2" x2="0" y2="22"><stop offset="0" style="stop-color:var(--tool-ic-1)"/><stop offset="0.55" style="stop-color:var(--tool-ic-2)"/><stop offset="1" style="stop-color:var(--tool-ic-3)"/></linearGradient></defs>` +
+    `${TOOL_PATHS[name]}</svg>`;
+}

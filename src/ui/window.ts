@@ -8,6 +8,7 @@
  */
 import { t } from '../i18n/i18n';
 import { esc, icon, type IconName } from './kit';
+import { toolIcon, type ToolIconName } from './icons';
 
 const BASE = (import.meta.env?.BASE_URL ?? './') + 'assets/ui/menu/';
 
@@ -49,6 +50,12 @@ export function toggle(name: string, options: { value: string; label: string }[]
 
 export function plate(label: string, opts: { act?: string; gold?: boolean; icon?: IconName; attrs?: string; cls?: string } = {}): string {
   return `<button class="plate ${opts.gold ? 'gold' : ''} ${opts.cls ?? ''}" ${opts.act ? `data-act="${opts.act}"` : ''} ${opts.attrs ?? ''}>${opts.icon ? icon(opts.icon) : ''}<span>${esc(label)}</span></button>`;
+}
+
+/** Dock tool: a hollow carved into the match dock – metal icon on the left, engraved serif label on the right.
+ *  One component for every theme; the colours come from the host theme tokens (see `.tool-btn` in styles.css). */
+export function toolButton(label: string, opts: { act: string; icon: ToolIconName; attrs?: string }): string {
+  return `<button type="button" class="tool-btn" data-act="${opts.act}" ${opts.attrs ?? ''}>${toolIcon(opts.icon)}<span class="tool-label">${esc(label)}</span></button>`;
 }
 
 export function footBar(status: string, actions: string): string {

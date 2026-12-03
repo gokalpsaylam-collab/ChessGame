@@ -351,7 +351,7 @@ try {
       insignia: [ai, me].every((b) => loaded(b.querySelector('.mb-insignia'))),
       dockBelow: dock.top >= frame.bottom - 1,
       theme: (() => { const sc = document.querySelector('.screen-game'), civ = me.dataset.civ, bg = document.querySelector('.match-backdrop').style.backgroundImage; return sc.dataset.mtheme === civ && new RegExp(`backdrop-${{ japanese: 'navy', roman: 'charcoal', turkish: 'crimson', egyptian: 'teal' }[civ]}\\.webp`).test(bg) ? true : { m: sc.dataset.mtheme, civ, bg }; })(),
-      tools: [...document.querySelectorAll('.mp-tools .plate span')].map((e) => e.textContent.trim()).join('|'),
+      tools: [...document.querySelectorAll('.mp-tools .tool-btn .tool-label')].map((e) => e.textContent.trim()).join('|'),
       titles: [...document.querySelectorAll('.match-panel .mp-title')].map((e) => e.firstChild.textContent.trim()).join('|'),
     };
   });
