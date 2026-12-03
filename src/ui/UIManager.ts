@@ -20,7 +20,8 @@ import { h, esc, btn, iconBtn, sceneVar, bannerImg, heading, isDesktopShell, ide
 import { ProfileView, type ProfileTab } from './ProfileView';
 import { SetupView } from './SetupView';
 import { installUiArt, appBar, windowHead, sectionHead, footBar, plate } from './window';
-import { profiles, cleanUsername, type MatchSummary } from '../profile/ProfileStore';
+import { profiles, cleanUsername, civRank, type MatchSummary } from '../profile/ProfileStore';
+import { rankInsignia } from './ranks';
 import { AVATARS, TITLES, findById } from '../profile/catalog';
 import { boardLook } from '../profile/boardLook';
 import { levelProgress } from '../profile/progression';
@@ -31,6 +32,8 @@ type ScreenId = 'menu' | 'setup' | 'game' | 'settings' | 'profile' | 'onboarding
 const PIECE_VALUE: Record<PieceType, number> = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
 const CAPTURE_ORDER: PieceType[] = ['q', 'r', 'b', 'n', 'p'];
 const DIFFICULTIES: Difficulty[] = ['easy', 'normal', 'hard'];
+/** The AI commander's rank on its banner, by difficulty. */
+const AI_RANK: Record<Difficulty, string> = { easy: 'tactician', normal: 'regent', hard: 'sovereign' };
 
 export class UIManager {
   private app: HTMLElement;
@@ -426,28 +429,47 @@ export class UIManager {
     const cfg = this.setup;
     const aiColor: Color = cfg.playerColor === 'w' ? 'b' : 'w';
     const pp = profiles.get();
-    const strip = (who: 'ai' | 'player') => {
-      const civ = civilizations.get(who === 'ai' ? cfg.aiCiv : cfg.playerCiv);
+    const absUrl = (u: string | null) => (u ? new URL(u, document.baseURI).href : '');
+    // Each side hangs a long cloth banner: emblem, portrait, name, side and rank, plus its own flag outside.
+    const banner = (who: 'ai' | 'player') => {
+      const civId = who === 'ai' ? cfg.aiCiv : cfg.playerCiv;
+      const civ = civilizations.get(civId);
       const color = who === 'ai' ? aiColor : cfg.playerColor;
       const name = who === 'ai' ? t(`ai.${cfg.aiCiv}.${cfg.difficulty}`) : cleanUsername(pp.username) || t('game.you');
       const meta = [t(civ.nameKey), t(color === 'w' ? 'setup.white' : 'setup.black')];
       if (who === 'ai') meta.push(t('game.aiLevel', { level: t(`difficulty.${cfg.difficulty}`) }));
-      return `<div class="player-strip strip-${who}" data-who="${who}" style="${civStyle(civ.id)}">
-          <span class="strip-avatar" data-role="avatar-${who}"></span>
-          <span class="strip-text">
-            <span class="strip-name uname">${esc(name)}</span>
-            <span class="strip-meta"><span class="side-chip side-chip-${color === 'w' ? 'white' : 'black'}" aria-hidden="true"></span>${meta.map(esc).join(' · ')}</span>
-          </span>
-          <span class="turn-flag" data-role="turn-${who}">${icon('play')}<span>${esc(t('game.toMoveShort'))}</span></span>
+      const titleId = who === 'ai' ? AI_RANK[cfg.difficulty] : civRank(pp, cfg.playerCiv).titleId;
+      const title = findById(TITLES, titleId) ?? TITLES[0];
+      const emblem = assets.civImage(civId, 'emblem');
+      const flag = assets.civImage(civId, 'cloth') ?? assets.civImage(civId, 'banner');
+      return `<div class="player-strip mb-side strip-${who}" data-who="${who}" style="${civStyle(civ.id)}">
+          ${flag ? `<img class="mb-flag" src="${flag}" alt="" draggable="false">` : ''}
+          <div class="mb-cloth">
+            <svg class="mb-shape" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+              <defs><linearGradient id="mb-fabric-${who}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3d1a17"/><stop offset="0.55" stop-color="#2b1210"/><stop offset="1" stop-color="#3a1815"/></linearGradient></defs>
+              <polygon points="1,0.6 99,0.6 99,86 50,99.4 1,86" fill="url(#mb-fabric-${who})" stroke="#c99a4e" stroke-width="3" vector-effect="non-scaling-stroke"/>
+              <polygon points="5,2 95,2 95,84 50,96 5,84" fill="none" stroke="#a87a35" stroke-width="1.2" stroke-dasharray="1 0" vector-effect="non-scaling-stroke" opacity="0.8"/>
+            </svg>
+            <span class="mb-rod" aria-hidden="true"></span>
+            ${emblem ? `<span class="mb-emblem" style="--emb:url('${absUrl(emblem)}')" aria-hidden="true"></span>` : ''}
+            <span class="strip-avatar mb-portrait" data-role="avatar-${who}"></span>
+            <span class="strip-text">
+              <span class="strip-name uname">${esc(name)}</span>
+              <span class="strip-meta"><span class="side-chip side-chip-${color === 'w' ? 'white' : 'black'}" aria-hidden="true"></span>${meta.map(esc).join(' · ')}</span>
+            </span>
+            <span class="mb-rank">${rankInsignia(title.id, 72, 'mb-insignia')}<span class="mb-rank-name">${esc(title.name)}</span></span>
+            <span class="turn-flag" data-role="turn-${who}">${icon('play')}<span>${esc(t('game.toMoveShort'))}</span></span>
+            ${emblem ? `<span class="mb-seal" style="--emb:url('${absUrl(emblem)}')" aria-hidden="true"></span>` : ''}
+          </div>
         </div>`;
     };
     el.innerHTML = `
       <header class="match-bar">
-        <div class="match-brand">${icon('crown')}<span>Chess Civilizations</span></div>
+        <div class="match-brand"><i class="mb-line" aria-hidden="true"></i>${icon('crown')}<span>Chess Civilizations</span><i class="mb-line" aria-hidden="true"></i></div>
         <div class="match-actions">
           ${iconBtn('settings', t('menu.settings'), 'settings')}
           <div class="match-menu-wrap">
-            <button class="icon-btn" data-act="match-menu" aria-haspopup="menu" aria-expanded="false" aria-controls="match-menu" aria-label="${esc(t('game.matchMenu'))}" title="${esc(t('game.matchMenu'))}"><span class="btn-face">${icon('history')}</span></button>
+            <button class="icon-btn" data-act="match-menu" aria-haspopup="menu" aria-expanded="false" aria-controls="match-menu" aria-label="${esc(t('game.matchMenu'))}" title="${esc(t('game.matchMenu'))}"><span class="btn-face">${icon('menu')}</span></button>
             <div class="match-menu" id="match-menu" role="menu" hidden>
               <button role="menuitem" data-act="restart">${icon('restart')}<span>${esc(t('game.restart'))}</span></button>
               <button role="menuitem" data-act="pgn">${icon('history')}<span>${esc(t('game.copyPgn'))}</span></button>
@@ -456,37 +478,31 @@ export class UIManager {
           </div>
         </div>
       </header>
-      <div class="match-layout">
-        <div class="match-col">
-          ${strip('ai')}
-          <div class="board-slot"></div>
-          ${strip('player')}
-        </div>
-        <aside class="match-panel" aria-label="${esc(t('game.matchPanel'))}">
-          <section class="mp-section mp-status" data-role="status-box">
-            <div class="mp-status-title" role="status" aria-live="polite" data-role="status"></div>
-            <div class="mp-status-sub" data-role="status-sub"></div>
-            <div class="claim-slot" data-role="claim"></div>
-          </section>
-          <section class="mp-section mp-moves">
-            <h3 class="mp-title"><button class="mp-toggle" data-act="toggle-moves" aria-expanded="true" aria-controls="move-list">${esc(t('game.history'))}<span class="mp-sum" data-role="moves-sum"></span><span class="mp-chev" aria-hidden="true">${icon('next')}</span></button></h3>
-            <div class="moves-head" aria-hidden="true"><span>#</span><span>${esc(t('setup.white'))}</span><span>${esc(t('setup.black'))}</span></div>
-            <ol class="move-list" id="move-list" data-role="moves" aria-label="${esc(t('game.history'))}"></ol>
-          </section>
-          <section class="mp-section mp-captured">
-            <h3 class="mp-title">${esc(t('game.captured'))}</h3>
-            <div data-role="captured"></div>
-          </section>
-          <div class="mp-footer">
-            <div class="mp-tools">
-              ${plate(t('game.takeBack'), { act: 'takeback', icon: 'back', attrs: 'data-role="takeback"' })}
-              ${plate(t('game.hint'), { act: 'hint', icon: 'sparkle', attrs: 'data-role="hint"' })}
-              ${plate(t('game.flip'), { act: 'flip', icon: 'restart', attrs: 'aria-pressed="false" data-role="flip"' })}
-            </div>
-            <span class="engine-note" data-role="note"></span>
+      <div class="match-curtains" aria-hidden="true"><i></i><i></i></div>
+      <div class="match-layout match-col">
+        ${banner('ai')}
+        <div class="board-slot"></div>
+        ${banner('player')}
+      </div>
+      <aside class="match-panel" aria-label="${esc(t('game.matchPanel'))}">
+        <section class="mp-section mp-moves">
+          <h3 class="mp-title"><button class="mp-toggle" data-act="toggle-moves" aria-expanded="true" aria-controls="move-list">${esc(t('game.history'))}<span class="mp-sum" data-role="moves-sum"></span><span class="mp-chev" aria-hidden="true">${icon('next')}</span></button>
+            <span class="mp-status" data-role="status-box"><span class="mp-status-title" role="status" aria-live="polite" data-role="status"></span><span class="mp-status-sub" data-role="status-sub"></span></span></h3>
+          <span class="claim-slot" data-role="claim"></span>
+          <ol class="move-list" id="move-list" data-role="moves" aria-label="${esc(t('game.history'))}"></ol>
+        </section>
+        <section class="mp-section mp-captured">
+          <h3 class="mp-title">${esc(t('game.captured'))}<span class="engine-note" data-role="note"></span></h3>
+          <div data-role="captured"></div>
+        </section>
+        <div class="mp-footer">
+          <div class="mp-tools">
+            ${plate(t('game.takeBack'), { act: 'takeback', icon: 'undo', attrs: 'data-role="takeback"' })}
+            ${plate(t('game.hint'), { act: 'hint', icon: 'bulb', attrs: 'data-role="hint"' })}
+            ${plate(t('game.flip'), { act: 'flip', icon: 'flip', attrs: 'aria-pressed="false" data-role="flip"' })}
           </div>
-        </aside>
-      </div>`;
+        </div>
+      </aside>`;
     el.querySelector('.board-slot')!.append(this.board.root);
     if (matchMedia('(max-width: 900px)').matches) {
       el.querySelector('.mp-moves')!.classList.add('collapsed');

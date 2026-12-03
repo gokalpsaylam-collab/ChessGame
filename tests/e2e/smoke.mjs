@@ -292,12 +292,32 @@ try {
       const s = document.querySelector(`.square[data-square="${img.parentElement.dataset.square}"]`).getBoundingClientRect();
       return r.left < s.left - 0.5 || r.right > s.right + 0.5 || r.top < s.top - 0.5 || r.bottom > s.bottom + 0.5;
     }).length;
-    const widths = [...document.querySelectorAll('.player-strip, .board-frame')].map((e) => Math.round(e.getBoundingClientRect().width));
-    return { square: Math.abs(b.width - b.height) < 1, n: sq.length, equal: new Set(sq.map((r) => Math.round(r.width * 4))).size === 1, out, aligned: new Set(widths).size === 1, flat: getComputedStyle(document.querySelector('.board-frame')).transform === 'none' };
+    // commander banners hang on both sides of the board, as tall as its frame
+    const fr = document.querySelector('.board-frame').getBoundingClientRect();
+    const sides = [...document.querySelectorAll('.player-strip')].map((e) => e.getBoundingClientRect());
+    const aligned = sides.length === 2 && sides.every((r) => Math.abs(r.height - fr.height) < 2 && Math.abs(r.top - fr.top) < 2) && sides[0].right <= fr.left && sides[1].left >= fr.right;
+    return { square: Math.abs(b.width - b.height) < 1, n: sq.length, equal: new Set(sq.map((r) => Math.round(r.width * 4))).size === 1, out, aligned, flat: getComputedStyle(document.querySelector('.board-frame')).transform === 'none' };
   });
-  check('board is flat, square, 8×8 equal squares; pieces stay inside; strips align with the board', boardGeo.square && boardGeo.n === 64 && boardGeo.equal && boardGeo.out === 0 && boardGeo.aligned && boardGeo.flat, JSON.stringify(boardGeo));
+  check('board is flat, square, 8×8 equal squares; pieces stay inside; banners hang left and right of the board, as tall as its frame', boardGeo.square && boardGeo.n === 64 && boardGeo.equal && boardGeo.out === 0 && boardGeo.aligned && boardGeo.flat, JSON.stringify(boardGeo));
   check('status says "Your move" and the player strip is marked to move', (await page.locator('[data-role="status"]').textContent()) === 'Your move' && (await page.locator('.strip-player.active .turn-flag').isVisible()));
-  check('empty move list invites the first move', /Make your first move/.test(await page.locator('.move-list').textContent()));
+  check('empty move list says "No moves yet"', /No moves yet/.test(await page.locator('.move-list').textContent()));
+  const banner = await page.evaluate(async () => {
+    const ai = document.querySelector('.strip-ai'), me = document.querySelector('.strip-player');
+    await Promise.all([...document.querySelectorAll('.mb-flag, .mb-insignia')].map((i) => i.decode().catch(() => null)));
+    const loaded = (i) => !!i && i.complete && i.naturalWidth > 0;
+    const dock = document.querySelector('.match-panel').getBoundingClientRect(), frame = document.querySelector('.board-frame').getBoundingClientRect();
+    return {
+      flags: [ai, me].every((b) => loaded(b.querySelector('.mb-flag')) && /civilizations\/\w+\/banner-cloth\.webp$/.test(b.querySelector('.mb-flag').getAttribute('src'))),
+      emblems: [ai, me].every((b) => /emblem\.webp/.test(getComputedStyle(b.querySelector('.mb-emblem')).backgroundImage)),
+      ranks: [ai.querySelector('.mb-rank-name').textContent, me.querySelector('.mb-rank-name').textContent],
+      insignia: [ai, me].every((b) => loaded(b.querySelector('.mb-insignia'))),
+      dockBelow: dock.top >= frame.bottom - 1,
+      tools: [...document.querySelectorAll('.mp-tools .plate span')].map((e) => e.textContent.trim()).join('|'),
+      titles: [...document.querySelectorAll('.match-panel .mp-title')].map((e) => e.firstChild.textContent.trim()).join('|'),
+    };
+  });
+  check('match banners: own civilization flag + emblem, rank insignia (AI by difficulty, player = Recruit)', banner.flags && banner.emblems && banner.insignia && ['Tactician', 'Regent', 'Sovereign'].includes(banner.ranks[0]) && banner.ranks[1] === 'Recruit', JSON.stringify(banner));
+  check('dock under the board: Move history | Captured | Undo, Hint, Flip board', banner.dockBelow && banner.tools === 'Undo|Hint|Flip board' && /^Move history/.test(banner.titles) && /Captured/.test(banner.titles), JSON.stringify(banner));
 
   // Player (white) e2 → e4.
   await page.click('.square[data-square="e2"]');
@@ -318,8 +338,8 @@ try {
   const hist = await page.evaluate(() => ({ row: [...document.querySelectorAll('.move-list li:first-child > span')].map((e) => e.textContent).join(' '), latest: document.querySelectorAll('.move-list .mv.latest').length, latestText: document.querySelector('.move-list .mv.latest')?.textContent }));
   check('move history shows "1. e4 <reply>" with the latest move highlighted', hist.row?.startsWith('1. e4 ') && hist.latest === 1 && hist.latestText === aiMove, JSON.stringify(hist));
   await page.click('[data-act="flip"]');
-  const flipped = await page.evaluate(() => ({ ranks: [...document.querySelectorAll('.coords-ranks span')].map((e) => e.textContent).join(''), files: [...document.querySelectorAll('.coords-files span')].map((e) => e.textContent).join(''), playerTop: document.querySelector('.strip-player').getBoundingClientRect().top < document.querySelector('.board').getBoundingClientRect().top, a1Top: document.querySelector('.square[data-square="a1"]').getBoundingClientRect().top < document.querySelector('.square[data-square="a8"]').getBoundingClientRect().top, pressed: document.querySelector('[data-act="flip"]').getAttribute('aria-pressed') }));
-  check('Flip board turns coordinates, squares and strips', flipped.ranks === '12345678' && flipped.files === 'hgfedcba' && flipped.playerTop && flipped.a1Top && flipped.pressed === 'true', JSON.stringify(flipped));
+  const flipped = await page.evaluate(() => ({ ranks: [...document.querySelectorAll('.coords-ranks span')].map((e) => e.textContent).join(''), files: [...document.querySelectorAll('.coords-files span')].map((e) => e.textContent).join(''), playerTop: document.querySelector('.strip-player').getBoundingClientRect().right <= document.querySelector('.board').getBoundingClientRect().left, a1Top: document.querySelector('.square[data-square="a1"]').getBoundingClientRect().top < document.querySelector('.square[data-square="a8"]').getBoundingClientRect().top, pressed: document.querySelector('[data-act="flip"]').getAttribute('aria-pressed') }));
+  check('Flip board turns coordinates, squares and swaps the banners', flipped.ranks === '12345678' && flipped.files === 'hgfedcba' && flipped.playerTop && flipped.a1Top && flipped.pressed === 'true', JSON.stringify(flipped));
   await page.click('.square[data-square="d2"]');
   const flippedTargets = await page.locator('.square.target').evaluateAll((els) => els.map((e) => e.dataset.square).sort());
   check('moves still work on the flipped board', JSON.stringify(flippedTargets) === '["d3","d4"]', flippedTargets.join(','));
@@ -432,6 +452,8 @@ try {
   await mobile.waitForSelector('.screen-game .piece');
   const overflow = await mobile.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   check('mobile: no horizontal overflow', overflow <= 0, `${overflow}px`);
+  const mob = await mobile.evaluate(() => { const a = document.querySelector('.strip-ai').getBoundingClientRect(), b = document.querySelector('.board-frame').getBoundingClientRect(), p = document.querySelector('.strip-player').getBoundingClientRect(); return { above: a.bottom <= b.top + 1, below: p.top >= b.bottom - 1 }; });
+  check('mobile: banners become strips above and below the board', mob.above && mob.below, JSON.stringify(mob));
   check('English UI text', (await mobile.locator('[data-act="restart"]').textContent()).trim() === 'Restart');
   await mobile.waitForTimeout(900);
   await mobile.screenshot({ path: `${OUT}/07-mobile.png`, fullPage: true });

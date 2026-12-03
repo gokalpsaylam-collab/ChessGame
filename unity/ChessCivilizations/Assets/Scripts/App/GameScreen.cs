@@ -1,5 +1,5 @@
-// Match screen: player vs AI on the civilization board, with the side panel (status, moves,
-// captured pieces, material bar, take back / hint / flip / PGN / draw claims), promotion,
+// Match screen: player vs AI on the civilization board between two commander banners, with a dock below
+// (status, move history, captured pieces, material bar, undo / hint / flip, draw claims; PGN and restart in the menu), promotion,
 // battle-cry captions on the player's checks and the result dialog.
 using System.Collections.Generic;
 using System.Text;
@@ -33,18 +33,29 @@ namespace ChessCiv.App
 
         static readonly int[] Value = { 0, 1, 3, 3, 5, 9, 0 };
 
+        RectTransform aiBanner, playerBanner, menuPop;
+        const float BoardSize = 760, BoardY = 50, ClothW = 300, ClothH = 732, FlagW = 104;
+        static readonly string[] AiRank = { "tactician", "regent", "sovereign" };   // easy, normal, hard
+
         public override void Build()
         {
             playerCiv = app.MatchPlayerCiv; aiCiv = app.MatchAiCiv; playerSide = app.MatchPlayerSide; level = app.MatchDifficulty;
             board = new ChessBoard();
-            var shade = Ui.Image(root, "Shade", new Color(0.05f, 0.05f, 0.07f, 0.45f));
+            // backdrop: the hall pushed far back, deep red curtains on both sides
+            var shade = Ui.Image(root, "Shade", Color.white, Theme.Gradient(true, 0, Theme.Hex("#0e0806", 0.93f), Theme.Hex("#1a0e0a", 0.8f), Theme.Hex("#0e0806", 0.93f)));
             shade.rectTransform.Fill();
+            for (int i = 0; i < 2; i++)
+            {
+                var c = Ui.Image(root, i == 0 ? "CurtainLeft" : "CurtainRight", Color.white, Theme.Art("Ui/curtain"));
+                c.rectTransform.Place(new Vector2(i, 0), new Vector2(i, 1), new Vector2(0, 0.5f), Vector2.zero, new Vector2(330, 0));
+                if (i == 1) c.rectTransform.localScale = new Vector3(-1, 1, 1);
+            }
+            TopBar();
 
-            const float boardSize = 840;
-            boardHolder = Ui.Rect("BoardHolder", root).At(-250, 0, boardSize, boardSize);
+            boardHolder = Ui.Rect("BoardHolder", root).At(0, BoardY, BoardSize, BoardSize);
             var white = playerSide == Side.White ? playerCiv : aiCiv;
             var black = playerSide == Side.White ? aiCiv : playerCiv;
-            view = BoardView.Create(boardHolder, boardSize, Store.Profile.boardId, white, black, playerSide);
+            view = BoardView.Create(boardHolder, BoardSize, Store.Profile.boardId, white, black, playerSide);
             view.ShowLegal = Store.Settings.showLegalMoves;
             view.CanSelect = s => PlayerTurn() && board[s] != 0 && Piece.SideOf(board[s]) == playerSide;
             view.Targets = s => board.LegalMovesFrom(s);
@@ -52,84 +63,203 @@ namespace ChessCiv.App
             view.OnIllegal = () => Sfx.Play(SoundName.Illegal);
             view.OnSelect = _ => Sfx.Play(SoundName.Select);
 
-            aiStrip = Strip(true).rectTransform;
-            aiStrip.At(-250, boardSize / 2 + 44, boardSize, 64);
-            playerStrip = Strip(false).rectTransform;
-            playerStrip.At(-250, -boardSize / 2 - 44, boardSize, 64);
+            aiBanner = Banner(true);
+            playerBanner = Banner(false);
+            aiStrip = aiBanner; playerStrip = playerBanner;
             BuildPanel();
             NewGame();
         }
 
-        UnityEngine.UI.Image Strip(bool ai)
+        /// <summary>Centred title between gold rules; the match menu on the right.</summary>
+        void TopBar()
+        {
+            var brand = Ui.Label(root, "Brand", "C H E S S   C I V I L I Z A T I O N S", Theme.Display, 30, Win.GoldHi, TextAnchor.MiddleCenter);
+            brand.rectTransform.At(16, -38, 760, 44, 0.5f, 1);
+            var crown = Ui.Picture(root, "Crown", Theme.Art("Ui/crown"));
+            crown.rectTransform.At(-brand.preferredWidth / 2 - 14, -38, 26, 30, 0.5f, 1);
+            for (int i = -1; i <= 1; i += 2)
+            {
+                var line = Ui.Image(root, "Rule", Color.white, Theme.Gradient(false, 0, new Color(0.79f, 0.6f, 0.3f, 0), Theme.Hex("#c99a4e")));
+                line.rectTransform.At(i * (brand.preferredWidth / 2 + 90), -38, 110, 1.5f, 0.5f, 1);
+                if (i < 0) line.rectTransform.localScale = Vector3.one; else line.rectTransform.localScale = new Vector3(-1, 1, 1);
+            }
+            var menuBtn = Win.Plate(root, "MatchMenu", "", false, () => menuPop.gameObject.SetActive(!menuPop.gameObject.activeSelf), 16, null);
+            menuBtn.GetComponent<RectTransform>().At(-58, -38, 58, 52, 1, 1);
+            var mi = Ui.Picture(menuBtn.transform, "Icon", Theme.Icon("menu"));
+            mi.color = Win.GoldHi; mi.rectTransform.At(0, 0, 26, 26);
+            menuPop = Ui.Panel(root, "MatchMenuItems", Theme.Hex("#241912", 0.97f)).rectTransform;
+            menuPop.At(-30, -74, 250, 196, 1, 1);
+            var items = new (string, UnityEngine.Events.UnityAction)[] { ("Restart", Restart), ("Copy PGN", CopyPgn), ("Main menu", LeaveToMenu) };
+            for (int i = 0; i < items.Length; i++)
+            {
+                var it = items[i];
+                var b = Win.Plate(menuPop, "Item" + i, it.Item1, false, () => { menuPop.gameObject.SetActive(false); it.Item2(); }, 15);
+                b.GetComponent<RectTransform>().At(0, -12 - i * 60, 226, 54, 0.5f, 1);
+            }
+            menuPop.gameObject.SetActive(false);
+        }
+
+        void Restart()
+        {
+            if (!over && board.History.Count > 0) app.Confirm("Restart this match? It will not be counted.", "Restart", NewGame);
+            else NewGame();
+        }
+
+        /// <summary>A commander's long cloth banner: emblem, portrait, name, side, rank; the civilization's own flag hangs outside it.</summary>
+        RectTransform Banner(bool ai)
         {
             var civ = ai ? aiCiv : playerCiv;
             var side = ai ? Piece.Other(playerSide) : playerSide;
-            var p = Ui.Panel(root, ai ? "AiStrip" : "PlayerStrip");
-            var ring = Ui.Image(p.transform, "Ring", Theme.Hex("#9aa1aa"), Theme.Circle);
-            ring.rectTransform.At(36, 0, 50, 50, 0, 0.5f);
-            var back = Ui.Image(ring.transform, "Back", side == Side.Black ? Theme.Hex("#cfc8b8") : Theme.Hex(Catalog.Get(civ).Primary), Theme.Circle);
-            back.rectTransform.Fill(2, 2, 2, 2);
-            var maskGo = back.gameObject.AddComponent<UnityEngine.UI.Mask>();
-            maskGo.showMaskGraphic = true;
-            var face = Ui.Image(back.transform, "Face", Color.white, ai || Store.Profile.avatar == 0 ? Theme.Piece(civ, side, PieceType.King, "bust/") : Theme.Avatar(civ, Store.Profile.avatar));
+            var def = Catalog.Get(civ);
+            var holder = Ui.Rect(ai ? "AiBanner" : "PlayerBanner", root);
+            holder.At(0, BoardY + BoardSize / 2, ClothW + FlagW + 10, ClothH + 30, 0.5f, 0.5f);
+            holder.pivot = new Vector2(0.5f, 1);
+
+            var flag = Ui.Picture(holder, "Flag", Theme.Banner(civ));
+            flag.rectTransform.At(0, 6, FlagW, FlagW * 1.6f, 0, 1);
+            var cloth = Ui.Image(holder, "Cloth", Color.white, Theme.Art("Ui/match-banner"));
+            cloth.rectTransform.At(0, 0, ClothW, ClothH + 20, 1, 1);
+            var cs = cloth.gameObject.AddComponent<UnityEngine.UI.Shadow>();
+            cs.effectColor = new Color(0, 0, 0, 0.55f); cs.effectDistance = new Vector2(0, -14);
+            var rod = Ui.Image(cloth.transform, "Rod", Color.white, Theme.Gradient(true, 4, Theme.Hex("#f6dc98"), Theme.Hex("#b8863c"), Theme.Hex("#6e4b1c")));
+            rod.rectTransform.At(0, 6, ClothW + 40, 10, 0.5f, 1);
+            var c = cloth.transform;
+
+            Medallion(c, "Emblem", Theme.Emblem(civ), 0, -26, 96);
+            // portrait: the player's avatar, or the king of that side's set
+            var ring = Ui.Image(c, "Portrait", Color.white, Theme.Circle);
+            ring.color = Theme.Hex("#e3c287");
+            ring.rectTransform.At(0, -140, 196, 196, 0.5f, 1);
+            var back = Ui.Image(ring.transform, "Back", Theme.Hex("#2a1812"), Theme.Circle);
+            back.rectTransform.Fill(6, 6, 6, 6);
+            back.gameObject.AddComponent<UnityEngine.UI.Mask>().showMaskGraphic = true;
+            var face = Ui.Image(back.transform, "Face", Color.white, ai || Store.Profile.avatar == 0 || Store.Profile.Civ != civ ? Theme.Piece(civ, side, PieceType.King, "bust/") : Theme.Avatar(civ, Store.Profile.avatar));
+            face.preserveAspect = false;
             face.rectTransform.Fill();
-            string name = ai ? Catalog.Get(aiCiv).AiNames[(int)level] : (Store.Profile.username.Length > 0 ? Store.Profile.username : "You");
-            var n = Ui.Label(p.transform, "Name", name, Theme.Name, 26, Theme.White, TextAnchor.LowerLeft, FontStyle.Bold);
-            n.rectTransform.Place(new Vector2(0, 0.5f), new Vector2(1, 0.5f), new Vector2(0, 0), new Vector2(76, 0), new Vector2(-300, 30));
-            string meta = $"{Catalog.Get(civ).Name} · {(side == Side.White ? "White" : "Black")}" + (ai ? $" · AI {level}" : "");
-            var m = Ui.Label(p.transform, "Meta", meta, Theme.Body, 17, Theme.TextDim, TextAnchor.UpperLeft);
-            m.rectTransform.Place(new Vector2(0, 0.5f), new Vector2(1, 0.5f), new Vector2(0, 1), new Vector2(76, -2), new Vector2(-300, 24));
-            var flag = Ui.Label(p.transform, "Turn", "", Theme.BodyBold, 17, Theme.Gold, TextAnchor.MiddleRight);
-            flag.rectTransform.Place(new Vector2(1, 0.5f), new Vector2(1, 0.5f), new Vector2(1, 0.5f), new Vector2(-20, 0), new Vector2(260, 30));
-            if (ai) aiFlag = flag; else playerFlag = flag;
-            return p;
+
+            string name = ai ? def.AiNames[(int)level] : (Store.Profile.username.Length > 0 ? Store.Profile.username : "You");
+            var n = Ui.Label(c, "Name", Ui.Spaced(name.ToUpperInvariant(), 1), Theme.Display, 22, Theme.Hex("#f3e3c0"), TextAnchor.MiddleCenter);
+            n.rectTransform.At(0, -350, ClothW - 30, 32, 0.5f, 1);
+            n.horizontalOverflow = HorizontalWrapMode.Wrap; n.resizeTextForBestFit = true; n.resizeTextMinSize = 14; n.resizeTextMaxSize = 22;
+            string meta = $"{def.Name} · {(side == Side.White ? "White" : "Black")}" + (ai ? $" · AI {level}" : "");
+            var m = Ui.Label(c, "Meta", meta, Theme.Name, 17, Theme.Hex("#d8c4a0"), TextAnchor.MiddleCenter);
+            m.rectTransform.At(0, -384, ClothW - 30, 24, 0.5f, 1);
+
+            var titleId = ai ? AiRank[(int)level] : Store.Profile.RankOf(civ).titleId;
+            var title = Catalog.Title(titleId);
+            var ins = Ui.Picture(c, "Insignia", Theme.Art("Ranks/" + title.Id));
+            ins.rectTransform.At(0, -420, 76, 76, 0.5f, 1);
+            var rn = Ui.Label(c, "Rank", Ui.Spaced(title.Name.ToUpperInvariant(), 1), Theme.Display, 17, Win.GoldHi, TextAnchor.MiddleCenter);
+            rn.rectTransform.At(0, -500, ClothW - 30, 24, 0.5f, 1);
+            var turn = Ui.Label(c, "Turn", "", Theme.BodyBold, 15, Win.GoldHi, TextAnchor.MiddleCenter);
+            turn.rectTransform.At(0, -532, ClothW - 30, 24, 0.5f, 1);
+            if (ai) aiFlag = turn; else playerFlag = turn;
+            Medallion(c, "Seal", Theme.Emblem(civ), 0, 36, 58, 0);
+            return holder;
         }
 
+        static void Medallion(Transform parent, string name, Sprite art, float x, float y, float size, float ay = 1)
+        {
+            var ring = Ui.Image(parent, name, Theme.Hex("#c99a4e"), Theme.Circle);
+            ring.rectTransform.At(x, y, size, size, 0.5f, ay);
+            var inner = Ui.Image(ring.transform, "Inner", Theme.Hex("#2b1210"), Theme.Circle);
+            inner.rectTransform.Fill(3, 3, 3, 3);
+            inner.gameObject.AddComponent<UnityEngine.UI.Mask>().showMaskGraphic = true;
+            var pic = Ui.Image(inner.transform, "Art", Color.white, art);
+            pic.preserveAspect = false;
+            pic.rectTransform.Fill(2, 2, 2, 2);
+        }
+
+        /// <summary>The banner of the side at the top of the board hangs on the left, the bottom side's on the right.</summary>
+        void PlaceBanners()
+        {
+            bool playerBottom = view.Bottom == playerSide;
+            PlaceBanner(aiBanner, playerBottom);
+            PlaceBanner(playerBanner, !playerBottom);
+        }
+
+        static void PlaceBanner(RectTransform b, bool left)
+        {
+            float half = (ClothW + FlagW + 10) / 2;
+            float x = BoardSize / 2 + 26 + half;
+            b.anchoredPosition = new Vector2(left ? -x : x, BoardY + BoardSize / 2);
+            var flag = (RectTransform)b.Find("Flag");
+            var cloth = (RectTransform)b.Find("Cloth");
+            flag.anchorMin = flag.anchorMax = new Vector2(left ? 0 : 1, 1);
+            flag.pivot = new Vector2(left ? 0 : 1, 1);
+            flag.anchoredPosition = new Vector2(0, 6);
+            cloth.anchorMin = cloth.anchorMax = new Vector2(left ? 1 : 0, 1);
+            cloth.pivot = new Vector2(left ? 1 : 0, 1);
+            cloth.anchoredPosition = Vector2.zero;
+        }
+
+        /// <summary>The dock under the board: move history (with the status) · captured · undo / hint / flip.</summary>
         void BuildPanel()
         {
-            var panel = Ui.Panel(root, "MatchPanel");
-            panel.rectTransform.At(470, 0, 460, 992);
+            const float W = 1640, H = 128;
+            var panel = Ui.Image(root, "Dock", Theme.Hex("#241912", 0.96f));
+            panel.rectTransform.At(0, BoardY - BoardSize / 2 - 30 - H / 2, W, H);
+            var tex = Ui.Image(panel.transform, "Glow", Color.white, Theme.Gradient(true, 0, Theme.Hex("#3c281c", 0.55f), new Color(0, 0, 0, 0)));
+            tex.rectTransform.Fill();
+            var o = panel.gameObject.AddComponent<UnityEngine.UI.Outline>();
+            o.effectColor = Theme.Hex("#c99a4e", 0.7f); o.effectDistance = new Vector2(1.5f, -1.5f);
+            var inner = Ui.Image(panel.transform, "Rule", Color.clear);
+            inner.rectTransform.Fill(5, 5, 5, 5);
+            var io = inner.gameObject.AddComponent<UnityEngine.UI.Outline>();
+            io.effectColor = Theme.Hex("#6e4b1c"); io.effectDistance = new Vector2(1, -1);
             var t = panel.transform;
-            status = Ui.Label(t, "Status", "", Theme.Display, 34, Theme.White, TextAnchor.UpperLeft, FontStyle.Bold);
-            status.rectTransform.Place(new Vector2(0, 1), new Vector2(1, 1), new Vector2(0, 1), new Vector2(28, -24), new Vector2(-56, 44));
-            statusSub = Ui.Label(t, "StatusSub", "", Theme.Body, 19, Theme.TextDim, TextAnchor.UpperLeft);
-            statusSub.rectTransform.Place(new Vector2(0, 1), new Vector2(1, 1), new Vector2(0, 1), new Vector2(28, -72), new Vector2(-56, 26));
-            claimRow = Ui.Rect("Claims", t).Place(new Vector2(0, 1), new Vector2(1, 1), new Vector2(0, 1), new Vector2(28, -104), new Vector2(-56, 44));
+            const float histW = 720, capW = 400;
 
-            var mt = Ui.Label(t, "MovesTitle", "MOVES", Theme.BodyBold, 16, Theme.TextDim, TextAnchor.MiddleLeft);
-            mt.rectTransform.Place(new Vector2(0, 1), new Vector2(1, 1), new Vector2(0, 1), new Vector2(28, -160), new Vector2(-56, 24));
-            moves = Ui.Label(t, "Moves", "", Theme.Body, 21, Theme.Text, TextAnchor.UpperLeft);
-            moves.rectTransform.Place(new Vector2(0, 1), new Vector2(1, 1), new Vector2(0, 1), new Vector2(28, -192), new Vector2(-56, 470));
-            moves.lineSpacing = 1.15f;
+            DockTitle(t, "MovesTitle", "MOVE HISTORY", 28, histW - 40);
+            status = Ui.Label(t, "Status", "", Theme.Display, 16, Theme.Hex("#f3e3c0"), TextAnchor.MiddleRight);
+            status.rectTransform.At(330, -16, 150, 26, 0, 1);
+            status.alignment = TextAnchor.MiddleLeft;
+            statusSub = Ui.Label(t, "StatusSub", "", Theme.Name, 16, Theme.Hex("#bfa983"), TextAnchor.MiddleLeft, FontStyle.Italic);
+            statusSub.rectTransform.At(480, -16, histW - 500, 26, 0, 1);
+            claimRow = Ui.Rect("Claims", t).Place(new Vector2(0, 1), new Vector2(0, 1), new Vector2(0, 1), new Vector2(380, -82), new Vector2(histW - 400, 40));
+            moves = Ui.Label(t, "Moves", "", Theme.Name, 18, Theme.Hex("#e6d6b8"), TextAnchor.UpperLeft);
+            moves.rectTransform.At(28, -48, histW - 50, 66, 0, 1);
+            moves.verticalOverflow = VerticalWrapMode.Truncate;
 
-            var ct = Ui.Label(t, "CapturedTitle", "CAPTURED", Theme.BodyBold, 16, Theme.TextDim, TextAnchor.MiddleLeft);
-            ct.rectTransform.Place(new Vector2(0, 0), new Vector2(1, 0), new Vector2(0, 0), new Vector2(28, 300), new Vector2(-56, 24));
-            capturedW = CapRow(t, "White", 250, out capIconsW);
-            capturedB = CapRow(t, "Black", 204, out capIconsB);
-            var bar = Ui.Image(t, "MaterialBar", Theme.Hex("#24262b"), Theme.Rounded);
-            bar.rectTransform.Place(new Vector2(0, 0), new Vector2(1, 0), new Vector2(0, 0), new Vector2(28, 182), new Vector2(-56, 8));
-            matFill = Ui.Image(bar.transform, "White", Theme.Hex("#e6e0d2"), Theme.Rounded).rectTransform;
+            Divider(t, histW);
+            DockTitle(t, "CapturedTitle", "CAPTURED", histW + 24, capW - 44);
+            capturedW = CapRow(t, "White", histW + 24, -50, capW - 44, out capIconsW);
+            capturedB = CapRow(t, "Black", histW + 24, -80, capW - 44, out capIconsB);
+            var bar = Ui.Image(t, "MaterialBar", Theme.Hex("#120b08"), Theme.Rounded);
+            bar.rectTransform.At(histW + 24, -110, capW - 48, 4, 0, 1);
+            matFill = Ui.Image(bar.transform, "White", Theme.Hex("#e6d6b8"), Theme.Rounded).rectTransform;
             matFill.Place(new Vector2(0, 0), new Vector2(0.5f, 1), new Vector2(0, 0.5f), Vector2.zero, Vector2.zero);
+            Divider(t, histW + capW);
 
-            var tools = new List<RectTransform>();
-            takeBackBtn = Ui.Button(t, "TakeBack", "Take back", Ui.ButtonKind.Secondary, TakeBack, 19);
-            hintBtn = Ui.Button(t, "Hint", "Hint", Ui.ButtonKind.Secondary, Hint, 19);
-            var flip = Ui.Button(t, "Flip", "Flip board", Ui.ButtonKind.Secondary, () => view.SetBottom(Piece.Other(view.Bottom)), 19);
-            foreach (var b in new[] { takeBackBtn, hintBtn, flip }) tools.Add(b.GetComponent<RectTransform>());
-            for (int i = 0; i < 3; i++) tools[i].Place(new Vector2(0, 0), new Vector2(0, 0), new Vector2(0, 0), new Vector2(28 + i * 140, 100), new Vector2(128, 54));
-            var pgn = Ui.Button(t, "Pgn", "Copy PGN", Ui.ButtonKind.Ghost, CopyPgn, 18);
-            pgn.GetComponent<RectTransform>().Place(new Vector2(0, 0), new Vector2(0, 0), new Vector2(0, 0), new Vector2(28, 30), new Vector2(194, 50));
-            var menu = Ui.Button(t, "Menu", "Main menu", Ui.ButtonKind.Ghost, LeaveToMenu, 18);
-            menu.GetComponent<RectTransform>().Place(new Vector2(0, 0), new Vector2(0, 0), new Vector2(0, 0), new Vector2(234, 30), new Vector2(198, 50));
+            float tx = histW + capW + 24, tw = (W - tx - 24 - 2 * 12) / 3;
+            takeBackBtn = Win.Plate(t, "TakeBack", "Undo", false, TakeBack, 16, "undo");
+            hintBtn = Win.Plate(t, "Hint", "Hint", false, Hint, 16, "bulb");
+            var flip = Win.Plate(t, "Flip", "Flip board", false, () => { view.SetBottom(Piece.Other(view.Bottom)); PlaceBanners(); }, 16, "flip");
+            var tools = new[] { takeBackBtn, hintBtn, flip };
+            for (int i = 0; i < 3; i++) tools[i].GetComponent<RectTransform>().At(tx + i * (tw + 12), 0, tw, 66, 0, 0.5f);
         }
 
-        UnityEngine.UI.Text CapRow(Transform t, string side, float y, out RectTransform icons)
+        static void DockTitle(Transform t, string name, string text, float x, float w)
         {
-            var label = Ui.Label(t, "Cap" + side, side, Theme.Body, 18, Theme.TextDim, TextAnchor.MiddleLeft);
-            label.rectTransform.Place(new Vector2(0, 0), new Vector2(0, 0), new Vector2(0, 0), new Vector2(28, y), new Vector2(80, 40));
-            icons = Ui.Rect("Icons" + side, t).Place(new Vector2(0, 0), new Vector2(1, 0), new Vector2(0, 0), new Vector2(110, y), new Vector2(-200, 40));
-            var diff = Ui.Label(t, "Diff" + side, "", Theme.BodyBold, 18, Theme.Text, TextAnchor.MiddleRight);
-            diff.rectTransform.Place(new Vector2(1, 0), new Vector2(1, 0), new Vector2(1, 0), new Vector2(-28, y), new Vector2(60, 40));
+            var l = Ui.Label(t, name, Ui.Spaced(text, 1), Theme.Display, 16, Theme.Hex("#e6cf9c"), TextAnchor.MiddleLeft);
+            l.rectTransform.At(x, -16, w, 26, 0, 1);
+            var rule = Ui.Image(t, name + "Rule", Color.white, Theme.Gradient(false, 0, Theme.Hex("#c99a4e", 0.6f), new Color(0.79f, 0.6f, 0.3f, 0)));
+            rule.rectTransform.At(x + l.preferredWidth + 12, -29, 90, 1, 0, 1);
+        }
+
+        static void Divider(Transform t, float x)
+        {
+            var d = Ui.Image(t, "Divider", Theme.Hex("#c99a4e", 0.35f));
+            d.rectTransform.Place(new Vector2(0, 0), new Vector2(0, 1), new Vector2(0.5f, 0.5f), new Vector2(x, 0), new Vector2(1, -28));
+        }
+
+        UnityEngine.UI.Text CapRow(Transform t, string side, float x, float y, float w, out RectTransform icons)
+        {
+            var label = Ui.Label(t, "Cap" + side, side, Theme.Name, 16, Theme.Hex("#d8c4a0"), TextAnchor.MiddleLeft);
+            label.rectTransform.At(x, y, 60, 28, 0, 1);
+            icons = Ui.Rect("Icons" + side, t).At(x + 64, y, w - 120, 28, 0, 1);
+            var diff = Ui.Label(t, "Diff" + side, "", Theme.BodyBold, 16, Theme.Hex("#f3e3c0"), TextAnchor.MiddleRight);
+            diff.rectTransform.At(x + w - 50, y, 50, 28, 0, 1);
             return diff;
         }
 
@@ -141,6 +271,7 @@ namespace ChessCiv.App
             board = new ChessBoard();
             over = false; overReason = GameOverReason.None; winner = null;
             view.SetBottom(playerSide);
+            PlaceBanners();
             view.SetPosition(board);
             view.MarkState(-1, -1, -1);
             Sfx.Play(SoundName.GameStart);
@@ -236,8 +367,9 @@ namespace ChessCiv.App
             string side = board.Turn == Side.White ? "White" : "Black";
             if (over) { status.text = overReason == GameOverReason.Checkmate ? "Checkmate" : winner == null ? "Draw" : "Game over"; }
             else if (check) { status.text = "Check!"; status.color = Theme.Danger; }
-            else { status.text = playerTurn ? "Your move" : "Opponent thinking…"; status.color = Theme.White; }
-            if (!check || over) status.color = Theme.White;
+            else { status.text = playerTurn ? "Your move" : "Opponent thinking…"; }
+            if (!check || over) status.color = Theme.Hex("#f3e3c0");
+            status.text = Ui.Spaced(status.text.ToUpperInvariant(), 1);
             statusSub.text = over ? ReasonText() : $"{side} to move · Move {board.FullmoveNumber}";
             aiFlag.text = !over && !playerTurn ? "THINKING…" : "";
             playerFlag.text = !over && playerTurn ? "TO MOVE" : "";
@@ -256,18 +388,18 @@ namespace ChessCiv.App
             // move list (latest rows)
             var h = board.History;
             var sb = new StringBuilder();
-            int rows = (h.Count + 1) / 2, first = Mathf.Max(0, rows - 16);
+            int rows = (h.Count + 1) / 2, first = Mathf.Max(0, rows - 9);   // the latest moves, in one flowing line
             for (int r = first; r < rows; r++)
             {
                 string w = h[r * 2].San, bl = r * 2 + 1 < h.Count ? h[r * 2 + 1].San : "";
                 bool lastW = r * 2 == h.Count - 1, lastB = r * 2 + 1 == h.Count - 1;
-                sb.Append($"<color=#8b8e94>{r + 1}.</color>  ");
-                sb.Append(lastW ? $"<b><color=#f6f2ea>{w}</color></b>" : w);
-                sb.Append(new string(' ', Mathf.Max(2, 10 - w.Length)));
-                sb.Append(lastB ? $"<b><color=#f6f2ea>{bl}</color></b>" : bl);
-                sb.Append('\n');
+                sb.Append($"<color=#a08865>{r + 1}.</color> ");
+                sb.Append(lastW ? $"<b><color=#fff3d6>{w}</color></b>" : w);
+                sb.Append(' ');
+                sb.Append(lastB ? $"<b><color=#fff3d6>{bl}</color></b>" : bl);
+                sb.Append("     ");
             }
-            moves.text = h.Count == 0 ? "<color=#8b8e94>Make your first move</color>" : sb.ToString();
+            moves.text = h.Count == 0 ? "<i><color=#bfa983>No moves yet</color></i>" : sb.ToString();
 
             // captured + material
             var takenBy = new Dictionary<Side, List<PieceType>> { [Side.White] = new List<PieceType>(), [Side.Black] = new List<PieceType>() };
@@ -289,7 +421,7 @@ namespace ChessCiv.App
             for (int i = 0; i < taken.Count; i++)
             {
                 var img = Ui.Picture(holder, "C" + i, Theme.Piece(civ, victimSide, taken[i], "mini/"));
-                img.rectTransform.Place(new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(i * 22, 0), new Vector2(40, 40));
+                img.rectTransform.Place(new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(i * 20, 0), new Vector2(28, 28));
             }
         }
 

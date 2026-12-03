@@ -61,7 +61,7 @@ export const tr: Record<string, string> = {
   'game.yourTurn': 'Hamle sırası sende',
   'game.aiThinking': 'Yapay zekâ düşünüyor…',
   'game.check': 'Şah!',
-  'game.history': 'Hamleler',
+  'game.history': 'Hamle geçmişi',
   'game.captured': 'Alınan taşlar',
   'game.restart': 'Yeniden Başlat',
   'game.menu': 'Ana Menü',

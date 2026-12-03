@@ -46,7 +46,7 @@ try {
   await page.click('[data-seg="difficulty"][data-value="easy"]');
   await page.click('[data-act="start"]');
   await page.waitForSelector('.screen-game .piece');
-  const strip = await page.evaluate(() => ({ name: document.querySelector('.strip-ai .strip-name').textContent, img: document.querySelector('.strip-ai img').getAttribute('src') }));
+  const strip = await page.evaluate(() => ({ name: document.querySelector('.strip-ai .strip-name').textContent, img: document.querySelector('.strip-ai .strip-avatar img').getAttribute('src') }));
   check('AI opponent has a civilization name and a bust from its set', strip.name === 'Marcus the Recruit' && /roman\/black\/bust\/king\.webp$/.test(strip.img), JSON.stringify(strip));
   check('take back disabled before the first move', await page.locator('[data-act="takeback"]').isDisabled());
   const settle = () => page.waitForFunction(() => !window.__chess.game.isAiThinking && window.__chess.game.engine.turn() === 'w', null, { timeout: 30000 });
