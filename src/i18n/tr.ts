@@ -1,6 +1,10 @@
 export const tr: Record<string, string> = {
   'app.title': 'Medeniyetler Satrancı',
   'app.subtitle': '2D Medeniyetler',
+  'civ.turkish.born': 'Bozkırın evladı.',
+  'civ.japanese.born': 'Doğan Güneş\'in evladı.',
+  'civ.egyptian.born': 'Nil\'in evladı.',
+  'civ.roman.born': 'Yedi Tepe\'nin evladı.',
   'menu.motto': 'Her hamle bir imparatorluk kurar.',
   'menu.title': 'Ana menü',
   'menu.play': 'Oyna',

@@ -1,6 +1,10 @@
 export const en: Record<string, string> = {
   'app.title': 'Chess Civilizations',
   'app.subtitle': 'Four empires. One board.',
+  'civ.turkish.born': 'Born of the Steppe.',
+  'civ.japanese.born': 'Born of the Rising Sun.',
+  'civ.egyptian.born': 'Born of the Nile.',
+  'civ.roman.born': 'Born of the Seven Hills.',
   'menu.motto': 'Every move shapes an empire.',
   'menu.title': 'Main menu',
   'menu.play': 'Play',

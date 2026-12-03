@@ -24,24 +24,8 @@ import { profiles, cleanUsername, type MatchSummary } from '../profile/ProfileSt
 import { AVATARS, TITLES, findById } from '../profile/catalog';
 import { boardLook } from '../profile/boardLook';
 import { levelProgress } from '../profile/progression';
+import { civGlyph } from './civGlyphs';
 import { pieceAsset, pieceBust, preloadPieceSets, ROLE } from '../board/pieceArt';
-
-/** The title crest: a solid gold crown (gradient metal, jewels) instead of the line icon. */
-const GOLD_CROWN = `<svg viewBox="0 0 120 100" width="100%" height="100%">
-  <defs>
-    <linearGradient id="mmg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff1c2"/><stop offset=".35" stop-color="#e2b75a"/><stop offset=".7" stop-color="#a7752a"/><stop offset="1" stop-color="#6b4614"/></linearGradient>
-    <linearGradient id="mmh" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#7a5219"/><stop offset=".5" stop-color="#ffe7a6"/><stop offset="1" stop-color="#7a5219"/></linearGradient>
-  </defs>
-  <path d="M60 4v12M54 10h12" stroke="url(#mmh)" stroke-width="5" stroke-linecap="round"/>
-  <path d="M14 34c10 6 22 6 28-6 6 10 12 14 18 14s12-4 18-14c6 12 18 12 28 6l-8 42H22z" fill="url(#mmg)" stroke="#5a3a0e" stroke-width="1.5"/>
-  <path d="M60 18c4 6 6 12 0 22-6-10-4-16 0-22z" fill="url(#mmg)" stroke="#5a3a0e" stroke-width="1.2"/>
-  <rect x="18" y="74" width="84" height="12" rx="3" fill="url(#mmh)" stroke="#5a3a0e" stroke-width="1.2"/>
-  <circle cx="60" cy="58" r="6" fill="#9b1c1c" stroke="#ffe3a0" stroke-width="1.5"/>
-  <circle cx="36" cy="60" r="4" fill="#1c4d8a" stroke="#ffe3a0" stroke-width="1.2"/>
-  <circle cx="84" cy="60" r="4" fill="#1c4d8a" stroke="#ffe3a0" stroke-width="1.2"/>
-  <circle cx="14" cy="32" r="4" fill="url(#mmg)"/><circle cx="106" cy="32" r="4" fill="url(#mmg)"/>
-  <circle cx="42" cy="26" r="3.5" fill="url(#mmg)"/><circle cx="78" cy="26" r="3.5" fill="url(#mmg)"/>
-</svg>`;
 
 type ScreenId = 'menu' | 'setup' | 'game' | 'settings' | 'profile' | 'onboarding' | 'appearance';
 
@@ -212,16 +196,18 @@ export class UIManager {
     const lp = levelProgress(p.xp);
     const title = findById(TITLES, p.titleId) ?? TITLES[0];
     const name = cleanUsername(p.username);
-    const emblem = assets.civImage(p.civ, 'emblem') ?? '';
+    const base = import.meta.env?.BASE_URL ?? './';
+    const art = (f: string) => `url('${new URL(`${base}assets/ui/menu/${f}`, document.baseURI).href}')`;
+    el.setAttribute('style', `--mm-band:${art('band.webp')};--mm-stone:${art('stone.webp')};--mm-plate:${art('plate-dark.webp')};--mm-plate-gold:${art('plate-gold.webp')}`);
     el.innerHTML = `
       <header class="mm-top">
-        <div class="mm-civ" style="${civStyle(p.civ)}" aria-label="${esc(t('menu.activeCiv'))}">
-          <span class="mm-emblem"><img src="${emblem}" alt="" draggable="false"></span>
+        <div class="mm-civ" aria-label="${esc(t('menu.activeCiv'))}">
+          <span class="mm-emblem">${civGlyph(p.civ)}</span>
           <span class="mm-rule" aria-hidden="true"></span>
           <span class="mm-civ-text">
             <span class="mm-kicker">${esc(t('menu.activeCiv'))}</span>
             <span class="mm-civ-name">${esc(t(civ.nameKey))}</span>
-            <span class="mm-civ-tag">${esc(t(`${civ.nameKey}.tag`))}</span>
+            <span class="mm-civ-tag">${esc(t(`${civ.nameKey}.born`))}</span>
           </span>
           <span class="mm-rule mm-rule-short" aria-hidden="true"></span>
           <button class="mm-change" data-act="change-civ">${icon('swap')}<span>${esc(t('menu.change'))}</span></button>
@@ -237,12 +223,11 @@ export class UIManager {
         </button>
       </header>
       <div class="mm-title">
-        <span class="mm-crown" aria-hidden="true">${GOLD_CROWN}</span>
+        <img class="mm-crown" src="${base}assets/ui/menu/crown.webp" alt="" draggable="false">
         <h1 class="mm-heading"><span class="mm-heading-top">Chess</span><span class="mm-heading-main">Civilizations</span></h1>
         <p class="mm-motto"><span aria-hidden="true"></span>${esc(t('menu.motto'))}<span aria-hidden="true"></span></p>
       </div>
       <nav class="mm-band" aria-label="${esc(t('menu.title'))}">
-        <i class="mm-gem" aria-hidden="true"></i>
         <button class="mm-btn mm-play" data-act="play">${icon('play')}<span>${esc(t('menu.play'))}</span></button>
         <button class="mm-btn mm-profile" data-act="profile">${icon('user')}<span>${esc(t('menu.profile'))}</span></button>
         <button class="mm-btn mm-settings" data-act="settings">${icon('settings')}<span>${esc(t('menu.settings'))}</span></button>
