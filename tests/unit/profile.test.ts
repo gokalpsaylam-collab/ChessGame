@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { ProfileStore, defaultProfile, normalize, winRate, cleanUsername } from '../../src/profile/ProfileStore';
 import { levelFromXp, levelProgress, matchXp, xpForLevel } from '../../src/profile/progression';
-import { avatarsFor, AVATARS } from '../../src/profile/catalog';
+import { avatarsFor, AVATARS, BACKGROUNDS, backgroundsFor, backgroundForCiv } from '../../src/profile/catalog';
 
 class MemoryStorage implements Storage {
   private m = new Map<string, string>();
@@ -138,5 +138,30 @@ describe('ProfileStore', () => {
     const p = { ...defaultProfile(), civ: 'japanese' as const, avatarId: 'japanese-4' };
     expect(normalize(p).avatarId).toBe('japanese-4');
     expect(normalize({ ...p, civ: 'roman' }).avatarId).toBeNull();
+  });
+});
+
+describe('civilization halls', () => {
+  const civs = ['turkish', 'japanese', 'roman', 'egyptian'] as const;
+  it('each civilization has two own halls; five halls are shared', () => {
+    for (const c of civs) expect(BACKGROUNDS.filter((b) => b.civ === c)).toHaveLength(2);
+    expect(BACKGROUNDS.filter((b) => !b.civ)).toHaveLength(5);
+  });
+  it("a civilization is offered only its own halls and the shared ones", () => {
+    for (const c of civs) {
+      const ids = backgroundsFor(c);
+      expect(ids).toHaveLength(7);
+      expect(ids.every((b) => !b.civ || b.civ === c)).toBe(true);
+    }
+  });
+  it("normalize never keeps another civilization's hall", () => {
+    const p = { ...defaultProfile(), civ: 'roman' as const, backgroundId: 'colosseum' };
+    expect(normalize(p).backgroundId).toBe('colosseum');
+    expect(normalize({ ...p, civ: 'egyptian' }).backgroundId).toBe('nile-moon');
+    expect(normalize({ ...p, backgroundId: 'storm-of-kings', civ: 'japanese' }).backgroundId).toBe('storm-of-kings');
+  });
+  it('switching civilization keeps a shared hall and swaps an own hall', () => {
+    expect(backgroundForCiv('turkish', 'celestial-hall')).toEqual({ backgroundId: 'celestial-hall', changed: false });
+    expect(backgroundForCiv('japanese', 'steppe-dawn')).toEqual({ backgroundId: 'sakura-garden', changed: true });
   });
 });

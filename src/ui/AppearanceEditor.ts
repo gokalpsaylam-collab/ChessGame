@@ -9,7 +9,7 @@
 import { civilizations } from '../civ/CivilizationManager';
 import { t } from '../i18n/i18n';
 import { profiles, normalize, type Profile, type ProfileStore } from '../profile/ProfileStore';
-import { BOARDS, BACKGROUNDS, FRAMES, TITLES, pieceSetsFor, findById } from '../profile/catalog';
+import { BOARDS, BACKGROUNDS, FRAMES, TITLES, backgroundsFor, pieceSetsFor, findById } from '../profile/catalog';
 import { levelProgress } from '../profile/progression';
 import { h, esc, btn, iconBtn, icon, identity } from './kit';
 import { rankInsignia } from './ranks';
@@ -141,11 +141,16 @@ export class AppearanceEditor {
     return this.cards(BOARDS.map((b) => ({ id: b.id, name: b.name, desc: b.description, attr: 'data-board', selected: b.id === this.draft.boardId, inUse: b.id === this.store.get().boardId })));
   }
 
+  /** The civilization's own halls first, then the shared ones; other civilizations' halls are not offered. */
   private hallHTML(): string {
-    return this.cards(
-      BACKGROUNDS.map((b) => ({ id: b.id, name: b.name, desc: b.description, img: b.preview, attr: 'data-bg', selected: b.id === this.draft.backgroundId, inUse: b.id === this.store.get().backgroundId })),
-      'wide',
-    );
+    const civ = t(civilizations.get(this.draft.civ).nameKey);
+    const card = (b: (typeof BACKGROUNDS)[number]) => ({ id: b.id, name: b.name, desc: b.description, img: b.preview, attr: 'data-bg', selected: b.id === this.draft.backgroundId, inUse: b.id === this.store.get().backgroundId });
+    const own = backgroundsFor(this.draft.civ).filter((b) => b.civ);
+    const shared = BACKGROUNDS.filter((b) => !b.civ);
+    return `
+      <h3 class="ap-sub">${esc(t('appearance.hallsOf', { civ }))}</h3>${this.cards(own.map(card), 'wide')}
+      <h3 class="ap-sub">${esc(t('appearance.hallsShared'))}</h3>${this.cards(shared.map(card), 'wide')}
+      <p class="muted ap-note">${esc(t('appearance.hallsNote'))}</p>`;
   }
 
   private cards(items: { id: string; name: string; desc?: string; img?: string; media?: string; attr: string; selected: boolean; inUse: boolean; locked?: string; previewing?: boolean }[], kind = ''): string {

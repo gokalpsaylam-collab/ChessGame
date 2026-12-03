@@ -8,7 +8,7 @@
 import type { CivilizationId } from '../civ/CivilizationManager';
 import type { Color, GameOverReason } from '../core/ChessEngine';
 import type { Difficulty } from '../ai/AIController';
-import { AVATARS, BACKGROUNDS, BOARDS, FRAMES, PIECE_SETS, TITLES, findById, pieceSetsFor } from './catalog';
+import { AVATARS, BACKGROUNDS, BOARDS, FRAMES, PIECE_SETS, TITLES, backgroundForCiv, findById, pieceSetsFor } from './catalog';
 import { levelFromXp, matchXp, type Outcome } from './progression';
 
 export interface MatchRecord {
@@ -96,7 +96,9 @@ export function normalize(p: Profile): Profile {
   const set = findById(PIECE_SETS, out.pieceSetId);
   if (!set || set.civ !== out.civ) out.pieceSetId = pieceSetsFor(out.civ)[0].id;
   if (!findById(BOARDS, out.boardId)) out.boardId = BOARDS[0].id;
+  // A civilization's own hall is only available while playing that civilization.
   if (!findById(BACKGROUNDS, out.backgroundId)) out.backgroundId = BACKGROUNDS[0].id;
+  else out.backgroundId = backgroundForCiv(out.civ, out.backgroundId).backgroundId;
   out.xp = Math.max(0, Math.floor(Number(out.xp) || 0));
   const level = levelFromXp(out.xp);
   const frame = findById(FRAMES, out.frameId);

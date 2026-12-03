@@ -149,7 +149,37 @@ try {
   check('pieces preview uses the real board with the collector pieces', await page.evaluate(() => [...document.querySelectorAll('.ap-stage img')].filter((i) => /pieces\/japanese\//.test(i.getAttribute('src'))).length >= 20));
   await page.click('[data-cat="hall"]');
   const backgrounds = await page.evaluate(() => [...document.querySelectorAll('.ap-card[data-bg]')].map((b) => b.dataset.bg));
-  check('5 backgrounds offered (Royal Hall removed)', JSON.stringify(backgrounds) === '["celestial-hall","knights-gambit","window-of-dawn","clockwork-board","storm-of-kings"]', JSON.stringify(backgrounds));
+  check('Japan is offered its own 2 halls first, then the 5 shared ones (no other civilization\'s halls)', JSON.stringify(backgrounds) === '["sakura-garden","castle-rain","celestial-hall","knights-gambit","window-of-dawn","clockwork-board","storm-of-kings"]', JSON.stringify(backgrounds));
+  // own hall: preview, save, applied to the hall behind the menu
+  await page.click('.ap-card[data-bg="sakura-garden"]');
+  check('choosing Sakura Garden previews it', /sakura-garden/.test(await page.evaluate(() => document.querySelector('.ap-stage .match-preview').style.backgroundImage)));
+  await page.click('[data-act="save"]');
+  await page.waitForSelector('.toast');
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: `${OUT}/08h-civ-halls.png` });
+  // switching to Rome swaps the Japanese hall for a Roman one, with a notice
+  await page.click('[data-act="close"]');
+  await page.waitForSelector('.screen-profile');
+  await page.click('[data-tab="civilizations"]');
+  await page.click('[data-civ-pick="roman"]');
+  const swapNote = await page.locator('.toast').last().textContent();
+  await page.click('[data-act="save"]');
+  await page.waitForTimeout(300);
+  const romeHall = await page.evaluate(() => JSON.parse(localStorage.getItem('chess-civilizations.profile.v1')).backgroundId);
+  check('changing civilization replaces its own hall with the new civilization\'s hall and says so', romeHall === 'forum-night' && /Forum by Moonlight/.test(swapNote), `${romeHall} "${swapNote}"`);
+  await page.click('[data-act="appearance"]');
+  await page.click('[data-cat="hall"]');
+  const romeList = await page.evaluate(() => [...document.querySelectorAll('.ap-card[data-bg]')].map((b) => b.dataset.bg));
+  check('Rome sees only Roman and shared halls', romeList.slice(0, 2).join() === 'forum-night,colosseum' && !romeList.some((x) => ['sakura-garden', 'castle-rain', 'steppe-dawn', 'khagan-court', 'nile-moon', 'giza-dusk'].includes(x)), romeList.join());
+  await page.click('[data-act="close"]');
+  await page.waitForSelector('.screen-profile');
+  // back to Japan for the rest of the run
+  await page.click('[data-tab="civilizations"]');
+  await page.click('[data-civ-pick="japanese"]');
+  await page.click('[data-act="save"]');
+  await page.waitForTimeout(300);
+  await page.click('[data-act="appearance"]');
+  await page.click('[data-cat="hall"]');
   await page.click('.ap-card[data-bg="storm-of-kings"]');
   check('choosing a hall previews it behind the board', /storm-of-kings/.test(await page.evaluate(() => document.querySelector('.ap-stage .match-preview').style.backgroundImage)));
   await page.click('[data-act="cancel"]');

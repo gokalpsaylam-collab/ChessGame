@@ -74,15 +74,48 @@ export interface BackgroundDef {
   soft: string;
   /** Animated details registered to this specific painting (only the celestial hall has them). */
   fx?: 'celestial';
+  /** Civilization this hall belongs to; it can only be chosen while playing that civilization. Shared when absent. */
+  civ?: CivilizationId;
 }
-/** Backgrounds are shared by every civilization. */
+const bg = (id: string, civ: CivilizationId, name: string, description: string): BackgroundDef => ({
+  id,
+  civ,
+  name,
+  description,
+  preview: `${BASE}backgrounds/${id}.webp`,
+  soft: `${BASE}backgrounds/${id}-soft.webp`,
+});
+/** Shared halls first (any civilization), then two halls per civilization. */
 export const BACKGROUNDS: BackgroundDef[] = [
   { id: 'celestial-hall', name: 'Celestial Throne Hall', description: 'Moonlit marble hall beneath the orbiting rings.', preview: `${BASE}backgrounds/throne-hall.webp`, soft: `${BASE}backgrounds/throne-hall-soft.webp`, fx: 'celestial' },
   { id: 'knights-gambit', name: "Knight's Gambit", description: 'An ivory knight charges through golden dust.', preview: `${BASE}backgrounds/knights-gambit.webp`, soft: `${BASE}backgrounds/knights-gambit-soft.webp` },
   { id: 'window-of-dawn', name: 'Window of Dawn', description: 'First light falls across an ancient stone board.', preview: `${BASE}backgrounds/window-of-dawn.webp`, soft: `${BASE}backgrounds/window-of-dawn-soft.webp` },
   { id: 'clockwork-board', name: 'Clockwork Board', description: 'Brass gears turn beneath a marble battlefield.', preview: `${BASE}backgrounds/clockwork-board.webp`, soft: `${BASE}backgrounds/clockwork-board-soft.webp` },
   { id: 'storm-of-kings', name: 'Storm of Kings', description: 'Two armies face off under lightning and rain.', preview: `${BASE}backgrounds/storm-of-kings.webp`, soft: `${BASE}backgrounds/storm-of-kings-soft.webp` },
+  bg('steppe-dawn', 'turkish', 'Dawn over the Steppe', 'Sunrise over the yurts, balbal stones and snow-capped peaks.'),
+  bg('khagan-court', 'turkish', 'Court of the Khagan', 'Wolf banners at the carved gate of the palace.'),
+  bg('sakura-garden', 'japanese', 'Sakura Garden', 'Cherry blossoms and a red bridge beneath Mount Fuji.'),
+  bg('castle-rain', 'japanese', 'Castle in the Rain', 'Lanterns glow on wet stone below the mountain castle.'),
+  bg('forum-night', 'roman', 'Forum by Moonlight', 'A triumphal arch and temples under the full moon.'),
+  bg('colosseum', 'roman', 'The Colosseum', 'Eagle banners over the empty arena.'),
+  bg('nile-moon', 'egyptian', 'Moonlit Nile Terrace', 'Lotus columns and torches above the night river.'),
+  bg('giza-dusk', 'egyptian', 'Sands of Giza', 'The pyramids at sunset across the dunes.'),
 ];
+
+/** Halls a civilization may use: the shared ones and its own. */
+export function backgroundsFor(civ: CivilizationId): BackgroundDef[] {
+  return BACKGROUNDS.filter((b) => !b.civ || b.civ === civ);
+}
+
+/**
+ * Hall to use after a civilization change: keep it when it is shared or belongs to the
+ * new civilization, otherwise switch to the new civilization's first own hall.
+ */
+export function backgroundForCiv(civ: CivilizationId, current: string): { backgroundId: string; changed: boolean } {
+  const b = findById(BACKGROUNDS, current);
+  if (b && (!b.civ || b.civ === civ)) return { backgroundId: current, changed: false };
+  return { backgroundId: (BACKGROUNDS.find((x) => x.civ === civ) ?? BACKGROUNDS[0]).id, changed: true };
+}
 
 /* ── profile frames & titles: unlocked by level ── */
 export interface FrameDef {

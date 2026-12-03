@@ -8,7 +8,7 @@ import { civilizations, type CivilizationId } from '../civ/CivilizationManager';
 import { assets } from '../assets/AssetManager';
 import { t } from '../i18n/i18n';
 import { profiles, normalize, cleanUsername, winRate, type Profile, type ProfileStore } from '../profile/ProfileStore';
-import { TITLES, findById, AVATARS } from '../profile/catalog';
+import { TITLES, findById, AVATARS, BACKGROUNDS, backgroundForCiv } from '../profile/catalog';
 import { levelProgress } from '../profile/progression';
 import { h, esc, btn, iconBtn, heading, identity, civStyle, icon, hangingBanner } from './kit';
 import { rankInsignia } from './ranks';
@@ -342,10 +342,14 @@ export class ProfileView {
     if (ds.civPick) {
       const civ = ds.civPick as CivilizationId;
       if (civ === this.draft.civ) return;
+      const civName = t(civilizations.get(civ).nameKey);
       const { avatarId, changed } = avatarForCiv(civ, this.draft.avatarId);
-      this.notice = changed ? t('setup.avatarSwitched', { avatar: findById(AVATARS, avatarId)?.name ?? t('setup.emblemAvatar'), civ: t(civilizations.get(civ).nameKey) }) : '';
-      this.setDraft({ civ, avatarId });
-      if (changed) this.deps.toast(this.notice);
+      const hall = backgroundForCiv(civ, this.draft.backgroundId);
+      this.notice = changed ? t('setup.avatarSwitched', { avatar: findById(AVATARS, avatarId)?.name ?? t('setup.emblemAvatar'), civ: civName }) : '';
+      this.setDraft({ civ, avatarId, backgroundId: hall.backgroundId });
+      const hallMsg = hall.changed ? t('profile.hallSwitched', { hall: findById(BACKGROUNDS, hall.backgroundId)?.name ?? '', civ: civName }) : '';
+      const msg = [this.notice, hallMsg].filter(Boolean).join(' ');
+      if (msg) this.deps.toast(msg);
       this.el.querySelector<HTMLElement>(`[data-civ-pick="${civ}"]`)?.focus({ preventScroll: true });
       return;
     }
