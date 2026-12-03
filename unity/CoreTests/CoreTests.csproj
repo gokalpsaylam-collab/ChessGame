@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Builds the Unity project's engine-independent C# (rules + AI) and runs its tests outside Unity:
+       dotnet run -c Release (in unity/CoreTests) -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>disable</Nullable>
+    <LangVersion>9.0</LangVersion>
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../ChessCivilizations/Assets/Scripts/Core/**/*.cs" />
+  </ItemGroup>
+</Project>

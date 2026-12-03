@@ -1,0 +1,280 @@
+// Theme (colours, fonts, art lookup) and small factory helpers that build uGUI from code.
+// Everything is created at runtime, so the project needs no prefabs or hand-made scenes.
+using System;
+using System.Collections.Generic;
+using ChessCiv.Core;
+using UnityEngine;
+using UnityEngine.Events;
+
+namespace ChessCiv.App
+{
+    public static class Theme
+    {
+        public static readonly Color Bg = Hex("#0e1013");
+        public static readonly Color Panel = Hex("#1b1e23", 0.92f);
+        public static readonly Color PanelSoft = Hex("#24282e", 0.9f);
+        public static readonly Color Line = Hex("#c6cbd2", 0.14f);
+        public static readonly Color LineStrong = Hex("#c6cbd2", 0.3f);
+        public static readonly Color Text = Hex("#e8e4dc");
+        public static readonly Color TextDim = Hex("#a7a9ad");
+        public static readonly Color White = Hex("#f6f2ea");
+        public static readonly Color Gold = Hex("#c9a35a");
+        public static readonly Color GoldDark = Hex("#8a6a2e");
+        public static readonly Color Selected = Hex("#b9995f");
+        public static readonly Color Steel = Hex("#3a4048");
+        public static readonly Color SteelLight = Hex("#4b525b");
+        public static readonly Color Danger = Hex("#ff8a80");
+
+        public static Font Display, Name, Body, BodyBold;
+
+        public static void Load()
+        {
+            Display = Resources.Load<Font>("Fonts/Cinzel");
+            Name = Resources.Load<Font>("Fonts/Cormorant");
+            Body = Resources.Load<Font>("Fonts/Barlow-Regular");
+            BodyBold = Resources.Load<Font>("Fonts/Barlow-SemiBold");
+            Font fallback = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            if (Display == null) Display = fallback;
+            if (Name == null) Name = fallback;
+            if (Body == null) Body = fallback;
+            if (BodyBold == null) BodyBold = Body;
+        }
+
+        public static Color Hex(string hex, float alpha = 1f)
+        {
+            ColorUtility.TryParseHtmlString(hex, out var c);
+            c.a = alpha;
+            return c;
+        }
+
+        static readonly Dictionary<string, Sprite> sprites = new Dictionary<string, Sprite>();
+        public static Sprite Art(string path)
+        {
+            if (sprites.TryGetValue(path, out var s)) return s;
+            s = Resources.Load<Sprite>("Art/" + path);
+            if (s == null)
+            {
+                var tex = Resources.Load<Texture2D>("Art/" + path);   // imported before the sprite postprocessor ran
+                if (tex != null) s = Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0.5f, 0.5f), 100f);
+            }
+            if (s == null) Debug.LogWarning("[Chess Civilizations] missing art: " + path);
+            sprites[path] = s;
+            return s;
+        }
+
+        public static Sprite Piece(Civ civ, Side side, PieceType t, string variant = "")
+            => Art($"Pieces/{Catalog.Get(civ).Key}/{(side == Side.White ? "white" : "black")}/{variant}{Catalog.RoleNames[Catalog.RoleIndex(t)]}");
+        public static Sprite Emblem(Civ civ) => Art($"Civ/{Catalog.Get(civ).Key}/emblem");
+        public static Sprite Banner(Civ civ) => Art($"Civ/{Catalog.Get(civ).Key}/banner-cloth");
+        public static Sprite Avatar(Civ civ, int i) => i <= 0 ? Emblem(civ) : Art($"Avatars/{Catalog.Get(civ).Key}/avatar-{i}");
+        public static Sprite Hall(string id, bool soft = false) => Art($"Halls/{id}{(soft ? "-soft" : "")}");
+        public static Sprite Board(string id) => Art($"Boards/{id}");
+        public static Sprite BoardThumb(string id) => Art($"Boards/{id}-thumb");
+        public static Sprite BoardEmblem(string id) => Art($"Boards/{id}-emblem");
+
+        static Sprite rounded, circle;
+        /// <summary>9-sliced rounded rectangle (white) for panels and buttons.</summary>
+        public static Sprite Rounded
+        {
+            get
+            {
+                if (rounded != null) return rounded;
+                const int size = 32, r = 10;
+                var tex = new Texture2D(size, size, TextureFormat.RGBA32, false) { filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp };
+                for (int y = 0; y < size; y++)
+                for (int x = 0; x < size; x++)
+                {
+                    float dx = Mathf.Max(0, Mathf.Max(r - x - 0.5f, x + 0.5f - (size - r)));
+                    float dy = Mathf.Max(0, Mathf.Max(r - y - 0.5f, y + 0.5f - (size - r)));
+                    float d = Mathf.Sqrt(dx * dx + dy * dy);
+                    tex.SetPixel(x, y, new Color(1, 1, 1, Mathf.Clamp01(r - d + 0.5f)));
+                }
+                tex.Apply();
+                rounded = Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 100f, 0, SpriteMeshType.FullRect, new Vector4(r, r, r, r));
+                return rounded;
+            }
+        }
+
+        /// <summary>Anti-aliased filled circle.</summary>
+        public static Sprite Circle
+        {
+            get
+            {
+                if (circle != null) return circle;
+                const int size = 64;
+                var tex = new Texture2D(size, size, TextureFormat.RGBA32, false) { filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp };
+                float c = (size - 1) / 2f;
+                for (int y = 0; y < size; y++)
+                for (int x = 0; x < size; x++)
+                {
+                    float d = Mathf.Sqrt((x - c) * (x - c) + (y - c) * (y - c));
+                    tex.SetPixel(x, y, new Color(1, 1, 1, Mathf.Clamp01(c - d + 0.5f)));
+                }
+                tex.Apply();
+                circle = Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 100f);
+                return circle;
+            }
+        }
+    }
+
+    public static class Ui
+    {
+        public static RectTransform Rect(string name, Transform parent)
+        {
+            var go = new GameObject(name, typeof(RectTransform));
+            go.transform.SetParent(parent, false);
+            return (RectTransform)go.transform;
+        }
+
+        /// <summary>Anchors + pivot + position + size in one call.</summary>
+        public static RectTransform Place(this RectTransform rt, Vector2 anchorMin, Vector2 anchorMax, Vector2 pivot, Vector2 pos, Vector2 size)
+        {
+            rt.anchorMin = anchorMin; rt.anchorMax = anchorMax; rt.pivot = pivot;
+            rt.anchoredPosition = pos; rt.sizeDelta = size;
+            return rt;
+        }
+
+        public static RectTransform Fill(this RectTransform rt, float left = 0, float top = 0, float right = 0, float bottom = 0)
+        {
+            rt.anchorMin = Vector2.zero; rt.anchorMax = Vector2.one; rt.pivot = new Vector2(0.5f, 0.5f);
+            rt.offsetMin = new Vector2(left, bottom); rt.offsetMax = new Vector2(-right, -top);
+            return rt;
+        }
+
+        public static RectTransform At(this RectTransform rt, float x, float y, float w, float h, float ax = 0.5f, float ay = 0.5f)
+            => rt.Place(new Vector2(ax, ay), new Vector2(ax, ay), new Vector2(ax, ay), new Vector2(x, y), new Vector2(w, h));
+
+        public static UnityEngine.UI.Image Image(Transform parent, string name, Color color, Sprite sprite = null, bool raycast = false)
+        {
+            var rt = Rect(name, parent);
+            var img = rt.gameObject.AddComponent<UnityEngine.UI.Image>();
+            img.color = color;
+            img.sprite = sprite;
+            img.raycastTarget = raycast;
+            if (sprite == Theme.Rounded) img.type = UnityEngine.UI.Image.Type.Sliced;
+            return img;
+        }
+
+        public static UnityEngine.UI.Image Panel(Transform parent, string name, Color? color = null, bool outline = true)
+        {
+            var img = Image(parent, name, color ?? Theme.Panel, Theme.Rounded, true);
+            if (outline)
+            {
+                var o = img.gameObject.AddComponent<UnityEngine.UI.Outline>();
+                o.effectColor = Theme.Line; o.effectDistance = new Vector2(1, -1);
+            }
+            return img;
+        }
+
+        /// <summary>A sprite that keeps its proportions inside its rect.</summary>
+        public static UnityEngine.UI.Image Picture(Transform parent, string name, Sprite sprite)
+        {
+            var img = Image(parent, name, Color.white, sprite);
+            img.preserveAspect = true;
+            return img;
+        }
+
+        /// <summary>A full-bleed background that covers its parent (crops instead of stretching).</summary>
+        public static UnityEngine.UI.Image Cover(Transform parent, string name, Sprite sprite, Color tint)
+        {
+            var img = Image(parent, name, tint, sprite);
+            img.rectTransform.Fill();
+            if (sprite != null)
+            {
+                var fit = img.gameObject.AddComponent<UnityEngine.UI.AspectRatioFitter>();
+                fit.aspectMode = UnityEngine.UI.AspectRatioFitter.AspectMode.EnvelopeParent;
+                fit.aspectRatio = sprite.rect.width / sprite.rect.height;
+            }
+            return img;
+        }
+
+        public static UnityEngine.UI.Text Label(Transform parent, string name, string text, Font font, int size, Color color, TextAnchor align = TextAnchor.MiddleLeft, FontStyle style = FontStyle.Normal)
+        {
+            var rt = Rect(name, parent);
+            var t = rt.gameObject.AddComponent<UnityEngine.UI.Text>();
+            t.text = text; t.font = font; t.fontSize = size; t.color = color; t.alignment = align; t.fontStyle = style;
+            t.horizontalOverflow = HorizontalWrapMode.Wrap; t.verticalOverflow = VerticalWrapMode.Overflow;
+            t.raycastTarget = false;
+            t.supportRichText = true;
+            return t;
+        }
+
+        public enum ButtonKind { Primary, Secondary, Ghost, Quiet }
+
+        public static UnityEngine.UI.Button Button(Transform parent, string name, string label, ButtonKind kind, UnityAction onClick, int fontSize = 22)
+        {
+            Color bg = kind == ButtonKind.Primary ? Theme.Gold : kind == ButtonKind.Secondary ? Theme.Steel : kind == ButtonKind.Ghost ? Theme.Hex("#2a2e34", 0.85f) : new Color(0, 0, 0, 0);
+            var img = Image(parent, name, bg, kind == ButtonKind.Quiet ? null : Theme.Rounded, true);
+            if (kind != ButtonKind.Quiet && kind != ButtonKind.Primary)
+            {
+                var o = img.gameObject.AddComponent<UnityEngine.UI.Outline>();
+                o.effectColor = Theme.LineStrong; o.effectDistance = new Vector2(1, -1);
+            }
+            var b = img.gameObject.AddComponent<UnityEngine.UI.Button>();
+            var cb = b.colors;
+            cb.normalColor = Color.white; cb.highlightedColor = new Color(1.12f, 1.12f, 1.12f, 1); cb.pressedColor = new Color(0.85f, 0.85f, 0.85f, 1);
+            cb.selectedColor = Color.white; cb.disabledColor = new Color(1, 1, 1, 0.4f); cb.colorMultiplier = 1.2f; cb.fadeDuration = 0.08f;
+            b.colors = cb;
+            b.targetGraphic = img;
+            if (onClick != null) b.onClick.AddListener(onClick);
+            b.onClick.AddListener(() => Sfx.Play(SoundName.Select));
+            var text = Label(img.transform, "Label", label, kind == ButtonKind.Primary ? Theme.BodyBold : Theme.BodyBold, fontSize,
+                kind == ButtonKind.Primary ? Theme.Hex("#241a06") : kind == ButtonKind.Quiet ? Theme.TextDim : Theme.Text, TextAnchor.MiddleCenter);
+            text.rectTransform.Fill(10, 0, 10, 0);
+            if (kind == ButtonKind.Primary) { text.text = label.ToUpperInvariant(); }
+            return b;
+        }
+
+        public static void SetLabel(this UnityEngine.UI.Button b, string text)
+        {
+            var t = b.GetComponentInChildren<UnityEngine.UI.Text>();
+            if (t != null) t.text = text;
+        }
+
+        /// <summary>A selectable card (image + caption) used in choosers.</summary>
+        public static UnityEngine.UI.Button Card(Transform parent, string name, Sprite art, string title, string sub, bool selected, UnityAction onClick, bool artFill = false)
+        {
+            var bg = Panel(parent, name, selected ? Theme.Hex("#2e2a20", 0.95f) : Theme.PanelSoft);
+            var o = bg.GetComponent<UnityEngine.UI.Outline>();
+            if (selected) { o.effectColor = Theme.Selected; o.effectDistance = new Vector2(2, -2); }
+            var b = bg.gameObject.AddComponent<UnityEngine.UI.Button>();
+            b.targetGraphic = bg;
+            if (onClick != null) b.onClick.AddListener(onClick);
+            b.onClick.AddListener(() => Sfx.Play(SoundName.Select));
+            if (art != null)
+            {
+                var pic = Picture(bg.transform, "Art", art);
+                pic.rectTransform.Fill(10, 10, 10, sub != null ? 64 : 40);
+                if (artFill) pic.preserveAspect = false;
+            }
+            var t = Label(bg.transform, "Title", title, Theme.BodyBold, 20, Theme.White, TextAnchor.LowerCenter);
+            t.rectTransform.Place(new Vector2(0, 0), new Vector2(1, 0), new Vector2(0.5f, 0), new Vector2(0, sub != null ? 32 : 10), new Vector2(-12, 28));
+            if (sub != null)
+            {
+                var s = Label(bg.transform, "Sub", sub, Theme.Body, 15, Theme.TextDim, TextAnchor.LowerCenter);
+                s.rectTransform.Place(new Vector2(0, 0), new Vector2(1, 0), new Vector2(0.5f, 0), new Vector2(0, 10), new Vector2(-12, 22));
+            }
+            if (selected)
+            {
+                var check = Image(bg.transform, "Check", Theme.Gold, Theme.Circle);
+                check.rectTransform.At(-10, -10, 22, 22, 1, 1);
+                var tick = Label(check.transform, "Tick", "✓", Theme.BodyBold, 15, Theme.Hex("#241a06"), TextAnchor.MiddleCenter);
+                tick.rectTransform.Fill();
+            }
+            return b;
+        }
+
+        public static void Clear(Transform t)
+        {
+            for (int i = t.childCount - 1; i >= 0; i--) UnityEngine.Object.Destroy(t.GetChild(i).gameObject);
+        }
+
+        /// <summary>Horizontal row of equally sized children.</summary>
+        public static void Row(IList<RectTransform> items, float width, float height, float gap, float y = 0)
+        {
+            float total = items.Count * width + (items.Count - 1) * gap;
+            for (int i = 0; i < items.Count; i++)
+                items[i].At(-total / 2 + width / 2 + i * (width + gap), y, width, height);
+        }
+    }
+}

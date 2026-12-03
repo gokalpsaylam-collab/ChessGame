@@ -1,0 +1,314 @@
+// The board on screen: painted board image (frame + squares), emblem, coordinates, square
+// highlights, the civilization pieces, click and drag input, move animation and flipping.
+// It holds no rules: legality comes from the delegates set by the game screen.
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using ChessCiv.Core;
+using UnityEngine;
+using UnityEngine.EventSystems;
+
+namespace ChessCiv.App
+{
+    public class BoardView : MonoBehaviour
+    {
+        const float FrameRatio = 80f / 1024f;     // frame thickness in the board images
+
+        // delegates
+        public Func<int, bool> CanSelect;
+        public Func<int, List<Move>> Targets;
+        public Action<int, int> OnMoveRequest;
+        public Action OnIllegal;
+        public Action<int> OnSelect;
+
+        RectTransform frameRt, grid, piecesLayer;
+        readonly UnityEngine.UI.Image[] tints = new UnityEngine.UI.Image[64];
+        readonly UnityEngine.UI.Image[] dots = new UnityEngine.UI.Image[64];
+        readonly RectTransform[] squares = new RectTransform[64];
+        readonly Dictionary<int, RectTransform> pieces = new Dictionary<int, RectTransform>();
+        readonly List<UnityEngine.UI.Text> fileLabels = new List<UnityEngine.UI.Text>(), rankLabels = new List<UnityEngine.UI.Text>();
+        Civ whiteCiv, blackCiv;
+        Side bottom = Side.White;
+        float cell;
+        int selected = -1, lastFrom = -1, lastTo = -1, checkSq = -1, hintFrom = -1, hintTo = -1;
+        bool interactive;
+        public bool ShowLegal = true;
+
+        static readonly Color LastTint = new Color(0.84f, 0.80f, 0.70f, 0.32f);
+        static readonly Color SelectTint = new Color(0.93f, 0.77f, 0.41f, 0.48f);
+        static readonly Color CheckTint = new Color(0.86f, 0.25f, 0.22f, 0.62f);
+        static readonly Color HintTint = new Color(0.47f, 0.80f, 0.63f, 0.42f);
+
+        public static BoardView Create(Transform parent, float size, string boardId, Civ white, Civ black, Side bottomSide)
+        {
+            var root = Ui.Rect("Board", parent);
+            root.At(0, 0, size, size);
+            var view = root.gameObject.AddComponent<BoardView>();
+            view.Build(size, boardId, white, black, bottomSide);
+            return view;
+        }
+
+        void Build(float size, string boardId, Civ white, Civ black, Side bottomSide)
+        {
+            whiteCiv = white; blackCiv = black; bottom = bottomSide;
+            frameRt = (RectTransform)transform;
+            var def = Catalog.Board(boardId);
+
+            var art = Ui.Image(frameRt, "Art", Color.white, Theme.Board(boardId));
+            art.rectTransform.Fill();
+            var shadow = art.gameObject.AddComponent<UnityEngine.UI.Shadow>();
+            shadow.effectColor = new Color(0, 0, 0, 0.5f); shadow.effectDistance = new Vector2(0, -8);
+
+            float frame = size * FrameRatio;
+            cell = (size - 2 * frame) / 8f;
+            grid = Ui.Rect("Grid", frameRt).Fill(frame, frame, frame, frame);
+
+            if (def.Emblem)
+            {
+                var em = Ui.Picture(frameRt, "Emblem", Theme.BoardEmblem(boardId));
+                em.rectTransform.Place(new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(0.5f, 0.5f), new Vector2(0, frame * 0.5f), new Vector2(frame * 1.2f, frame * 0.5f));
+            }
+            var ink = Theme.Hex(def.Ink);
+            for (int i = 0; i < 8; i++)
+            {
+                var f = Ui.Label(frameRt, "File" + i, "", Theme.BodyBold, Mathf.RoundToInt(frame * 0.36f), ink, TextAnchor.MiddleCenter);
+                f.rectTransform.Place(new Vector2(0, 0), new Vector2(0, 0), new Vector2(0.5f, 0.5f), new Vector2(frame + cell * (i + 0.5f), frame * 0.5f), new Vector2(cell, frame));
+                fileLabels.Add(f);
+                var r = Ui.Label(frameRt, "Rank" + i, "", Theme.BodyBold, Mathf.RoundToInt(frame * 0.36f), ink, TextAnchor.MiddleCenter);
+                r.rectTransform.Place(new Vector2(0, 0), new Vector2(0, 0), new Vector2(0.5f, 0.5f), new Vector2(frame * 0.5f, frame + cell * (i + 0.5f)), new Vector2(frame, cell));
+                rankLabels.Add(r);
+            }
+
+            for (int s = 0; s < 64; s++)
+            {
+                var sqImg = Ui.Image(grid, "Sq" + Sq.Name(s), new Color(0, 0, 0, 0), null, true);
+                squares[s] = sqImg.rectTransform;
+                var input = sqImg.gameObject.AddComponent<SquareInput>();
+                input.View = this; input.Square = s;
+                tints[s] = Ui.Image(sqImg.transform, "Tint", new Color(0, 0, 0, 0));
+                tints[s].rectTransform.Fill();
+                dots[s] = Ui.Image(sqImg.transform, "Dot", new Color(0, 0, 0, 0), Theme.Circle);
+                dots[s].rectTransform.At(0, 0, cell * 0.28f, cell * 0.28f);
+            }
+            piecesLayer = Ui.Rect("Pieces", grid).Fill();
+            Layout();
+        }
+
+        Vector2 CellCenter(int s)
+        {
+            int f = Sq.File(s), r = Sq.Rank(s);
+            int col = bottom == Side.White ? f : 7 - f;
+            int row = bottom == Side.White ? r : 7 - r;           // row 0 at the bottom
+            return new Vector2((col + 0.5f) * cell, (row + 0.5f) * cell);
+        }
+
+        void Layout()
+        {
+            for (int s = 0; s < 64; s++)
+                squares[s].Place(Vector2.zero, Vector2.zero, new Vector2(0.5f, 0.5f), CellCenter(s), new Vector2(cell, cell));
+            for (int i = 0; i < 8; i++)
+            {
+                fileLabels[i].text = ((char)('a' + (bottom == Side.White ? i : 7 - i))).ToString();
+                rankLabels[i].text = (bottom == Side.White ? i + 1 : 8 - i).ToString();
+            }
+            foreach (var kv in pieces) kv.Value.anchoredPosition = CellCenter(kv.Key);
+        }
+
+        public Side Bottom => bottom;
+        public void SetBottom(Side s) { bottom = s; Layout(); Refresh(); }
+
+        // ───────── pieces ─────────
+        RectTransform MakePiece(int s, int piece)
+        {
+            var side = Core.Piece.SideOf(piece);
+            var civ = side == Side.White ? whiteCiv : blackCiv;
+            var holder = Ui.Rect("P" + Sq.Name(s), piecesLayer);
+            holder.Place(Vector2.zero, Vector2.zero, new Vector2(0.5f, 0.5f), CellCenter(s), new Vector2(cell, cell));
+            var shadowImg = Ui.Image(holder, "Contact", new Color(0, 0, 0, 0.3f), Theme.Circle);
+            shadowImg.rectTransform.Place(new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(0.5f, 0.5f), new Vector2(0, cell * 0.075f), new Vector2(cell * 0.4f, cell * 0.07f));
+            var img = Ui.Picture(holder, "Art", Theme.Piece(civ, side, Core.Piece.Type(piece)));
+            img.rectTransform.Fill();
+            // ivory team: thin warm contour; charcoal team: faint light rim
+            var o = img.gameObject.AddComponent<UnityEngine.UI.Outline>();
+            o.effectColor = side == Side.White ? new Color(0.23f, 0.16f, 0.1f, 0.55f) : new Color(0.84f, 0.81f, 0.75f, 0.32f);
+            o.effectDistance = new Vector2(0.8f, -0.8f);
+            pieces[s] = holder;
+            return holder;
+        }
+
+        public void SetPosition(ChessBoard b)
+        {
+            foreach (var kv in pieces) Destroy(kv.Value.gameObject);
+            pieces.Clear();
+            for (int s = 0; s < 64; s++) if (b[s] != 0) MakePiece(s, b[s]);
+            selected = -1;
+            Refresh();
+        }
+
+        public void ApplyMove(PlayedMove pm, ChessBoard after)
+        {
+            ClearSelection();
+            if (pm.CapturedSquare >= 0 && pieces.TryGetValue(pm.CapturedSquare, out var victim))
+            {
+                pieces.Remove(pm.CapturedSquare);
+                StartCoroutine(FadeOut(victim));
+            }
+            Slide(pm.Move.From, pm.Move.To);
+            if (pm.RookFrom >= 0) Slide(pm.RookFrom, pm.RookTo);
+            if (pm.PromotionType != PieceType.None && pieces.TryGetValue(pm.Move.To, out var pawn))
+            {
+                Destroy(pawn.gameObject);
+                pieces.Remove(pm.Move.To);
+                MakePiece(pm.Move.To, after[pm.Move.To]);
+            }
+        }
+
+        void Slide(int from, int to)
+        {
+            if (!pieces.TryGetValue(from, out var p)) return;
+            pieces.Remove(from);
+            pieces[to] = p;
+            p.SetAsLastSibling();
+            if (Store.Settings.animations) StartCoroutine(SlideRoutine(p, CellCenter(to)));
+            else p.anchoredPosition = CellCenter(to);
+        }
+
+        IEnumerator SlideRoutine(RectTransform p, Vector2 target)
+        {
+            Vector2 start = p.anchoredPosition;
+            const float dur = 0.2f;
+            for (float t = 0; t < dur; t += Time.unscaledDeltaTime)
+            {
+                if (p == null) yield break;
+                float k = 1 - Mathf.Pow(1 - t / dur, 3);
+                p.anchoredPosition = Vector2.LerpUnclamped(start, target, k);
+                p.localScale = Vector3.one * (1 + 0.06f * Mathf.Sin(Mathf.PI * t / dur));
+                yield return null;
+            }
+            if (p != null) { p.anchoredPosition = target; p.localScale = Vector3.one; }
+        }
+
+        IEnumerator FadeOut(RectTransform p)
+        {
+            var g = p.gameObject.AddComponent<CanvasGroup>();
+            for (float t = 0; t < 0.22f; t += Time.unscaledDeltaTime)
+            {
+                if (p == null) yield break;
+                g.alpha = 1 - t / 0.22f;
+                p.localScale = Vector3.one * (1 - 0.2f * t / 0.22f);
+                yield return null;
+            }
+            if (p != null) Destroy(p.gameObject);
+        }
+
+        // ───────── marks ─────────
+        public void SetInteractive(bool v) { interactive = v; if (!v) ClearSelection(); }
+        public void MarkState(int from, int to, int check) { lastFrom = from; lastTo = to; checkSq = check; hintFrom = hintTo = -1; Refresh(); if (check >= 0 && pieces.TryGetValue(check, out var k)) StartCoroutine(Flinch(k)); }
+        public void ShowHint(int from, int to) { hintFrom = from; hintTo = to; Refresh(); }
+
+        IEnumerator Flinch(RectTransform p)
+        {
+            for (float t = 0; t < 0.4f; t += Time.unscaledDeltaTime)
+            {
+                if (p == null) yield break;
+                p.localRotation = Quaternion.Euler(0, 0, Mathf.Sin(t * 40f) * 4f * (1 - t / 0.4f));
+                yield return null;
+            }
+            if (p != null) p.localRotation = Quaternion.identity;
+        }
+
+        void Refresh()
+        {
+            List<Move> targets = selected >= 0 && ShowLegal && Targets != null ? Targets(selected) : null;
+            for (int s = 0; s < 64; s++)
+            {
+                Color c = new Color(0, 0, 0, 0);
+                if (s == lastFrom || s == lastTo) c = LastTint;
+                if (s == hintFrom || s == hintTo) c = HintTint;
+                if (s == checkSq) c = CheckTint;
+                if (s == selected) c = SelectTint;
+                tints[s].color = c;
+                dots[s].color = new Color(0, 0, 0, 0);
+            }
+            if (targets != null)
+                foreach (var m in targets)
+                {
+                    bool light = Sq.IsLight(m.To);
+                    var dot = dots[m.To];
+                    dot.color = light ? new Color(0.1f, 0.1f, 0.12f, 0.35f) : new Color(0.95f, 0.92f, 0.85f, 0.45f);
+                    dot.rectTransform.sizeDelta = m.IsCapture ? new Vector2(cell * 0.86f, cell * 0.86f) : new Vector2(cell * 0.28f, cell * 0.28f);
+                    if (m.IsCapture) dot.color = new Color(dot.color.r, dot.color.g, dot.color.b, 0.22f);
+                }
+        }
+
+        public void ClearSelection() { selected = -1; Refresh(); }
+
+        // ───────── input ─────────
+        public void Click(int s)
+        {
+            if (!interactive) return;
+            if (selected >= 0)
+            {
+                foreach (var m in Targets(selected))
+                    if (m.To == s) { int from = selected; ClearSelection(); OnMoveRequest?.Invoke(from, s); return; }
+                if (s == selected) { ClearSelection(); return; }
+            }
+            if (CanSelect != null && CanSelect(s)) { selected = s; Refresh(); OnSelect?.Invoke(s); }
+            else { if (selected >= 0) OnIllegal?.Invoke(); ClearSelection(); }
+        }
+
+        int dragFrom = -1;
+        RectTransform dragPiece;
+        public void BeginDrag(int s, PointerEventData e)
+        {
+            if (!interactive || CanSelect == null || !CanSelect(s) || !pieces.TryGetValue(s, out var p)) return;
+            dragFrom = s; dragPiece = p;
+            selected = s; Refresh(); OnSelect?.Invoke(s);
+            p.SetAsLastSibling();
+            p.localScale = Vector3.one * 1.12f;
+        }
+
+        public void Drag(PointerEventData e)
+        {
+            if (dragPiece == null) return;
+            if (RectTransformUtility.ScreenPointToLocalPointInRectangle(grid, e.position, e.pressEventCamera, out var local))
+                dragPiece.anchoredPosition = local + new Vector2(0, cell * 0.25f) + grid.rect.size * grid.pivot;
+        }
+
+        public void EndDrag(PointerEventData e)
+        {
+            if (dragPiece == null) return;
+            var p = dragPiece; int from = dragFrom;
+            dragPiece = null; dragFrom = -1;
+            p.localScale = Vector3.one;
+            int to = -1;
+            if (RectTransformUtility.ScreenPointToLocalPointInRectangle(grid, e.position, e.pressEventCamera, out var local))
+            {
+                local += grid.rect.size * grid.pivot;
+                int col = Mathf.FloorToInt(local.x / cell), row = Mathf.FloorToInt(local.y / cell);
+                if (col >= 0 && col < 8 && row >= 0 && row < 8)
+                {
+                    int f = bottom == Side.White ? col : 7 - col, r = bottom == Side.White ? row : 7 - row;
+                    to = r * 8 + f;
+                }
+            }
+            p.anchoredPosition = CellCenter(from);
+            bool legal = false;
+            if (to >= 0 && to != from) foreach (var m in Targets(from)) if (m.To == to) legal = true;
+            if (legal) { ClearSelection(); OnMoveRequest?.Invoke(from, to); }
+            else if (to >= 0 && to != from) { OnIllegal?.Invoke(); ClearSelection(); }
+        }
+    }
+
+    /// <summary>Forwards pointer events of one square to the board.</summary>
+    public class SquareInput : MonoBehaviour, IPointerClickHandler, IBeginDragHandler, IDragHandler, IEndDragHandler
+    {
+        public BoardView View;
+        public int Square;
+        bool dragged;
+        public void OnPointerClick(PointerEventData e) { if (!dragged) View.Click(Square); dragged = false; }
+        public void OnBeginDrag(PointerEventData e) { dragged = true; View.BeginDrag(Square, e); }
+        public void OnDrag(PointerEventData e) => View.Drag(e);
+        public void OnEndDrag(PointerEventData e) => View.EndDrag(e);
+    }
+}

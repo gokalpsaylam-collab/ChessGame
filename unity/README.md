@@ -1,0 +1,58 @@
+# Chess Civilizations – Unity edition
+
+The web game rewritten for Unity (C#, uGUI). Same civilizations, pieces, boards, halls,
+sound packs, profile and progression rules.
+
+## Open it
+
+1. Install **Unity 6** (6000.0 LTS or newer) with Unity Hub.
+2. Unity Hub → **Add** → **Add project from disk** → choose `unity/ChessCivilizations`.
+   If Hub offers a different Editor version, any Unity 6 version works.
+3. On the first open Unity imports the art (about a minute). The setup script then creates
+   `Assets/Scenes/Main.unity` with a **Boot** object and adds it to the build settings.
+4. Press **Play**. (Menu *Chess Civilizations → Create or Repair Main Scene* recreates the scene.)
+
+Build for Windows/macOS/Linux from *File → Build Profiles*.
+
+## What is inside
+
+| Folder | Content |
+|---|---|
+| `Assets/Scripts/Core` | Engine-independent C#: rules (`ChessBoard`), AI (`ChessAI`), synthesized sound packs (`SoundSynth`), catalog and profile/progression (`Catalog`) |
+| `Assets/Scripts/App` | Unity layer: `Boot` (camera, canvas, screens), `BoardView`, `GameScreen`, menus, profile, settings, `Ui` helpers, `Services` (save data, sound) |
+| `Assets/Scripts/Editor` | Imports art as sprites, creates the scene |
+| `Assets/Resources/Art` | Pieces (48 + busts + minis), boards, halls, banners, emblems, avatars (PNG/JPG converted from the web assets) |
+| `Assets/Resources/Fonts` | Cinzel, Cormorant, Barlow (SIL Open Font License, see `Assets/Licenses`) |
+
+All UI is built from code at runtime, so there are no prefabs to wire up.
+
+### Rules and AI
+
+- Full rules: castling, en passant, promotion, check, checkmate, stalemate, insufficient
+  material, fivefold repetition and the 75-move rule end the game; threefold repetition and the
+  50-move rule can be claimed. Moves are shown in SAN; PGN can be copied.
+- The web game used Stockfish (WebAssembly). Unity has no such build, so the Unity edition has
+  its own engine: iterative-deepening alpha-beta with quiescence search and piece-square
+  tables, on a worker thread. Easy picks among the better moves with some randomness, Normal
+  searches about 0.7 s, Hard about 1.6 s. It is clearly weaker than Stockfish at Hard.
+
+### Tests outside Unity
+
+The `Core` folder is also built by `unity/CoreTests` with .NET 8:
+
+```
+cd unity/CoreTests && dotnet run -c Release
+```
+
+It runs perft on five standard positions (move generation is exact), special moves, SAN,
+draw rules, mate-in-one and hanging-queen checks for the AI, a 60-ply AI game and the sound,
+XP and profile rules.
+
+## Differences from the web game
+
+- Battle cries are shown as captions only (Unity has no built-in text-to-speech).
+- No music track, no ambient hall animation, no keyboard play on the board yet.
+- The profile shows identity, civilization, avatar, board, hall and statistics; the web
+  game's piece showcase, rank insignia artwork, frames and the appearance editor's live preview
+  are not ported yet.
+- Text uses Unity's built-in UI Text with the game's fonts (no TextMeshPro setup step needed).

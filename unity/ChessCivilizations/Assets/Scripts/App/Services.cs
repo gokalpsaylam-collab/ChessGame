@@ -1,0 +1,113 @@
+// Persistence (profile + settings as JSON in PlayerPrefs) and the sound player.
+using System.Collections.Generic;
+using ChessCiv.Core;
+using UnityEngine;
+
+namespace ChessCiv.App
+{
+    public static class Store
+    {
+        const string ProfileKey = "chess-civilizations.profile.v1";
+        const string SettingsKey = "chess-civilizations.settings.v1";
+
+        public static Profile Profile { get; private set; }
+        public static Settings Settings { get; private set; }
+
+        public static void Load()
+        {
+            Profile = Read<Profile>(ProfileKey) ?? new Profile();
+            Profile.Normalize();
+            Settings = Read<Settings>(SettingsKey) ?? new Settings();
+        }
+
+        static T Read<T>(string key) where T : class
+        {
+            if (!PlayerPrefs.HasKey(key)) return null;
+            try { return JsonUtility.FromJson<T>(PlayerPrefs.GetString(key)); }
+            catch { return null; }
+        }
+
+        public static void SaveProfile()
+        {
+            Profile.Normalize();
+            PlayerPrefs.SetString(ProfileKey, JsonUtility.ToJson(Profile));
+            PlayerPrefs.Save();
+        }
+
+        public static void SaveSettings()
+        {
+            PlayerPrefs.SetString(SettingsKey, JsonUtility.ToJson(Settings));
+            PlayerPrefs.Save();
+        }
+
+        public static void ResetProfile()
+        {
+            Profile = new Profile();
+            PlayerPrefs.DeleteKey(ProfileKey);
+            PlayerPrefs.Save();
+        }
+    }
+
+    /// <summary>Plays the synthesized sound packs (rendered once per pack into AudioClips).</summary>
+    public class Sfx : MonoBehaviour
+    {
+        static Sfx instance;
+        AudioSource source;
+        readonly Dictionary<(SoundPack, SoundName), AudioClip[]> clips = new Dictionary<(SoundPack, SoundName), AudioClip[]>();
+        readonly Dictionary<SoundName, int> last = new Dictionary<SoundName, int>();
+
+        public static void Init(GameObject host)
+        {
+            instance = host.AddComponent<Sfx>();
+            instance.source = host.AddComponent<AudioSource>();
+            instance.source.playOnAwake = false;
+        }
+
+        AudioClip[] Get(SoundPack pack, SoundName name)
+        {
+            if (clips.TryGetValue((pack, name), out var c)) return c;
+            int sr = AudioSettings.outputSampleRate > 0 ? AudioSettings.outputSampleRate : 44100;
+            var data = SoundSynth.Render(pack, name, sr);
+            c = new AudioClip[data.Count];
+            for (int i = 0; i < data.Count; i++)
+            {
+                c[i] = AudioClip.Create($"{pack}-{name}-{i}", data[i].Length, 1, sr, false);
+                c[i].SetData(data[i], 0);
+            }
+            clips[(pack, name)] = c;
+            return c;
+        }
+
+        public static void Play(SoundName name) => Play(name, (SoundPack)Store.Settings.soundPack);
+
+        public static void Play(SoundName name, SoundPack pack)
+        {
+            if (instance == null || Store.Settings == null) return;
+            float vol = Store.Settings.sfxVolume;
+            if (vol <= 0) return;
+            var variants = instance.Get(pack, name);
+            int i = Random.Range(0, variants.Length);
+            if (variants.Length > 1 && instance.last.TryGetValue(name, out int prev) && prev == i) i = (i + 1) % variants.Length;
+            instance.last[name] = i;
+            bool musical = SoundSynth.IsMusical(name);
+            instance.source.pitch = musical ? 1f : 1f + Random.Range(-0.025f, 0.025f);
+            instance.source.PlayOneShot(variants[i], vol * (musical ? 0.7f : Random.Range(0.85f, 1f)));
+        }
+
+        /// <summary>Short demo of a pack: move, opponent move, capture, check.</summary>
+        public static void Preview(SoundPack pack)
+        {
+            if (instance == null) return;
+            instance.StopAllCoroutines();
+            instance.StartCoroutine(instance.PreviewRoutine(pack));
+        }
+
+        System.Collections.IEnumerator PreviewRoutine(SoundPack pack)
+        {
+            Play(SoundName.Move, pack); yield return new WaitForSeconds(0.38f);
+            Play(SoundName.MoveOpponent, pack); yield return new WaitForSeconds(0.38f);
+            Play(SoundName.Capture, pack); yield return new WaitForSeconds(0.42f);
+            Play(SoundName.Check, pack);
+        }
+    }
+}
