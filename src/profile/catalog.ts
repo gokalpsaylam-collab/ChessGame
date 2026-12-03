@@ -77,7 +77,7 @@ const civBoard = (id: string, civ: CivilizationId, name: string, description: st
 });
 /** The shared board first, then two boards per civilization (only for that civilization). */
 export const BOARDS: BoardDef[] = [
-  { id: 'marble-walnut', name: 'Marble & Walnut', description: 'Veined marble squares in a walnut frame.', className: 'board-marble-walnut' },
+  { id: 'marble-walnut', name: 'Stone & Walnut', description: 'Light stone and warm walnut squares in a walnut frame.', className: 'board-art', image: `${BASE}boards/marble-walnut.webp`, thumb: `${BASE}boards/marble-walnut-thumb.webp` },
   civBoard('turkish-walnut', 'turkish', 'Walnut & Crimson', 'Crimson and ivory squares in a dark walnut frame, the grey wolf below.'),
   civBoard('turkish-crimson', 'turkish', 'Crimson Felt', 'Deep red felt with gold lines and the wolf emblem.'),
   civBoard('japanese-washi', 'japanese', 'Washi & Indigo', 'Indigo-stained wood on washi paper, framed in red lacquer.'),

@@ -163,8 +163,9 @@ try {
   const backgrounds = await page.evaluate(() => [...document.querySelectorAll('.ap-card[data-bg]')].map((b) => b.dataset.bg));
   check('Japan is offered its own 2 halls first, then the 5 shared ones (no other civilization\'s halls)', JSON.stringify(backgrounds) === '["sakura-garden","castle-rain","celestial-hall","knights-gambit","window-of-dawn","clockwork-board","storm-of-kings"]', JSON.stringify(backgrounds));
   // own hall: preview, save, applied to the hall behind the menu
-  await page.click('.ap-card[data-bg="sakura-garden"]');
-  check('choosing Sakura Garden previews it', /sakura-garden/.test(await page.evaluate(() => document.querySelector('.ap-stage .match-preview').style.backgroundImage)));
+  check('a new Japanese profile starts in its own hall (Sakura Garden)', (await page.evaluate(() => JSON.parse(localStorage.getItem('chess-civilizations.profile.v1')).backgroundId)) === 'sakura-garden');
+  await page.click('.ap-card[data-bg="castle-rain"]');
+  check('choosing Castle in the Rain previews it', /castle-rain/.test(await page.evaluate(() => document.querySelector('.ap-stage .match-preview').style.backgroundImage)));
   await page.click('[data-act="save"]');
   await page.waitForSelector('.toast');
   await page.waitForTimeout(400);

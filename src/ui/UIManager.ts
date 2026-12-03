@@ -8,7 +8,7 @@ import type { Color, MoveResult, PieceType, PromotionPiece, Square } from '../co
 import { GameManager, type GameConfig, type GameResult } from '../game/GameManager';
 import type { Difficulty } from '../ai/AIController';
 import { BoardController, DEFAULT_BOARD_THEME } from '../board/BoardController';
-import { createPortrait, pieceTitle } from '../board/PieceController';
+import { pieceTitle } from '../board/PieceController';
 import { civilizations, type CivilizationId } from '../civ/CivilizationManager';
 import { assets } from '../assets/AssetManager';
 import { audio, SOUND_PACKS, type SoundPackId } from '../audio/AudioManager';
@@ -317,11 +317,12 @@ export class UIManager {
         ${btn(t('setup.start'), { act: 'start', icon: 'swords', variant: 'primary', size: 'lg' })}
       </footer>`;
 
+    // list medallions: the civilization's emblem – recognisable at a glance (the kings stand in the face-off above)
     el.querySelectorAll<HTMLElement>('[data-portrait]').forEach((p) => {
-      const group = p.closest<HTMLElement>('[data-group]')!.dataset.group;
-      const side: Color = group === 'playerCiv' ? this.setup.playerColor : aiColor;
       const civ = p.dataset.portrait as CivilizationId;
-      p.append(createPortrait(civ, civilizations.get(civ).emblemPiece, side));
+      const url = assets.civImage(civ, 'emblem');
+      p.classList.add('emblem-medallion');
+      p.innerHTML = url ? `<img src="${url}" alt="" draggable="false">` : '';
     });
 
     el.addEventListener('click', (e) => {
@@ -434,7 +435,7 @@ export class UIManager {
       return `<div class="player-strip strip-${who}" data-who="${who}" style="${civStyle(civ.id)}">
           <span class="strip-avatar" data-role="avatar-${who}"></span>
           <span class="strip-text">
-            <span class="strip-name ${who === 'player' ? 'uname' : ''}">${esc(name)}</span>
+            <span class="strip-name uname">${esc(name)}</span>
             <span class="strip-meta"><span class="side-chip side-chip-${color === 'w' ? 'white' : 'black'}" aria-hidden="true"></span>${meta.map(esc).join(' · ')}</span>
           </span>
           <span class="turn-flag" data-role="turn-${who}">${icon('play')}<span>${esc(t('game.toMoveShort'))}</span></span>
@@ -468,9 +469,9 @@ export class UIManager {
             <div class="claim-slot" data-role="claim"></div>
           </section>
           <section class="mp-section mp-moves">
-            <h3 class="mp-title">${esc(t('game.history'))}</h3>
+            <h3 class="mp-title"><button class="mp-toggle" data-act="toggle-moves" aria-expanded="true" aria-controls="move-list">${esc(t('game.history'))}<span class="mp-sum" data-role="moves-sum"></span><span class="mp-chev" aria-hidden="true">${icon('next')}</span></button></h3>
             <div class="moves-head" aria-hidden="true"><span>#</span><span>${esc(t('setup.white'))}</span><span>${esc(t('setup.black'))}</span></div>
-            <ol class="move-list" data-role="moves" aria-label="${esc(t('game.history'))}"></ol>
+            <ol class="move-list" id="move-list" data-role="moves" aria-label="${esc(t('game.history'))}"></ol>
           </section>
           <section class="mp-section mp-captured">
             <h3 class="mp-title">${esc(t('game.captured'))}</h3>
@@ -487,8 +488,12 @@ export class UIManager {
         </aside>
       </div>`;
     el.querySelector('.board-slot')!.append(this.board.root);
+    if (matchMedia('(max-width: 900px)').matches) {
+      el.querySelector('.mp-moves')!.classList.add('collapsed');
+      el.querySelector('[data-act="toggle-moves"]')!.setAttribute('aria-expanded', 'false');
+    }
     // Strips: the player's avatar, or the king of that side's set as a bust.
-    const avatarImg = (civ: CivilizationId, alt: string, color: Color) => `<img class="strip-bust" style="${civStyle(civ)}" src="${pieceBust(civ, 'k', color)}" alt="${esc(alt)}">`;
+    const avatarImg = (civ: CivilizationId, alt: string, color: Color) => `<img class="strip-bust strip-bust-${color}" style="${civStyle(civ)}" src="${pieceBust(civ, 'k', color)}" alt="${esc(alt)}">`;
     el.querySelector('[data-role="avatar-ai"]')!.innerHTML = avatarImg(cfg.aiCiv, t(civilizations.get(cfg.aiCiv).nameKey), aiColor);
     const playerAvatar = pp.civ === cfg.playerCiv && pp.avatarId && findById(AVATARS, pp.avatarId) ? assets.avatar(pp.avatarId) : null;
     el.querySelector('[data-role="avatar-player"]')!.innerHTML = playerAvatar ? `<img src="${playerAvatar}" alt="">` : avatarImg(cfg.playerCiv, '', cfg.playerColor);
@@ -537,6 +542,11 @@ export class UIManager {
       if (act === 'hint') void this.showHint();
       if (act === 'settings') this.show('settings');
       if (act === 'flip') this.flipBoard();
+      if (act === 'toggle-moves') {
+        const sec = el.querySelector<HTMLElement>('.mp-moves')!;
+        const open = sec.classList.toggle('collapsed') === false;
+        el.querySelector('[data-act="toggle-moves"]')!.setAttribute('aria-expanded', String(open));
+      }
       if (act === 'restart') void this.confirmIfPlaying('game.confirmRestart', () => void this.game.restart());
       if (act === 'menu')
         void this.confirmIfPlaying('game.confirmMenu', () => {
@@ -781,7 +791,11 @@ export class UIManager {
           ${diff > 0 ? `<span class="cap-diff">+${diff}</span>` : ''}
         </div>`;
     };
-    box.innerHTML = row('w') + row('b');
+    // material still on the board: a balance bar (white share on the left)
+    const onBoard: Record<Color, number> = { w: 0, b: 0 };
+    for (const p of this.game.engine.pieces().values()) onBoard[p.color] += PIECE_VALUE[p.type];
+    const share = Math.round((onBoard.w / Math.max(1, onBoard.w + onBoard.b)) * 100);
+    box.innerHTML = row('w') + row('b') + `<div class="mat-bar" role="img" aria-label="${esc(t('game.material', { w: onBoard.w, b: onBoard.b }))}"><span style="width:${share}%"></span></div>`;
   }
 
   /** "# / White / Black" rows in standard algebraic notation; the latest move is highlighted. */
@@ -789,6 +803,8 @@ export class UIManager {
     const list = this.gameEls.moves;
     if (!list) return;
     const moves = this.game.engine.history();
+    const sum = this.gameEls.col?.closest('section')?.querySelector<HTMLElement>('[data-role="moves-sum"]');
+    if (sum) sum.textContent = moves.length ? ` · ${Math.ceil(moves.length / 2)} · ${moves[moves.length - 1].san}` : '';
     if (!moves.length) {
       list.innerHTML = `<li class="move-empty">${icon('pawn')}<span>${esc(t('game.firstMove'))}</span></li>`;
       return;
@@ -896,6 +912,7 @@ export class UIManager {
     const fig = content.querySelector<HTMLElement>('.result-figure')!;
     fig.style.cssText = civStyle(winCiv);
     fig.querySelector('img')!.src = pieceAsset(winCiv, 'k', winnerColor);
+    fig.style.setProperty('--fig', `url("${new URL(pieceAsset(winCiv, 'k', winnerColor), document.baseURI).href}")`);
     fig.classList.toggle('side-black', winnerColor === 'b');
     content.addEventListener('click', (e) => {
       const act = (e.target as HTMLElement).closest<HTMLElement>('[data-act]')?.dataset.act;

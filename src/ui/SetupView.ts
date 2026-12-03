@@ -11,7 +11,7 @@ import type { CivilizationId } from '../civ/CivilizationManager';
 import { civilizations } from '../civ/CivilizationManager';
 import { t } from '../i18n/i18n';
 import { profiles, normalize, cleanUsername, USERNAME_MAX, type Profile, type ProfileStore } from '../profile/ProfileStore';
-import { findById, AVATARS } from '../profile/catalog';
+import { findById, AVATARS, BACKGROUNDS, BOARDS } from '../profile/catalog';
 import { h, esc, btn, icon } from './kit';
 import { civCardsHTML, civFactsHTML, pieceRowHTML, avatarGridHTML, avatarForCiv, defaultAvatar } from './civPicker';
 import { MatchPreview, profileCard } from './preview';
@@ -231,7 +231,10 @@ export class SetupView {
         }
         this.creating = true;
         (el as HTMLButtonElement).disabled = true;
-        this.store.save({ ...this.draft, onboarded: true });
+        // a new profile starts in its civilization's own hall and on its own board
+        const hall = BACKGROUNDS.find((b) => b.civ === this.draft.civ);
+        const board = BOARDS.find((b) => b.civ === this.draft.civ);
+        this.store.save({ ...this.draft, backgroundId: hall?.id ?? this.draft.backgroundId, boardId: board?.id ?? this.draft.boardId, onboarded: true });
         this.step = 2;
         this.paint();
         this.el.querySelector<HTMLElement>('[data-act="play"]')?.focus();

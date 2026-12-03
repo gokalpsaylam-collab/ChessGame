@@ -80,6 +80,8 @@ FRAME = 80            # frame thickness in the 1024 image (same on every board)
 LINE = 3              # hairline weight
 
 PALETTES = {
+    # shared: walnut frame, light stone and warm walnut squares (charcoal figures stay readable)
+    'marble-walnut': dict(frame=(52, 36, 26), dark=(122, 92, 66), light=(231, 225, 212), line=(150, 124, 86), outer=(98, 74, 54)),
     # Türks: bordo, neutral ivory, limited aged gold
     'turkish-walnut': dict(frame=(54, 36, 24), dark=(116, 36, 42), light=(231, 225, 211), line=(160, 132, 84), outer=(112, 86, 58)),
     'turkish-crimson': dict(frame=(70, 20, 26), dark=(124, 38, 44), light=(231, 225, 211), line=(164, 134, 86), outer=(120, 64, 56)),
@@ -135,11 +137,13 @@ def main():
     os.makedirs(OUT, exist_ok=True)
     entries = []
     for i, (bid, pal) in enumerate(PALETTES.items()):
-        ref = Image.open(f'{SRC}/{bid}.webp').convert('RGB')
-        g = np.array(ref).astype(float).mean(2)
-        x0, x1 = grid_edges(g, 0)
-        _, y1 = grid_edges(g, 1)
-        emblem, _ = cut_emblem(ref, x0, x1, y1)
+        emblem = None
+        if os.path.exists(f'{SRC}/{bid}.webp'):          # civilization boards carry the emblem of their reference
+            ref = Image.open(f'{SRC}/{bid}.webp').convert('RGB')
+            g = np.array(ref).astype(float).mean(2)
+            x0, x1 = grid_edges(g, 0)
+            _, y1 = grid_edges(g, 1)
+            emblem, _ = cut_emblem(ref, x0, x1, y1)
         board, grid0 = draw_board(pal, i + 1)
         board.save(f'{OUT}/{bid}.webp', quality=90, method=6)
         thumb = board.convert('RGBA')

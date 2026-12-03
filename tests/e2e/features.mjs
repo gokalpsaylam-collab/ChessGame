@@ -39,8 +39,8 @@ try {
   await page.click('[data-act="create"]');
   await page.click('[data-act="play"]');
   await page.waitForSelector('.screen-setup');
-  const busts = await page.evaluate(() => [...document.querySelectorAll('.screen-setup .portrait img')].map((i) => i.getAttribute('src')));
-  check('match setup medallions show busts of the new pieces (no old portraits)', busts.length === 8 && busts.every((s) => /\/pieces\/\w+\/(white|black)\/bust\/king\.webp$/.test(s)), busts.slice(0, 2).join(' '));
+  const busts = await page.evaluate(() => ({ list: [...document.querySelectorAll('.screen-setup .civ-portrait img')].map((i) => i.getAttribute('src')), kings: [...document.querySelectorAll('.faceoff img')].map((i) => i.getAttribute('src')) }));
+  check('match setup: emblems in the lists, the two kings face off above (no old portraits)', busts.list.length === 8 && busts.list.every((s) => /civilizations\/\w+\/emblem\.webp$/.test(s)) && busts.kings.length === 2 && busts.kings.every((s) => /\/pieces\/\w+\/(white|black)\/king\.webp$/.test(s)), JSON.stringify(busts).slice(0, 160));
   await page.click('.civ-card[data-group="aiCiv"][data-civ="roman"]');
   await page.click('[data-seg="color"][data-value="w"]');
   await page.click('[data-seg="difficulty"][data-value="easy"]');

@@ -354,7 +354,13 @@ export class BoardController {
       this.squareEls.get(lastMove.from)?.classList.add('last-from');
       this.squareEls.get(lastMove.to)?.classList.add('last-to');
     }
-    if (checkSquare) this.squareEls.get(checkSquare)?.classList.add('in-check');
+    this.root.querySelectorAll('.piece.in-check').forEach((p) => p.classList.remove('in-check'));
+    if (checkSquare) {
+      this.squareEls.get(checkSquare)?.classList.add('in-check');
+      // the checked king flinches once
+      const king = this.pieces.pieceElement(checkSquare);
+      if (king) requestAnimationFrame(() => king.classList.add('in-check'));
+    }
   }
 
   setInteractive(v: boolean): void {

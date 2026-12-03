@@ -138,7 +138,7 @@ export class AppearanceEditor {
 
   private boardHTML(): string {
     const civ = t(civilizations.get(this.draft.civ).nameKey);
-    const card = (b: (typeof BOARDS)[number]) => ({ id: b.id, name: b.name, desc: b.description, img: b.thumb, media: b.thumb ? undefined : '<span class="ap-thumb board-swatch" aria-hidden="true"></span>', attr: 'data-board', selected: b.id === this.draft.boardId, inUse: b.id === this.store.get().boardId });
+    const card = (b: (typeof BOARDS)[number]) => ({ id: b.id, name: b.name, desc: b.description, img: b.thumb, attr: 'data-board', selected: b.id === this.draft.boardId, inUse: b.id === this.store.get().boardId });
     const own = boardsFor(this.draft.civ).filter((b) => b.civ);
     const shared = BOARDS.filter((b) => !b.civ);
     return `
