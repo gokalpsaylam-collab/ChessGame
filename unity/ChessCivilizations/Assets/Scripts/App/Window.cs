@@ -69,7 +69,7 @@ namespace ChessCiv.App
         }
 
         /// <summary>Page shade, app bar, window with head, body and (optionally) a foot bar.</summary>
-        public static Frame Build(Transform root, string section, string kicker, string title, UnityAction home, float width = 1680, bool foot = true, string tagline = "One identity. A world of civilizations.", float headH = HeadH)
+        public static Frame Build(Transform root, string section, string kicker, string title, UnityAction home, float width = 1680, bool foot = true, string tagline = "One identity. A world of civilizations.", float headH = HeadH, string barTitle = null)
         {
             var page = Ui.Image(root, "Page", Page, null, true);
             page.rectTransform.Fill();
@@ -81,8 +81,14 @@ namespace ChessCiv.App
             brand.GetComponent<RectTransform>().At(0, 0, 460, 50, 0, 0.5f);
             var crown = Ui.Picture(brand.transform, "Crown", Theme.Art("Ui/crown"));
             crown.rectTransform.At(-18, 0, 22, 30, 0, 0.5f);
-            var sec = Ui.Label(bar, "Section", Ui.Spaced(section.ToUpperInvariant(), 1), Theme.Display, 15, Muted, TextAnchor.MiddleCenter);
-            sec.rectTransform.At(0, 0, 600, 30);
+            var sec = Ui.Label(bar, "Section", Ui.Spaced(section.ToUpperInvariant(), 1), Theme.Display, barTitle == null ? 15 : 13, barTitle == null ? Muted : Gold, TextAnchor.MiddleCenter);
+            sec.rectTransform.At(0, barTitle == null ? 0 : 15, 600, 24);
+            if (barTitle != null)
+            {
+                // section kicker over the window's title, centred in the app bar
+                var bt = Ui.Label(bar, "SectionTitle", Ui.Spaced(barTitle.ToUpperInvariant(), 1), Theme.Display, 26, Ivory, TextAnchor.MiddleCenter);
+                bt.rectTransform.At(0, -13, 700, 34);
+            }
             if (home != null)
             {
                 var back = Link(bar, "Home", "‹   M A I N   M E N U", 15, Muted, home, false);

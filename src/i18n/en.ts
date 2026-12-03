@@ -13,6 +13,7 @@ export const en: Record<string, string> = {
   'pw.currentRank': 'Current rank',
   'pw.level': 'Level',
   'pw.toNextShort': '{n} XP to next level',
+  'pw.toNextXp': 'XP to next level',
   'pw.studio': 'Appearance studio',
   'pw.chooseLegacy': 'Choose your legacy',
   'pw.sameRules': 'Different civilizations. The same rules.',

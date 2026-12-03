@@ -1,4 +1,4 @@
-// Player Profile window (PROFILE / APPEARANCE) and Settings, in the shared window design (Window.cs).
+// Player Profile window (PROFILE / APPEARANCE / YOUR ARMY) and Settings, in the shared window design (Window.cs).
 // Changes are made on a draft and stored with Save Changes; a civilization's own boards and halls are
 // only offered while playing it, then the shared ones (same rule as the web game).
 using System.Linq;
@@ -10,7 +10,7 @@ namespace ChessCiv.App
 {
     public class ProfileScreen : ScreenBase
     {
-        enum Mode { Profile, Appearance }
+        enum Mode { Profile, Appearance, Army }
         Mode mode = Mode.Profile;
         /// <summary>Set before showing the profile to open it on APPEARANCE (the menu's "Change").</summary>
         public static bool OpenOnAppearance;
@@ -33,18 +33,20 @@ namespace ChessCiv.App
         void Paint()
         {
             Ui.Clear(root);
-            var f = Win.Build(root, "Player space", "Your identity. Your legacy.", "Player Profile", Close);
-            Win.Toggle(f.Aside, new[] { "Profile", "Appearance" }, (int)mode, i => { mode = (Mode)i; Paint(); }, 210);
+            var f = Win.Build(root, "Your identity. Your legacy.", "", "", Close, barTitle: "Player Profile");
+            Head(f.Head);
+            Win.Toggle(f.Aside, new[] { "Profile", "Appearance", "Your army" }, (int)mode, i => { mode = (Mode)i; Paint(); }, 196);
 
             Identity(f.Body);
             var main = Ui.Rect("Main", f.Body);
             main.Place(Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), new Vector2(IdW / 2, 0), new Vector2(-IdW, 0));
-            if (mode == Mode.Appearance) Appearance(main); else ProfileMode(main);
+            if (mode == Mode.Appearance) Appearance(main); else if (mode == Mode.Army) Army(main); else ProfileMode(main);
 
             // foot: status + actions
             if (error.Length > 0) Win.Status(f, error, "Fix the name to save your changes.", Theme.Danger);
             else if (Dirty) Win.Status(f, "Unsaved changes", "Save to keep them, or cancel to discard them.", Win.GoldHi);
             else if (mode == Mode.Appearance) Win.Status(f, "Your appearance is up to date", "Preview only. Your game progress stays unchanged.");
+            else if (mode == Mode.Army) Win.Status(f, "Your army", "Every civilization plays by the same rules.");
             else Win.Status(f, "Your profile is up to date", "Statistics and history are recorded after every match.");
             var acts = Win.Actions(f, ("Cancel", false, Close), ("Save changes", true, Save));
             acts[1].interactable = Dirty;
@@ -64,21 +66,26 @@ namespace ChessCiv.App
             var rule = Ui.Image(col, "Rule", Win.Line);
             rule.rectTransform.Place(new Vector2(1, 0), new Vector2(1, 1), new Vector2(1, 0.5f), Vector2.zero, new Vector2(1.5f, 0));
 
-            var banner = Ui.Picture(col, "Banner", Theme.Banner(draft.Civ));
-            banner.rectTransform.At(0, -18, 78, 124, 0.5f, 1);
             var fr = draft.Frame;
             var frame = Ui.Image(col, "AvatarFrame", Color.white, Theme.Gradient(true, 8, Theme.Hex(fr.Hi), Theme.Hex(fr.Lo), Theme.Hex(fr.Hi)));
-            frame.rectTransform.At(0, -152, 180, 180, 0.5f, 1);
+            frame.rectTransform.At(0, -34, 180, 180, 0.5f, 1);
             var av = Ui.Image(frame.transform, "Avatar", Color.white, Theme.Avatar(draft.Civ, draft.avatar));
             av.preserveAspect = false;
             av.rectTransform.Fill(5, 5, 5, 5);
-            Win.Caption(col, "PlayerLabel", "Player", 0, -344, IdW, TextAnchor.MiddleCenter);
-            var nm = Ui.Label(col, "Name", Profile.CleanName(draft.username) is var n && n.Length > 0 ? n : "—", Theme.Name, 36, Win.Ivory, TextAnchor.MiddleCenter, FontStyle.Bold);
-            nm.rectTransform.At(0, -370, IdW - 30, 46, 0, 1);
+            // the username is edited right under the avatar
+            Win.Caption(col, "PlayerLabel", "Player", 0, -230, IdW, TextAnchor.MiddleCenter);
+            var input = Win.Field(col, "NameField", draft.username, "Commander name");
+            input.GetComponent<RectTransform>().At(0, -254, 290, 56, 0.5f, 1);
+            input.textComponent.alignment = TextAnchor.MiddleCenter;
+            if (input.placeholder is Text ph) ph.alignment = TextAnchor.MiddleCenter;
+            input.onValueChanged.AddListener(v => { draft.username = v; });
+            input.onEndEdit.AddListener(v => { draft.username = v; error = ""; Paint(); });
+            var hint = Ui.Label(col, "Hint", "2–18 characters", Theme.Name, 15, error.Length > 0 ? Theme.Danger : Win.Muted, TextAnchor.MiddleCenter);
+            hint.rectTransform.At(0, -314, IdW, 22, 0, 1);
 
             // rank card
             var card = Ui.Image(col, "Rank", Theme.Hex("#120d0a", 0.55f));
-            card.rectTransform.At(0, -432, 290, 176, 0.5f, 1);
+            card.rectTransform.At(0, -356, 290, 176, 0.5f, 1);
             var co = card.gameObject.AddComponent<Outline>();
             co.effectColor = Win.LineSoft; co.effectDistance = new Vector2(1, -1);
             var title = draft.Title;
@@ -96,26 +103,65 @@ namespace ChessCiv.App
             bar.rectTransform.At(0, -128, 246, 6, 0.5f, 1);
             var fill = Ui.Image(bar.transform, "Fill", Win.GoldHi, Theme.Rounded).rectTransform;
             fill.Place(Vector2.zero, new Vector2(Mathf.Clamp01((draft.xp - start) / (float)Mathf.Max(1, end - start)), 1), new Vector2(0, 0.5f), Vector2.zero, Vector2.zero);
-            var next = Ui.Label(card.transform, "Next", $"{end - draft.xp} XP to next level", Theme.Name, 15, Win.Muted, TextAnchor.MiddleLeft);
-            next.rectTransform.At(22, -152, 160, 22, 0, 1);
+            // the number has its own fixed box (right-aligned, display figures) so the text never shifts
+            var nextN = Ui.Label(card.transform, "NextXp", (end - draft.xp).ToString(), Theme.Display, 16, Win.GoldHi, TextAnchor.MiddleRight);
+            nextN.rectTransform.At(22, -152, 40, 22, 0, 1);
+            var next = Ui.Label(card.transform, "Next", "XP to next level", Theme.Name, 15, Win.Muted, TextAnchor.MiddleLeft);
+            next.rectTransform.At(68, -152, 130, 22, 0, 1);
             var lv2 = Ui.Label(card.transform, "NextLevel", Ui.Spaced($"LEVEL {Two(draft.Level + 1)}", 1), Theme.BodyBold, 12, Win.Muted, TextAnchor.MiddleRight);
             lv2.rectTransform.At(-22, -152, 120, 22, 1, 1);
 
-            Win.Caption(col, "CivLabel", "Active civilization", 0, -626, IdW, TextAnchor.MiddleCenter);
+        }
+
+        /// <summary>Window head: the civilization's banner, "Active civilization", its name and tag.</summary>
+        void Head(RectTransform head)
+        {
             var def = Catalog.Get(draft.Civ);
-            var cv = Ui.Label(col, "Civ", Ui.Spaced(def.Name.ToUpperInvariant(), 1), Theme.Display, 24, Win.Ivory, TextAnchor.MiddleCenter);
-            cv.rectTransform.At(0, -646, IdW - 20, 30, 0, 1);
-            var ct = Ui.Label(col, "CivTag", "◇  " + def.Tag, Theme.Name, 18, Win.GoldHi, TextAnchor.MiddleCenter);
-            ct.rectTransform.At(0, -674, IdW - 20, 22, 0, 1);
+            var banner = Ui.Picture(head, "Banner", Theme.Banner(draft.Civ));
+            banner.rectTransform.At(52, -2, 64, 104, 0, 0.5f);
+            var k = Ui.Label(head, "CivKicker", Ui.Spaced("ACTIVE CIVILIZATION", 1), Theme.BodyBold, 15, Win.Gold, TextAnchor.MiddleLeft);
+            k.rectTransform.At(140, 36, 520, 22, 0, 0.5f);
+            var nm = Ui.Label(head, "CivName", Ui.Spaced(def.Name.ToUpperInvariant(), 1), Theme.Display, 44, Win.Ivory, TextAnchor.MiddleLeft);
+            nm.rectTransform.At(138, 2, 640, 54, 0, 0.5f);
+            var sh = nm.gameObject.AddComponent<Shadow>();
+            sh.effectColor = new Color(0, 0, 0, 0.5f); sh.effectDistance = new Vector2(0, -2);
+            var tg = Ui.Label(head, "CivTag", "◇  " + def.Tag, Theme.Name, 19, Win.GoldHi, TextAnchor.MiddleLeft);
+            tg.rectTransform.At(140, -36, 520, 24, 0, 0.5f);
+        }
+
+        // ───────────────────────── your army ─────────────────────────
+
+        void Army(RectTransform main)
+        {
+            var def = Catalog.Get(draft.Civ);
+            float y = Win.SectionHead(main, def.Name, "Your army", def.Tag, -22);
+            float cw = (1340 - 88 - 5 * 14) / 6f, ch = 470;
+            PieceType[] order = { PieceType.King, PieceType.Queen, PieceType.Bishop, PieceType.Knight, PieceType.Rook, PieceType.Pawn };
+            for (int i = 0; i < order.Length; i++)
+            {
+                int role = Catalog.RoleIndex(order[i]);
+                var card = Ui.Image(main, "Piece" + Catalog.RoleNames[role], Theme.Hex("#120d0a", 0.45f));
+                card.rectTransform.At(44 + i * (cw + 14), y, cw, ch, 0, 1);
+                var o = card.gameObject.AddComponent<Outline>();
+                o.effectColor = Win.LineSoft; o.effectDistance = new Vector2(1, -1);
+                var glow = Ui.Image(card.transform, "Glow", Color.white, Theme.Gradient(true, 0, new Color(0, 0, 0, 0), Theme.Hex(def.Primary, 0.35f)));
+                glow.rectTransform.Fill();
+                var pic = Ui.Picture(card.transform, "Art", Theme.Piece(draft.Civ, Side.White, order[i]));
+                pic.rectTransform.At(0, -24, cw - 24, 330, 0.5f, 1);
+                var r = Ui.Label(card.transform, "Role", Ui.Spaced(Catalog.RoleTitles[role].ToUpperInvariant(), 1), Theme.BodyBold, 13, Win.Gold, TextAnchor.MiddleCenter);
+                r.rectTransform.At(0, -372, cw - 16, 20, 0.5f, 1);
+                var n = Ui.Label(card.transform, "Name", def.Characters[role], Theme.Display, 20, Win.Ivory, TextAnchor.MiddleCenter);
+                n.rectTransform.At(0, -398, cw - 16, 50, 0.5f, 1);
+            }
         }
 
         // ───────────────────────── appearance studio ─────────────────────────
 
         void Appearance(RectTransform main)
         {
-            float y = Win.SectionHead(main, "Appearance studio", "Choose your legacy", "Different civilizations. The same rules.", -22);
+            float y = -16;
             var civs = Win.Well(main, "Civilizations");
-            civs.rectTransform.Place(new Vector2(0, 1), new Vector2(1, 1), new Vector2(0.5f, 1), new Vector2(0, y + 4), new Vector2(-88, 92));
+            civs.rectTransform.Place(new Vector2(0, 1), new Vector2(1, 1), new Vector2(0.5f, 1), new Vector2(0, y), new Vector2(-88, 84));
             float pw = (1340 - 88 - 16 - 30) / 4f;
             for (int i = 0; i < 4; i++)
             {
@@ -123,7 +169,7 @@ namespace ChessCiv.App
                 var id = c.Id;
                 bool sel = id == draft.Civ;
                 var p = Win.Plate(civs.transform, "Civ" + c.Key, "", sel, () => SetCiv(id));
-                p.GetComponent<RectTransform>().At(8 + i * (pw + 10), 0, pw, 76, 0, 0.5f);
+                p.GetComponent<RectTransform>().At(8 + i * (pw + 10), 0, pw, 68, 0, 0.5f);
                 var flag = Ui.Picture(p.transform, "Flag", Theme.Banner(id));
                 flag.rectTransform.At(30, 0, 38, 60, 0, 0.5f);
                 var nm = Ui.Label(p.transform, "Name", Ui.Spaced(c.Name.ToUpperInvariant(), 1), Theme.Display, 22, sel ? Win.Ink : Win.Ivory, TextAnchor.LowerLeft);
@@ -145,11 +191,11 @@ namespace ChessCiv.App
                 }
             }
 
-            float top = y - 110;
+            float top = y - 98;
             // live preview: the hall behind the real board with the civilization's pieces
-            const float stageW = 740;
+            const float stageW = 740, stageH = 380;
             var stage = Ui.Image(main, "Stage", Color.black, null, true);
-            stage.rectTransform.Place(new Vector2(0, 1), new Vector2(0, 1), new Vector2(0, 1), new Vector2(44, top), new Vector2(stageW, 460));
+            stage.rectTransform.Place(new Vector2(0, 1), new Vector2(0, 1), new Vector2(0, 1), new Vector2(44, top), new Vector2(stageW, stageH));
             stage.gameObject.AddComponent<RectMask2D>();
             var so = stage.gameObject.AddComponent<Outline>();
             so.effectColor = Theme.Hex("#55432f"); so.effectDistance = new Vector2(1.5f, -1.5f);
@@ -161,8 +207,8 @@ namespace ChessCiv.App
             var hn = Ui.Label(stage.transform, "HallName", Ui.Spaced(Catalog.Hall(draft.hallId).Name.ToUpperInvariant(), 1), Theme.Display, 24, Win.Ivory, TextAnchor.MiddleLeft);
             hn.rectTransform.At(22, -48, stageW - 40, 32, 0, 1);
             var holder = Ui.Rect("BoardHolder", stage.transform);
-            holder.At(0, -14, 330, 330);
-            var view = BoardView.Create(holder, 330, draft.boardId, draft.Civ, draft.Civ, Side.White);
+            holder.At(0, -4, 270, 270);
+            var view = BoardView.Create(holder, 270, draft.boardId, draft.Civ, draft.Civ, Side.White);
             view.SetPosition(new ChessBoard());
             view.SetInteractive(false);
             var def = Catalog.Get(draft.Civ);
@@ -174,7 +220,7 @@ namespace ChessCiv.App
             // pickers
             float px = 44 + stageW + 30, pwid = 1340 - px - 44;
             var pick = Ui.Rect("Pickers", main);
-            pick.Place(new Vector2(0, 1), new Vector2(0, 1), new Vector2(0, 1), new Vector2(px, top), new Vector2(pwid, 460));
+            pick.Place(new Vector2(0, 1), new Vector2(0, 1), new Vector2(0, 1), new Vector2(px, top), new Vector2(pwid, stageH));
 
             // avatars: the civilization's 4 photos and its emblem
             PickTitle(pick, "Avatar", 0, draft.avatar > 0 ? $"{Two(draft.avatar)} — 04" : "— — 04", pwid);
@@ -201,39 +247,48 @@ namespace ChessCiv.App
             var boards = Catalog.BoardsFor(draft.Civ).ToList();
             PickTitle(pick, "Board", -114, "", pwid);
             int rows = (boards.Count + 1) / 2;
+            // the board list ends exactly where the preview ends
+            float wellH = stageH - 144, rowH = Mathf.Min(54, (wellH - 14 - (rows - 1) * 4) / rows);
             var well = Win.Well(pick, "Boards");
-            well.rectTransform.At(0, -144, pwid, rows * 58 + 14, 0, 1);
+            well.rectTransform.At(0, -144, pwid, wellH, 0, 1);
             float bw = (pwid - 24) / 2f;
             for (int i = 0; i < boards.Count; i++)
             {
                 var bd = boards[i];
                 bool sel = bd.Id == draft.boardId;
                 var p = Win.Plate(well.transform, "Board" + bd.Id, "", sel, () => { draft.boardId = bd.Id; Paint(); });
-                p.GetComponent<RectTransform>().At(8 + (i % 2) * (bw + 8), -7 - (i / 2) * 58, bw, 54, 0, 1);
+                p.GetComponent<RectTransform>().At(8 + (i % 2) * (bw + 8), -7 - (i / 2) * (rowH + 4), bw, rowH, 0, 1);
                 var sw = Ui.Image(p.transform, "Swatch", Color.white, Theme.BoardThumb(bd.Id));
                 sw.rectTransform.At(26, 0, 30, 30, 0, 0.5f);
                 var nm = Ui.Label(p.transform, "Name", bd.Name.ToUpperInvariant() + (bd.Civ == null ? "  ·  SHARED" : ""), Theme.BodyBold, 14, sel ? Win.Ink : Theme.Hex("#e8dfcf"), TextAnchor.MiddleLeft);
                 nm.rectTransform.Fill(52, 0, 12, 0);
             }
 
-            // halls: own halls first, then the shared ones
-            var halls = Catalog.HallsFor(draft.Civ).ToList();
-            float hy = -144 - (rows * 58 + 14) - 18;
-            PickTitle(pick, "Hall", hy, "Own, then shared", pwid);
-            float hw = (pwid - 24) / 4f, hh = hw * 0.58f;
-            for (int i = 0; i < halls.Count; i++)
+            // halls under the preview: one row of the civilization's own halls, one row of the shared ones
+            var all = Catalog.HallsFor(draft.Civ).ToList();
+            var groups = new[] { ("Hall", all.Where(h => h.Civ != null).ToList()), ("Shared", all.Where(h => h.Civ == null).ToList()) };
+            int cols = Mathf.Max(1, groups.Max(g => g.Item2.Count));
+            const float labelW = 92, hh = 78, gap = 8;
+            float avail = 1340 - 88 - labelW, hw = Mathf.Min(hh * 16f / 9f, (avail - (cols - 1) * gap) / cols);
+            float hy = top - stageH - 16;
+            for (int g = 0; g < groups.Length; g++)
             {
-                var hd = halls[i];
-                bool sel = hd.Id == draft.hallId;
-                var card = Ui.Image(pick, "Hall" + hd.Id, sel ? Win.GoldHi : Theme.Hex("#55432f"), null, true);
-                card.rectTransform.At((i % 4) * (hw + 8), hy - 30 - (i / 4) * (hh + 8), hw, hh, 0, 1);
-                var inner = Ui.Rect("Clip", card.transform).Fill(sel ? 3 : 1, sel ? 3 : 1, sel ? 3 : 1, sel ? 3 : 1);
-                inner.gameObject.AddComponent<RectMask2D>();
-                Ui.Cover(inner, "Img", Theme.Hall(hd.Id, true), Color.white);
-                var b = card.gameObject.AddComponent<Button>();
-                b.targetGraphic = card;
-                b.onClick.AddListener(() => { Sfx.Play(SoundName.Select); draft.hallId = hd.Id; Paint(); });
-                if (sel) Win.Check(card.transform, -4, -4, 20);
+                float ry = hy - g * (hh + 10);
+                var cap = Win.Caption(main, "HallRow" + groups[g].Item1, groups[g].Item1, 44, ry - hh / 2 + 11, labelW - 8);
+                for (int i = 0; i < groups[g].Item2.Count; i++)
+                {
+                    var hd = groups[g].Item2[i];
+                    bool sel = hd.Id == draft.hallId;
+                    var card = Ui.Image(main, "Hall" + hd.Id, sel ? Win.GoldHi : Theme.Hex("#55432f"), null, true);
+                    card.rectTransform.At(44 + labelW + i * (hw + gap), ry, hw, hh, 0, 1);
+                    var inner = Ui.Rect("Clip", card.transform).Fill(sel ? 3 : 1, sel ? 3 : 1, sel ? 3 : 1, sel ? 3 : 1);
+                    inner.gameObject.AddComponent<RectMask2D>();
+                    Ui.Cover(inner, "Img", Theme.Hall(hd.Id, true), Color.white);
+                    var b = card.gameObject.AddComponent<Button>();
+                    b.targetGraphic = card;
+                    b.onClick.AddListener(() => { Sfx.Play(SoundName.Select); draft.hallId = hd.Id; Paint(); });
+                    if (sel) Win.Check(card.transform, -4, -4, 20);
+                }
             }
         }
 
@@ -295,24 +350,17 @@ namespace ChessCiv.App
         void ProfileMode(RectTransform main)
         {
             float y = Win.SectionHead(main, "Commander's record", "Your profile", "Progress is saved after every match.", -22);
-            const float colW = 420, titleW = 400, cardH = 452;
+            const float colW = 420, titleW = 400, cardH = 452;   // both cards: caption at the top, rows below
             // left: name + profile frames (each with a preview of the avatar in that frame)
             var card = Ui.Image(main, "IdentityCard", Theme.Hex("#120d0a", 0.4f));
             card.rectTransform.At(44, y, colW, cardH, 0, 1);
             var co = card.gameObject.AddComponent<Outline>();
             co.effectColor = Win.LineSoft; co.effectDistance = new Vector2(1, -1);
-            Win.Caption(card.transform, "NameLabel", "Username", 24, -24, 300);
-            var input = Win.Field(card.transform, "NameField", draft.username, "Commander name");
-            input.GetComponent<RectTransform>().At(24, -54, colW - 48, 60, 0, 1);
-            input.onValueChanged.AddListener(v => { draft.username = v; });
-            input.onEndEdit.AddListener(v => { draft.username = v; error = ""; Paint(); });
-            var hint = Ui.Label(card.transform, "Hint", "2–18 characters", Theme.Name, 15, Win.Muted, TextAnchor.MiddleLeft);
-            hint.rectTransform.At(24, -120, 300, 22, 0, 1);
-            Win.Caption(card.transform, "FramesLabel", "Profile frame", 24, -160, 300);
+            Win.Caption(card.transform, "FramesLabel", "Profile frame", 24, -24, 300);
             for (int i = 0; i < Catalog.Frames.Length; i++)
             {
                 var fd = Catalog.Frames[i];
-                var row = OptionRow(card.transform, "Frame" + fd.Id, fd.Name, fd.UnlockLevel, draft.frameId == fd.Id, 24, -188 - i * 64, colW - 48, () => { draft.frameId = fd.Id; Paint(); });
+                var row = OptionRow(card.transform, "Frame" + fd.Id, fd.Name, fd.UnlockLevel, draft.frameId == fd.Id, 24, -52 - i * 64, colW - 48, () => { draft.frameId = fd.Id; Paint(); });
                 var ring = Ui.Image(row, "Ring", Color.white, Theme.Circle);
                 ring.sprite = Theme.Circle;
                 ring.color = Theme.Hex(fd.Hi);
@@ -381,8 +429,9 @@ namespace ChessCiv.App
         void Save()
         {
             var nm = Profile.CleanName(draft.username);
-            if (nm.Length < 2) { error = "Your name needs 2–18 characters."; mode = Mode.Profile; Paint(); return; }
+            if (nm.Length < 2) { error = "Your name needs 2–18 characters."; Paint(); return; }
             draft.username = nm;
+            draft.Normalize();
             error = "";
             JsonUtility.FromJsonOverwrite(JsonUtility.ToJson(draft), Store.Profile);
             Store.SaveProfile();

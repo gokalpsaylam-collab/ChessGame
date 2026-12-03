@@ -13,6 +13,7 @@ export const tr: Record<string, string> = {
   'pw.currentRank': 'Mevcut rütbe',
   'pw.level': 'Seviye',
   'pw.toNextShort': 'Sonraki seviyeye {n} XP',
+  'pw.toNextXp': 'XP sonraki seviyeye',
   'pw.studio': 'Görünüm stüdyosu',
   'pw.chooseLegacy': 'Mirasını seç',
   'pw.sameRules': 'Farklı medeniyetler. Aynı kurallar.',

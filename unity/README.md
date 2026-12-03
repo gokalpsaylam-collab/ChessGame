@@ -53,10 +53,13 @@ XP and profile rules.
 - Battle cries are shown as captions only (Unity has no built-in text-to-speech).
 - No music track, no ambient hall animation, no keyboard play on the board yet.
 - Every menu uses the same window design as the web game (`App/Window.cs`: app bar, framed
-  window, stone/gold plates, foot bar). The Player Profile window has the PROFILE / APPEARANCE
-  toggle; the Appearance studio shows a live preview (hall + board + pieces) and offers the
-  civilization's own avatars, boards and halls first, then the shared ones. PROFILE lists the
-  profile frames (with a preview) under the username and the six ranks (Recruit, Novice,
-  Tactician, Sentinel, Regent, Sovereign) with their insignia; locked ones show a lock and level.
-  The web game's piece showcase is not ported yet.
+  window, stone/gold plates, foot bar). The Player Profile window shows the active civilization's
+  banner, name and tag in its head and has the PROFILE / APPEARANCE / YOUR ARMY toggle; the
+  username is edited under the avatar. APPEARANCE shows a live preview (hall + board + pieces)
+  with the avatars and boards beside it and the halls in two rows (own, shared) under it. PROFILE
+  lists the profile frames (with a preview) and the six ranks (Recruit, Novice, Tactician,
+  Sentinel, Regent, Sovereign) with their insignia; locked ones show a lock and level. YOUR ARMY
+  shows the civilization's six pieces (the web game's animated showcase is not ported yet).
+- Rank progress (XP, level, title, frame) is kept separately for each civilization: a level 20
+  Roman starts Japan at level 1. Old saves give their XP to the civilization they were playing.
 - Text uses Unity's built-in UI Text with the game's fonts (no TextMeshPro setup step needed).

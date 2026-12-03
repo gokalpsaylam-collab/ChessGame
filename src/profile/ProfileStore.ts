@@ -33,6 +33,13 @@ export interface ProfileStats {
   checkmates: number;
 }
 
+/** Rank progress of one civilization: every civilization levels up on its own. */
+export interface CivRank {
+  xp: number;
+  titleId: string;
+  frameId: string;
+}
+
 export interface Profile {
   version: 1;
   username: string;
@@ -41,9 +48,14 @@ export interface Profile {
   pieceSetId: string;
   boardId: string;
   backgroundId: string;
+  /** Frame, title and XP of the active civilization (a view of `ranks[civ]`; XP is read-only). */
   frameId: string;
   titleId: string;
   xp: number;
+  /** Per-civilization rank progress – the source of truth for XP. */
+  ranks: Record<CivilizationId, CivRank>;
+  /** Civilization the top-level frame/title belong to (detects a civilization switch). */
+  rankCiv: CivilizationId;
   stats: ProfileStats;
   history: MatchRecord[];
   createdAt: string;
@@ -61,6 +73,16 @@ const HISTORY_LIMIT = 50;
 const CIVS: CivilizationId[] = ['turkish', 'japanese', 'egyptian', 'roman'];
 export const USERNAME_MAX = 18;
 
+const freshRank = (): CivRank => ({ xp: 0, titleId: TITLES[0].id, frameId: FRAMES[0].id });
+function emptyRanks(): Record<CivilizationId, CivRank> {
+  return { turkish: freshRank(), japanese: freshRank(), egyptian: freshRank(), roman: freshRank() };
+}
+
+/** Rank progress of a civilization (defaults to the profile's active one). */
+export function civRank(p: Pick<Profile, 'ranks' | 'civ'>, civ: CivilizationId = p.civ): CivRank {
+  return p.ranks?.[civ] ?? freshRank();
+}
+
 export function defaultProfile(): Profile {
   return {
     version: 1,
@@ -73,6 +95,8 @@ export function defaultProfile(): Profile {
     frameId: FRAMES[0].id,
     titleId: TITLES[0].id,
     xp: 0,
+    ranks: emptyRanks(),
+    rankCiv: 'turkish',
     stats: { matches: 0, victories: 0, defeats: 0, draws: 0, checkmates: 0 },
     history: [],
     createdAt: new Date().toISOString(),
@@ -100,13 +124,42 @@ export function normalize(p: Profile): Profile {
   // A civilization's own hall is only available while playing that civilization.
   if (!findById(BACKGROUNDS, out.backgroundId)) out.backgroundId = BACKGROUNDS[0].id;
   else out.backgroundId = backgroundForCiv(out.civ, out.backgroundId).backgroundId;
-  out.xp = Math.max(0, Math.floor(Number(out.xp) || 0));
-  const level = levelFromXp(out.xp);
-  const frame = findById(FRAMES, out.frameId);
-  if (!frame || frame.unlockLevel > level) out.frameId = FRAMES[0].id;
-  if (out.titleId in LEGACY_TITLES) out.titleId = LEGACY_TITLES[out.titleId];
-  const title = findById(TITLES, out.titleId);
-  if (!title || title.unlockLevel > level) out.titleId = TITLES[0].id;
+  // Per-civilization ranks. Older saves had one XP pool: it goes to the civilization played then.
+  const hadRanks = !!p.ranks && typeof p.ranks === 'object';
+  const ranks = emptyRanks();
+  for (const c of CIVS) {
+    const r = (hadRanks ? (p.ranks as Partial<Record<CivilizationId, Partial<CivRank>>>)[c] : undefined) ?? {};
+    ranks[c] = { xp: Math.max(0, Math.floor(Number(r.xp) || 0)), titleId: r.titleId ?? TITLES[0].id, frameId: r.frameId ?? FRAMES[0].id };
+  }
+  if (!hadRanks) {
+    ranks[out.civ] = { xp: Math.max(0, Math.floor(Number(p.xp) || 0)), titleId: out.titleId, frameId: out.frameId };
+    out.rankCiv = out.civ;
+  }
+  if (!CIVS.includes(out.rankCiv)) out.rankCiv = out.civ;
+  if (out.rankCiv !== out.civ) {
+    // civilization switched: keep the old one's choices, load the new one's
+    ranks[out.rankCiv] = { ...ranks[out.rankCiv], titleId: out.titleId, frameId: out.frameId };
+    out.titleId = ranks[out.civ].titleId;
+    out.frameId = ranks[out.civ].frameId;
+    out.rankCiv = out.civ;
+  }
+  for (const c of CIVS) {
+    const r = ranks[c];
+    const lvl = levelFromXp(r.xp);
+    const choose = c === out.civ;
+    let titleId = choose ? out.titleId : r.titleId;
+    let frameId = choose ? out.frameId : r.frameId;
+    if (titleId in LEGACY_TITLES) titleId = LEGACY_TITLES[titleId];
+    const title = findById(TITLES, titleId);
+    if (!title || title.unlockLevel > lvl) titleId = TITLES[0].id;
+    const frame = findById(FRAMES, frameId);
+    if (!frame || frame.unlockLevel > lvl) frameId = FRAMES[0].id;
+    ranks[c] = { xp: r.xp, titleId, frameId };
+  }
+  out.ranks = ranks;
+  out.xp = ranks[out.civ].xp;
+  out.titleId = ranks[out.civ].titleId;
+  out.frameId = ranks[out.civ].frameId;
   out.history = Array.isArray(out.history) ? out.history.slice(0, HISTORY_LIMIT) : [];
   return out;
 }
@@ -139,7 +192,9 @@ export class ProfileStore {
   /** Commits a draft. Returns the normalized, saved profile. */
   save(draft: Profile): Profile {
     // Stats/XP/history are owned by recordMatch – a draft can't rewrite them.
-    const merged = normalize({ ...draft, xp: this.saved.xp, stats: this.saved.stats, history: this.saved.history, createdAt: this.saved.createdAt });
+    const ranks = structuredClone(draft.ranks ?? this.saved.ranks);
+    for (const c of CIVS) if (ranks[c]) ranks[c].xp = this.saved.ranks[c].xp;
+    const merged = normalize({ ...draft, ranks, stats: this.saved.stats, history: this.saved.history, createdAt: this.saved.createdAt });
     this.saved = merged;
     this.persist();
     return merged;
@@ -159,7 +214,9 @@ export class ProfileStore {
 
   /** Records one completed match and awards XP. */
   recordMatch(m: Omit<MatchRecord, 'xp' | 'at'>): MatchSummary {
-    const levelBefore = levelFromXp(this.saved.xp);
+    // XP goes to the civilization that was played; each civilization ranks up on its own
+    const before = civRank(this.saved, m.civ).xp;
+    const levelBefore = levelFromXp(before);
     const xp = matchXp(m.outcome, m.difficulty, m.reason === 'checkmate');
     const s = this.saved.stats;
     const stats: ProfileStats = {
@@ -170,9 +227,11 @@ export class ProfileStore {
       checkmates: s.checkmates + (m.outcome === 'victory' && m.reason === 'checkmate' ? 1 : 0),
     };
     const record: MatchRecord = { ...m, xp, at: new Date().toISOString() };
-    this.saved = { ...this.saved, xp: this.saved.xp + xp, stats, history: [record, ...this.saved.history].slice(0, HISTORY_LIMIT) };
+    const ranks = structuredClone(this.saved.ranks);
+    ranks[m.civ] = { ...civRank(this.saved, m.civ), xp: before + xp };
+    this.saved = normalize({ ...this.saved, ranks, stats, history: [record, ...this.saved.history].slice(0, HISTORY_LIMIT) });
     this.persist();
-    return { xp, levelBefore, levelAfter: levelFromXp(this.saved.xp) };
+    return { xp, levelBefore, levelAfter: levelFromXp(before + xp) };
   }
 
   onChange(l: Listener): () => void {

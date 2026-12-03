@@ -21,10 +21,14 @@ export function installUiArt(): void {
   s.setProperty('--ui-panel', url('panel-tile.webp'));
 }
 
-export function appBar(section: string): string {
+/** App bar: brand · section (or a kicker + title pair) · main-menu link. */
+export function appBar(section: string, title = ''): string {
+  const mid = title
+    ? `<span class="w-section w-section-title"><small>${esc(section)}</small><b>${esc(title)}</b></span>`
+    : `<span class="w-section">${esc(section)}</span>`;
   return `<header class="w-appbar">
       <button class="w-brand" data-act="close" aria-label="${esc(t('menu.title'))}">${icon('crown')}<span>Chess Civilizations</span></button>
-      <span class="w-section">${esc(section)}</span>
+      ${mid}
       <button class="w-home" data-act="close">${icon('back')}<span>${esc(t('menu.title'))}</span></button>
     </header>`;
 }

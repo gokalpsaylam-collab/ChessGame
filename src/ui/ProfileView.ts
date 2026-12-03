@@ -17,12 +17,12 @@ import { rankInsignia } from './ranks';
 import { TITLES, FRAMES, AVATARS, BACKGROUNDS, BOARDS, PIECE_SETS, findById, avatarsFor, backgroundsFor, boardsFor, backgroundForCiv, boardForCiv } from '../profile/catalog';
 import { levelProgress } from '../profile/progression';
 import { h, esc, icon, hangingBanner, bannerImg, identity, civStyle } from './kit';
-import { appBar, windowHead, toggle, plate, footBar, sectionHead } from './window';
+import { appBar, toggle, plate, footBar, sectionHead } from './window';
 import { avatarForCiv } from './civPicker';
 import { CivShowcase, type ShowcaseState } from './civShowcase';
 import { MatchPreview } from './preview';
 
-export type ProfileTab = 'profile' | 'appearance';
+export type ProfileTab = 'profile' | 'appearance' | 'army';
 
 export interface ProfileViewDeps {
   confirm(message: string): Promise<boolean>;
@@ -51,7 +51,7 @@ export class ProfileView {
   constructor(private deps: ProfileViewDeps, initial: ProfileTab = 'profile') {
     this.store = deps.store ?? profiles;
     this.draft = this.store.draft();
-    this.mode = initial === 'appearance' ? 'appearance' : 'profile';
+    this.mode = initial;
   }
 
   render(): HTMLElement {
@@ -65,7 +65,8 @@ export class ProfileView {
 
   isDirty(): boolean {
     const saved = this.store.get();
-    return EDITABLE.some((k) => (k === 'username' ? cleanUsername(this.draft.username) : this.draft[k]) !== saved[k]);
+    const choices = (p: Readonly<Profile>) => JSON.stringify(Object.entries(p.ranks).map(([c, r]) => [c, r.titleId, r.frameId]));
+    return EDITABLE.some((k) => (k === 'username' ? cleanUsername(this.draft.username) : this.draft[k]) !== saved[k]) || choices(this.draft) !== choices(saved);
   }
 
   /** Escape / main-menu link. */
@@ -78,9 +79,12 @@ export class ProfileView {
 
   private paint(): void {
     this.el.innerHTML = `
-      ${appBar(t('pw.section'))}
+      ${appBar(t('pw.kicker'), t('profile.title'))}
       <div class="w-window pf-window">
-        ${windowHead(t('pw.kicker'), t('profile.title'), toggle('mode', [{ value: 'profile', label: t('pw.profile') }, { value: 'appearance', label: t('pw.appearance') }], this.mode, t('profile.title')))}
+        <header class="w-head pf-head">
+          <div class="pf-head-civ" data-role="head-civ"></div>
+          ${toggle('mode', [{ value: 'profile', label: t('pw.profile') }, { value: 'appearance', label: t('pw.appearance') }, { value: 'army', label: t('pw.army') }], this.mode, t('profile.title'))}
+        </header>
         <div class="pf-body">
           <aside class="pf-id" data-role="identity"></aside>
           <div class="pf-main" data-role="main" data-mode="${this.mode}"></div>
@@ -88,33 +92,43 @@ export class ProfileView {
         <div data-role="foot"></div>
       </div>
       <p class="w-tagline">${esc(t('pw.tagline'))}</p>`;
+    this.paintHead();
     this.paintIdentity();
     this.paintMain();
     this.paintFoot();
   }
 
+  /** Window head, left: the active civilization's banner, name and motto. */
+  private paintHead(): void {
+    const d = this.draft;
+    const civ = civilizations.get(d.civ);
+    const civIndex = civilizations.all().findIndex((c) => c.id === d.civ);
+    this.el.querySelector<HTMLElement>('[data-role="head-civ"]')!.innerHTML = `
+      <div class="pf-banner">${hangingBanner(d.civ, civIndex)}</div>
+      <div class="pf-head-text">
+        <span class="w-kicker">${esc(t('menu.activeCiv'))}</span>
+        <h2 class="w-title">${esc(t(civ.nameKey))}</h2>
+        <span class="pf-head-tag">${esc(t(`${civ.nameKey}.tag`))}</span>
+      </div>`;
+  }
+
   private paintIdentity(): void {
     const box = this.el.querySelector<HTMLElement>('[data-role="identity"]')!;
     const d = this.draft;
-    const civ = civilizations.get(d.civ);
     const lp = levelProgress(d.xp);
     const title = findById(TITLES, d.titleId) ?? TITLES[0];
-    const civIndex = civilizations.all().findIndex((c) => c.id === d.civ);
     const two = (n: number) => String(n).padStart(2, '0');
     box.innerHTML = `
-      <div class="pf-banner">${hangingBanner(d.civ, civIndex)}</div>
       <div class="pf-avatar">${identity(d, 'xl')}</div>
-      <span class="w-label">${esc(t('pw.player'))}</span>
-      <div class="pf-name uname" data-role="name">${esc(cleanUsername(d.username) || '—')}</div>
+      <label class="pf-name-field"><span class="w-label">${esc(t('pw.player'))}</span>
+        <input id="profile-username" class="pf-name-input" type="text" maxlength="18" autocomplete="nickname" spellcheck="false" value="${esc(this.draft.username)}" aria-label="${esc(t('profile.username'))}" placeholder="${esc(t('profile.username'))}">
+        <small>${esc(t('profile.usernameHint'))}</small></label>
       <div class="pf-rank">
         <div class="pf-rank-head">${rankInsignia(title.id, 46)}<div><span class="w-label">${esc(t('pw.currentRank'))}</span><b>${esc(title.name)}</b></div></div>
         <div class="pf-rank-level"><span><small>${esc(t('pw.level'))}</small><b>${two(lp.level)}</b></span><span class="pf-rank-xp"><b>${lp.into}</b> / ${lp.needed} XP</span></div>
         <div class="pf-xp" role="progressbar" aria-label="XP" aria-valuemin="0" aria-valuemax="${lp.needed}" aria-valuenow="${lp.into}"><i style="width:${(lp.ratio * 100).toFixed(1)}%"></i></div>
-        <div class="pf-rank-foot"><span>${esc(t('pw.toNextShort', { n: lp.needed - lp.into }))}</span><span>${esc(t('pw.level'))} ${two(lp.level + 1)}</span></div>
-      </div>
-      <span class="w-label">${esc(t('menu.activeCiv'))}</span>
-      <div class="pf-civ-name">${esc(t(civ.nameKey))}</div>
-      <div class="pf-civ-tag">${esc(t(`${civ.nameKey}.tag`))}</div>`;
+        <div class="pf-rank-foot"><span class="pf-next"><b>${lp.needed - lp.into}</b> ${esc(t('pw.toNextXp'))}</span><span>${esc(t('pw.level'))} ${two(lp.level + 1)}</span></div>
+      </div>`;
   }
 
   private paintMain(): void {
@@ -124,10 +138,13 @@ export class ProfileView {
       box.innerHTML = this.appearanceHTML();
       box.querySelector('[data-role="preview-board"]')!.replaceChildren(this.preview.el);
       this.preview.update({ white: this.draft.civ, black: this.draft.civ, boardId: this.draft.boardId });
-    } else {
-      box.innerHTML = this.profileHTML();
+    } else if (this.mode === 'army') {
+      const civ = civilizations.get(this.draft.civ);
+      box.innerHTML = `${sectionHead(t(civ.nameKey), t('pw.army'), t(`${civ.nameKey}.tag`))}<div data-role="showcase"></div>`;
       const show = new CivShowcase(this.draft.civ, this.showcase, (st) => (this.showcase = st));
       box.querySelector('[data-role="showcase"]')!.replaceWith(show.el);
+    } else {
+      box.innerHTML = this.profileHTML();
     }
   }
 
@@ -150,6 +167,7 @@ export class ProfileView {
 
   private refresh(): void {
     this.el.style.cssText = civStyle(this.draft.civ);
+    this.paintHead();
     this.paintIdentity();
     this.paintMain();
     this.paintFoot();
@@ -185,8 +203,8 @@ export class ProfileView {
         <div class="pf-pickers">
           ${this.avatarHTML()}
           ${this.boardsHTML()}
-          ${this.hallsHTML()}
         </div>
+        ${this.hallsHTML()}
       </div>`;
   }
 
@@ -223,20 +241,22 @@ export class ProfileView {
       </section>`;
   }
 
+  /** Halls under the preview: the civilization's own row, then the shared row. */
   private hallsHTML(): string {
     const all = backgroundsFor(this.draft.civ);
     const card = (b: (typeof BACKGROUNDS)[number]) => {
       const sel = b.id === this.draft.backgroundId;
       return `<button class="pf-hall ${sel ? 'selected' : ''}" role="radio" aria-checked="${sel}" data-bg="${b.id}" title="${esc(b.description)}">
-          <img src="${b.preview}" alt="" loading="lazy"><span>${esc(b.name)}${sel ? ' ✓' : ''}</span>
+          <img src="${b.preview}" alt="" loading="lazy"><span>${esc(b.name)}</span>${sel ? `<i class="pf-hall-check">${icon('check')}</i>` : ''}
         </button>`;
     };
+    const row = (label: string, list: (typeof BACKGROUNDS)[number][], aria: string) =>
+      list.length ? `<div class="pf-hall-row"><h4 class="pf-hall-label">${esc(label)}</h4><div class="pf-halls" role="radiogroup" aria-label="${esc(aria)}">${list.map(card).join('')}</div></div>` : '';
     const own = all.filter((b) => b.civ);
     const shared = all.filter((b) => !b.civ);
-    return `<section class="pf-pick">
-        <h4 class="pf-pick-title">${esc(t('pw.hall'))}</h4>
-        <div class="pf-halls" role="radiogroup" aria-label="${esc(t('pw.hall'))}">${own.map(card).join('')}</div>
-        ${shared.length ? `<span class="pf-group">${esc(t('pw.shared'))}</span><div class="pf-halls" role="radiogroup" aria-label="${esc(t('appearance.hallsShared'))}">${shared.map(card).join('')}</div>` : ''}
+    return `<section class="pf-hall-rows" style="--hall-cols:${Math.max(own.length, shared.length, 1)}">
+        ${row(t('pw.hall'), own, t('pw.hall'))}
+        ${row(t('pw.shared'), shared, t('appearance.hallsShared'))}
       </section>`;
   }
 
@@ -268,9 +288,6 @@ export class ProfileView {
       ${sectionHead(t('pw.record'), t('pw.yourProfile'), t('pw.recordNote'))}
       <div class="pf-grid">
         <section class="pf-card">
-          <label class="pf-field"><span class="w-label">${esc(t('profile.username'))}</span>
-            <input id="profile-username" class="pf-input" type="text" maxlength="18" autocomplete="nickname" spellcheck="false" value="${esc(this.draft.username)}">
-            <small>${esc(t('profile.usernameHint'))}</small></label>
           <span class="w-label">${esc(t('profile.frame'))}</span>
           <div class="pf-opts pf-frames" role="radiogroup" aria-label="${esc(t('profile.frame'))}">${FRAMES.map((f) => option('frame', f, f.id === this.draft.frameId, identity({ ...this.draft, frameId: f.id }, 'sm'))).join('')}</div>
         </section>
@@ -280,8 +297,6 @@ export class ProfileView {
         </section>
       </div>
       <div class="pf-stats">${tiles.map(([k, v]) => `<div class="w-well pf-stat" data-stat="${k}"><b>${esc(v)}</b><span>${esc(t(k))}</span></div>`).join('')}</div>
-      <h4 class="pf-pick-title">${esc(t('pw.army'))}</h4>
-      <div data-role="showcase"></div>
       <h4 class="pf-pick-title">${esc(t('stats.history'))}</h4>
       ${this.historyHTML(50)}`;
   }

@@ -2430,3 +2430,50 @@ body:not([data-screen="menu"]):not([data-screen="game"]) { background-color: var
   .su-window .setup-armies { grid-template-columns: minmax(0, 1fr); }
   .su-window .setup-armies .versus { display: grid; }
 }
+
+/* ═════════ v8 · Player Profile: civilization in the head, title in the app bar, three tabs ═════════ */
+.w-section-title { display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; }
+.w-section-title small { font: 600 11px/1 var(--f-display); letter-spacing: 0.18em; color: var(--w-gold); }
+.w-section-title b { font: 500 clamp(18px, 1.8vw, 24px)/1 var(--f-display); letter-spacing: 0.12em; color: var(--w-ivory); }
+.pf-head { padding-block: clamp(12px, 2vh, 20px); }
+.pf-head-civ { display: flex; align-items: center; gap: clamp(14px, 1.6vw, 22px); min-width: 0; }
+.pf-head .pf-banner { width: clamp(46px, 4vw, 58px); margin: -6px 0 -10px; flex: none; }
+.pf-head-text { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.pf-head-text .w-title { margin: 0; font-size: clamp(28px, 3vw, 40px); }
+.pf-head-tag { font: 500 clamp(15px, 1.3vw, 19px)/1.1 var(--f-name); color: #cdb994; }
+.pf-head .w-toggle .plate { min-width: 0; padding-inline: clamp(12px, 1.6vw, 22px); }
+/* identity column: the username is edited right under the avatar */
+.pf-name-field { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.pf-name-input { width: 100%; padding: 6px 8px; text-align: center; border: 1px solid transparent; border-bottom-color: #5a4630; border-radius: 4px; background: rgba(8, 6, 5, 0.35);
+  font: 500 clamp(22px, 2.1vw, 28px)/1.15 var(--f-name); color: var(--w-ivory); transition: border-color 160ms, background 160ms; }
+.pf-name-input:hover { border-color: #5a4630; }
+.pf-name-input:focus { outline: none; border-color: var(--w-gold); background: rgba(8, 6, 5, 0.6); }
+.pf-name-field small { font: 500 12px/1 var(--f-name); color: var(--w-muted); }
+/* "38 XP to next level": the number in lining, tabular figures so it sits on the baseline and does not jump */
+.pf-rank-foot { align-items: baseline; }
+.pf-next { display: inline-flex; align-items: baseline; gap: 5px; white-space: nowrap; }
+.pf-next b, .pf-rank-xp b, .pf-rank-level b { font-family: var(--f-display); font-variant-numeric: lining-nums tabular-nums; }
+.pf-next b { min-width: 3ch; text-align: right; font-weight: 600; font-size: 13px; color: var(--w-ivory); }
+/* profile tab: frames and titles start on the same line */
+.pf-grid { align-items: start; }
+/* appearance: board list ends where the preview ends; halls in two rows under it */
+.pf-studio { grid-template-columns: minmax(0, 1fr) clamp(230px, 24vw, 280px); grid-template-areas: "stage pick" "halls halls"; align-items: stretch; row-gap: 18px; }
+.pf-studio > .pf-stage { grid-area: stage; min-height: 420px; }
+.pf-studio > .pf-pickers { grid-area: pick; min-height: 0; }
+.pf-studio > .pf-hall-rows { grid-area: halls; }
+.pf-pickers > .pf-pick:last-child { flex: 1; display: flex; flex-direction: column; padding-bottom: 0; }
+.pf-pickers > .pf-pick:last-child .pf-boards { flex: 1; align-content: start; }
+.pf-hall-rows { display: flex; flex-direction: column; gap: 12px; }
+.pf-hall-row { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 14px; align-items: center; }
+.pf-hall-label { margin: 0; font: 600 15px/1 var(--f-display); letter-spacing: 0.1em; text-transform: uppercase; color: var(--w-ivory); }
+.pf-hall-row .pf-halls { display: grid; grid-template-columns: repeat(var(--hall-cols, 5), minmax(0, 1fr)); gap: 10px; }
+.pf-hall-row .pf-hall span { padding: 14px 6px 5px; font-size: 12px; }
+.pf-hall-row .pf-hall { aspect-ratio: 16 / 9; }
+.pf-hall-check { position: absolute; top: 6px; right: 6px; width: 20px; height: 20px; display: grid; place-items: center; border-radius: 50%; background: var(--w-gold-hi); color: #2a1c0a; }
+.pf-hall-check .icon { width: 12px; height: 12px; }
+@media (max-width: 900px) {
+  .pf-head { flex-direction: column; align-items: stretch; }
+  .pf-studio { grid-template-columns: minmax(0, 1fr); grid-template-areas: "stage" "pick" "halls"; }
+  .pf-hall-row { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .pf-hall-row .pf-halls { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

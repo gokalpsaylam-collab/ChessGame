@@ -124,17 +124,23 @@ try {
   await page.click('.mm-player');
   await page.waitForSelector('.screen-profile .pf-window');
   const win = await page.evaluate(() => ({
-    bar: !!document.querySelector('.w-appbar'), title: document.querySelector('.w-title')?.textContent, toggle: [...document.querySelectorAll('.w-toggle [data-mode]')].map((b) => `${b.dataset.mode}${b.classList.contains('gold') ? '*' : ''}`),
-    name: document.querySelector('.pf-id [data-role="name"]')?.textContent, rank: !!document.querySelector('.pf-rank .pf-xp'), foot: !!document.querySelector('.w-foot [data-act="save"]'),
+    bar: !!document.querySelector('.w-appbar'), title: document.querySelector('.w-appbar .w-section-title b')?.textContent, kicker: document.querySelector('.w-appbar .w-section-title small')?.textContent,
+    headCiv: document.querySelector('.pf-head .w-title')?.textContent, headTag: document.querySelector('.pf-head .pf-head-tag')?.textContent, headBanner: !!document.querySelector('.pf-head .pf-banner img'), toggle: [...document.querySelectorAll('.w-toggle [data-mode]')].map((b) => `${b.dataset.mode}${b.classList.contains('gold') ? '*' : ''}`),
+    name: document.querySelector('.pf-id #profile-username')?.value, rank: !!document.querySelector('.pf-rank .pf-xp'), foot: !!document.querySelector('.w-foot [data-act="save"]'),
     tagline: document.querySelector('.w-tagline')?.textContent,
   }));
-  check('profile window: app bar, PLAYER PROFILE title, PROFILE/APPEARANCE toggle, identity column, rank card and foot bar', win.bar && /Player Profile/i.test(win.title) && win.toggle.join() === 'profile*,appearance' && win.name === 'Commander Ada' && win.rank && win.foot && /One identity/.test(win.tagline), JSON.stringify(win));
+  check('profile window: title in the app bar, civilization + banner in the head, PROFILE/APPEARANCE/YOUR ARMY tabs, name field under the avatar, rank card, foot bar', win.bar && /Player Profile/i.test(win.title) && /Your identity/i.test(win.kicker) && win.headCiv === 'Japan' && win.headTag === 'Way of the Blade' && win.headBanner && win.toggle.join() === 'profile*,appearance,army' && win.name === 'Commander Ada' && win.rank && win.foot && /One identity/.test(win.tagline), JSON.stringify(win));
   check('Save Changes is disabled while nothing changed', await page.locator('[data-role="save"]').isDisabled());
   const tiles = await page.locator('.pf-stat').count();
   check('profile mode shows username, titles, frames, 8 stat tiles and the history', tiles === 8 && (await page.locator('#profile-username').count()) === 1 && (await page.locator('[data-title-pick] img.rank-insignia').count()) === 6 && (await page.locator('[data-frame-pick] .pframe').count()) === 4 && (await page.locator('[data-frame-pick]').count()) >= 4 && (await page.locator('.pf-empty, .history-table').count()) === 1, `tiles=${tiles}`);
   const lockedChips = await page.evaluate(() => [...document.querySelectorAll('.pf-opt:disabled')].every((b) => /Lv \d+/.test(b.textContent) && b.querySelector('.icon')) && document.querySelectorAll('.pf-opt:disabled').length > 0);
   check('locked titles and frames are disabled and say the level that unlocks them', lockedChips);
-  // the player's army as a collector's showcase (no board)
+  const aligned = await page.evaluate(() => { const [a, b] = [...document.querySelectorAll('.pf-grid .pf-card > .w-label')].map((e) => e.getBoundingClientRect().top); return Math.abs(a - b) < 1; });
+  check('"Profile frame" and "Title" labels sit on the same line', aligned);
+  const nextXp = await page.evaluate(() => { const b = document.querySelector('.pf-next b'); const s = getComputedStyle(b); return { text: b.parentElement.textContent.trim(), nums: s.fontVariantNumeric }; });
+  check('"N XP to next level": the number is set in lining, tabular figures', /^\d+ XP to next level$/.test(nextXp.text) && /lining-nums/.test(nextXp.nums) && /tabular-nums/.test(nextXp.nums), JSON.stringify(nextXp));
+  // the player's army as a collector's showcase (no board) – its own tab
+  await mode('army');
   const show1 = await page.evaluate(() => ({ board: document.querySelectorAll('.pf-main .board').length, slots: [...document.querySelectorAll('.ss-slot img')].map((i) => i.getAttribute('src').replace(/.*pieces\//, '')), feat: document.querySelector('.ss-piece')?.getAttribute('src').replace(/.*pieces\//, ''), name: document.querySelector('.ss-name')?.textContent }));
   await page.click('[data-show-color="b"]');
   await page.click('[data-show-role="n"]');
@@ -157,6 +163,13 @@ try {
   check('studio: 4 civilization plates (Japan gold) and a live preview with the Japanese pieces', studio.civs.join() === 'turkish,japanese*,egyptian,roman' && studio.stage && studio.pieces >= 20, JSON.stringify({ ...studio, avatars: 0, boards: 0, halls: 0 }));
   check('Japan is offered its 4 photos + emblem, its own 2 boards and the shared one', JSON.stringify(studio.avatars) === '["japanese-1","japanese-2","japanese-3","japanese-4",""]' && JSON.stringify(studio.boards) === '["japanese-washi","japanese-indigo","marble-walnut"]', JSON.stringify([studio.avatars, studio.boards]));
   check('Japan is offered its own 2 halls first, then the 5 shared ones (no other civilization\'s halls)', JSON.stringify(studio.halls) === '["sakura-garden","castle-rain","celestial-hall","knights-gambit","window-of-dawn","clockwork-board","storm-of-kings"]', JSON.stringify(studio.halls));
+  const studioLayout = await page.evaluate(() => {
+    const stage = document.querySelector('.pf-stage').getBoundingClientRect();
+    const boards = document.querySelector('.pf-pickers > .pf-pick:last-child .pf-boards').getBoundingClientRect();
+    const rows = [...document.querySelectorAll('.pf-hall-row')].map((r) => ({ label: r.querySelector('.pf-hall-label').textContent, tops: new Set([...r.querySelectorAll('.pf-hall')].map((h) => Math.round(h.getBoundingClientRect().top))).size, below: r.getBoundingClientRect().top >= stage.bottom }));
+    return { endGap: Math.round(Math.abs(boards.bottom - stage.bottom)), rows };
+  });
+  check('studio: the board list ends with the preview; halls sit under it in two single rows (Hall, Shared)', studioLayout.endGap <= 1 && studioLayout.rows.map((r) => r.label).join() === 'Hall,Shared' && studioLayout.rows.every((r) => r.tops === 1 && r.below), JSON.stringify(studioLayout));
   check('a new Japanese profile starts in its own hall (Sakura Garden)', (await prof()).backgroundId === 'sakura-garden');
   await page.click('.pf-board[data-board="japanese-indigo"]');
   const boardArt = await page.evaluate(() => { const f = document.querySelector('.pf-stage .board-frame'); return { art: f.classList.contains('has-art'), img: getComputedStyle(f, '::before').borderImageSource, sq: getComputedStyle(document.querySelector('.pf-stage .square.dark')).backgroundImage }; });
@@ -220,7 +233,7 @@ try {
   check('Egypt offers its 4 profile photos (and no Japanese ones)', JSON.stringify(eg) === '["egyptian-1","egyptian-2","egyptian-3","egyptian-4"]', JSON.stringify(eg));
   await mode('profile');
   await page.fill('#profile-username', 'Ada of Thebes');
-  check('the identity column follows the typed name', (await page.locator('.pf-id [data-role="name"]').textContent()) === 'Ada of Thebes');
+  check('the name is edited right under the avatar', (await page.locator('.pf-id #profile-username').inputValue()) === 'Ada of Thebes' && (await page.locator('.pf-main #profile-username').count()) === 0);
   await saveNow();
   await page.reload();
   await page.waitForSelector('.screen-menu');
@@ -445,7 +458,10 @@ try {
   await page.waitForSelector('.pf-stats');
   const stats = await page.evaluate(() => Object.fromEntries([...document.querySelectorAll('[data-stat]')].map((e) => [e.dataset.stat, e.querySelector('b').textContent])));
   const rows = await page.locator('.history-table tbody tr').count();
-  check('statistics record exactly the completed match', stats['stats.matches'] === '1' && stats['stats.victories'] === '1' && stats['stats.checkmates'] === '1' && stats['stats.winRate'] === '100%' && +stats['stats.xp'] > 0 && rows === 1, JSON.stringify(stats) + ` rows=${rows}`);
+  const ranksNow = await page.evaluate(() => { const p = JSON.parse(localStorage.getItem('chess-civilizations.profile.v1')); return { played: p.history[0].civ, active: p.civ, ranks: Object.fromEntries(Object.entries(p.ranks).map(([c, r]) => [c, r.xp])) }; });
+  const others = Object.entries(ranksNow.ranks).filter(([c]) => c !== ranksNow.played).every(([, x]) => x === 0);
+  check('statistics record exactly the completed match', stats['stats.matches'] === '1' && stats['stats.victories'] === '1' && stats['stats.checkmates'] === '1' && stats['stats.winRate'] === '100%' && rows === 1, JSON.stringify(stats) + ` rows=${rows}`);
+  check('XP goes only to the civilization that was played (each civilization ranks up on its own)', ranksNow.ranks[ranksNow.played] > 0 && others && (ranksNow.played === ranksNow.active ? +stats['stats.xp'] > 0 : stats['stats.xp'] === '0'), JSON.stringify({ ...ranksNow, shown: stats['stats.xp'] }));
   await page.waitForTimeout(400);
   await page.screenshot({ path: `${OUT}/09-statistics.png` });
   await page.click('[data-act="close"]');

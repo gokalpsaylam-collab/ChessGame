@@ -400,7 +400,7 @@ namespace ChessCiv.App
             winner = reason == GameOverReason.Checkmate ? Piece.Other(board.Turn) : (Side?)null;
             string outcome = winner == null ? "draw" : winner == playerSide ? "victory" : "defeat";
             int levelBefore = Store.Profile.Level;
-            int xp = Store.Profile.Record(outcome, reason == GameOverReason.Checkmate ? "Checkmate" : ReasonText(), aiCiv, level, board.FullmoveNumber);
+            int xp = Store.Profile.Record(playerCiv, outcome, reason == GameOverReason.Checkmate ? "Checkmate" : ReasonText(), aiCiv, level, board.FullmoveNumber);
             Store.SaveProfile();
             Refresh();
             Sfx.Play(outcome == "victory" ? SoundName.Victory : outcome == "defeat" ? SoundName.Defeat : SoundName.Draw);

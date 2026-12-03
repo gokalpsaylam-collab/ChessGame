@@ -140,8 +140,18 @@ namespace ChessCiv.Core
 
     [Serializable]
     public class MatchRecord { public string outcome; public string reason; public int opponentCiv; public int difficulty; public int moves; public int xp; public string date; }
-
+    /// <summary>One civilization's rank progress and choices.</summary>
     /// <summary>The player's profile (stored as JSON).</summary>
+    [Serializable]
+    public class CivRank
+    {
+        public int xp;
+        public string titleId = "recruit";
+        public string frameId = "iron";
+    }
+
+    /// <summary>Player profile (stored as JSON). Rank, title and frame progress separately for each civilization;
+    /// xp / titleId / frameId are the active civilization's values.</summary>
     [Serializable]
     public class Profile
     {
@@ -155,11 +165,14 @@ namespace ChessCiv.Core
         public string titleId = "recruit";
         public string frameId = "iron";
         public int xp;
+        public List<CivRank> ranks = new List<CivRank>();   // one per Civ, by index
+        public int rankCiv = -1;                // civilization the top-level rank fields belong to
         public int matches, victories, defeats, draws, checkmates;
         public List<MatchRecord> history = new List<MatchRecord>();
 
         public Civ Civ { get => (Civ)Math.Clamp(civ, 0, 3); set => civ = (int)value; }
         public int Level => Progression.LevelFromXp(xp);
+        public CivRank RankOf(Civ c) { Normalize(); return ranks[(int)c]; }
         public TitleDef Title => Catalog.Title(titleId);
         public FrameDef Frame => Catalog.Frame(frameId);
 
@@ -177,23 +190,41 @@ namespace ChessCiv.Core
             username = CleanName(username);
             boardId = Catalog.BoardForCiv(Civ, boardId);
             hallId = Catalog.HallForCiv(Civ, hallId);
-            // chosen rank and frame must exist and be unlocked
-            if (titleId != null && Catalog.LegacyTitles.TryGetValue(titleId, out var mapped)) titleId = mapped;
-            var title = Catalog.Title(titleId);
-            titleId = title.UnlockLevel <= Level ? title.Id : Catalog.Titles[0].Id;
-            var frame = Catalog.Frame(frameId);
-            frameId = frame.UnlockLevel <= Level ? frame.Id : Catalog.Frames[0].Id;
+            // per-civilization ranks; an old save's XP and choices go to its current civilization
+            if (ranks == null) ranks = new List<CivRank>();
+            bool legacy = ranks.Count == 0;
+            while (ranks.Count < 4) ranks.Add(new CivRank());
+            if (ranks.Count > 4) ranks.RemoveRange(4, ranks.Count - 4);
+            if (legacy) { ranks[civ] = new CivRank { xp = Math.Max(0, xp), titleId = titleId, frameId = frameId }; rankCiv = civ; }
+            if (rankCiv < 0 || rankCiv > 3) rankCiv = civ;
+            // the top-level title and frame are the choices for rankCiv; keep them, then load the active civilization
+            ranks[rankCiv].titleId = titleId;
+            ranks[rankCiv].frameId = frameId;
+            rankCiv = civ;
+            foreach (var r in ranks)
+            {
+                r.xp = Math.Max(0, r.xp);
+                int lvl = Progression.LevelFromXp(r.xp);
+                // chosen rank and frame must exist and be unlocked for that civilization
+                if (r.titleId != null && Catalog.LegacyTitles.TryGetValue(r.titleId, out var mapped)) r.titleId = mapped;
+                var title = Catalog.Title(r.titleId);
+                r.titleId = title.UnlockLevel <= lvl ? title.Id : Catalog.Titles[0].Id;
+                var frame = Catalog.Frame(r.frameId);
+                r.frameId = frame.UnlockLevel <= lvl ? frame.Id : Catalog.Frames[0].Id;
+            }
+            xp = ranks[civ].xp; titleId = ranks[civ].titleId; frameId = ranks[civ].frameId;
             if (history == null) history = new List<MatchRecord>();
             if (history.Count > 50) history.RemoveRange(50, history.Count - 50);
         }
 
-        public int Record(string outcome, string reason, Civ opponent, Difficulty d, int moves)
+        public int Record(Civ played, string outcome, string reason, Civ opponent, Difficulty d, int moves)
         {
             int gained = Progression.MatchXp(outcome, d, reason == "Checkmate");
             matches++;
             if (outcome == "victory") victories++; else if (outcome == "defeat") defeats++; else draws++;
             if (outcome == "victory" && reason == "Checkmate") checkmates++;
-            xp += gained;
+            Normalize();
+            ranks[(int)played].xp += gained;
             history.Insert(0, new MatchRecord { outcome = outcome, reason = reason, opponentCiv = (int)opponent, difficulty = (int)d, moves = moves, xp = gained, date = DateTime.Now.ToString("yyyy-MM-dd HH:mm") });
             Normalize();
             return gained;

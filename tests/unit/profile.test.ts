@@ -103,8 +103,45 @@ describe('ProfileStore', () => {
   });
 
   it('maps titles from older saves onto the current ranks', () => {
-    expect(normalize({ ...defaultProfile(), titleId: 'squire', xp: 100000 }).titleId).toBe('novice');
-    expect(normalize({ ...defaultProfile(), titleId: 'emperor', xp: 100000 }).titleId).toBe('sovereign');
+    const old = (titleId: string) => {
+      const { ranks: _r, ...rest } = { ...defaultProfile(), titleId, xp: 100000 };
+      return normalize(rest as never);
+    };
+    expect(old('squire').titleId).toBe('novice');
+    expect(old('emperor').titleId).toBe('sovereign');
+  });
+
+  it('older saves keep their XP on the civilization they were playing', () => {
+    const { ranks: _r, ...rest } = { ...defaultProfile(), civ: 'roman' as const, xp: 1000 };
+    const p = normalize(rest as never);
+    expect(p.ranks.roman.xp).toBe(1000);
+    expect(p.ranks.japanese.xp).toBe(0);
+  });
+
+  it('each civilization ranks up on its own', () => {
+    const s = new ProfileStore(new MemoryStorage());
+    const d0 = s.draft();
+    d0.civ = 'roman';
+    s.save(d0);
+    for (let i = 0; i < 6; i++) s.recordMatch({ ...match('victory', 'checkmate', 'hard'), civ: 'roman' });
+    expect(s.get().xp).toBeGreaterThan(1000);
+    const d = s.draft();
+    d.titleId = 'novice';
+    s.save(d);
+    expect(s.get().titleId).toBe('novice');
+    // switching to Japan starts from zero, with Japan's own title and frame
+    const j = s.draft();
+    j.civ = 'japanese';
+    s.save(j);
+    expect(s.get().xp).toBe(0);
+    expect(s.get().titleId).toBe('recruit');
+    expect(s.get().ranks.roman.titleId).toBe('novice');
+    // and back to Rome: its progress and choices are still there
+    const r = s.draft();
+    r.civ = 'roman';
+    s.save(r);
+    expect(s.get().titleId).toBe('novice');
+    expect(s.get().xp).toBeGreaterThan(1000);
   });
 
   it('reset wipes everything', () => {
