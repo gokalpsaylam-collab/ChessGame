@@ -19,7 +19,7 @@ import { icon, type IconName } from './icons';
 import { h, esc, btn, iconBtn, sceneVar, bannerImg, heading, isDesktopShell, identity, civStyle } from './kit';
 import { ProfileView, type ProfileTab } from './ProfileView';
 import { SetupView } from './SetupView';
-import { AppearanceEditor } from './AppearanceEditor';
+import { installUiArt, appBar, windowHead, sectionHead, footBar, plate } from './window';
 import { profiles, cleanUsername, type MatchSummary } from '../profile/ProfileStore';
 import { AVATARS, TITLES, findById } from '../profile/catalog';
 import { boardLook } from '../profile/boardLook';
@@ -27,7 +27,7 @@ import { levelProgress } from '../profile/progression';
 import { civGlyph } from './civGlyphs';
 import { pieceAsset, pieceBust, preloadPieceSets, ROLE } from '../board/pieceArt';
 
-type ScreenId = 'menu' | 'setup' | 'game' | 'settings' | 'profile' | 'onboarding' | 'appearance';
+type ScreenId = 'menu' | 'setup' | 'game' | 'settings' | 'profile' | 'onboarding';
 
 const PIECE_VALUE: Record<PieceType, number> = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
 const CAPTURE_ORDER: PieceType[] = ['q', 'r', 'b', 'n', 'p'];
@@ -47,6 +47,7 @@ export class UIManager {
 
   constructor(root: HTMLElement, private game: GameManager) {
     this.app = root;
+    installUiArt();
     this.board.setLabel(t('game.boardLabel'));
     this.board.setDelegate({
       canSelect: (sq) => this.game.canPlayerMovePiece(sq),
@@ -91,7 +92,7 @@ export class UIManager {
   }
 
   private profileView: ProfileView | null = null;
-  private profileTab: ProfileTab = 'overview';
+  private profileTab: ProfileTab = 'profile';
 
   /** Profile cosmetics → the next match (civilization) and the board material. */
   private applyProfile(): void {
@@ -103,7 +104,7 @@ export class UIManager {
     this.board.setLook(boardLook(p.boardId));
   }
 
-  private openProfile(tab: ProfileTab = 'overview'): void {
+  private openProfile(tab: ProfileTab = 'profile'): void {
     this.profileTab = tab;
     this.show('profile');
   }
@@ -131,7 +132,6 @@ export class UIManager {
     this.screenCleanup = null;
     this.onScreen(id);
     this.profileView = null;
-    this.appearance = null;
     const el = {
       menu: () => this.menuScreen(),
       setup: () => this.setupScreen(),
@@ -139,38 +139,18 @@ export class UIManager {
       settings: () => this.settingsScreen(),
       profile: () => this.profileScreen(),
       onboarding: () => this.onboardingScreen(),
-      appearance: () => this.appearanceScreen(),
     }[id]();
     el.classList.add('screen', `screen-${id}`);
     if (changed) el.classList.add('enter');
     this.app.replaceChildren(el);
   }
 
-  private appearance: AppearanceEditor | null = null;
-  /** Where the appearance editor returns to. */
-  private appearanceReturn: ScreenId = 'menu';
-
-  private openAppearance(from: ScreenId): void {
-    this.appearanceReturn = from === 'onboarding' ? 'menu' : from;
-    this.show('appearance');
-  }
-
   private onboardingScreen(): HTMLElement {
     return new SetupView({
       play: () => this.show('setup'),
-      customize: () => this.openAppearance('onboarding'),
+      customize: () => this.openProfile('appearance'),
       menu: () => this.show('menu'),
     }).render();
-  }
-
-  private appearanceScreen(): HTMLElement {
-    const ed = new AppearanceEditor({
-      exit: () => this.show(this.appearanceReturn),
-      confirm: (m) => this.confirm(m),
-      toast: (m) => this.toast(m),
-    });
-    this.appearance = ed;
-    return ed.render();
   }
 
   private profileScreen(): HTMLElement {
@@ -181,7 +161,6 @@ export class UIManager {
         afterReset: () => this.show('onboarding'),
         toast: (m) => this.toast(m),
         play: () => this.show('setup'),
-        customize: () => this.openAppearance('profile'),
       },
       this.profileTab,
     );
@@ -236,8 +215,8 @@ export class UIManager {
     el.addEventListener('click', (e) => {
       const act = (e.target as HTMLElement).closest<HTMLElement>('[data-act]')?.dataset.act;
       if (act === 'play') this.show('setup');
-      if (act === 'profile') this.openProfile('overview');
-      if (act === 'change-civ') this.openProfile('civilizations');
+      if (act === 'profile') this.openProfile('profile');
+      if (act === 'change-civ') this.openProfile('appearance');
       if (act === 'settings') this.show('settings');
       if (act === 'exit') window.close();
     });
@@ -247,7 +226,10 @@ export class UIManager {
   /** Re-renders the setup screen and puts keyboard focus back on the chosen control. */
   private rerenderKeepingFocus(selector: string): void {
     const hadFocus = document.activeElement instanceof HTMLElement && document.activeElement.matches(':focus-visible');
+    const scroll = this.app.querySelector('.w-body')?.scrollTop ?? 0;
     this.show('setup');
+    const body = this.app.querySelector('.w-body');
+    if (body) body.scrollTop = scroll;
     const target = this.app.querySelector<HTMLElement>(selector);
     if (target && hadFocus) target.focus({ preventScroll: true });
   }
@@ -281,8 +263,8 @@ export class UIManager {
          <span class="seg-title">${esc(t(`difficulty.${d}`))}</span><span class="seg-desc">${esc(t(`difficulty.${d}.desc`))}</span>
        </button>`;
 
-    el.innerHTML = `
-      <header class="screen-header">${heading(t('setup.title'), 'h2')}</header>
+    const civName = (c: CivilizationId) => t(civilizations.get(c).nameKey);
+    const faceoff = `
       <div class="faceoff" aria-hidden="true">
         ${(['player', 'ai'] as const)
           .map((who) => {
@@ -295,27 +277,38 @@ export class UIManager {
               </figure>`;
           })
           .join('<span class="fo-vs">VS</span>')}
-      </div>
+      </div>`;
+    el.classList.add('w-screen', 'w-fit', 'setup-screen');
+    el.innerHTML = `
+      ${appBar(t('win.setup.section'))}
+      <div class="w-window su-window">
+        ${windowHead(t('win.setup.kicker'), t('setup.title'), faceoff)}
+        <div class="w-body su-body">
       <div class="setup-armies">
-        <div class="panel army" data-side="player">
+        <div class="army w-well" data-side="player">
           <header class="army-head">${icon('user')}<h3>${esc(t('setup.playerCiv'))}</h3><em class="side-tag"><span class="side-chip side-chip-${this.setup.playerColor === 'w' ? 'white' : 'black'}"></span>${esc(t(this.setup.playerColor === 'w' ? 'setup.white' : 'setup.black'))}</em></header>
           <div class="civ-cards">${civCards('playerCiv')}</div>
         </div>
         <div class="versus" aria-hidden="true"><span>${esc(t('setup.vs'))}</span></div>
-        <div class="panel army" data-side="ai">
+        <div class="army w-well" data-side="ai">
           <header class="army-head">${icon('cpu')}<h3>${esc(t('setup.aiCiv'))}</h3><em class="side-tag"><span class="side-chip side-chip-${aiColor === 'w' ? 'white' : 'black'}"></span>${esc(t(aiColor === 'w' ? 'setup.white' : 'setup.black'))}</em></header>
           <div class="civ-cards">${civCards('aiCiv')}</div>
         </div>
       </div>
-      <div class="panel setup-options">
+      <div class="setup-options w-well">
         <section class="option-group" aria-label="${esc(t('setup.color'))}"><h3 class="option-label">${icon('shield')}<span>${esc(t('setup.color'))}</span></h3><div class="segmented">${sideOpt('w')}${sideOpt('b')}</div></section>
         <div class="option-divider" aria-hidden="true"><i></i></div>
         <section class="option-group" aria-label="${esc(t('setup.difficulty'))}"><h3 class="option-label">${icon('cpu')}<span>${esc(t('setup.difficulty'))}</span></h3><div class="segmented">${DIFFICULTIES.map(diffOpt).join('')}</div></section>
       </div>
-      <footer class="screen-footer">
-        ${btn(t('common.back'), { act: 'back', icon: 'back', variant: 'ghost' })}
-        ${btn(t('setup.start'), { act: 'start', icon: 'swords', variant: 'primary', size: 'lg' })}
-      </footer>`;
+        </div>
+        ${footBar(
+          `<b>${esc(t('win.setup.status', { a: civName(this.setup.playerCiv), b: civName(this.setup.aiCiv) }))}</b><span>${esc(
+            t('win.setup.statusNote', { side: t(this.setup.playerColor === 'w' ? 'setup.white' : 'setup.black'), level: t(`difficulty.${this.setup.difficulty}`) }),
+          )}</span>`,
+          plate(t('common.back'), { act: 'back', icon: 'back' }) + plate(t('setup.start'), { act: 'start', icon: 'swords', gold: true }),
+        )}
+      </div>
+      <p class="w-tagline">${esc(t('pw.tagline'))}</p>`;
 
     // list medallions: the civilization's emblem – recognisable at a glance (the kings stand in the face-off above)
     el.querySelectorAll<HTMLElement>('[data-portrait]').forEach((p) => {
@@ -341,7 +334,7 @@ export class UIManager {
         return this.rerenderKeepingFocus(`[data-seg="${seg.dataset.seg}"][data-value="${seg.dataset.value}"]`);
       }
       const act = target.closest<HTMLElement>('[data-act]')?.dataset.act;
-      if (act === 'back') this.show('menu');
+      if (act === 'back' || act === 'close') this.show('menu');
       if (act === 'start') void this.startGame();
     });
     return el;
@@ -358,27 +351,34 @@ export class UIManager {
     const toggle = (key: 'showLegalMoves' | 'animations' | 'voiceLines', ic: IconName, label: string, hint: string) =>
       `<label class="setting">${icon(ic)}<span class="setting-text"><span class="setting-label">${esc(label)}</span><span class="setting-hint">${esc(hint)}</span></span>
         <input type="checkbox" class="toggle" ${s[key] ? 'checked' : ''} data-key="${key}"></label>`;
+    el.classList.add('w-screen', 'w-fit', 'settings-screen');
     el.innerHTML = `
-      <header class="screen-header">${heading(t('settings.title'), 'h2')}</header>
-      <div class="panel settings-panel">
-        <div class="settings-group">${heading(t('settings.audio'))}
-          ${slider('musicVolume', 'music', t('settings.music'), t('settings.musicHint'))}
-          ${slider('sfxVolume', 'sound', t('settings.sfx'), '')}
-          <div class="setting setting-packs" role="group" aria-labelledby="pack-label">${icon('sound')}<span class="setting-text"><span class="setting-label" id="pack-label">${esc(t('settings.soundPack'))}</span><span class="setting-hint">${esc(t('settings.soundPackHint'))}</span></span>
-            <div class="pack-options" role="radiogroup" aria-labelledby="pack-label">${SOUND_PACKS.map(
-              (p) => `<button class="pack-opt ${s.soundPack === p ? 'selected' : ''}" role="radio" aria-checked="${s.soundPack === p}" data-pack="${p}">
-                <span class="pack-name">${esc(t(`sound.${p}`))}</span><span class="pack-desc">${esc(t(`sound.${p}.desc`))}</span>
-                <span class="pack-play" aria-hidden="true">${icon('play')}</span></button>`,
-            ).join('')}</div>
-          </div>
-          ${toggle('voiceLines', 'sound', t('settings.voiceLines'), t('settings.voiceHint'))}
+      ${appBar(t('win.settings.section'))}
+      <div class="w-window st-window">
+        ${windowHead(t('win.settings.kicker'), t('settings.title'))}
+        <div class="w-body st-body">
+          <section class="st-col settings-group">
+            ${sectionHead('', t('settings.audio'), t('win.settings.audioNote'))}
+            ${slider('musicVolume', 'music', t('settings.music'), t('settings.musicHint'))}
+            ${slider('sfxVolume', 'sound', t('settings.sfx'), '')}
+            <div class="setting setting-packs" role="group" aria-labelledby="pack-label">${icon('sound')}<span class="setting-text"><span class="setting-label" id="pack-label">${esc(t('settings.soundPack'))}</span><span class="setting-hint">${esc(t('settings.soundPackHint'))}</span></span>
+              <div class="pack-options w-well" role="radiogroup" aria-labelledby="pack-label">${SOUND_PACKS.map(
+                (p) => `<button class="plate pack-opt ${s.soundPack === p ? 'selected gold' : ''}" role="radio" aria-checked="${s.soundPack === p}" data-pack="${p}">
+                  <span class="pack-name">${esc(t(`sound.${p}`))}</span><span class="pack-desc">${esc(t(`sound.${p}.desc`))}</span>
+                  <span class="pack-play" aria-hidden="true">${icon('play')}</span></button>`,
+              ).join('')}</div>
+            </div>
+            ${toggle('voiceLines', 'sound', t('settings.voiceLines'), t('settings.voiceHint'))}
+          </section>
+          <section class="st-col settings-group">
+            ${sectionHead('', t('settings.gameplay'), t('win.settings.playNote'))}
+            ${toggle('showLegalMoves', 'eye', t('settings.legalMoves'), t('settings.legalHint'))}
+            ${toggle('animations', 'sparkle', t('settings.animations'), t('settings.animHint'))}
+          </section>
         </div>
-        <div class="settings-group">${heading(t('settings.gameplay'))}
-          ${toggle('showLegalMoves', 'eye', t('settings.legalMoves'), t('settings.legalHint'))}
-          ${toggle('animations', 'sparkle', t('settings.animations'), t('settings.animHint'))}
-        </div>
+        ${footBar(`<b>${esc(t('win.settings.status'))}</b><span>${esc(t('win.settings.statusNote'))}</span>`, plate(t('common.back'), { act: 'back', icon: 'back', gold: true }))}
       </div>
-      <footer class="screen-footer">${btn(t('common.back'), { act: 'back', icon: 'back', variant: 'secondary' })}</footer>`;
+      <p class="w-tagline">${esc(t('pw.tagline'))}</p>`;
     el.addEventListener('input', (e) => {
       const input = e.target as HTMLInputElement;
       const key = input.dataset.key;
@@ -401,13 +401,14 @@ export class UIManager {
       settings.update({ soundPack: pack });
       el.querySelectorAll<HTMLElement>('.pack-opt').forEach((o) => {
         o.classList.toggle('selected', o === b);
+        o.classList.toggle('gold', o === b);
         o.setAttribute('aria-checked', String(o === b));
       });
       audio.preview(pack);
     });
-    el.querySelector('[data-act="back"]')!.addEventListener('click', () => {
-      this.show(this.previousScreen === 'game' && this.game.gameResult === null ? 'game' : 'menu');
-    });
+    el.querySelectorAll('[data-act="back"],[data-act="close"]').forEach((b) =>
+      b.addEventListener('click', () => this.show(this.previousScreen === 'game' && this.game.gameResult === null ? 'game' : 'menu')),
+    );
     return el;
   }
 
@@ -479,9 +480,9 @@ export class UIManager {
           </section>
           <div class="mp-footer">
             <div class="mp-tools">
-              ${btn(t('game.takeBack'), { act: 'takeback', icon: 'back', size: 'sm', attrs: 'data-role="takeback"' })}
-              ${btn(t('game.hint'), { act: 'hint', icon: 'sparkle', size: 'sm', attrs: 'data-role="hint"' })}
-              ${btn(t('game.flip'), { act: 'flip', icon: 'restart', size: 'sm', attrs: 'aria-pressed="false" data-role="flip"' })}
+              ${plate(t('game.takeBack'), { act: 'takeback', icon: 'back', attrs: 'data-role="takeback"' })}
+              ${plate(t('game.hint'), { act: 'hint', icon: 'sparkle', attrs: 'data-role="hint"' })}
+              ${plate(t('game.flip'), { act: 'flip', icon: 'restart', attrs: 'aria-pressed="false" data-role="flip"' })}
             </div>
             <span class="engine-note" data-role="note"></span>
           </div>
@@ -845,7 +846,7 @@ export class UIManager {
   private openModal(content: HTMLElement, onBackdrop?: () => void, cls = ''): void {
     this.closeModal();
     const backdrop = h('div', `modal-backdrop ${cls}`);
-    const dialog = h('div', 'modal panel');
+    const dialog = h('div', 'modal w-dialog');
     dialog.setAttribute('role', 'dialog');
     dialog.setAttribute('aria-modal', 'true');
     dialog.append(content);
@@ -902,9 +903,9 @@ export class UIManager {
        <p class="result-moves">${esc(t('result.moves', { n: r.fullMoves }))}</p>
        ${this.lastSummary ? `<p class="result-xp">${esc(t('result.xp', { n: this.lastSummary.xp }))}${this.lastSummary.levelAfter > this.lastSummary.levelBefore ? ` · <b>${esc(t('result.levelUp', { n: this.lastSummary.levelAfter }))}</b>` : ''}</p>` : ''}
        <div class="modal-buttons">
-         ${btn(t('result.playAgain'), { act: 'again', icon: 'restart', variant: 'primary' })}
-         ${btn(t('result.rematchSwap', { side: t(this.setup.playerColor === 'w' ? 'setup.black' : 'setup.white') }), { act: 'swap', icon: 'swords', variant: 'ghost' })}
-         ${btn(t('result.mainMenu'), { act: 'menu', icon: 'home', variant: 'ghost' })}
+         ${plate(t('result.playAgain'), { act: 'again', icon: 'restart', gold: true })}
+         ${plate(t('result.rematchSwap', { side: t(this.setup.playerColor === 'w' ? 'setup.black' : 'setup.white') }), { act: 'swap', icon: 'swords' })}
+         ${plate(t('result.mainMenu'), { act: 'menu', icon: 'home' })}
        </div>`,
     );
     const winnerColor = r.winner ?? this.setup.playerColor;
@@ -940,8 +941,8 @@ export class UIManager {
         'div',
         'confirm',
         `${heading(t('common.confirm'))}<p>${esc(message)}</p><div class="modal-buttons">
-          ${btn(t('common.yes'), { variant: 'primary', attrs: 'data-v="1"' })}
-          ${btn(t('common.no'), { variant: 'ghost', attrs: 'data-v="0"' })}</div>`,
+          ${plate(t('common.yes'), { gold: true, attrs: 'data-v="1"' })}
+          ${plate(t('common.no'), { attrs: 'data-v="0"' })}</div>`,
       );
       content.addEventListener('click', (e) => {
         const v = (e.target as HTMLElement).closest<HTMLElement>('[data-v]')?.dataset.v;
@@ -964,8 +965,6 @@ export class UIManager {
       this.board.clearSelection();
     } else if (this.screen === 'profile' && !this.modal) {
       void this.profileView?.requestClose();
-    } else if (this.screen === 'appearance' && !this.modal) {
-      void this.appearance?.requestClose();
     }
   }
 

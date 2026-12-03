@@ -12,7 +12,8 @@ import { civilizations } from '../civ/CivilizationManager';
 import { t } from '../i18n/i18n';
 import { profiles, normalize, cleanUsername, USERNAME_MAX, type Profile, type ProfileStore } from '../profile/ProfileStore';
 import { findById, AVATARS, BACKGROUNDS, BOARDS } from '../profile/catalog';
-import { h, esc, btn, icon } from './kit';
+import { h, esc, icon } from './kit';
+import { appBar, windowHead, footBar, plate } from './window';
 import { civCardsHTML, civFactsHTML, pieceRowHTML, avatarGridHTML, avatarForCiv, defaultAvatar } from './civPicker';
 import { MatchPreview, profileCard } from './preview';
 
@@ -42,7 +43,7 @@ export class SetupView {
   }
 
   render(): HTMLElement {
-    this.el = h('section', 'setup-flow');
+    this.el = h('section', 'setup-flow w-screen w-fit');
     this.el.addEventListener('click', (e) => this.onClick(e));
     this.el.addEventListener('input', (e) => this.onInput(e));
     this.el.addEventListener('keydown', (e) => this.onKey(e));
@@ -54,14 +55,16 @@ export class SetupView {
 
   private paint(): void {
     const titles = [t('setup.civTitle'), t('setup.identityTitle'), t('setup.readyTitle')];
+    this.el.dataset.step = String(this.step);
+    const kicker = this.step < 2 ? `${t('onboard.title')} · ${t('win.onboard.kicker', { n: this.step + 1 })}` : t('win.onboard.readyKicker');
     this.el.innerHTML = `
-      <header class="sf-head">
-        <p class="sf-eyebrow">${esc(t('onboard.title'))}</p>
-        ${this.step < 2 ? this.stepperHTML() : ''}
-        <h2 class="sf-title">${esc(titles[this.step])}</h2>
-      </header>
-      <div class="sf-body" data-step="${this.step}">${[() => this.civStep(), () => this.identityStep(), () => this.readyStep()][this.step]()}</div>
-      ${this.step < 2 ? `<footer class="sf-actions">${this.actionsHTML()}</footer>` : ''}`;
+      ${appBar(t('win.onboard.section'))}
+      <div class="w-window sf-window">
+        ${windowHead(kicker, titles[this.step], this.step < 2 ? this.stepperHTML() : '')}
+        <div class="w-body sf-body" data-step="${this.step}">${[() => this.civStep(), () => this.identityStep(), () => this.readyStep()][this.step]()}</div>
+        ${this.step < 2 ? footBar(`<b>${esc(t('onboard.title'))}</b><span>${esc(t(this.step === 0 ? 'win.onboard.civNote' : 'win.onboard.idNote'))}</span>`, this.actionsHTML()) : ''}
+      </div>
+      <p class="w-tagline">${esc(t('pw.tagline'))}</p>`;
     if (this.step === 0) this.mountPreview();
     this.el.querySelector<HTMLElement>('.sf-body')?.classList.add('swap');
   }
@@ -78,8 +81,8 @@ export class SetupView {
   }
 
   private actionsHTML(): string {
-    if (this.step === 0) return `<span></span>${btn(t('setup.continue'), { act: 'next', icon: 'next', variant: 'primary', size: 'lg' })}`;
-    return `${btn(t('onboard.back'), { act: 'back', icon: 'back', variant: 'ghost' })}${btn(t('setup.create'), { act: 'create', icon: 'crown', variant: 'primary', size: 'lg', attrs: this.creating ? 'disabled' : '' })}`;
+    if (this.step === 0) return plate(t('setup.continue'), { act: 'next', icon: 'next', gold: true });
+    return plate(t('onboard.back'), { act: 'back', icon: 'back' }) + plate(t('setup.create'), { act: 'create', icon: 'crown', gold: true, attrs: this.creating ? 'disabled' : '' });
   }
 
   private civStep(): string {
@@ -134,8 +137,8 @@ export class SetupView {
         ${profileCard(p, { showRank: true })}
         <p class="sf-ready-text">${esc(t('setup.readyText'))}</p>
         <div class="sf-ready-actions">
-          ${btn(t('setup.startMatch'), { act: 'play', icon: 'swords', variant: 'primary', size: 'lg' })}
-          ${btn(t('setup.customize'), { act: 'customize', icon: 'sparkle' })}
+          ${plate(t('setup.startMatch'), { act: 'play', icon: 'swords', gold: true })}
+          ${plate(t('setup.customize'), { act: 'customize', icon: 'sparkle' })}
           <button class="link-quiet" data-act="menu">${esc(t('game.menu'))}</button>
         </div>
       </div>`;
@@ -244,6 +247,9 @@ export class SetupView {
         return this.deps.play();
       case 'customize':
         return this.deps.customize();
+      case 'close':
+        if (this.step < 2) return; // no profile yet: the app bar leads nowhere until it is created
+        return this.deps.menu();
       case 'menu':
         return this.deps.menu();
     }

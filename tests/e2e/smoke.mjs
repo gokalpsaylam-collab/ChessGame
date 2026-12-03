@@ -116,110 +116,84 @@ try {
   await page.waitForTimeout(1400);
   await page.screenshot({ path: `${OUT}/01-menu.png` });
 
-  // ── Profile: tabs, save, cancel, persistence ──
+  // ── Player Profile window: PROFILE / APPEARANCE toggle, save, cancel, persistence ──
+  const prof = () => page.evaluate(() => JSON.parse(localStorage.getItem('chess-civilizations.profile.v1')));
+  const mode = async (m) => { await page.click(`.w-toggle [data-mode="${m}"]`); await page.waitForSelector(`.pf-main[data-mode="${m}"]`); };
+  const saveNow = async () => { await page.click('[data-act="save"]'); await page.waitForSelector('.toast'); };
+  const leaveProfile = async () => { await page.click('[data-act="cancel"]'); const c = page.locator('.modal [data-v="1"]'); if (await c.count()) await c.click(); await page.waitForSelector('.screen-menu'); };
   await page.click('.mm-player');
-  await page.waitForSelector('.screen-profile');
-  const tabs = [];
-  for (const tab of ['overview', 'civilizations', 'avatars', 'statistics']) {
-    await page.click(`[data-tab="${tab}"]`);
-    const len = (await page.locator('.profile-content').textContent()).trim().length;
-    tabs.push(`${tab}:${len}`);
-    await page.waitForTimeout(450);
-    await page.screenshot({ path: `${OUT}/08-profile-${tab}.png` });
-  }
-  check('Save Profile is disabled while nothing changed', await page.locator('[data-role="save"]').isDisabled());
-  const scrollers = await page.evaluate(() => { const c = document.querySelector('.profile-content'); return { h: c.scrollWidth - c.clientWidth, nested: [...document.querySelectorAll('.screen *')].filter((e) => ['auto', 'scroll'].includes(getComputedStyle(e).overflowY) && e.scrollHeight > e.clientHeight + 1).length }; });
-  check('profile: no horizontal scrollbar and no nested scroll areas', scrollers.h <= 0 && scrollers.nested === 0, JSON.stringify(scrollers));
-  check('all 4 profile tabs render content', tabs.every((t) => +t.split(':')[1] > 40), tabs.join(' '));
-  // Civilizations tab: the set is shown as a collector's showcase, not on a board.
-  await page.click('[data-tab="civilizations"]');
-  const show1 = await page.evaluate(() => ({ board: document.querySelectorAll('.profile-content .board, .profile-content .piece-row').length, slots: [...document.querySelectorAll('.ss-slot img')].map((i) => i.getAttribute('src').replace(/.*pieces\//, '')), feat: document.querySelector('.ss-piece')?.getAttribute('src').replace(/.*pieces\//, ''), name: document.querySelector('.ss-name')?.textContent }));
+  await page.waitForSelector('.screen-profile .pf-window');
+  const win = await page.evaluate(() => ({
+    bar: !!document.querySelector('.w-appbar'), title: document.querySelector('.w-title')?.textContent, toggle: [...document.querySelectorAll('.w-toggle [data-mode]')].map((b) => `${b.dataset.mode}${b.classList.contains('gold') ? '*' : ''}`),
+    name: document.querySelector('.pf-id [data-role="name"]')?.textContent, rank: !!document.querySelector('.pf-rank .pf-xp'), foot: !!document.querySelector('.w-foot [data-act="save"]'),
+    tagline: document.querySelector('.w-tagline')?.textContent,
+  }));
+  check('profile window: app bar, PLAYER PROFILE title, PROFILE/APPEARANCE toggle, identity column, rank card and foot bar', win.bar && /Player Profile/i.test(win.title) && win.toggle.join() === 'profile*,appearance' && win.name === 'Commander Ada' && win.rank && win.foot && /One identity/.test(win.tagline), JSON.stringify(win));
+  check('Save Changes is disabled while nothing changed', await page.locator('[data-role="save"]').isDisabled());
+  const tiles = await page.locator('.pf-stat').count();
+  check('profile mode shows username, titles, frames, 8 stat tiles and the history', tiles === 8 && (await page.locator('#profile-username').count()) === 1 && (await page.locator('[data-title-pick]').count()) === 8 && (await page.locator('[data-frame-pick]').count()) >= 4 && (await page.locator('.pf-empty, .history-table').count()) === 1, `tiles=${tiles}`);
+  const lockedChips = await page.evaluate(() => [...document.querySelectorAll('.pf-chip:disabled')].every((b) => /Lv \d+/.test(b.textContent)) && document.querySelectorAll('.pf-chip:disabled').length > 0);
+  check('locked titles and frames are disabled and say the level that unlocks them', lockedChips);
+  // the player's army as a collector's showcase (no board)
+  const show1 = await page.evaluate(() => ({ board: document.querySelectorAll('.pf-main .board').length, slots: [...document.querySelectorAll('.ss-slot img')].map((i) => i.getAttribute('src').replace(/.*pieces\//, '')), feat: document.querySelector('.ss-piece')?.getAttribute('src').replace(/.*pieces\//, ''), name: document.querySelector('.ss-name')?.textContent }));
   await page.click('[data-show-color="b"]');
   await page.click('[data-show-role="n"]');
   const show2 = await page.evaluate(() => ({ feat: document.querySelector('.ss-piece').getAttribute('src').replace(/.*pieces\//, ''), name: document.querySelector('.ss-name').textContent, on: document.querySelector('.ss-slot.on').dataset.showRole, slots: [...document.querySelectorAll('.ss-slot img')].every((i) => /\/black\//.test(i.getAttribute('src'))) }));
-  check('Civilizations tab shows the set on a shelf (no board) and features a piece', show1.board === 0 && show1.slots.length === 6 && show1.slots.every((x) => x.startsWith('japanese/white/')) && show1.feat === 'japanese/white/king.webp' && show1.name === 'Shogun', JSON.stringify(show1));
+  check('"Your army" shows the set on a shelf (no board) and features a piece', show1.board === 0 && show1.slots.length === 6 && show1.slots.every((x) => x.startsWith('japanese/white/')) && show1.feat === 'japanese/white/king.webp' && show1.name === 'Shogun', JSON.stringify(show1));
   check('showcase switches to the obsidian set and features the chosen piece', show2.feat === 'japanese/black/knight.webp' && show2.name === 'Samurai Cavalry' && show2.on === 'n' && show2.slots, JSON.stringify(show2));
   await page.waitForTimeout(400);
-  await page.screenshot({ path: `${OUT}/08g-civ-showcase.png` });
+  await page.screenshot({ path: `${OUT}/08-profile.png` });
 
-  // ── civilization boards (Japan): own boards first, applied as a painted board ──
-  await page.click('[data-act="appearance"]');
-  await page.click('[data-cat="board"]');
-  const jpBoards = await page.evaluate(() => [...document.querySelectorAll('.ap-card[data-board]')].map((b) => b.dataset.board));
-  check('Japan is offered its own 2 boards and the shared one (no other civilization\'s boards)', JSON.stringify(jpBoards) === '["japanese-washi","japanese-indigo","marble-walnut"]', JSON.stringify(jpBoards));
-  await page.click('.ap-card[data-board="japanese-indigo"]');
-  const boardArt = await page.evaluate(() => { const f = document.querySelector('.ap-stage .board-frame'); return { art: f.classList.contains('has-art'), img: getComputedStyle(f, '::before').borderImageSource, sq: getComputedStyle(document.querySelector('.ap-stage .square.dark')).backgroundImage }; });
+  // ── Appearance studio: civ plates, live preview, avatar / board / hall organised per civilization ──
+  await mode('appearance');
+  const studio = await page.evaluate(() => ({
+    civs: [...document.querySelectorAll('.pf-civ')].map((b) => `${b.dataset.civPick}${b.classList.contains('gold') ? '*' : ''}`),
+    stage: !!document.querySelector('.pf-stage [data-role="preview-board"] .board'),
+    pieces: [...document.querySelectorAll('.pf-stage img')].filter((i) => /pieces\/japanese\//.test(i.getAttribute('src'))).length,
+    avatars: [...document.querySelectorAll('.pf-av[data-avatar]')].map((b) => b.dataset.avatar),
+    boards: [...document.querySelectorAll('.pf-board[data-board]')].map((b) => b.dataset.board),
+    halls: [...document.querySelectorAll('.pf-hall[data-bg]')].map((b) => b.dataset.bg),
+  }));
+  check('studio: 4 civilization plates (Japan gold) and a live preview with the Japanese pieces', studio.civs.join() === 'turkish,japanese*,egyptian,roman' && studio.stage && studio.pieces >= 20, JSON.stringify({ ...studio, avatars: 0, boards: 0, halls: 0 }));
+  check('Japan is offered its 4 photos + emblem, its own 2 boards and the shared one', JSON.stringify(studio.avatars) === '["japanese-1","japanese-2","japanese-3","japanese-4",""]' && JSON.stringify(studio.boards) === '["japanese-washi","japanese-indigo","marble-walnut"]', JSON.stringify([studio.avatars, studio.boards]));
+  check('Japan is offered its own 2 halls first, then the 5 shared ones (no other civilization\'s halls)', JSON.stringify(studio.halls) === '["sakura-garden","castle-rain","celestial-hall","knights-gambit","window-of-dawn","clockwork-board","storm-of-kings"]', JSON.stringify(studio.halls));
+  check('a new Japanese profile starts in its own hall (Sakura Garden)', (await prof()).backgroundId === 'sakura-garden');
+  await page.click('.pf-board[data-board="japanese-indigo"]');
+  const boardArt = await page.evaluate(() => { const f = document.querySelector('.pf-stage .board-frame'); return { art: f.classList.contains('has-art'), img: getComputedStyle(f, '::before').borderImageSource, sq: getComputedStyle(document.querySelector('.pf-stage .square.dark')).backgroundImage }; });
   check('choosing Indigo Sun draws the painted board (frame + squares from the image)', boardArt.art && /japanese-indigo\.webp/.test(boardArt.img) && boardArt.sq === 'none', JSON.stringify(boardArt));
-  await page.click('[data-act="save"]');
-  await page.waitForSelector('.toast');
-  await page.click('[data-act="close"]');
-  await page.waitForSelector('.screen-profile');
-  // ── Appearance editor: draft, save, cancel, locked rewards ──
-  await page.click('[data-act="appearance"]');
-  await page.waitForSelector('.appearance');
-  check('appearance editor: 4 categories, Save disabled while clean', (await page.locator('.ap-tab').count()) === 4 && (await page.locator('[data-act="save"]').isDisabled()));
-  check('pieces preview uses the real board with the collector pieces', await page.evaluate(() => [...document.querySelectorAll('.ap-stage img')].filter((i) => /pieces\/japanese\//.test(i.getAttribute('src'))).length >= 20));
-  await page.click('[data-cat="hall"]');
-  const backgrounds = await page.evaluate(() => [...document.querySelectorAll('.ap-card[data-bg]')].map((b) => b.dataset.bg));
-  check('Japan is offered its own 2 halls first, then the 5 shared ones (no other civilization\'s halls)', JSON.stringify(backgrounds) === '["sakura-garden","castle-rain","celestial-hall","knights-gambit","window-of-dawn","clockwork-board","storm-of-kings"]', JSON.stringify(backgrounds));
-  // own hall: preview, save, applied to the hall behind the menu
-  check('a new Japanese profile starts in its own hall (Sakura Garden)', (await page.evaluate(() => JSON.parse(localStorage.getItem('chess-civilizations.profile.v1')).backgroundId)) === 'sakura-garden');
-  await page.click('.ap-card[data-bg="castle-rain"]');
-  check('choosing Castle in the Rain previews it', /castle-rain/.test(await page.evaluate(() => document.querySelector('.ap-stage .match-preview').style.backgroundImage)));
-  await page.click('[data-act="save"]');
-  await page.waitForSelector('.toast');
+  check('unsaved changes are flagged and Save Changes enables', /Unsaved/i.test(await page.locator('[data-role="dirty"]').textContent()) && !(await page.locator('[data-role="save"]').isDisabled()));
+  await page.click('.pf-hall[data-bg="castle-rain"]');
+  check('choosing Castle in the Rain previews it behind the board', /castle-rain/.test(await page.evaluate(() => document.querySelector('.pf-stage').style.getPropertyValue('--hall'))));
+  await saveNow();
+  check('Save Changes stores board and hall, then disables again', (await prof()).boardId === 'japanese-indigo' && (await prof()).backgroundId === 'castle-rain' && (await page.locator('[data-role="save"]').isDisabled()));
   await page.waitForTimeout(400);
-  await page.screenshot({ path: `${OUT}/08h-civ-halls.png` });
-  // switching to Rome swaps the Japanese hall for a Roman one, with a notice
-  await page.click('[data-act="close"]');
-  await page.waitForSelector('.screen-profile');
-  await page.click('[data-tab="civilizations"]');
-  await page.click('[data-civ-pick="roman"]');
+  await page.screenshot({ path: `${OUT}/08h-appearance.png` });
+  // switching to Rome swaps the Japanese hall/board/photo for Roman ones, with a notice
+  await page.click('.pf-civ[data-civ-pick="roman"]');
   const swapNote = await page.locator('.toast').last().textContent();
-  await page.click('[data-act="save"]');
-  await page.waitForTimeout(300);
-  const romeHall = await page.evaluate(() => JSON.parse(localStorage.getItem('chess-civilizations.profile.v1')).backgroundId);
-  const romeBoard = await page.evaluate(() => JSON.parse(localStorage.getItem('chess-civilizations.profile.v1')).boardId);
-  check('changing civilization replaces its own hall and board with the new civilization\'s and says so', romeHall === 'forum-night' && romeBoard === 'roman-mosaic' && /Forum by Moonlight/.test(swapNote) && /Forum Mosaic/.test(swapNote), `${romeHall} ${romeBoard} "${swapNote}"`);
-  await page.click('[data-act="appearance"]');
-  await page.click('[data-cat="hall"]');
-  const romeList = await page.evaluate(() => [...document.querySelectorAll('.ap-card[data-bg]')].map((b) => b.dataset.bg));
-  check('Rome sees only Roman and shared halls', romeList.slice(0, 2).join() === 'forum-night,colosseum' && !romeList.some((x) => ['sakura-garden', 'castle-rain', 'steppe-dawn', 'khagan-court', 'nile-moon', 'giza-dusk'].includes(x)), romeList.join());
-  await page.click('[data-act="close"]');
-  await page.waitForSelector('.screen-profile');
-  // back to Japan for the rest of the run
-  await page.click('[data-tab="civilizations"]');
-  await page.click('[data-civ-pick="japanese"]');
-  await page.click('[data-act="save"]');
-  await page.waitForTimeout(300);
-  await page.click('[data-act="appearance"]');
-  await page.click('[data-cat="hall"]');
-  await page.click('.ap-card[data-bg="storm-of-kings"]');
-  check('choosing a hall previews it behind the board', /storm-of-kings/.test(await page.evaluate(() => document.querySelector('.ap-stage .match-preview').style.backgroundImage)));
-  await page.click('[data-act="cancel"]');
-  const cm = page.locator('.modal [data-v="1"]');
-  if (await cm.count()) await cm.click();
-  await page.waitForSelector('.screen-profile');
-  check('cancel keeps the last saved hall', await page.evaluate(() => JSON.parse(localStorage.getItem('chess-civilizations.profile.v1')).backgroundId !== 'storm-of-kings'));
-  await page.click('[data-act="appearance"]');
-  await page.click('[data-cat="hall"]');
-  await page.click('.ap-card[data-bg="storm-of-kings"]');
-  await page.click('[data-act="save"]');
-  await page.waitForSelector('.toast');
-  check('Save disables again after saving', await page.locator('[data-act="save"]').isDisabled());
-  await page.click('[data-cat="adornments"]');
-  const ranks = await page.evaluate(() => { document.querySelector('.ap-rewards')?.setAttribute('open', ''); return [...document.querySelectorAll('.ap-card[data-title-pick] svg.rank-insignia')].map((svg) => svg.innerHTML.replace(/\s+/g, ' ')); });
-  check('all 8 ranks have their own distinct insignia', ranks.length === 8 && new Set(ranks).size === 8, `${new Set(ranks).size}/${ranks.length} distinct`);
-  const lockedFrame = page.locator('.ap-card.locked[data-frame]').first();
-  await lockedFrame.click();
-  const locked = await page.evaluate(() => ({ prev: document.querySelectorAll('.ap-card.previewing').length, badge: document.querySelector('.ap-stage .pcard-badge')?.textContent ?? '', cond: document.querySelector('.ap-card.locked .state-tag.locked')?.textContent ?? '' }));
-  check('a locked frame can be previewed (with its unlock condition) but not saved', locked.prev === 1 && /Previewing/.test(locked.badge) && /Unlocks at level/.test(locked.cond) && (await page.locator('[data-act="save"]').isDisabled()), JSON.stringify(locked));
+  const romeList = await page.evaluate(() => [...document.querySelectorAll('.pf-hall[data-bg]')].map((b) => b.dataset.bg));
+  const romeAv = await page.evaluate(() => [...document.querySelectorAll('.pf-av[data-avatar]')].map((b) => b.dataset.avatar).filter(Boolean));
+  await saveNow();
+  const rp = await prof();
+  check('changing civilization replaces its own hall and board with the new civilization\'s and says so', rp.backgroundId === 'forum-night' && rp.boardId === 'roman-mosaic' && /Forum by Moonlight/.test(swapNote) && /Forum Mosaic/.test(swapNote), `${rp.backgroundId} ${rp.boardId} "${swapNote}"`);
+  check('Rome sees only Roman and shared halls, and its 4 photos', romeList.slice(0, 2).join() === 'forum-night,colosseum' && !romeList.some((x) => ['sakura-garden', 'castle-rain', 'steppe-dawn', 'khagan-court', 'nile-moon', 'giza-dusk'].includes(x)) && JSON.stringify(romeAv) === '["roman-1","roman-2","roman-3","roman-4"]', romeList.join() + ' ' + romeAv);
+  await page.click('.pf-civ[data-civ-pick="turkish"]');
+  const trAv = await page.evaluate(() => [...document.querySelectorAll('.pf-av[data-avatar]')].map((b) => b.dataset.avatar).filter(Boolean));
+  check('Türks offer their 4 profile photos', JSON.stringify(trAv) === '["turkish-1","turkish-2","turkish-3","turkish-4"]', JSON.stringify(trAv));
+  await page.click('.pf-av[data-avatar="turkish-4"]');
   await page.waitForTimeout(400);
-  await page.screenshot({ path: `${OUT}/08f-appearance-adornments.png` });
-  await page.click('[data-act="cancel"]');
-  if (await cm.count()) await cm.click();
-  await page.waitForSelector('.screen-profile');
-  check('locked frame was not stored', await page.evaluate(() => JSON.parse(localStorage.getItem('chess-civilizations.profile.v1')).frameId === 'iron'));
+  await page.screenshot({ path: `${OUT}/08d-turks-appearance.png` });
+  // back to Japan, then cancel keeps the last saved hall
+  await page.click('.pf-civ[data-civ-pick="japanese"]');
+  await saveNow();
+  await page.click('.pf-hall[data-bg="storm-of-kings"]');
+  await leaveProfile();
+  check('cancel keeps the last saved hall', (await prof()).backgroundId !== 'storm-of-kings');
+  await page.click('[data-act="change-civ"]');
+  await page.waitForSelector('.pf-main[data-mode="appearance"]');
+  check('"Change" on the menu opens the window on APPEARANCE', true);
+  await page.click('.pf-hall[data-bg="storm-of-kings"]');
+  await saveNow();
   await page.click('[data-act="close"]');
   await page.waitForSelector('.screen-menu');
   const hall1 = await page.evaluate(() => ({ bg: document.querySelector('.hall').dataset.hallBg, img: document.querySelector('.hall-img').getAttribute('src'), fx: !!document.querySelector('.hall-fx') }));
@@ -227,71 +201,39 @@ try {
   await page.reload();
   await page.waitForSelector('.screen-menu');
   check('appearance persists after reload', await page.evaluate(() => document.querySelector('.hall').dataset.hallBg === 'storm-of-kings'));
-  // Background back to default for the remaining screenshots.
+  // Background back to default; civ change discarded by cancel
   await page.click('[data-act="profile"]');
-  await page.click('[data-act="appearance"]');
-  await page.click('[data-cat="hall"]');
-  await page.click('.ap-card[data-bg="celestial-hall"]');
-  await page.click('[data-act="save"]');
-  await page.waitForSelector('.toast');
-  await page.click('[data-act="close"]');
-  await page.waitForSelector('.screen-profile');
-  await page.click('[data-tab="civilizations"]');
-  await page.click('[data-civ-pick="egyptian"]');
-  check('unsaved changes are flagged', /Unsaved/.test(await page.locator('[data-role="dirty"]').textContent()));
+  await mode('appearance');
+  await page.click('.pf-hall[data-bg="celestial-hall"]');
+  await saveNow();
+  await page.click('.pf-civ[data-civ-pick="egyptian"]');
   await page.click('[data-act="cancel"]');
   await page.waitForSelector('.modal .confirm');
   await page.click('.modal [data-v="1"]');
   await page.waitForSelector('.screen-menu');
   check('cancel discards the change', (await page.locator('.mm-civ-name').textContent()) === 'Japan');
+  // Egypt + new name, saved together
   await page.click('[data-act="profile"]');
-  await page.click('[data-tab="civilizations"]');
-  await page.click('[data-civ-pick="egyptian"]');
-  await page.click('[data-tab="overview"]');
+  await mode('appearance');
+  await page.click('.pf-civ[data-civ-pick="egyptian"]');
+  const eg = await page.evaluate(() => [...document.querySelectorAll('.pf-av[data-avatar]')].map((b) => b.dataset.avatar).filter(Boolean));
+  check('Egypt offers its 4 profile photos (and no Japanese ones)', JSON.stringify(eg) === '["egyptian-1","egyptian-2","egyptian-3","egyptian-4"]', JSON.stringify(eg));
+  await mode('profile');
   await page.fill('#profile-username', 'Ada of Thebes');
-  await page.click('[data-act="save"]');
-  await page.waitForSelector('.toast');
+  check('the identity column follows the typed name', (await page.locator('.pf-id [data-role="name"]').textContent()) === 'Ada of Thebes');
+  await saveNow();
   await page.reload();
   await page.waitForSelector('.screen-menu');
   check('switching to Egypt replaces the Japanese photo with an Egyptian one', /avatars\/egyptian\/avatar-1\.webp$/.test(await page.locator('.mm-player .pframe img').getAttribute('src')));
   await page.click('[data-act="profile"]');
-  await page.click('[data-tab="avatars"]');
-  const eg = await page.evaluate(() => [...document.querySelectorAll('.avatar-choice[data-avatar]')].map((b) => b.dataset.avatar).filter(Boolean));
-  check('Egypt offers its 4 profile photos (and no Japanese ones)', JSON.stringify(eg) === '["egyptian-1","egyptian-2","egyptian-3","egyptian-4"]', JSON.stringify(eg));
-  await page.click('.avatar-choice[data-avatar="egyptian-3"]');
-  await page.click('[data-act="save"]');
-  await page.waitForSelector('.toast');
+  await mode('appearance');
+  await page.click('.pf-av[data-avatar="egyptian-3"]');
+  await saveNow();
   await page.waitForTimeout(400);
-  await page.screenshot({ path: `${OUT}/08b-egypt-avatars.png` });
+  await page.screenshot({ path: `${OUT}/08b-egypt-appearance.png` });
   await page.click('[data-act="close"]');
   await page.waitForSelector('.screen-menu');
   check('chosen Egyptian photo is saved and shown on the menu card', /avatars\/egyptian\/avatar-3\.webp$/.test(await page.locator('.mm-player .pframe img').getAttribute('src')));
-  await page.click('[data-act="profile"]');
-  await page.click('[data-tab="civilizations"]');
-  await page.click('[data-civ-pick="roman"]');
-  await page.click('[data-tab="avatars"]');
-  const ro = await page.evaluate(() => [...document.querySelectorAll('.avatar-choice[data-avatar]')].map((b) => b.dataset.avatar).filter(Boolean));
-  check('Rome offers its 4 profile photos', JSON.stringify(ro) === '["roman-1","roman-2","roman-3","roman-4"]', JSON.stringify(ro));
-  await page.click('[data-tab="civilizations"]');
-  await page.click('[data-civ-pick="turkish"]');
-  await page.click('[data-tab="avatars"]');
-  const tr = await page.evaluate(() => [...document.querySelectorAll('.avatar-choice[data-avatar]')].map((b) => b.dataset.avatar).filter(Boolean));
-  check('Türks offer their 4 profile photos', JSON.stringify(tr) === '["turkish-1","turkish-2","turkish-3","turkish-4"]', JSON.stringify(tr));
-  await page.click('.avatar-choice[data-avatar="turkish-4"]');
-  await page.waitForTimeout(400);
-  await page.screenshot({ path: `${OUT}/08d-turks-avatars.png` });
-  await page.click('[data-tab="civilizations"]');
-  await page.click('[data-civ-pick="roman"]');
-  await page.click('[data-tab="avatars"]');
-  await page.click('.avatar-choice[data-avatar="roman-2"]');
-  await page.waitForTimeout(400);
-  await page.screenshot({ path: `${OUT}/08c-rome-avatars.png` });
-  await page.click('[data-tab="civilizations"]');
-  await page.click('[data-civ-pick="egyptian"]');
-  await page.click('[data-act="save"]');
-  await page.waitForSelector('.toast');
-  await page.click('[data-act="close"]');
-  await page.waitForSelector('.screen-menu');
   check('saved profile reloads automatically (no onboarding again)', (await page.locator('.mm-civ-name').textContent()) === 'Egypt' && /Ada of Thebes/.test(await page.locator('.mm-player').textContent()));
 
   // Settings round trip.
@@ -317,7 +259,7 @@ try {
     const clipped = [...document.querySelectorAll('.civ-name, .civ-tag, .army-head h3, .seg-title')].filter((e) => e.scrollWidth > e.clientWidth + 1).length;
     return { minW: Math.round(Math.min(...cards.map((r) => r.width))), cols, rows, clipped };
   });
-  check('setup: civilizations listed one under another (no collapse, no clipped text)', setupLayout.minW >= 200 && setupLayout.cols === 1 && setupLayout.rows === 4 && setupLayout.clipped === 0, JSON.stringify(setupLayout));
+  check('setup: civilizations in a 2×2 grid per army (no collapse, no clipped text)', setupLayout.minW >= 180 && setupLayout.cols === 2 && setupLayout.rows === 2 && setupLayout.clipped === 0, JSON.stringify(setupLayout));
   check('setup: side and difficulty share one panel, separated by a divider', (await page.locator('.setup-options > .option-group').count()) === 2 && (await page.locator('.setup-options > .option-divider').count()) === 1);
   check('selected civ is highlighted', await page.locator('.civ-card.selected[data-group="playerCiv"][data-civ="egyptian"]').isVisible());
   await page.waitForTimeout(900);
@@ -497,7 +439,7 @@ try {
   if (await leave.count()) await leave.click();
   await page.waitForSelector('.screen-menu');
   await page.click('[data-act="profile"]');
-  await page.click('[data-tab="statistics"]');
+  await page.waitForSelector('.pf-stats');
   const stats = await page.evaluate(() => Object.fromEntries([...document.querySelectorAll('[data-stat]')].map((e) => [e.dataset.stat, e.querySelector('b').textContent])));
   const rows = await page.locator('.history-table tbody tr').count();
   check('statistics record exactly the completed match', stats['stats.matches'] === '1' && stats['stats.victories'] === '1' && stats['stats.checkmates'] === '1' && stats['stats.winRate'] === '100%' && +stats['stats.xp'] > 0 && rows === 1, JSON.stringify(stats) + ` rows=${rows}`);
@@ -512,7 +454,7 @@ try {
   for (const [w, hgt] of sizes) {
     await page.setViewportSize({ width: w, height: hgt });
     for (const where of ['menu', 'profile']) {
-      if (where === 'profile') { await page.click('[data-act="profile"]'); await page.click('[data-tab="civilizations"]'); }
+      if (where === 'profile') { await page.click('[data-act="profile"]'); await page.click('.w-toggle [data-mode="appearance"]'); }
       await page.waitForTimeout(250);
       const o = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
       if (o > 0) overflowing.push(`${w}x${hgt} ${where} +${o}`);
