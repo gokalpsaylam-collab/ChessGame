@@ -232,7 +232,7 @@ public/assets/
 - **Roma:** yeni siyah-gri-gümüş Roma sancağı ve karakterleri eklenecek. Mevcut Roma görselleri hâlâ kırmızı ve altın içeriyor.
 - **Arka planlar (salonlar):** 5 ortak salon her medeniyete açıktır; her medeniyetin ayrıca kendine ait 2 salonu vardır ve bunlar yalnızca o medeniyet oynanırken seçilebilir.
   - Ortak: Celestial Throne Hall, Knight's Gambit, Window of Dawn, Clockwork Board, Storm of Kings.
-  - Türkler: Dawn over the Steppe, Court of the Khagan.
+  - Türkler: Dawn over the Steppe, Rose Terrace of the Khagan.
   - Japonya: Sakura Garden, Castle in the Rain.
   - Roma: Forum by Moonlight, The Colosseum.
   - Mısır: Moonlit Nile Terrace, Sands of Giza.
