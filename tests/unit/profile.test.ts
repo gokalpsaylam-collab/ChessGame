@@ -97,9 +97,14 @@ describe('ProfileStore', () => {
   });
 
   it('locks frames and titles above the player level', () => {
-    const p = { ...defaultProfile(), frameId: 'gold', titleId: 'emperor', xp: 0 };
+    const p = { ...defaultProfile(), frameId: 'gold', titleId: 'sovereign', xp: 0 };
     expect(normalize(p).frameId).toBe('iron');
     expect(normalize(p).titleId).toBe('recruit');
+  });
+
+  it('maps titles from older saves onto the current ranks', () => {
+    expect(normalize({ ...defaultProfile(), titleId: 'squire', xp: 100000 }).titleId).toBe('novice');
+    expect(normalize({ ...defaultProfile(), titleId: 'emperor', xp: 100000 }).titleId).toBe('sovereign');
   });
 
   it('reset wipes everything', () => {

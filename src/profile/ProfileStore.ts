@@ -8,7 +8,7 @@
 import type { CivilizationId } from '../civ/CivilizationManager';
 import type { Color, GameOverReason } from '../core/ChessEngine';
 import type { Difficulty } from '../ai/AIController';
-import { AVATARS, BACKGROUNDS, BOARDS, FRAMES, PIECE_SETS, TITLES, backgroundForCiv, boardForCiv, findById, pieceSetsFor } from './catalog';
+import { AVATARS, BACKGROUNDS, BOARDS, FRAMES, LEGACY_TITLES, PIECE_SETS, TITLES, backgroundForCiv, boardForCiv, findById, pieceSetsFor } from './catalog';
 import { levelFromXp, matchXp, type Outcome } from './progression';
 
 export interface MatchRecord {
@@ -104,6 +104,7 @@ export function normalize(p: Profile): Profile {
   const level = levelFromXp(out.xp);
   const frame = findById(FRAMES, out.frameId);
   if (!frame || frame.unlockLevel > level) out.frameId = FRAMES[0].id;
+  if (out.titleId in LEGACY_TITLES) out.titleId = LEGACY_TITLES[out.titleId];
   const title = findById(TITLES, out.titleId);
   if (!title || title.unlockLevel > level) out.titleId = TITLES[0].id;
   out.history = Array.isArray(out.history) ? out.history.slice(0, HISTORY_LIMIT) : [];

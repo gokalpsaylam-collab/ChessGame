@@ -13,6 +13,7 @@ import { civilizations, type CivilizationId } from '../civ/CivilizationManager';
 import { assets } from '../assets/AssetManager';
 import { t } from '../i18n/i18n';
 import { profiles, normalize, cleanUsername, winRate, type Profile, type ProfileStore } from '../profile/ProfileStore';
+import { rankInsignia } from './ranks';
 import { TITLES, FRAMES, AVATARS, BACKGROUNDS, BOARDS, PIECE_SETS, findById, avatarsFor, backgroundsFor, boardsFor, backgroundForCiv, boardForCiv } from '../profile/catalog';
 import { levelProgress } from '../profile/progression';
 import { h, esc, icon, hangingBanner, bannerImg, identity, civStyle } from './kit';
@@ -106,7 +107,7 @@ export class ProfileView {
       <span class="w-label">${esc(t('pw.player'))}</span>
       <div class="pf-name uname" data-role="name">${esc(cleanUsername(d.username) || '—')}</div>
       <div class="pf-rank">
-        <div class="pf-rank-head">${icon('rank')}<div><span class="w-label">${esc(t('pw.currentRank'))}</span><b>${esc(title.name)}</b></div></div>
+        <div class="pf-rank-head">${rankInsignia(title.id, 46)}<div><span class="w-label">${esc(t('pw.currentRank'))}</span><b>${esc(title.name)}</b></div></div>
         <div class="pf-rank-level"><span><small>${esc(t('pw.level'))}</small><b>${two(lp.level)}</b></span><span class="pf-rank-xp"><b>${lp.into}</b> / ${lp.needed} XP</span></div>
         <div class="pf-xp" role="progressbar" aria-label="XP" aria-valuemin="0" aria-valuemax="${lp.needed}" aria-valuenow="${lp.into}"><i style="width:${(lp.ratio * 100).toFixed(1)}%"></i></div>
         <div class="pf-rank-foot"><span>${esc(t('pw.toNextShort', { n: lp.needed - lp.into }))}</span><span>${esc(t('pw.level'))} ${two(lp.level + 1)}</span></div>
@@ -255,10 +256,12 @@ export class ProfileView {
       ['stats.level', String(levelProgress(p.xp).level)],
       ['stats.xp', String(p.xp)],
     ];
-    const choice = (kind: 'title' | 'frame', item: { id: string; name: string; unlockLevel: number }, selected: boolean) => {
+    const option = (kind: 'title' | 'frame', item: { id: string; name: string; unlockLevel: number }, selected: boolean, art: string) => {
       const locked = item.unlockLevel > lvl;
-      return `<button class="plate pf-chip ${selected ? 'gold' : ''}" role="radio" aria-checked="${selected}" data-${kind}-pick="${item.id}" ${locked ? `disabled title="${esc(t('profile.locked', { n: item.unlockLevel }))}"` : ''}>
-          ${locked ? icon('lock') : selected ? icon('check') : ''}<span>${esc(item.name)}</span>${locked ? `<small>${esc(t('pw.lv', { n: item.unlockLevel }))}</small>` : ''}
+      return `<button class="pf-opt pf-opt-${kind} ${selected ? 'selected' : ''} ${locked ? 'locked' : ''}" role="radio" aria-checked="${selected}" data-${kind}-pick="${item.id}" ${locked ? `disabled title="${esc(t('profile.locked', { n: item.unlockLevel }))}"` : ''}>
+          <span class="pf-opt-art">${art}</span>
+          <span class="pf-opt-name">${esc(item.name)}</span>
+          <span class="pf-opt-state">${locked ? `${icon('lock')}<small>${esc(t('pw.lv', { n: item.unlockLevel }))}</small>` : selected ? icon('check') : ''}</span>
         </button>`;
     };
     return `
@@ -268,12 +271,12 @@ export class ProfileView {
           <label class="pf-field"><span class="w-label">${esc(t('profile.username'))}</span>
             <input id="profile-username" class="pf-input" type="text" maxlength="18" autocomplete="nickname" spellcheck="false" value="${esc(this.draft.username)}">
             <small>${esc(t('profile.usernameHint'))}</small></label>
+          <span class="w-label">${esc(t('profile.frame'))}</span>
+          <div class="pf-opts pf-frames" role="radiogroup" aria-label="${esc(t('profile.frame'))}">${FRAMES.map((f) => option('frame', f, f.id === this.draft.frameId, identity({ ...this.draft, frameId: f.id }, 'sm'))).join('')}</div>
         </section>
         <section class="pf-card">
           <span class="w-label">${esc(t('profile.title.label'))}</span>
-          <div class="pf-chips" role="radiogroup" aria-label="${esc(t('profile.title.label'))}">${TITLES.map((ti) => choice('title', ti, ti.id === this.draft.titleId)).join('')}</div>
-          <span class="w-label">${esc(t('profile.frame'))}</span>
-          <div class="pf-chips" role="radiogroup" aria-label="${esc(t('profile.frame'))}">${FRAMES.map((f) => choice('frame', f, f.id === this.draft.frameId)).join('')}</div>
+          <div class="pf-opts pf-titles" role="radiogroup" aria-label="${esc(t('profile.title.label'))}">${TITLES.map((ti) => option('title', ti, ti.id === this.draft.titleId, rankInsignia(ti.id, 44))).join('')}</div>
         </section>
       </div>
       <div class="pf-stats">${tiles.map(([k, v]) => `<div class="w-well pf-stat" data-stat="${k}"><b>${esc(v)}</b><span>${esc(t(k))}</span></div>`).join('')}</div>

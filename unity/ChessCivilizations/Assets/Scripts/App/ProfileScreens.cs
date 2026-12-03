@@ -66,7 +66,8 @@ namespace ChessCiv.App
 
             var banner = Ui.Picture(col, "Banner", Theme.Banner(draft.Civ));
             banner.rectTransform.At(0, -18, 78, 124, 0.5f, 1);
-            var frame = Ui.Image(col, "AvatarFrame", Color.white, Theme.Gradient(true, 8, Win.GoldHi, Theme.Hex("#8a6528"), Win.GoldHi));
+            var fr = draft.Frame;
+            var frame = Ui.Image(col, "AvatarFrame", Color.white, Theme.Gradient(true, 8, Theme.Hex(fr.Hi), Theme.Hex(fr.Lo), Theme.Hex(fr.Hi)));
             frame.rectTransform.At(0, -152, 180, 180, 0.5f, 1);
             var av = Ui.Image(frame.transform, "Avatar", Color.white, Theme.Avatar(draft.Civ, draft.avatar));
             av.preserveAspect = false;
@@ -80,10 +81,12 @@ namespace ChessCiv.App
             card.rectTransform.At(0, -432, 290, 176, 0.5f, 1);
             var co = card.gameObject.AddComponent<Outline>();
             co.effectColor = Win.LineSoft; co.effectDistance = new Vector2(1, -1);
-            var title = Progression.TitleFor(draft.Level);
-            Win.Caption(card.transform, "RankLabel", "Current rank", 22, -22, 250);
+            var title = draft.Title;
+            var insignia = Ui.Picture(card.transform, "Insignia", Theme.Art("Ranks/" + title.Id));
+            insignia.rectTransform.At(16, -12, 58, 58, 0, 1);
+            Win.Caption(card.transform, "RankLabel", "Current rank", 84, -22, 190);
             var rk = Ui.Label(card.transform, "RankName", Ui.Spaced(title.Name.ToUpperInvariant(), 1), Theme.Display, 26, Win.Ivory, TextAnchor.MiddleLeft);
-            rk.rectTransform.At(22, -46, 250, 34, 0, 1);
+            rk.rectTransform.At(84, -46, 190, 34, 0, 1);
             int start = Progression.XpForLevel(draft.Level), end = Progression.XpForLevel(draft.Level + 1);
             var lv = Ui.Label(card.transform, "Level", $"<size=13>L E V E L</size>   {Two(draft.Level)}", Theme.Display, 26, Win.Ivory, TextAnchor.MiddleLeft);
             lv.rectTransform.At(22, -96, 160, 32, 0, 1);
@@ -234,6 +237,34 @@ namespace ChessCiv.App
             }
         }
 
+        /// <summary>A selectable row (art slot on the left, name, then a check or a lock with its level).</summary>
+        RectTransform OptionRow(Transform parent, string name, string label, int unlockLevel, bool selected, float x, float y, float w, UnityEngine.Events.UnityAction pick)
+        {
+            bool locked = unlockLevel > draft.Level;
+            var bg = Ui.Image(parent, name, selected ? Theme.Hex("#5a4220", 0.55f) : Theme.Hex("#1c140f", 0.6f), Theme.Rounded, !locked);
+            bg.rectTransform.At(x, y, w, 56, 0, 1);
+            var o = bg.gameObject.AddComponent<Outline>();
+            o.effectColor = selected ? Win.GoldHi : Win.LineSoft; o.effectDistance = new Vector2(1, -1);
+            var l = Ui.Label(bg.transform, "Name", Ui.Spaced(label.ToUpperInvariant(), 1), Theme.Display, 16, locked ? Win.Muted : Win.Ivory, TextAnchor.MiddleLeft);
+            l.rectTransform.At(68, 0, w - 160, 30, 0, 0.5f);
+            if (locked)
+            {
+                var lk = Ui.Picture(bg.transform, "Lock", Theme.Icon("lock"));
+                lk.color = Win.Muted;
+                lk.rectTransform.At(-56, 0, 18, 18, 1, 0.5f);
+                var lv = Ui.Label(bg.transform, "Level", $"LV {unlockLevel}", Theme.Display, 12, Win.Muted, TextAnchor.MiddleRight);
+                lv.rectTransform.At(-14, 0, 44, 20, 1, 0.5f);
+            }
+            else
+            {
+                if (selected) Win.Check(bg.transform, -14, -17, 22);
+                var b = bg.gameObject.AddComponent<Button>();
+                b.targetGraphic = bg;
+                b.onClick.AddListener(() => { Sfx.Play(SoundName.Select); pick(); });
+            }
+            return bg.rectTransform;
+        }
+
         static void PickTitle(RectTransform parent, string title, float y, string aside, float w)
         {
             var t = Ui.Label(parent, title + "Title", Ui.Spaced(title.ToUpperInvariant(), 1), Theme.Display, 22, Win.Ivory, TextAnchor.MiddleLeft);
@@ -264,10 +295,10 @@ namespace ChessCiv.App
         void ProfileMode(RectTransform main)
         {
             float y = Win.SectionHead(main, "Commander's record", "Your profile", "Progress is saved after every match.", -22);
-            const float colW = 560;
-            // name + rank ladder (titles unlock with levels)
+            const float colW = 420, titleW = 400, cardH = 452;
+            // left: name + profile frames (each with a preview of the avatar in that frame)
             var card = Ui.Image(main, "IdentityCard", Theme.Hex("#120d0a", 0.4f));
-            card.rectTransform.At(44, y, colW, 470, 0, 1);
+            card.rectTransform.At(44, y, colW, cardH, 0, 1);
             var co = card.gameObject.AddComponent<Outline>();
             co.effectColor = Win.LineSoft; co.effectDistance = new Vector2(1, -1);
             Win.Caption(card.transform, "NameLabel", "Username", 24, -24, 300);
@@ -277,42 +308,63 @@ namespace ChessCiv.App
             input.onEndEdit.AddListener(v => { draft.username = v; error = ""; Paint(); });
             var hint = Ui.Label(card.transform, "Hint", "2–18 characters", Theme.Name, 15, Win.Muted, TextAnchor.MiddleLeft);
             hint.rectTransform.At(24, -120, 300, 22, 0, 1);
+            Win.Caption(card.transform, "FramesLabel", "Profile frame", 24, -160, 300);
+            for (int i = 0; i < Catalog.Frames.Length; i++)
+            {
+                var fd = Catalog.Frames[i];
+                var row = OptionRow(card.transform, "Frame" + fd.Id, fd.Name, fd.UnlockLevel, draft.frameId == fd.Id, 24, -188 - i * 64, colW - 48, () => { draft.frameId = fd.Id; Paint(); });
+                var ring = Ui.Image(row, "Ring", Color.white, Theme.Circle);
+                ring.sprite = Theme.Circle;
+                ring.color = Theme.Hex(fd.Hi);
+                ring.rectTransform.At(10, 0, 42, 42, 0, 0.5f);
+                var inner = Ui.Image(ring.transform, "Lo", Theme.Hex(fd.Lo), Theme.Circle);
+                inner.rectTransform.Fill(3, 3, 3, 3);
+                var face = Ui.Image(inner.transform, "Face", Color.white, Theme.Circle);
+                face.rectTransform.Fill(2, 2, 2, 2);
+                face.gameObject.AddComponent<Mask>().showMaskGraphic = true;
+                var pic = Ui.Picture(face.transform, "Pic", Theme.Avatar(draft.Civ, draft.avatar));
+                pic.preserveAspect = false;
+                pic.rectTransform.Fill();
+                if (fd.UnlockLevel > draft.Level) ring.color = Color.Lerp(ring.color, Color.black, 0.35f);
+            }
 
-            Win.Caption(card.transform, "RanksLabel", "Rank ladder", 24, -164, 300);
-            float cw = (colW - 48 - 16) / 3f;
+            // middle: ranks, top to bottom, each with its insignia
+            var ranks = Ui.Image(main, "RankCard", Theme.Hex("#120d0a", 0.4f));
+            ranks.rectTransform.At(44 + colW + 20, y, titleW, cardH, 0, 1);
+            var ro = ranks.gameObject.AddComponent<Outline>();
+            ro.effectColor = Win.LineSoft; ro.effectDistance = new Vector2(1, -1);
+            Win.Caption(ranks.transform, "TitleLabel", "Title", 24, -24, 300);
             for (int i = 0; i < Catalog.Titles.Length; i++)
             {
                 var ti = Catalog.Titles[i];
-                bool unlocked = ti.UnlockLevel <= draft.Level, current = Progression.TitleFor(draft.Level).Id == ti.Id;
-                var p = Win.Plate(card.transform, "Rank" + ti.Id, "", current, null);
-                p.interactable = unlocked;
-                p.GetComponent<RectTransform>().At(24 + (i % 3) * (cw + 8), -194 - (i / 3) * 60, cw, 52, 0, 1);
-                var l = Ui.Label(p.transform, "Name", ti.Name.ToUpperInvariant() + (unlocked ? "" : $"  <size=11>LV {ti.UnlockLevel}</size>"), Theme.BodyBold, 13, current ? Win.Ink : Theme.Hex("#e8dfcf"), TextAnchor.MiddleCenter);
-                l.rectTransform.Fill(8, 0, 8, 0);
+                var row = OptionRow(ranks.transform, "Rank" + ti.Id, ti.Name, ti.UnlockLevel, draft.titleId == ti.Id, 24, -52 - i * 64, titleW - 48, () => { draft.titleId = ti.Id; Paint(); });
+                var art = Ui.Picture(row, "Insignia", Theme.Art("Ranks/" + ti.Id));
+                art.rectTransform.At(8, 0, 46, 46, 0, 0.5f);
+                if (ti.UnlockLevel > draft.Level) art.color = Theme.Hex("#7a7068", 0.85f);
             }
 
             // statistics: 8 tiles + recent matches
             string Rate() => draft.matches == 0 ? "–" : Mathf.RoundToInt(100f * draft.victories / draft.matches) + "%";
             var stats = new (string, string)[] { ("Total matches", draft.matches.ToString()), ("Victories", draft.victories.ToString()), ("Defeats", draft.defeats.ToString()), ("Draws", draft.draws.ToString()), ("Win rate", Rate()), ("Checkmates", draft.checkmates.ToString()), ("Level", draft.Level.ToString()), ("Total XP", draft.xp.ToString()) };
-            float sx = 44 + colW + 24, sw = (1340 - sx - 44 - 3 * 10) / 4f;
+            float sx = 44 + colW + 20 + titleW + 24, sw = (1340 - sx - 44 - 10) / 2f;
             for (int i = 0; i < stats.Length; i++)
             {
                 var box = Win.Well(main, "Stat" + i);
-                box.rectTransform.At(sx + (i % 4) * (sw + 10), y - (i / 4) * 104, sw, 94, 0, 1);
+                box.rectTransform.At(sx + (i % 2) * (sw + 10), y - (i / 2) * 116, sw, 104, 0, 1);
                 var v = Ui.Label(box.transform, "Value", stats[i].Item2, Theme.Display, 34, Win.Ivory, TextAnchor.MiddleLeft);
                 v.rectTransform.At(18, 12, sw - 30, 44, 0, 0.5f);
                 var l = Ui.Label(box.transform, "Label", Ui.Spaced(stats[i].Item1.ToUpperInvariant(), 1), Theme.BodyBold, 11, Win.Muted, TextAnchor.MiddleLeft);
                 l.rectTransform.At(18, -24, sw - 24, 20, 0, 0.5f);
             }
-            var recentY = y - 2 * 104 - 14;
-            Win.Caption(main, "RecentLabel", "Recent matches", sx, recentY, 400);
+            var recentY = y - cardH - 22;
+            Win.Caption(main, "RecentLabel", "Recent matches", 44, recentY, 400);
             var lines = draft.history.Take(6).Select(r => $"{r.date}   <b>{r.outcome.ToUpperInvariant()}</b>   vs {Catalog.Get((Civ)r.opponentCiv).Name}  ·  {(Difficulty)r.difficulty}  ·  {r.moves} moves  ·  +{r.xp} XP");
             var recent = Ui.Label(main, "Recent", draft.history.Count == 0 ? "No matches yet – your first battle awaits." : string.Join("\n", lines), Theme.Name, 19, Win.Text, TextAnchor.UpperLeft);
-            recent.rectTransform.At(sx, recentY - 30, 1340 - sx - 44, 200, 0, 1);
+            recent.rectTransform.At(44, recentY - 30, 1340 - 88, 170, 0, 1);
             if (draft.history.Count == 0)
             {
                 var go = Win.Plate(main, "FirstBattle", "Begin your first battle", true, () => app.Show(ScreenId.MatchSetup), 16);
-                go.GetComponent<RectTransform>().At(sx, recentY - 70, 360, 58, 0, 1);
+                go.GetComponent<RectTransform>().At(44, recentY - 70, 360, 58, 0, 1);
             }
         }
 

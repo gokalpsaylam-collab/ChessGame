@@ -21,6 +21,7 @@ namespace ChessCiv.Core
     public class BoardDef { public string Id, Name, Description; public Civ? Civ; public string Ink; public bool Emblem; }
     public class HallDef { public string Id, Name, Description; public Civ? Civ; }
     public class TitleDef { public string Id, Name; public int UnlockLevel; }
+    public class FrameDef { public string Id, Name, Hi, Lo; public int UnlockLevel; }
 
     public static class Catalog
     {
@@ -88,13 +89,29 @@ namespace ChessCiv.Core
             new HallDef { Id = "giza-dusk", Civ = Civ.Egyptian, Name = "Sands of Giza", Description = "The pyramids at sunset." },
         };
 
+        /// <summary>Ranks; each has its gold insignia in Resources/Art/Ranks/&lt;id&gt;.</summary>
         public static readonly TitleDef[] Titles =
         {
-            new TitleDef { Id = "recruit", Name = "Recruit", UnlockLevel = 1 }, new TitleDef { Id = "squire", Name = "Squire", UnlockLevel = 2 },
-            new TitleDef { Id = "tactician", Name = "Tactician", UnlockLevel = 4 }, new TitleDef { Id = "commander", Name = "Commander", UnlockLevel = 6 },
-            new TitleDef { Id = "strategist", Name = "Grand Strategist", UnlockLevel = 9 }, new TitleDef { Id = "warlord", Name = "Warlord", UnlockLevel = 12 },
-            new TitleDef { Id = "sovereign", Name = "Sovereign", UnlockLevel = 16 }, new TitleDef { Id = "emperor", Name = "Emperor", UnlockLevel = 20 },
+            new TitleDef { Id = "recruit", Name = "Recruit", UnlockLevel = 1 }, new TitleDef { Id = "novice", Name = "Novice", UnlockLevel = 3 },
+            new TitleDef { Id = "tactician", Name = "Tactician", UnlockLevel = 6 }, new TitleDef { Id = "sentinel", Name = "Sentinel", UnlockLevel = 10 },
+            new TitleDef { Id = "regent", Name = "Regent", UnlockLevel = 15 }, new TitleDef { Id = "sovereign", Name = "Sovereign", UnlockLevel = 20 },
         };
+        /// <summary>Titles from older saves, mapped onto the current ranks.</summary>
+        public static readonly Dictionary<string, string> LegacyTitles = new Dictionary<string, string>
+        {
+            ["squire"] = "novice", ["commander"] = "tactician", ["strategist"] = "sentinel", ["warlord"] = "regent", ["emperor"] = "sovereign",
+        };
+        public static TitleDef Title(string id) => Array.Find(Titles, t => t.Id == id) ?? Titles[0];
+
+        /// <summary>Profile frames around the avatar (metal colours: highlight / shadow).</summary>
+        public static readonly FrameDef[] Frames =
+        {
+            new FrameDef { Id = "iron", Name = "Iron Ring", UnlockLevel = 1, Hi = "#b9bcc0", Lo = "#3c3f43" },
+            new FrameDef { Id = "silver", Name = "Imperial Silver", UnlockLevel = 3, Hi = "#f1f3f6", Lo = "#5f666f" },
+            new FrameDef { Id = "titanium", Name = "Titanium Crest", UnlockLevel = 6, Hi = "#d9e4ee", Lo = "#3d4b58" },
+            new FrameDef { Id = "gold", Name = "Antique Gold", UnlockLevel = 10, Hi = "#e9cf8e", Lo = "#6b4c1c" },
+        };
+        public static FrameDef Frame(string id) => Array.Find(Frames, f => f.Id == id) ?? Frames[0];
 
         public static IEnumerable<BoardDef> BoardsFor(Civ c) { foreach (var b in Boards) if (b.Civ == c) yield return b; foreach (var b in Boards) if (b.Civ == null) yield return b; }
         public static IEnumerable<HallDef> HallsFor(Civ c) { foreach (var h in Halls) if (h.Civ == c) yield return h; foreach (var h in Halls) if (h.Civ == null) yield return h; }
@@ -135,12 +152,16 @@ namespace ChessCiv.Core
         public int avatar;                      // 1..4, 0 = civilization emblem
         public string boardId = "marble-walnut";
         public string hallId = "throne-hall";
+        public string titleId = "recruit";
+        public string frameId = "iron";
         public int xp;
         public int matches, victories, defeats, draws, checkmates;
         public List<MatchRecord> history = new List<MatchRecord>();
 
         public Civ Civ { get => (Civ)Math.Clamp(civ, 0, 3); set => civ = (int)value; }
         public int Level => Progression.LevelFromXp(xp);
+        public TitleDef Title => Catalog.Title(titleId);
+        public FrameDef Frame => Catalog.Frame(frameId);
 
         public static string CleanName(string s)
         {
@@ -156,6 +177,12 @@ namespace ChessCiv.Core
             username = CleanName(username);
             boardId = Catalog.BoardForCiv(Civ, boardId);
             hallId = Catalog.HallForCiv(Civ, hallId);
+            // chosen rank and frame must exist and be unlocked
+            if (titleId != null && Catalog.LegacyTitles.TryGetValue(titleId, out var mapped)) titleId = mapped;
+            var title = Catalog.Title(titleId);
+            titleId = title.UnlockLevel <= Level ? title.Id : Catalog.Titles[0].Id;
+            var frame = Catalog.Frame(frameId);
+            frameId = frame.UnlockLevel <= Level ? frame.Id : Catalog.Frames[0].Id;
             if (history == null) history = new List<MatchRecord>();
             if (history.Count > 50) history.RemoveRange(50, history.Count - 50);
         }

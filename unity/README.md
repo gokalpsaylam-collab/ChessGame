@@ -55,7 +55,8 @@ XP and profile rules.
 - Every menu uses the same window design as the web game (`App/Window.cs`: app bar, framed
   window, stone/gold plates, foot bar). The Player Profile window has the PROFILE / APPEARANCE
   toggle; the Appearance studio shows a live preview (hall + board + pieces) and offers the
-  civilization's own avatars, boards and halls first, then the shared ones. The web game's piece
-  showcase, title selection and profile frames are not ported yet (the Unity profile shows the
-  rank ladder read-only).
+  civilization's own avatars, boards and halls first, then the shared ones. PROFILE lists the
+  profile frames (with a preview) under the username and the six ranks (Recruit, Novice,
+  Tactician, Sentinel, Regent, Sovereign) with their insignia; locked ones show a lock and level.
+  The web game's piece showcase is not ported yet.
 - Text uses Unity's built-in UI Text with the game's fonts (no TextMeshPro setup step needed).

@@ -83,7 +83,7 @@ namespace ChessCiv.App
             var name = Shadowed(Ui.Label(holder, "Name", p.username, Theme.Name, 27, Ivory, TextAnchor.UpperLeft, FontStyle.Bold));
             name.rectTransform.At(136, -6, 274, 34, 0, 1);
             name.verticalOverflow = VerticalWrapMode.Truncate;
-            var title = Progression.TitleFor(p.Level);
+            var title = p.Title;
             var lvl = Shadowed(Ui.Label(holder, "Level", Ui.Spaced($"LEVEL {p.Level} · {title.Name.ToUpperInvariant()}", 1), Theme.Display, 15, Parchment, TextAnchor.UpperLeft));
             lvl.rectTransform.At(137, -42, 274, 22, 0, 1);
 
