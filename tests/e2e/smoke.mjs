@@ -105,14 +105,14 @@ try {
     nav: [...document.querySelectorAll('.mm-band .mm-btn')].map((b) => b.textContent.trim()),
     card: document.querySelector('.mm-player')?.textContent.replace(/\s+/g, ' ').trim(),
     civ: document.querySelector('.mm-civ-name')?.textContent,
-    banners: document.querySelectorAll('.mm-civ .mm-emblem svg').length,
+    banners: document.querySelectorAll('.mm-civ .mm-emblem img.mm-banner[src*="japanese/banner"]').length,
     portraits: document.querySelectorAll('.screen-menu .portrait').length,
     carousel: document.querySelectorAll('.crest-item, .civ-gallery').length,
   }));
   check('menu profile card shows the Japanese photo', /avatar-4\.webp$/.test(await page.locator('.mm-player .pframe img').getAttribute('src')));
   check('main menu: PLAY, PROFILE, SETTINGS', JSON.stringify(menu.nav) === '["Play","Profile","Settings"]', JSON.stringify(menu.nav));
   check('profile card shows name, level and title', /Commander Ada/.test(menu.card) && /Level 1/.test(menu.card) && /Recruit/.test(menu.card), menu.card);
-  check('active civilization panel shows only the chosen civ (one glyph, no carousel/portraits)', menu.civ === 'Japan' && menu.banners === 1 && menu.carousel === 0 && menu.portraits === 0, JSON.stringify(menu));
+  check('active civilization panel shows only the chosen civ (its banner, no carousel/portraits)', menu.civ === 'Japan' && menu.banners === 1 && menu.carousel === 0 && menu.portraits === 0, JSON.stringify(menu));
   await page.waitForTimeout(1400);
   await page.screenshot({ path: `${OUT}/01-menu.png` });
 
