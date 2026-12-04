@@ -1,6 +1,6 @@
 // Match screen: player vs AI on the civilization board between two commander banners, with a dock below
 // (status, clickable move history, captured pieces, material bar, undo / redo / hint / flip, draw claims; PGN and restart in the menu),
-// history review (a past position on the board, the match paused for the player, "Return to match"), promotion,
+// hint with a one-line reason (check, capture or new attack, HintExplainer), history review (a past position on the board, the match paused for the player, "Return to match"), promotion,
 // battle-cry captions on the player's checks and the result dialog.
 using System.Collections.Generic;
 using System.Text;
@@ -30,8 +30,9 @@ namespace ChessCiv.App
         UnityEngine.UI.Text status, statusSub, moves, capturedW, capturedB, aiFlag, playerFlag;
         RectTransform capIconsW, capIconsB, matFill, claimRow, aiStrip, playerStrip;
         UnityEngine.UI.Button takeBackBtn, redoBtn, hintBtn, reviewPrev, reviewNext;
-        RectTransform moveGrid, reviewBar;
-        UnityEngine.UI.Text reviewLabel;
+        RectTransform moveGrid, reviewBar, hintBar;
+        UnityEngine.UI.Text reviewLabel, hintLabel;
+        int posVersion, hintFor = -1;   // the shown position changes → posVersion++; a hint belongs to one position
         RectTransform boardHolder;
         int lastCry = -1;
 
@@ -100,6 +101,7 @@ namespace ChessCiv.App
             aiStrip = aiBanner; playerStrip = playerBanner;
             BuildPanel();
             BuildReviewBar();
+            BuildHintBar();
             NewGame();
         }
 
@@ -304,6 +306,29 @@ namespace ChessCiv.App
             reviewBar.gameObject.SetActive(false);
         }
 
+        /// <summary>The hint strip above the board: the suggested move and what it achieves.</summary>
+        void BuildHintBar()
+        {
+            const float W = 960, H = 44;
+            hintBar = Ui.Panel(root, "HintCaption", Theme.Hex("#241912", 0.95f)).rectTransform;
+            hintBar.At(0, BoardY + BoardSize / 2 + 23, W, H);
+            var icon = Ui.Picture(hintBar, "Icon", Theme.Icon("bulb"));
+            icon.color = Win.GoldHi;
+            icon.rectTransform.At(14, 0, 22, 22, 0, 0.5f);
+            hintLabel = Ui.Label(hintBar, "Text", "", Theme.Name, 18, Theme.Hex("#e6d6b8"), TextAnchor.MiddleLeft);
+            hintLabel.rectTransform.Fill(46, 4, 16, 4);
+            hintLabel.resizeTextForBestFit = true; hintLabel.resizeTextMinSize = 13; hintLabel.resizeTextMaxSize = 18;
+            hintBar.gameObject.SetActive(false);
+        }
+
+        /// <summary>The position on the board changed: the old hint and its sentence no longer apply.</summary>
+        void PositionChanged()
+        {
+            posVersion++;
+            hintFor = -1;
+            hintBar.gameObject.SetActive(false);
+        }
+
         static void DockTitle(Transform t, string name, string text, float x, float w)
         {
             var l = Ui.Label(t, name, Ui.Spaced(text, 1), Theme.Display, 16, Theme.Hex("#e6cf9c"), TextAnchor.MiddleLeft);
@@ -373,6 +398,7 @@ namespace ChessCiv.App
 
         void AfterMove()
         {
+            PositionChanged();
             if (!timeline.Reviewing) MarkLive();
             var end = board.AutomaticEnd();
             if (end != GameOverReason.None) { Finish(end); return; }
@@ -392,6 +418,7 @@ namespace ChessCiv.App
         {
             if (ply < 0) return;
             if (ply >= board.History.Count) { ReturnToMatch(); return; }
+            PositionChanged();
             var pos = timeline.Review(ply);
             view.SetInteractive(false);
             view.SetPosition(pos);
@@ -405,6 +432,7 @@ namespace ChessCiv.App
         {
             if (!timeline.Reviewing) return;
             timeline.ReturnToLive();
+            PositionChanged();
             view.SetPosition(board);
             MarkLive();
             Refresh();
@@ -448,10 +476,16 @@ namespace ChessCiv.App
             if (hintTask != null && hintTask.IsCompleted)
             {
                 var task = hintTask; hintTask = null;
-                if (!task.IsFaulted && task.Result.Found && CanMove())
+                if (!task.IsFaulted && task.Result.Found && CanMove() && hintFor == posVersion)
                 {
-                    view.ShowHint(task.Result.Move.From, task.Result.Move.To);
-                    statusSub.text = $"Suggested move: {Sq.Name(task.Result.Move.From)}–{Sq.Name(task.Result.Move.To)}";
+                    var m = task.Result.Move;
+                    view.ShowHint(m.From, m.To);
+                    string suggested = $"Suggested move: {Sq.Name(m.From)}–{Sq.Name(m.To)}";
+                    statusSub.text = suggested;
+                    // what the move achieves, read from the live position (a copy: the match does not move)
+                    var why = HintExplainer.Explain(board, m.From, m.To, m.Promotion);
+                    hintLabel.text = why.Text != null ? $"<b>{Sq.Name(m.From)}–{Sq.Name(m.To)}</b>   ·   {why.Text}" : $"<b>{suggested}</b>";
+                    hintBar.gameObject.SetActive(true);
                 }
                 hintBtn.interactable = CanMove();
             }
@@ -606,6 +640,7 @@ namespace ChessCiv.App
         {
             if (!CanMove() || hintTask != null) return;
             hintEngine = new ChessAI();
+            hintFor = posVersion;
             var copy = board.Clone();
             statusSub.text = "Looking for the best move…";
             hintBtn.interactable = false;

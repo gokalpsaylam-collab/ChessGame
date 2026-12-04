@@ -45,8 +45,8 @@ cd unity/CoreTests && dotnet run -c Release
 ```
 
 It runs perft on five standard positions (move generation is exact), special moves, SAN,
-draw rules, mate-in-one and hanging-queen checks for the AI, a 60-ply AI game, the match
-record's history review and undo / redo, and the sound, XP and profile rules.
+draw rules, mate-in-one and hanging-queen checks for the AI, a 60-ply AI game, the hint
+sentences, the match record's history review and undo / redo, and the sound, XP and profile rules.
 
 ## Differences from the web game
 
@@ -81,6 +81,11 @@ record's history review and undo / redo, and the sound, XP and profile rules.
     (‹ ›) and has "Return to match" (Esc does the same). The AI's reply can still arrive while
     reviewing: it is added to the record, and the board shows it after the player returns. Reviewing never changes the record
     (`Core/MoveTimeline.cs`).
+  - Hint keeps the AI's suggestion and its arrow marks on the board. A strip above the board adds one sentence
+    on what the move achieves, read from the real position (`Core/HintExplainer.cs`, on a copy):
+    a check, a capture, or a new attack on an enemy piece (in that order), e.g. after 1. e4 Nf6
+    the suggestion e4–e5 reads "The pawn advances to e5 and attacks the knight on f6." Other moves show only
+    the suggested move. Any change of the shown position (a move, Undo, Redo, review) clears it.
   - Redo plays back what Undo removed, in the same order: the player's move, then the AI's
     recorded reply (no new search). If the player plays a different move, the undone moves are
     dropped and Redo turns off. The AI's rank follows its difficulty (Tactician, Regent, Sovereign).

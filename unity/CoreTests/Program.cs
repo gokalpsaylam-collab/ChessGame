@@ -57,6 +57,42 @@ b = new ChessBoard();
 foreach (var u in new[] { "g1f3", "g8f6", "f3g1", "f6g8", "g1f3", "g8f6", "f3g1", "f6g8" }) b.TryPlayUci(u);
 Check("threefold repetition claimable", b.CanClaimThreefold, $"count {b.RepetitionCount}");
 
+// hint reasons: check, capture, new attack, or nothing (read from the real position, on a copy)
+{
+    ChessBoard After(params string[] uci) { var x = new ChessBoard(); foreach (var u in uci) x.TryPlayUci(u); return x; }
+    HintExplainer.Explanation Why(ChessBoard x, string u) => HintExplainer.Explain(x, Sq.Parse(u.Substring(0, 2)), Sq.Parse(u.Substring(2, 2)));
+    var cases2 = new (string name, ChessBoard pos, string move, HintExplainer.Kind kind, string text)[]
+    {
+        ("attack: 1. e4 Nf6, e4-e5", After("e2e4", "g8f6"), "e4e5", HintExplainer.Kind.Attack, "The pawn advances to e5 and attacks the knight on f6."),
+        ("check: 1. e4 f6, Qh5+", After("e2e4", "f7f6"), "d1h5", HintExplainer.Kind.Check, "The queen moves to h5 and gives check."),
+        ("capture: 1. e4 d5, exd5", After("e2e4", "d7d5"), "e4d5", HintExplainer.Kind.Capture, "The pawn takes the pawn on d5."),
+        ("no reason: start, e2-e4", new ChessBoard(), "e2e4", HintExplainer.Kind.None, null),
+        ("capture with check: Bxf7+", After("e2e4", "e7e5", "f1c4", "d7d6"), "c4f7", HintExplainer.Kind.Check, "The bishop takes the pawn on f7 with check."),
+        ("check beats attack: Nc7+ (also hits a8)", new ChessBoard("r3k3/8/8/1N6/8/8/8/4K3 w - - 0 1"), "b5c7", HintExplainer.Kind.Check, "The knight moves to c7 and gives check."),
+        ("knight move that attacks nothing", new ChessBoard("4k3/8/2r1b3/8/8/8/8/3NK3 w - - 0 1"), "d1e3", HintExplainer.Kind.None, null),
+        ("knight fork rook + bishop", new ChessBoard("4k3/8/8/1r3b2/8/8/4N3/4K3 w - - 0 1"), "e2d4", HintExplainer.Kind.Attack, "The knight moves to d4 and attacks the rook on b5 and the bishop on f5."),
+        ("en passant capture", new ChessBoard("4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 1"), "e5d6", HintExplainer.Kind.Capture, "The pawn takes the pawn on d5."),
+        ("an attack that existed before is not new", new ChessBoard("4k3/8/8/3r4/8/8/8/R3K3 w - - 0 1"), "a1a5", HintExplainer.Kind.Attack, "The rook moves to a5 and attacks the rook on d5."),
+        ("same target before and after: no reason", new ChessBoard("4k3/8/8/r7/8/8/8/R3K3 w - - 0 1"), "a1a2", HintExplainer.Kind.None, null),
+    };
+    foreach (var c in cases2)
+    {
+        string fen = c.pos.Fen(); int n = c.pos.History.Count;
+        var w = Why(c.pos, c.move);
+        Check("hint " + c.name, c.pos.LegalMoves().Exists(m => m.Uci == c.move) && w.Kind == c.kind && w.Text == c.text && c.pos.Fen() == fen && c.pos.History.Count == n, $"{w.Kind}: {w.Text}");
+    }
+    // what the match's hint search (6 plies, 700 ms) suggests in each test position, and the sentence shown
+    var hintAi = new ChessAI();
+    foreach (var (label, pos) in new[] { ("1. e4 Nf6", After("e2e4", "g8f6")), ("1. e4 f6", After("e2e4", "f7f6")), ("1. e4 d5", After("e2e4", "d7d5")), ("start", new ChessBoard()), ("1. e4 e5 2. Bc4 d6", After("e2e4", "e7e5", "f1c4", "d7d6")) })
+    {
+        string fen = pos.Fen();
+        var r = hintAi.Think(pos, 6, 700);
+        var w = HintExplainer.Explain(pos, r.Move.From, r.Move.To, r.Move.Promotion);
+        Console.WriteLine($"      hint search after {label}: {Sq.Name(r.Move.From)}–{Sq.Name(r.Move.To)}  →  {w.Text ?? "(move only)"}");
+        if (pos.Fen() != fen) Check("hint search leaves the position unchanged", false);
+    }
+}
+
 // match record: history review, undo / redo (the match screen's MoveTimeline)
 {
     var tl = new MoveTimeline(Side.White);
