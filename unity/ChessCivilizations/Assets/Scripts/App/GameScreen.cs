@@ -411,7 +411,13 @@ namespace ChessCiv.App
         void RequestMove(int from, int to)
         {
             if (!CanMove()) return;
-            if (board.NeedsPromotion(from, to)) { PromotionDialog(p => Play(from, to, p)); return; }
+            if (board.NeedsPromotion(from, to))
+            {
+                // a dragged pawn waits on its own square: the dialog can be closed (Esc) without a choice
+                view.SetPosition(board);
+                PromotionDialog(p => Play(from, to, p));
+                return;
+            }
             Play(from, to, PieceType.None);
         }
 
