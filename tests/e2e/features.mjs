@@ -189,8 +189,9 @@ try {
   await tryMove('4k3/8/8/8/8/8/8/R3K3 w Q - 0 1', 'a1', 'a8', 'check2');
   await page.waitForSelector('.voice-callout', { state: 'attached', timeout: 3000 }).catch(() => {});
   const cry = await page.evaluate(() => ({ text: document.querySelector('.voice-callout .vc-text')?.textContent, en: document.querySelector('.voice-callout .vc-en')?.textContent, spoken: window.__spoken.at(-1), log: window.__chess.voice.log.at(-1) }));
-  const trLines = ['Şah!', 'Şahın tehlikede!', 'Kaçacak yerin kalmadı!'];
-  check('giving check: Türk army calls it in Turkish (Turkish voice + caption with translation)', trLines.includes(cry.text) && cry.spoken?.lang === 'tr-TR' && cry.log?.voice === 'Tolga' && cry.spoken?.text === cry.text && /Türkçe/.test(cry.en) && cry.log?.via === 'speech', JSON.stringify(cry));
+  check('giving check: the Türk army says only "Şah!" (Turkish voice, caption with the English word, nothing else)', cry.text === 'Şah!' && cry.spoken?.lang === 'tr-TR' && cry.log?.voice === 'Tolga' && cry.spoken?.text === 'Şah!' && cry.en === 'Check' && cry.log?.via === 'speech', JSON.stringify(cry));
+  const words = await page.evaluate(() => window.__chess.voice.log && Object.fromEntries(['turkish', 'japanese', 'roman', 'egyptian'].map((c) => [c, window.__chess.voice.check(c)?.line.text])));
+  check('every army has one call, the word for check: Şah! / 王手！ / Scacco! / كش ملك!', JSON.stringify(words) === JSON.stringify({ turkish: 'Şah!', japanese: '王手！', roman: 'Scacco!', egyptian: 'كش ملك!' }), JSON.stringify(words));
   await page.waitForTimeout(400);
   await page.screenshot({ path: `${OUT}/features-05-battle-cry.png` });
   const picks = await page.evaluate(() => Object.fromEntries(['turkish', 'japanese', 'roman', 'egyptian'].map((c) => [c, window.__chess.voice.speechVoice(c)?.lang ?? null])));
@@ -210,7 +211,18 @@ try {
   const opp = ['moveOpponent', 'capture', 'check', 'castle', 'promote'].includes(heard.opponent);
   check('each event has its own sound (start, move, capture, castle, check, promotion, illegal, opponent)', Object.entries(want).every(([k, v]) => heard[k] === v) && opp, JSON.stringify(heard));
   const rendered = await page.evaluate(() => [...(window.__chess.audio.buffers.get('marble')?.values() ?? [])].map((v) => v.length));
-  check('the pack is rendered into variants (4 per piece sound)', rendered.length === 12 && rendered.filter((n) => n === 4).length === 8, rendered.join(','));
+  check('the pack is rendered into variants (6 per piece sound)', rendered.length === 12 && rendered.filter((n) => n === 6).length === 8, rendered.join(','));
+  // the computer gives check (mate in one: …Rb1#): its own army calls it
+  await page.waitForTimeout(2300);
+  await setPos('1r4k1/8/8/8/8/8/P5PP/7K w - - 0 1');
+  await page.evaluate(() => { const fake = [['Tolga', 'tr-TR'], ['Haruka', 'ja-JP'], ['Elsa', 'it-IT'], ['Hoda', 'ar-EG']].map(([name, lang]) => ({ name, lang, localService: true, default: false, voiceURI: name })); speechSynthesis.getVoices = () => fake; window.__spoken = []; });
+  await page.click('.square[data-square="a2"]');
+  await page.click('.square[data-square="a3"]');
+  await page.waitForFunction(() => window.__chess.game.engine.isCheck() && window.__spoken.length > 0, null, { timeout: 30000 }).catch(() => {});
+  await page.waitForSelector('.voice-callout', { state: 'attached', timeout: 3000 }).catch(() => {});
+  const aiCry = await page.evaluate(() => ({ check: window.__chess.game.engine.isCheck(), spoken: window.__spoken.at(-1), log: window.__chess.voice.log.at(-1), callout: document.querySelector('.voice-callout .vc-text')?.textContent }));
+  const expect = { turkish: 'Şah!', japanese: '王手！', roman: 'Scacco!', egyptian: 'كش ملك!' }[aiCry.log?.civ];
+  check("the computer's check is called by the computer's army in its own language", aiCry.check && aiCry.log?.civ !== 'turkish' && aiCry.spoken?.text === expect && aiCry.callout === expect, JSON.stringify(aiCry));
   check('no page errors', errors.length === 0, errors.join(' | '));
 } finally {
   await browser.close();

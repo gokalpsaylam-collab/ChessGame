@@ -157,7 +157,7 @@ Ekran görüntüleri `test-results/` klasörüne kaydedilir.
 - **Birim testleri: 50/50 başarılı** (profil, XP ve seviye testleri dahil)
   - Kurallar: başlangıç dizilişi, geçersiz hamlelerin reddedilmesi, sıra sistemi, taş alma, açmazdaki taş, şah tehdidi, kısa/uzun rok (şahtan, şahın içinden veya şaha rok yasağı; şah oynadıktan sonra hakkın kaybı), geçerken alma (yalnızca hemen ardından), dört taşa terfi, şah mat, pat, yetersiz materyal (K-K, K+F-K, K+A-K), üç konum tekrarı ve 50 hamle kuralı (yalnızca talep ile), beş konum tekrarı ve 75 hamle kuralı (otomatik), şah matın 75 hamle kuralına önceliği, 25 rastgele tam oyunda kararlılık.
   - Yapay zekâ: üç zorluk seviyesinde açılış, orta oyun, oyun sonu ve şah altındaki pozisyonlarda yalnızca geçerli hamle üretme; Zor ve Normal seviyede 1 hamlede matı bulma; Zor seviyede korumasız veziri alma; yedek yapay zekâ testleri.
-- **Maç özellikleri testi (`tests/e2e/features.mjs`): 19/19 başarılı.** Savaş naraları (dil, ses seçimi, altyazı) dahil. Ses paketleri (seçim, örnek, kalıcılık, olay başına doğru ses, varyantlar) dahil. Büstler, rakip adı, sürükle-bırak, klavye, geri alma, ipucu, PGN, sonuç figürü, taraf değiştirerek rövanş.
+- **Maç özellikleri testi (`tests/e2e/features.mjs`): 21/21 başarılı.** Şah uyarısı dahil: yalnızca "Şah!" kelimesi, dört dilde tek kelime, bilgisayarın şahında bilgisayarın ordusunun kendi dilinde söylemesi, doğru dil sesi seçimi. Ses paketleri (seçim, örnek, kalıcılık, olay başına doğru ses, varyantlar) dahil. Büstler, rakip adı, sürükle-bırak, klavye, geri alma, ipucu, PGN, sonuç figürü, taraf değiştirerek rövanş.
 - **İnceleme, yineleme ve gerekçe testi (`tests/e2e/review.mjs`): 24/24 başarılı.** İpucu gerekçesi ve gerekçesiz hamle, ipucunun oyunu ilerletmemesi, konum değişince temizlenmesi, açmaz ve rok için ret gerekçesi, reddedilen hamlenin tahtayı değiştirmemesi ve ardından geçerli hamle, geçmişe tıklayarak inceleme, incelemede hamlenin engellenmesi, Next ve Escape, Undo/Redo, Türkçe'ye geçiş, yeniden yüklemede kalıcılık, Türkçe ret gerekçesi ve araçlar, İngilizce'ye dönüş. Birim testleri: `tests/unit/review.test.ts` (27 test, İngilizce ve Türkçe cümleler).
 - **Taş testi (`tests/e2e/pieces.mjs`): 20/20 başarılı.** Kapsananlar:
   - 48 dosyanın şeffaflığı ve yüklenmesi.
@@ -197,23 +197,21 @@ public/assets/
   sounds/                    (music – .mp3/.ogg/.wav; efektler sentezlenir)
 ```
 
-**Savaş naraları (`src/audio/voice.ts`):** oyuncu şah çektiğinde ordusu bunu kendi dilinde söyler ve tahtanın üzerinde İngilizce çevirili bir altyazı belirir. Settings → Battle cries ile kapatılabilir.
-- Türkler: Türkçe ("Şah!", "Şahın tehlikede!", "Kaçacak yerin kalmadı!").
-- Japonya: Japonca ("王手！" Ōte!, "王手だ！", "覚悟せよ！").
-- Roma: Latince ("Cave, rex!", "Rex in periculo est!", "Ad regem!"). Latince ses motoru olmadığı için İtalyanca sesle okunur.
-- Mısır: Arapça ("كش ملك!" kiş melik, "الملك في خطر!", "احذر يا ملك!"). Eski Mısırca'nın telaffuzu bilinmediği için bugünkü Mısır'ın dili kullanılır.
-- Her seferinde öncekinden farklı bir cümle seçilir. Yalnızca oyuncunun şahlarında çalar, yapay zekânın şahlarında çalmaz.
-- Ses kaynağı: önce kayıtlı dosyalar (`public/assets/voices/`, şu an yok), sonra cihazın o dildeki konuşma sesi (Web Speech API). Cihazda o dilde ses yoksa yalnızca altyazı görünür; başka dilde bir ses asla kullanılmaz.
+**Şah uyarısı (`src/audio/voice.ts`):** şah çeken taraf yalnızca "Şah!" der; başka cümle veya ek bilgi yoktur. Bilgisayara karşı oynarken iki taraf da söyler: oyuncu şah çekince oyuncunun ordusu, bilgisayar şah çekince bilgisayarın ordusu kendi dilinde. Tahtanın üzerinde yalnızca söylenen kelime ve (arayüz dilinden farklıysa) karşılığı görünür. Settings → Battle cries ile kapatılabilir.
+- Türkler: "Şah!" · Japonya: "王手！" (Ōte!) · Roma: "Scacco!" · Mısır: "كش ملك!" (Kish malik!).
+- Roma için İtalyanca kullanılır: Latince ses motoru yoktur ve Latincede satrançtaki "şah" için bir kelime yoktur. Mısır için bugünkü Mısır'ın dili (Arapça) kullanılır.
+- Ses kaynağı: önce kayıtlı dosya (`public/assets/voices/<civ>/`, `RECORDED` listesi; şu an yok), sonra cihazın o dildeki konuşma sesi (Web Speech API). Cihazda o dilde ses yoksa yalnızca altyazı görünür; başka dilde bir ses asla kullanılmaz.
 
 **Taş sesleri (`src/audio/soundPacks.ts`):** tüm efektler Web Audio ile üretilir; kayıtlı ya da başka oyunlardan alınmış ses yoktur. Müzik yalnızca `sounds/music.*` varsa çalar.
 - **Olaylar:** kendi hamlen, rakip hamlesi (biraz daha pes), taş alma (önce alınan taşa vuruş, sonra sert iniş), rok (iki vuruş), şah, terfi, geçersiz hamle (iki boğuk vuruş), oyun başlangıcı, zafer, yenilgi, beraberlik ve buton tıkı. Her hamlede tek ses çalar; en belirgin olay seçilir (şah > terfi > rok > taş alma > hamle).
 - **Ses paketleri** (Settings → Piece sounds, seçince kısa bir örnek çalar, seçim kaydedilir):
-  - *Classic Wood:* ağır ahşap taşlar, derin ve yuvarlak bir "tok" (enerjinin merkezi ~300 Hz).
-  - *Marble:* ağırlıklı taş figürler, net ama dolgun bir tıkırtı (~600 Hz).
-  - *Soft Felt:* keçe tabanlı taşlar, yumuşak ve derin (~200 Hz).
+  - *Classic Wood:* keçe tabanlı ağırlıklı şimşir taşlar, masif ahşap tahta: yuvarlak, kısa bir "tok" (enerjinin merkezi ~600 Hz, ~200 ms'de söner).
+  - *Marble:* taş figürler, taş tahta: sert ve parlak bir "klak", biraz daha uzun çınlama (~1 kHz).
+  - *Soft Felt:* katlanır mat üzerinde kulüp taşları: yumuşak, derin bir "tup" (~400 Hz).
   - Çan sesleri (şah, terfi, oyun başı/sonu) bir oktav pestir.
-- **Varyasyon:** her taş sesi 4 farklı varyantla üretilir. Her çalışta önceki varyanttan farklı biri seçilir, ayrıca ses perdesi ±%2,5 ve seviye hafifçe oynatılır; uzun maçta aynı tık art arda duyulmaz.
-- **Model:** filtrelenmiş kısa bir gürültü darbesi, taşın ve tahtanın sönümlü rezonanslarını ve alçak bir "tok" sesini tetikler. Paketler malzemeye göre farklı rezonans frekansları ve sönüm süreleri kullanır.
+- **Olayların gerçek karşılığı:** taş alırken önce alan taş alınan taşa çarpar (tahtasız, sert bir taş-taşa "klak"), sonra alan taş sertçe iner. Rokta önce şah, 170 ms sonra kale iner. Geçersiz hamlede taş yerine iki yumuşak vuruşla geri konur.
+- **Varyasyon:** her taş sesi 6 varyantla üretilir. Varyantlar tahtanın farklı yerine, farklı güçte ve farklı taşla vurmayı taklit eder. Her çalışta önceki varyanttan farklı biri seçilir, ayrıca perde ±%2,5 ve seviye hafifçe oynatılır.
+- **Model:** taşın tabanı tahtaya yaklaşık bir milisaniye değer. Bu temas yarım sinüslük bir kuvvet darbesiyle (keçe taban daha uzun değer, ses daha koyu çıkar) ve biraz yüzey pürüzüyle modellenir. Darbe iki sönümlü rezonatör grubunu sürer: tahta (alçak, geniş, daha uzun) ve taş (yüksek, kısa). Ton sinüs eklenerek değil, vuruşun kendisinden doğar. Taş tabanı üstünde bir kez sallanır (birkaç ms sonra küçük ikinci vuruş). Birkaç yumuşak erken yansıma sesi bir odaya yerleştirir.
 
 ## Ana menü ve oyuncu profili (v2.0)
 

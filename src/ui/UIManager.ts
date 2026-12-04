@@ -967,24 +967,24 @@ export class UIManager {
     this.refreshGameInfo();
   }
 
-  /** Voice line + caption over the board when the player gives check. */
-  private callCheck(): void {
+  /** "Check!" in the checking army's language, said and shown over the board. */
+  private callCheck(civ: CivilizationId): void {
     if (this.screen !== 'game' || !settings.get().voiceLines) return;
-    const civ = this.setup.playerCiv;
     const ev = voice.check(civ);
     if (!ev) return;
     const slot = this.board.root.parentElement;
     if (!slot) return;
     slot.querySelector('.voice-callout')?.remove();
+    const gloss = ev.line.reading ?? (ev.line.text === t('game.check') ? '' : t('game.check'));
     const el = h(
       'div',
       'voice-callout',
-      `<span class="vc-text" lang="${CIV_VOICES[civ].langs[0].split('-')[0]}" dir="auto">${esc(ev.line.text)}</span><span class="vc-en">${esc(ev.line.en)} · ${esc(CIV_VOICES[civ].language)}</span>`,
+      `<span class="vc-text" lang="${CIV_VOICES[civ].langs[0].split('-')[0]}" dir="auto">${esc(ev.line.text)}</span>${gloss ? `<span class="vc-en">${esc(gloss)}</span>` : ''}`,
     );
     el.setAttribute('role', 'status');
     el.style.cssText = civStyle(civ);
     slot.append(el);
-    setTimeout(() => el.remove(), 2600);
+    setTimeout(() => el.remove(), 2200);
   }
 
   /** After a take-back: redraw everything from the engine, keep the board orientation. */
@@ -1159,8 +1159,11 @@ export class UIManager {
     audio.play(
       move.isCheck ? 'check' : move.promotion ? 'promote' : move.rookMove ? 'castle' : move.captured ? 'capture' : by === 'ai' ? 'moveOpponent' : 'move',
     );
-    // the player's army calls the check in its own language
-    if (move.isCheck && by === 'player') setTimeout(() => this.callCheck(), 140);
+    // the checking army calls it in its own language (the opponent's army too, when it checks the player)
+    if (move.isCheck) {
+      const civ = by === 'player' ? this.setup.playerCiv : this.setup.aiCiv;
+      setTimeout(() => this.callCheck(civ), 140);
+    }
     this.rebuildHistory();
     this.refreshGameInfo();
   }

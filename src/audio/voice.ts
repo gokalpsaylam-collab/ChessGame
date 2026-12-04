@@ -1,89 +1,50 @@
 /**
- * Voice lines – when the player gives check, a short call in the language of the
- * civilization they play, plus an on-board caption with an English translation.
+ * Check calls – when a side gives check, its army says "Check!" in the language of its
+ * civilization, and only that: no taunts or extra words. Against the computer both sides
+ * call it (the opponent's army when it checks the player).
  *
- *   Türks  → Turkish     Japan → Japanese
- *   Rome   → Latin (read by an Italian voice; no Latin voices exist)
- *   Egypt  → Arabic (spoken Egyptian today; Ancient Egyptian pronunciation is unknown)
+ *   Türks → Turkish "Şah!"        Japan → Japanese "王手！" (Ōte!)
+ *   Rome  → Italian "Scacco!"     Egypt → Arabic "كش ملك!" (Kish malik!)
+ *   (no living voice speaks Latin, and Latin has no word for check: Rome uses Italian)
  *
  * Playback order:
- *   1. recorded files listed in RECORDED below (assets/voices/<civ>/…)
+ *   1. a recorded file listed in RECORDED below (assets/voices/<civ>/…)
  *   2. the browser's own speech voices for that language (Web Speech API)
  *   3. caption only, when the device has no voice for the language
- * A voice of a different language is never used – it would mangle the words.
+ * A voice of a different language is never used – it would mangle the word.
  */
 import type { CivilizationId } from '../civ/CivilizationManager';
 import { settings } from '../settings/SettingsManager';
 
 export interface VoiceLine {
   text: string;
-  /** English translation for the caption. */
-  en: string;
+  /** How the word is read, for the caption when the script is not Latin. */
+  reading?: string;
 }
 
 interface CivVoice {
   /** BCP-47 language tags to look for, best first. */
   langs: string[];
-  /** Language name shown in the caption. */
+  /** Language name, in the language itself. */
   language: string;
   pitch: number;
   rate: number;
-  check: VoiceLine[];
+  /** The one call: "Check!" in the civilization's language. */
+  check: VoiceLine;
 }
 
 export const CIV_VOICES: Record<CivilizationId, CivVoice> = {
-  turkish: {
-    langs: ['tr-TR', 'tr'],
-    language: 'Türkçe',
-    pitch: 0.8,
-    rate: 0.95,
-    check: [
-      { text: 'Şah!', en: 'Check!' },
-      { text: 'Şahın tehlikede!', en: 'Your king is in danger!' },
-      { text: 'Kaçacak yerin kalmadı!', en: 'You have nowhere left to run!' },
-    ],
-  },
-  japanese: {
-    langs: ['ja-JP', 'ja'],
-    language: '日本語',
-    pitch: 0.85,
-    rate: 1,
-    check: [
-      { text: '王手！', en: 'Check! (Ōte!)' },
-      { text: '王手だ！', en: 'That is check! (Ōte da!)' },
-      { text: '覚悟せよ！', en: 'Prepare yourself! (Kakugo seyo!)' },
-    ],
-  },
-  roman: {
-    langs: ['la', 'it-IT', 'it'],
-    language: 'Latina',
-    pitch: 0.75,
-    rate: 0.85,
-    check: [
-      { text: 'Cave, rex!', en: 'Beware, king!' },
-      { text: 'Rex in periculo est!', en: 'The king is in danger!' },
-      { text: 'Ad regem!', en: 'At the king!' },
-    ],
-  },
-  egyptian: {
-    langs: ['ar-EG', 'ar-SA', 'ar'],
-    language: 'العربية',
-    pitch: 0.8,
-    rate: 0.9,
-    check: [
-      { text: 'كش ملك!', en: 'Check! (Kish malik!)' },
-      { text: 'الملك في خطر!', en: 'The king is in danger! (al-malik fī khaṭar!)' },
-      { text: 'احذر يا ملك!', en: 'Beware, O king! (iḥdhar yā malik!)' },
-    ],
-  },
+  turkish: { langs: ['tr-TR', 'tr'], language: 'Türkçe', pitch: 0.8, rate: 0.95, check: { text: 'Şah!' } },
+  japanese: { langs: ['ja-JP', 'ja'], language: '日本語', pitch: 0.85, rate: 1, check: { text: '王手！', reading: 'Ōte!' } },
+  roman: { langs: ['it-IT', 'it'], language: 'Italiano', pitch: 0.75, rate: 0.9, check: { text: 'Scacco!' } },
+  egyptian: { langs: ['ar-EG', 'ar-SA', 'ar'], language: 'العربية', pitch: 0.8, rate: 0.9, check: { text: 'كش ملك!', reading: 'Kish malik!' } },
 };
 
 /**
- * Recorded voice files, one per line in CIV_VOICES order (null = use speech).
- * Put the files in public/assets/voices/<civ>/ and list them here, e.g.
- *   turkish: ['check-1.mp3', 'check-2.mp3', 'check-3.mp3'],
+ * Recorded check calls (null or absent = use speech).
+ * Put the file in public/assets/voices/<civ>/ and name it here, e.g.  turkish: 'check.mp3',
  */
-const RECORDED: Partial<Record<CivilizationId, (string | null)[]>> = {};
+const RECORDED: Partial<Record<CivilizationId, string | null>> = {};
 const BASE = (import.meta.env?.BASE_URL ?? './') + 'assets/voices/';
 
 export interface VoiceEvent {
@@ -95,7 +56,6 @@ export interface VoiceEvent {
 }
 
 class VoiceManager {
-  private last = new Map<CivilizationId, number>();
   readonly log: VoiceEvent[] = [];
 
   /** The best installed speech voice for a civilization's language, if any. */
@@ -111,19 +71,14 @@ class VoiceManager {
     return null;
   }
 
-  /** Speaks one check line of the civilization; returns what was said. */
+  /** Says "Check!" in the civilization's language; returns what was said. */
   check(civ: CivilizationId): VoiceEvent | null {
     const s = settings.get();
     if (!s.voiceLines) return null;
-    const lines = CIV_VOICES[civ].check;
-    // a different line than last time
-    let i = Math.floor(Math.random() * lines.length);
-    if (lines.length > 1 && i === this.last.get(civ)) i = (i + 1) % lines.length;
-    this.last.set(civ, i);
-    const line = lines[i];
+    const line = CIV_VOICES[civ].check;
     const ev: VoiceEvent = { civ, line, via: 'caption' };
     const vol = s.sfxVolume;
-    const rec = RECORDED[civ]?.[i];
+    const rec = RECORDED[civ];
     const file = rec ? `${BASE}${civ}/${rec}` : null;
     if (vol > 0 && file) {
       const a = new Audio(file);

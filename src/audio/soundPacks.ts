@@ -1,11 +1,18 @@
 /**
  * Sound packs – every piece sound is synthesized (no recorded or third-party audio).
  *
- * A piece landing on the board is modelled as a short excitation (a filtered noise
- * click) driving a few damped resonant modes: the piece body, the board and a low
- * "thud". Each pack has its own material (wood, marble, felt), and every sound is
- * rendered in several slightly different variants so repeated moves never sound
- * identical.
+ * A piece set down on a real board makes a short "tok": the base touches the board for about
+ * a millisecond, and that knock rings the board (low, wide, longer modes) and the piece itself
+ * (higher, short modes). The model follows that:
+ *   - contact: a half-sine force pulse (a felt base touches for longer, so it sounds darker)
+ *     with a little surface grain;
+ *   - the pulse drives two banks of damped resonators – the board and the piece – so the tone
+ *     comes out of the knock instead of being added as pure sine waves;
+ *   - the piece rocks once on its base (a smaller second knock a few ms later);
+ *   - a few soft early reflections place it in a room.
+ * A capture first knocks the taken piece (a hard piece-on-piece clack with no board), then
+ * the capturing piece lands. Castling is two landings, king then rook. Each sound is rendered
+ * in several variants (where on the board, how hard, which piece) so repeats never match.
  *
  * Events follow what online chess players expect: own move, opponent move, capture,
  * castle, check, promotion, illegal move, game start / end and a soft UI tick.
@@ -35,54 +42,82 @@ interface Mode {
 }
 
 interface Material {
-  modes: Mode[];
-  /** Noise click: duration (s), brightness (0 = dull … 1 = bright), level. */
-  click: { d: number; bright: number; a: number };
-  /** Low board thud. */
-  thud: Mode;
+  /** Contact time of the base on the board (s): longer = softer, darker knock. */
+  contact: number;
+  /** Surface grain mixed into the contact (0 = smooth). */
+  grain: number;
+  /** Board modes (fixed by the board; which ones ring depends on where the piece lands). */
+  board: Mode[];
+  /** Piece modes (scaled by the piece's pitch). */
+  piece: Mode[];
+  /** Level of the second knock as the piece rocks on its base (0 = none). */
+  bounce: number;
   /** Chime voice for check / promotion / game events. */
   chime: 'marimba' | 'bell' | 'soft';
   gain: number;
 }
 
 const MATERIALS: Record<SoundPackId, Material> = {
-  // Classic: heavy boxwood pieces on a thick wooden board – a deep, round "tok".
+  // Classic: weighted boxwood pieces with felt bases on a solid wooden board – a round "tok".
   wood: {
-    modes: [
-      { f: 300, d: 0.055, a: 1 },
-      { f: 640, d: 0.032, a: 0.5 },
-      { f: 1150, d: 0.018, a: 0.22 },
-      { f: 1900, d: 0.009, a: 0.08 },
+    contact: 0.0008,
+    grain: 0.12,
+    board: [
+      { f: 118, d: 0.05, a: 0.45 },
+      { f: 187, d: 0.045, a: 0.7 },
+      { f: 268, d: 0.04, a: 1 },
+      { f: 405, d: 0.03, a: 0.85 },
+      { f: 590, d: 0.022, a: 0.55 },
+      { f: 840, d: 0.015, a: 0.3 },
     ],
-    click: { d: 0.005, bright: 0.1, a: 0.4 },
-    thud: { f: 120, d: 0.06, a: 0.5 },
+    piece: [
+      { f: 1260, d: 0.012, a: 0.45 },
+      { f: 1790, d: 0.009, a: 0.32 },
+      { f: 2620, d: 0.006, a: 0.18 },
+      { f: 3700, d: 0.004, a: 0.08 },
+    ],
+    bounce: 0.18,
     chime: 'marimba',
     gain: 1,
   },
-  // Marble: weighted stone pieces – a firm "clack", fuller and lower than glass.
+  // Marble: stone pieces on a stone board – a hard, bright "clack" with a longer ring.
   marble: {
-    modes: [
-      { f: 620, d: 0.07, a: 1 },
-      { f: 1180, d: 0.05, a: 0.5 },
-      { f: 2050, d: 0.028, a: 0.22 },
-      { f: 3200, d: 0.014, a: 0.08 },
+    contact: 0.00035,
+    grain: 0.25,
+    board: [
+      { f: 230, d: 0.06, a: 0.45 },
+      { f: 350, d: 0.055, a: 0.65 },
+      { f: 530, d: 0.05, a: 0.8 },
+      { f: 790, d: 0.042, a: 1 },
+      { f: 1120, d: 0.034, a: 0.75 },
     ],
-    click: { d: 0.004, bright: 0.28, a: 0.45 },
-    thud: { f: 160, d: 0.045, a: 0.45 },
+    piece: [
+      { f: 1950, d: 0.028, a: 0.55 },
+      { f: 2780, d: 0.022, a: 0.42 },
+      { f: 3950, d: 0.016, a: 0.28 },
+      { f: 5300, d: 0.011, a: 0.16 },
+    ],
+    bounce: 0.28,
     chime: 'bell',
-    gain: 0.85,
+    gain: 0.8,
   },
-  // Felt: weighted pieces with felt bases – a soft, deep "thup".
+  // Felt: club pieces on a roll-up mat over a table – a soft, deep "thup".
   felt: {
-    modes: [
-      { f: 240, d: 0.04, a: 1 },
-      { f: 520, d: 0.02, a: 0.45 },
-      { f: 900, d: 0.008, a: 0.12 },
+    contact: 0.0022,
+    grain: 0.04,
+    board: [
+      { f: 92, d: 0.05, a: 0.7 },
+      { f: 152, d: 0.04, a: 1 },
+      { f: 232, d: 0.03, a: 0.7 },
+      { f: 345, d: 0.02, a: 0.4 },
     ],
-    click: { d: 0.008, bright: 0.03, a: 0.35 },
-    thud: { f: 95, d: 0.07, a: 0.55 },
+    piece: [
+      { f: 880, d: 0.008, a: 0.24 },
+      { f: 1380, d: 0.005, a: 0.12 },
+    ],
+    bounce: 0,
     chime: 'soft',
-    gain: 1.1,
+    gain: 1.15,
   },
 };
 
@@ -99,35 +134,52 @@ function rng(seed: number): () => number {
 
 type Writer = (buf: Float32Array, sr: number, rand: () => number) => void;
 
-/** One piece impact starting at `t` seconds; `hard` > 1 for captures, < 1 for soft touches. */
-function impact(m: Material, t: number, pitch = 1, hard = 1): Writer {
+/** Adds the response of a damped resonator bank driven by `x` (from sample `start`). */
+function ring(buf: Float32Array, x: Float32Array, start: number, modes: Mode[], sr: number): void {
+  const len = Math.min(buf.length - start, Math.floor(0.4 * sr));
+  for (const md of modes) {
+    const w = (2 * Math.PI * md.f) / sr;
+    if (w >= Math.PI) continue;
+    const r = Math.exp(-1 / (md.d * sr));
+    const c1 = 2 * r * Math.cos(w);
+    const c2 = -r * r;
+    const g = md.a * Math.sin(w); // unit impulse → peak ≈ md.a
+    let y1 = 0;
+    let y2 = 0;
+    for (let i = 0; i < len; i++) {
+      const y = g * (i < x.length ? x[i] : 0) + c1 * y1 + c2 * y2;
+      buf[start + i] += y;
+      y2 = y1;
+      y1 = y;
+      if (i > x.length && Math.abs(y) < 1e-6 && Math.abs(y2) < 1e-6) break;
+    }
+  }
+}
+
+/**
+ * One knock starting at `t` seconds. `pitch` scales the piece modes (bigger piece = lower),
+ * `hard` > 1 for a firm landing, < 1 for a soft touch. A `clack` is piece against piece: no board.
+ */
+function impact(m: Material, t: number, pitch = 1, hard = 1, clack = false): Writer {
   return (buf, sr, rand) => {
     const start = Math.floor(t * sr);
-    const jitter = () => 1 + (rand() - 0.5) * 0.06;
-    const modes = [...m.modes.map((md) => ({ ...md, f: md.f * pitch * jitter(), a: md.a * (0.8 + rand() * 0.4) })), { ...m.thud, f: m.thud.f * jitter() }];
-    const len = Math.min(buf.length - start, Math.floor(0.35 * sr));
-    // excitation: one-pole low-passed noise burst
-    const clickLen = Math.floor(m.click.d * sr * (0.8 + rand() * 0.4));
-    // one-pole low-pass: dull materials keep only the low part of the click
-    const lp = 0.03 + m.click.bright * 0.5;
-    let y = 0;
-    let y2 = 0;
-    for (let i = 0; i < clickLen && start + i < buf.length; i++) {
-      y += lp * ((rand() * 2 - 1) - y);
-      y2 += lp * (y - y2); // second pole: a darker attack
-      buf[start + i] += y2 * 2 * m.click.a * hard * (1 - i / clickLen);
-    }
-    for (const md of modes) {
-      const w = (2 * Math.PI * md.f) / sr;
-      const k = Math.exp(-1 / (md.d * sr * (hard > 1 ? 0.85 : 1)));
-      const phase = rand() * Math.PI * 2;
-      let env = md.a * hard * 0.5;
-      for (let i = 0; i < len; i++) {
-        // short attack avoids a digital click
-        const att = i < 24 ? i / 24 : 1;
-        buf[start + i] += Math.sin(w * i + phase) * env * att;
-        env *= k;
-        if (env < 1e-5) break;
+    if (start >= buf.length) return;
+    const jit = (amt: number) => 1 + (rand() - 0.5) * amt;
+    // contact force: a half-sine pulse with a little grain; harder landings touch for less time
+    const tc = (clack ? m.contact * 0.4 : m.contact) * jit(0.4) / Math.sqrt(Math.max(hard, 0.2));
+    const n = Math.max(2, Math.round(tc * sr));
+    const x = new Float32Array(n);
+    for (let i = 0; i < n; i++) x[i] = hard * Math.sin((Math.PI * (i + 0.5)) / n) * (1 + m.grain * (rand() * 2 - 1));
+    // where the piece lands decides which board modes ring
+    const board = clack ? [] : m.board.map((md) => ({ f: md.f * jit(0.05), d: md.d * jit(0.25), a: md.a * (0.45 + rand() * 0.9) }));
+    const piece = m.piece.map((md) => ({ f: md.f * pitch * jit(0.07), d: md.d * (clack ? 1.4 : 1) * jit(0.25), a: md.a * (clack ? 2.6 : 1) * (0.7 + rand() * 0.6) }));
+    ring(buf, x, start, [...board, ...piece], sr);
+    // the piece rocks once on its base
+    if (!clack && m.bounce > 0) {
+      const at = start + Math.floor((0.006 + rand() * 0.009) * sr);
+      if (at < buf.length) {
+        const k = m.bounce * (0.6 + rand() * 0.8);
+        ring(buf, x.map((v) => v * k), at, [...board.map((md) => ({ ...md, a: md.a * (0.5 + rand()) })), ...piece], sr);
       }
     }
   };
@@ -165,23 +217,25 @@ const C5 = 261.63, E5 = 329.63, G5 = 392.0, C6 = 523.25, A4 = 220, F4 = 174.61, 
 function recipe(name: SoundName, m: Material): { len: number; parts: Writer[] } {
   switch (name) {
     case 'select':
-      return { len: 0.1, parts: [impact(m, 0, 1.35, 0.25)] };
+      // lifting a piece: a faint brush of the base
+      return { len: 0.12, parts: [impact(m, 0, 1.3, 0.22)] };
     case 'move':
-      return { len: 0.35, parts: [impact(m, 0, 1, 1)] };
+      return { len: 0.42, parts: [impact(m, 0, 1, 1)] };
     case 'moveOpponent':
-      return { len: 0.35, parts: [impact(m, 0, 0.9, 0.9)] };
+      return { len: 0.42, parts: [impact(m, 0, 0.92, 0.85)] };
     case 'capture':
-      // the taken piece is knocked, the capturing piece lands hard
-      return { len: 0.4, parts: [impact(m, 0, 1.25, 0.55), impact(m, 0.045, 0.96, 1.45)] };
+      // the taken piece is knocked (piece on piece), then the capturing piece lands firmly
+      return { len: 0.5, parts: [impact(m, 0, 1.15, 0.7, true), impact(m, 0.07, 0.97, 1.35)] };
     case 'castle':
-      return { len: 0.45, parts: [impact(m, 0, 1, 0.95), impact(m, 0.1, 1.08, 0.85)] };
+      // king first, then the rook beside it
+      return { len: 0.6, parts: [impact(m, 0, 0.95, 1), impact(m, 0.17, 1.06, 0.85)] };
     case 'check':
       return { len: 0.6, parts: [impact(m, 0, 1, 1.1), note(m, E5, 0.03, 0.5, 0.22), note(m, B4 * 2, 0.03, 0.45, 0.12)] };
     case 'promote':
       return { len: 0.9, parts: [impact(m, 0, 1, 1), note(m, C5, 0.06, 0.5, 0.22), note(m, G5, 0.18, 0.7, 0.24)] };
     case 'illegal':
-      // two dull, low knocks: the piece is put back
-      return { len: 0.32, parts: [impact(m, 0, 0.55, 0.55), impact(m, 0.085, 0.5, 0.45)] };
+      // the piece is put back on its square: two soft, low knocks
+      return { len: 0.4, parts: [impact(m, 0, 0.7, 0.5), impact(m, 0.1, 0.68, 0.4)] };
     case 'gameStart':
       return { len: 0.9, parts: [note(m, G5, 0, 0.5, 0.2), note(m, C6, 0.13, 0.75, 0.22)] };
     case 'victory':
@@ -193,18 +247,34 @@ function recipe(name: SoundName, m: Material): { len: number; parts: Writer[] } 
   }
 }
 
-export const VARIANTS = 4;
+export const VARIANTS = 6;
+
+const musicalNames: SoundName[] = ['victory', 'defeat', 'draw', 'gameStart'];
+
+/** A few soft, darkened early reflections, as from a table and the walls of a room. */
+function room(buf: Float32Array, sr: number): void {
+  const dry = buf.slice();
+  for (const [ms, g] of [[7, 0.16], [13, 0.11], [21, 0.07], [34, 0.045]] as const) {
+    const d = Math.floor((ms / 1000) * sr);
+    let lp = 0;
+    for (let i = d; i < buf.length; i++) {
+      lp += 0.35 * (dry[i - d] - lp);
+      buf[i] += lp * g;
+    }
+  }
+}
 
 /** Renders all variants of one event for a pack into raw sample arrays. */
 export function renderSound(pack: SoundPackId, name: SoundName, sampleRate: number): Float32Array[] {
   const m = MATERIALS[pack];
   const out: Float32Array[] = [];
-  const count = ['victory', 'defeat', 'draw', 'gameStart'].includes(name) ? 1 : VARIANTS;
+  const count = musicalNames.includes(name) ? 1 : VARIANTS;
   for (let v = 0; v < count; v++) {
     const { len, parts } = recipe(name, m);
     const buf = new Float32Array(Math.ceil(len * sampleRate));
     const rand = rng(1 + v * 7919 + name.length * 131 + pack.length * 17);
     for (const p of parts) p(buf, sampleRate, rand);
+    if (!musicalNames.includes(name)) room(buf, sampleRate);
     // normalise to a pack-specific loudness, soft-clip, fade the tail
     let peak = 0;
     for (const s of buf) peak = Math.max(peak, Math.abs(s));

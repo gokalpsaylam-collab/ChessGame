@@ -99,7 +99,7 @@ export const tr: Record<string, string> = {
   'settings.music': 'Müzik sesi',
   'settings.sfx': 'Efekt sesi',
   'settings.voiceLines': 'Savaş naraları',
-  'settings.voiceHint': 'Şah çektiğinde ordun bunu kendi dilinde haykırır',
+  'settings.voiceHint': 'Şah çeken ordu kendi dilinde "Şah!" diye haykırır',
   'settings.soundPack': 'Taş sesleri',
   'settings.soundPackHint': 'Bir ses paketi seç. Seçince kısa bir örnek çalar.',
   'sound.wood': 'Klasik Ahşap',
