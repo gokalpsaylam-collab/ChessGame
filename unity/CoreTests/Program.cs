@@ -93,6 +93,65 @@ Check("threefold repetition claimable", b.CanClaimThreefold, $"count {b.Repetiti
     }
 }
 
+// the Play Mode scenarios, on the match record (same calls the match screen makes)
+{
+    // 1. e4 Nf6: the hint e4-e5 explains the attack on f6 and leaves the match as it was
+    var tl = new MoveTimeline(Side.White);
+    tl.Play(Sq.Parse("e2"), Sq.Parse("e4")); tl.Play(Sq.Parse("g8"), Sq.Parse("f6"));
+    string fen = tl.Board.Fen();
+    var r = new ChessAI().Think(tl.Board.Clone(), 6, 700);
+    var w = HintExplainer.Explain(tl.Board, r.Move.From, r.Move.To, r.Move.Promotion);
+    Check("scenario 1: hint after 1. e4 Nf6 is e4-e5 with the reason", r.Move.Uci == "e4e5" && w.Text == "The pawn advances to e5 and attacks the knight on f6.", $"{r.Move.Uci}: {w.Text}");
+    Check("scenario 1: asking for a hint does not move the match", tl.Board.Fen() == fen && tl.History.Count == 2);
+    // 2. review e4: pawn on e4, knight on g8, no move; back: knight on f6, white to move
+    var rev = tl.Review(1);
+    Check("scenario 2: reviewing e4 shows the pawn on e4 and the knight on g8", rev[Sq.Parse("e4")] == Piece.Make(Side.White, PieceType.Pawn) && rev[Sq.Parse("g8")] == Piece.Make(Side.Black, PieceType.Knight) && rev[Sq.Parse("f6")] == 0);
+    Check("scenario 2: no move while reviewing", tl.Play(Sq.Parse("d2"), Sq.Parse("d4")) == null && tl.History.Count == 2);
+    tl.ReturnToLive();
+    Check("scenario 2: back to the match, the knight is on f6 and white is to move", tl.Board[Sq.Parse("f6")] == Piece.Make(Side.Black, PieceType.Knight) && tl.Board.Turn == Side.White && tl.Board.Fen() == fen);
+    // 3. undo to the start, redo e4 Nf6 from the record (no AI search), undo, d4: redo is off
+    tl.TakeBack();
+    Check("scenario 3: undo returns to the start", tl.Board.Fen() == ChessBoard.StartFen && tl.History.Count == 0);
+    var back = tl.Redo();
+    Check("scenario 3: redo brings back e4 and Nf6 from the record", back.Count == 2 && back[0].San == "e4" && back[1].San == "Nf6" && tl.Board.Fen() == fen && tl.Board.Turn == Side.White);
+    tl.TakeBack();
+    tl.Play(Sq.Parse("d2"), Sq.Parse("d4"));
+    Check("scenario 3: after d4 the old line cannot be redone", !tl.CanRedo && tl.RedoMoves.Count == 0);
+    // 4. one e4 in the record for one move request (drag and two clicks both end in one request)
+    var t4 = new MoveTimeline(Side.White);
+    var e4 = t4.Play(Sq.Parse("e2"), Sq.Parse("e4"));
+    Check("scenario 4: one move request records one e4", e4?.San == "e4" && t4.History.Count == 1);
+    Check("scenario 4: a repeated request for the same move is refused", t4.Play(Sq.Parse("e2"), Sq.Parse("e4")) == null && t4.History.Count == 1);
+}
+
+// refused moves: a short reason, the board untouched, then a legal move still plays
+{
+    var cases3 = new (string name, string fen, string bad, IllegalMoveExplainer.Kind kind, string text, string good)[]
+    {
+        ("pinned bishop", "4k3/8/8/q7/8/8/3B4/4K3 w - - 0 1", "d2e3", IllegalMoveExplainer.Kind.Pinned, "If you move this bishop, your king is left exposed.", "d2c3"),
+        ("check not answered", "4r1k1/8/8/8/8/8/P7/4K3 w - - 0 1", "a2a3", IllegalMoveExplainer.Kind.InCheck, "Your king is in check: this move does not stop the attack.", "e1d1"),
+        ("king into check", "5rk1/8/8/8/8/8/8/4K3 w - - 0 1", "e1f1", IllegalMoveExplainer.Kind.KingIntoCheck, "Your king cannot go to f1: it would be in check.", "e1d1"),
+        ("castle with pieces between", ChessBoard.StartFen, "e1g1", IllegalMoveExplainer.Kind.Castling, "You cannot castle kingside: there are pieces between your king and the rook.", "e2e4"),
+        ("castle after the rook moved", "4k3/8/8/8/8/8/8/R3K2R w K - 0 1", "e1c1", IllegalMoveExplainer.Kind.Castling, "You cannot castle queenside: your king or that rook has already moved.", "e1g1"),
+        ("castle out of check", "4r1k1/8/8/8/8/8/8/R3K2R w KQ - 0 1", "e1g1", IllegalMoveExplainer.Kind.Castling, "You cannot castle while your king is in check.", "e1d2"),
+        ("castle through an attacked square", "5rk1/8/8/8/8/8/8/R3K2R w KQ - 0 1", "e1g1", IllegalMoveExplainer.Kind.Castling, "You cannot castle kingside: your king would pass through f1, which is attacked.", "e1c1"),
+        ("castle into check", "6rk/8/8/8/8/8/8/R3K2R w KQ - 0 1", "e1g1", IllegalMoveExplainer.Kind.Castling, "You cannot castle kingside: your king would be in check on g1.", "e1c1"),
+        ("king dropped on its rook", "4k3/8/8/8/8/8/8/R3K2R w KQ - 0 1", "e1h1", IllegalMoveExplainer.Kind.Castling, "To castle, move your king two squares, to g1.", "e1g1"),
+        ("a move the piece cannot make", ChessBoard.StartFen, "b1b3", IllegalMoveExplainer.Kind.Unreachable, "The knight cannot move to b3.", "b1c3"),
+    };
+    foreach (var c in cases3)
+    {
+        var tl = new MoveTimeline(Side.White, c.fen);
+        string before = tl.Board.Fen();
+        var why = IllegalMoveExplainer.Explain(tl.Board, Sq.Parse(c.bad.Substring(0, 2)), Sq.Parse(c.bad.Substring(2, 2)));
+        var refused = tl.Play(Sq.Parse(c.bad.Substring(0, 2)), Sq.Parse(c.bad.Substring(2, 2)));
+        bool untouched = refused == null && tl.Board.Fen() == before && tl.History.Count == 0;
+        var ok = tl.Play(Sq.Parse(c.good.Substring(0, 2)), Sq.Parse(c.good.Substring(2, 2)));
+        Check("refused " + c.name, why.Kind == c.kind && why.Text == c.text && untouched && ok != null, $"{why.Kind}: {why.Text} / then {ok?.San}");
+    }
+    Check("a legal move has no refusal reason", IllegalMoveExplainer.Explain(new ChessBoard(), Sq.Parse("e2"), Sq.Parse("e4")).Kind == IllegalMoveExplainer.Kind.None);
+}
+
 // match record: history review, undo / redo (the match screen's MoveTimeline)
 {
     var tl = new MoveTimeline(Side.White);

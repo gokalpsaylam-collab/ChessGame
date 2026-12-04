@@ -1,6 +1,6 @@
 // Match screen: player vs AI on the civilization board between two commander banners, with a dock below
 // (status, clickable move history, captured pieces, material bar, undo / redo / hint / flip, draw claims; PGN and restart in the menu),
-// hint with a one-line reason (check, capture or new attack, HintExplainer), history review (a past position on the board, the match paused for the player, "Return to match"), promotion,
+// a short reason for a refused move (IllegalMoveExplainer), hint with a one-line reason (check, capture or new attack, HintExplainer), history review (a past position on the board, the match paused for the player, "Return to match"), promotion,
 // battle-cry captions on the player's checks and the result dialog.
 using System.Collections.Generic;
 using System.Text;
@@ -32,6 +32,9 @@ namespace ChessCiv.App
         UnityEngine.UI.Button takeBackBtn, redoBtn, hintBtn, reviewPrev, reviewNext;
         RectTransform moveGrid, reviewBar, hintBar;
         UnityEngine.UI.Text reviewLabel, hintLabel;
+        UnityEngine.UI.Image hintIcon;
+        string hintText;    // the shown hint's line, restored after a refused-move notice
+        int noticeId;
         int posVersion, hintFor = -1;   // the shown position changes → posVersion++; a hint belongs to one position
         RectTransform boardHolder;
         int lastCry = -1;
@@ -93,7 +96,7 @@ namespace ChessCiv.App
             view.CanSelect = s => CanMove() && board[s] != 0 && Piece.SideOf(board[s]) == playerSide;
             view.Targets = s => board.LegalMovesFrom(s);
             view.OnMoveRequest = RequestMove;
-            view.OnIllegal = () => Sfx.Play(SoundName.Illegal);
+            view.OnIllegal = RefusedMove;
             view.OnSelect = _ => Sfx.Play(SoundName.Select);
 
             aiBanner = Banner(true);
@@ -312,9 +315,9 @@ namespace ChessCiv.App
             const float W = 960, H = 44;
             hintBar = Ui.Panel(root, "HintCaption", Theme.Hex("#241912", 0.95f)).rectTransform;
             hintBar.At(0, BoardY + BoardSize / 2 + 23, W, H);
-            var icon = Ui.Picture(hintBar, "Icon", Theme.Icon("bulb"));
-            icon.color = Win.GoldHi;
-            icon.rectTransform.At(14, 0, 22, 22, 0, 0.5f);
+            hintIcon = Ui.Picture(hintBar, "Icon", Theme.Icon("bulb"));
+            hintIcon.color = Win.GoldHi;
+            hintIcon.rectTransform.At(14, 0, 22, 22, 0, 0.5f);
             hintLabel = Ui.Label(hintBar, "Text", "", Theme.Name, 18, Theme.Hex("#e6d6b8"), TextAnchor.MiddleLeft);
             hintLabel.rectTransform.Fill(46, 4, 16, 4);
             hintLabel.resizeTextForBestFit = true; hintLabel.resizeTextMinSize = 13; hintLabel.resizeTextMaxSize = 18;
@@ -326,7 +329,39 @@ namespace ChessCiv.App
         {
             posVersion++;
             hintFor = -1;
+            hintText = null;
+            noticeId++;
             hintBar.gameObject.SetActive(false);
+        }
+
+        /// <summary>A refused move: the board is not touched; the strip above it says why for a few seconds.</summary>
+        void RefusedMove(int from, int to)
+        {
+            Sfx.Play(SoundName.Illegal);
+            if (!CanMove()) return;
+            var why = IllegalMoveExplainer.Explain(board, from, to);
+            if (why.Text == null) return;
+            int id = ++noticeId;
+            hintIcon.sprite = Theme.Icon("lock");
+            hintLabel.text = why.Text;
+            hintBar.gameObject.SetActive(true);
+            app.StartCoroutine(EndNotice(id));
+        }
+
+        System.Collections.IEnumerator EndNotice(int id)
+        {
+            yield return new WaitForSeconds(3f);
+            if (id != noticeId || hintBar == null) yield break;
+            if (hintText != null) ShowHintLine(hintText);
+            else hintBar.gameObject.SetActive(false);
+        }
+
+        void ShowHintLine(string text)
+        {
+            hintText = text;
+            hintIcon.sprite = Theme.Icon("bulb");
+            hintLabel.text = text;
+            hintBar.gameObject.SetActive(true);
         }
 
         static void DockTitle(Transform t, string name, string text, float x, float w)
@@ -384,7 +419,7 @@ namespace ChessCiv.App
         {
             if (!CanMove()) return;
             var pm = timeline.Play(from, to, promo);
-            if (pm == null) { Sfx.Play(SoundName.Illegal); return; }
+            if (pm == null) { Sfx.Play(SoundName.Illegal); view.SetPosition(board); MarkLive(); return; }
             Applied(pm, true);
         }
 
@@ -484,8 +519,8 @@ namespace ChessCiv.App
                     statusSub.text = suggested;
                     // what the move achieves, read from the live position (a copy: the match does not move)
                     var why = HintExplainer.Explain(board, m.From, m.To, m.Promotion);
-                    hintLabel.text = why.Text != null ? $"<b>{Sq.Name(m.From)}–{Sq.Name(m.To)}</b>   ·   {why.Text}" : $"<b>{suggested}</b>";
-                    hintBar.gameObject.SetActive(true);
+                    noticeId++;
+                    ShowHintLine(why.Text != null ? $"<b>{Sq.Name(m.From)}–{Sq.Name(m.To)}</b>   ·   {why.Text}" : $"<b>{suggested}</b>");
                 }
                 hintBtn.interactable = CanMove();
             }

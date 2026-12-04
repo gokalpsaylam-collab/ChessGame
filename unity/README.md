@@ -46,7 +46,7 @@ cd unity/CoreTests && dotnet run -c Release
 
 It runs perft on five standard positions (move generation is exact), special moves, SAN,
 draw rules, mate-in-one and hanging-queen checks for the AI, a 60-ply AI game, the hint
-sentences, the match record's history review and undo / redo, and the sound, XP and profile rules.
+sentences, refused-move reasons, the match screen's test scenarios, the match record's history review and undo / redo, and the sound, XP and profile rules.
 
 ## Differences from the web game
 
@@ -86,6 +86,13 @@ sentences, the match record's history review and undo / redo, and the sound, XP 
     a check, a capture, or a new attack on an enemy piece (in that order), e.g. after 1. e4 Nf6
     the suggestion e4–e5 reads "The pawn advances to e5 and attacks the knight on f6." Other moves show only
     the suggested move. Any change of the shown position (a move, Undo, Redo, review) clears it.
+  - A refused move leaves the board as it was and shows a short reason in the same strip for three seconds
+    (`Core/IllegalMoveExplainer.cs`). The king's safety comes first: a pinned piece ("If you move this bishop,
+    your king is left exposed."), a check left unanswered, or the king stepping into check. Then castling
+    (rights lost, pieces between, castling out of, through or into check, king dropped on its rook). Anything else
+    reads "The knight cannot move to b3."
+  - Drag and two clicks both send one move request. Each square press resets the drag flag, so the
+    first click after a drag is no longer lost. A legal drop stays on its square, with no jump back.
   - Redo plays back what Undo removed, in the same order: the player's move, then the AI's
     recorded reply (no new search). If the player plays a different move, the undone moves are
     dropped and Redo turns off. The AI's rank follows its difficulty (Tactician, Regent, Sovereign).

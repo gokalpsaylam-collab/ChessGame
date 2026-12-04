@@ -18,7 +18,7 @@ namespace ChessCiv.App
         public Func<int, bool> CanSelect;
         public Func<int, List<Move>> Targets;
         public Action<int, int> OnMoveRequest;
-        public Action OnIllegal;
+        public Action<int, int> OnIllegal;   // a refused move: from, to
         public Action<int> OnSelect;
 
         RectTransform frameRt, grid, piecesLayer;
@@ -254,7 +254,7 @@ namespace ChessCiv.App
                 if (s == selected) { ClearSelection(); return; }
             }
             if (CanSelect != null && CanSelect(s)) { selected = s; Refresh(); OnSelect?.Invoke(s); }
-            else { if (selected >= 0) OnIllegal?.Invoke(); ClearSelection(); }
+            else { int from = selected; ClearSelection(); if (from >= 0) OnIllegal?.Invoke(from, s); }
         }
 
         int dragFrom = -1;
@@ -292,20 +292,24 @@ namespace ChessCiv.App
                     to = r * 8 + f;
                 }
             }
-            p.anchoredPosition = CellCenter(from);
             bool legal = false;
             if (to >= 0 && to != from) foreach (var m in Targets(from)) if (m.To == to) legal = true;
+            // a legal drop stays where it was dropped, so the move does not jump back and slide again
+            p.anchoredPosition = CellCenter(legal ? to : from);
             if (legal) { ClearSelection(); OnMoveRequest?.Invoke(from, to); }
-            else if (to >= 0 && to != from) { OnIllegal?.Invoke(); ClearSelection(); }
+            else if (to >= 0 && to != from) { ClearSelection(); OnIllegal?.Invoke(from, to); }
         }
     }
 
     /// <summary>Forwards pointer events of one square to the board.</summary>
-    public class SquareInput : MonoBehaviour, IPointerClickHandler, IBeginDragHandler, IDragHandler, IEndDragHandler
+    public class SquareInput : MonoBehaviour, IPointerDownHandler, IPointerClickHandler, IBeginDragHandler, IDragHandler, IEndDragHandler
     {
         public BoardView View;
         public int Square;
         bool dragged;
+        // every press starts clean: a drag that ended on another square never gets the click that would reset the flag,
+        // and the next click on this square was swallowed (the first click of a two-click move did nothing)
+        public void OnPointerDown(PointerEventData e) => dragged = false;
         public void OnPointerClick(PointerEventData e) { if (!dragged) View.Click(Square); dragged = false; }
         public void OnBeginDrag(PointerEventData e) { dragged = true; View.BeginDrag(Square, e); }
         public void OnDrag(PointerEventData e) => View.Drag(e);
