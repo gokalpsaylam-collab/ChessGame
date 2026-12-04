@@ -69,10 +69,10 @@ namespace ChessCiv.App
         {
             playerCiv = app.MatchPlayerCiv; aiCiv = app.MatchAiCiv; playerSide = app.MatchPlayerSide; level = app.MatchDifficulty;
             board = new ChessBoard();
-            // backdrop: the smoky hall with soft draped curtains, in the match palette (cover-fit)
+            // backdrop: the smoky hall with two worn warrior cloaks behind the banners, dyed for the host (cover-fit)
             // the cloaks around the match follow the host (the profile's player): navy, charcoal, faded bordeaux or teal
-            var curtain = playerCiv switch { Civ.Japanese => "navy", Civ.Roman => "charcoal", Civ.Egyptian => "teal", _ => "crimson" };
-            var back = Ui.Image(root, "Backdrop", Color.white, Theme.Art("Ui/match-backdrop-" + curtain));
+            var cloak = playerCiv switch { Civ.Japanese => "navy", Civ.Roman => "charcoal", Civ.Egyptian => "teal", _ => "crimson" };
+            var back = Ui.Image(root, "Backdrop", Color.white, Theme.Art("Ui/match-backdrop-" + cloak));
             back.rectTransform.anchorMin = back.rectTransform.anchorMax = new Vector2(0.5f, 0.5f);
             back.rectTransform.sizeDelta = new Vector2(1920, 1080);
             var fit = back.gameObject.AddComponent<UnityEngine.UI.AspectRatioFitter>();

@@ -350,13 +350,13 @@ try {
       ranks: [ai.querySelector('.mb-rank-name').textContent, me.querySelector('.mb-rank-name').textContent],
       insignia: [ai, me].every((b) => loaded(b.querySelector('.mb-insignia'))),
       dockBelow: dock.top >= frame.bottom - 1,
-      theme: (() => { const sc = document.querySelector('.screen-game'), civ = me.dataset.civ, bg = document.querySelector('.match-backdrop').style.backgroundImage; return sc.dataset.mtheme === civ && new RegExp(`backdrop-${{ japanese: 'navy', roman: 'charcoal', turkish: 'crimson', egyptian: 'teal' }[civ]}\\.webp`).test(bg) ? true : { m: sc.dataset.mtheme, civ, bg }; })(),
+      theme: (() => { const sc = document.querySelector('.screen-game'), civ = me.dataset.civ, bg = getComputedStyle(document.querySelector('.mbd-cloak-l')).backgroundImage; return sc.dataset.mtheme === civ && new RegExp(`cloak-left-${{ japanese: 'navy', roman: 'charcoal', turkish: 'crimson', egyptian: 'teal' }[civ]}\\.webp`).test(bg) ? true : { m: sc.dataset.mtheme, civ, bg }; })(),
       tools: [...document.querySelectorAll('.mp-tools .tool-btn .tool-label')].map((e) => e.textContent.trim()).join('|'),
       titles: [...document.querySelectorAll('.match-panel .mp-title')].map((e) => e.firstChild.textContent.trim()).join('|'),
     };
   });
   check('match banners: own civilization banner and symbol in the match colours, laurel portrait, rank insignia (AI by difficulty, player = Recruit), mirrored, flags on the same rod', banner.flags && banner.emblems && banner.insignia && banner.mirror === true && ['Tactician', 'Regent', 'Sovereign'].includes(banner.ranks[0]) && banner.ranks[1] === 'Recruit', JSON.stringify(banner));
-  check('the hall around the match follows the player\'s civilization (curtains, dock and metal theme)', banner.theme === true, JSON.stringify(banner.theme));
+  check('the hall around the match follows the player\'s civilization (cloaks, dock and metal theme)', banner.theme === true, JSON.stringify(banner.theme));
   check('dock under the board: Move history | Captured | Undo, Hint, Flip board', banner.dockBelow && banner.tools === 'Undo|Hint|Flip board' && /^Move history/.test(banner.titles) && /Captured/.test(banner.titles), JSON.stringify(banner));
 
   // Player (white) e2 → e4.

@@ -71,6 +71,7 @@ const measure = (page) =>
       left: side(left), right: side(right),
       tools: [...document.querySelectorAll('.mp-tools .tool-btn')].map(r),
       actions: [...document.querySelectorAll('.match-actions .icon-btn')].map(r),
+      cloaks: [...document.querySelectorAll('.mbd-cloak')].map(r),
     };
   });
 const overlaps = (a, b) => a.x < b.x + b.w - 0.5 && b.x < a.x + a.w - 0.5 && a.y < b.y + b.h - 0.5 && b.y < a.y + a.h - 0.5;
@@ -83,8 +84,8 @@ try {
     const { ctx, page } = await match(civ, civ);
     const m = await measure(page);
     geo[civ] = m;
-    const theme = await page.evaluate(() => ({ m: document.querySelector('.screen-game').dataset.mtheme, bg: document.querySelector('.match-backdrop').style.backgroundImage, board: getComputedStyle(document.querySelector('.board-frame'), '::before').borderImageSource }));
-    check(`${civ}: the hall, cloaks and board follow the host (${CURTAIN[civ]} cloaks, ${BOARD[civ]})`, theme.m === civ && theme.bg.includes(`backdrop-${CURTAIN[civ]}.webp`) && theme.board.includes(`${BOARD[civ]}.webp`), JSON.stringify(theme));
+    const theme = await page.evaluate(() => ({ m: document.querySelector('.screen-game').dataset.mtheme, bg: getComputedStyle(document.querySelector('.mbd-cloak-l')).backgroundImage + getComputedStyle(document.querySelector('.mbd-cloak-r')).backgroundImage, board: getComputedStyle(document.querySelector('.board-frame'), '::before').borderImageSource }));
+    check(`${civ}: the hall, cloaks and board follow the host (${CURTAIN[civ]} cloaks, ${BOARD[civ]})`, theme.m === civ && theme.bg.includes(`cloak-left-${CURTAIN[civ]}.webp`) && theme.bg.includes(`cloak-right-${CURTAIN[civ]}.webp`) && theme.board.includes(`${BOARD[civ]}.webp`), JSON.stringify(theme));
     const cols = [m.left, m.right].map((s) => {
       const c = s.column, cx = s.box.x + s.box.w / 2;
       return { stacked: c.every((p, i) => i === 0 || p.y >= c[i - 1].y + c[i - 1].h - 0.5), centred: c.every((p) => near(p.x + p.w / 2, cx, 2)), inBox: c.every((p) => p.x >= s.box.x - 0.5 && p.x + p.w <= s.box.x + s.box.w + 0.5) };
@@ -109,9 +110,10 @@ try {
   check('board frame at 490,70 (690²), squares 628² in equal cells', near(g.frame.x, 490) && near(g.frame.y, 70) && near(g.frame.w, 690) && near(g.frame.h, 690) && near(g.board.w, 628) && near(g.board.h, 628) && g.squares === 1, JSON.stringify([g.frame, g.board, g.squares]));
   check('banners 175–430 and 1242–1497, rod at 66, fringe at 760', near(g.left.box.x, 175) && near(g.left.box.w, 255) && near(g.right.box.x, 1242) && near(g.left.box.y, 66) && near(g.left.box.y + g.left.box.h, 760), JSON.stringify([g.left.box, g.right.box]));
   check('the three tools share one height and width with even gaps (≈ x1165–1599, y812–871)', g.tools.every((t) => near(t.w, g.tools[0].w) && near(t.h, 59) && near(t.y, 812)) && near(g.tools[1].x - (g.tools[0].x + g.tools[0].w), g.tools[2].x - (g.tools[1].x + g.tools[1].w), 1) && near(g.tools[0].x, 1165, 4) && near(g.tools[2].x + g.tools[2].w, 1599, 4), JSON.stringify(g.tools));
+  check('cloak pieces sit on the grid behind the banners (left -300…500, right 1172…1972, top -200; 800 × 976, not stretched), click-through', near(g.cloaks[0].x, -300, 3) && near(g.cloaks[0].y, -200, 3) && near(g.cloaks[1].x, 1172, 3) && g.cloaks.every((c) => near(c.w, 800, 3) && near(c.h, 976, 3)), JSON.stringify(g.cloaks));
   check('dock at 52,786, 1568 × 110, with three tools inside it', near(g.dock.x, 52) && near(g.dock.y, 786) && near(g.dock.w, 1568) && near(g.dock.h, 110) && g.tools.length === 3 && g.tools.every((t) => t.y >= g.dock.y && t.y + t.h <= g.dock.y + g.dock.h), JSON.stringify(g.dock));
   check('both banners mirror each other around the board', near(g.left.box.x + g.left.box.w / 2 + (g.right.box.x + g.right.box.w / 2), 2 * (g.frame.x + g.frame.w / 2), 2) && g.left.column.every((p, i) => near(p.y, g.right.column[i].y, 1.5)), '');
-  const key = (m) => JSON.stringify([m.frame, m.board, m.dock, m.left.box, m.right.box, m.left.banner, m.left.flag, m.right.flag, m.left.column.map((p) => [p.y, p.h]), m.tools, m.actions]);
+  const key = (m) => JSON.stringify([m.frame, m.board, m.dock, m.left.box, m.right.box, m.left.banner, m.left.flag, m.right.flag, m.left.column.map((p) => [p.y, p.h]), m.tools, m.actions, m.cloaks]);
   const same = (a, b) => (typeof a === 'number' ? Math.abs(a - b) <= 1 : Array.isArray(a) ? a.length === b.length && a.every((v, i) => same(v, b[i])) : a && typeof a === 'object' ? Object.keys(a).every((k) => same(a[k], b[k])) : a === b);
   const diff = (c) => { const a = JSON.parse(key(geo[c])), b = JSON.parse(key(g)); return a.map((v, i) => (same(v, b[i]) ? null : [i, JSON.stringify(v).slice(0, 160), JSON.stringify(b[i]).slice(0, 160)])).filter(Boolean); };
   check('all four themes share the same bounds for board, banners, flags, column, dock and controls', ['roman', 'turkish', 'egyptian'].every((c) => same(JSON.parse(key(geo[c])), JSON.parse(key(g)))), JSON.stringify(['roman', 'turkish', 'egyptian'].map((c) => [c, diff(c)]).filter(([, d]) => d.length)));
@@ -121,10 +123,10 @@ try {
     let { ctx, page } = await match('turkish', 'roman', 'Abdurrahmanoğlu Gök');
     const id = await page.evaluate(() => {
       const s = (w) => { const b = document.querySelector(`.strip-${w}`); return { civ: b.dataset.civ, sym: b.querySelector('.mb-symbol').getAttribute('src'), flag: b.querySelector('.mb-flag').getAttribute('src'), meta: b.querySelector('.strip-meta').textContent, art: b.style.getPropertyValue('--banner-art') }; };
-      return { ai: s('ai'), me: s('player'), m: document.querySelector('.screen-game').dataset.mtheme, bg: document.querySelector('.match-backdrop').style.backgroundImage };
+      return { ai: s('ai'), me: s('player'), m: document.querySelector('.screen-game').dataset.mtheme, bg: getComputedStyle(document.querySelector('.mbd-cloak-l')).backgroundImage };
     });
     check('Türks host vs Rome: each banner keeps its own civilization, the hall follows the host', id.me.civ === 'turkish' && /turkish\/symbol/.test(id.me.sym) && /turkish\/banner-cloth/.test(id.me.flag) && /turkish\/banner-plain/.test(id.me.art) && /^Türks/.test(id.me.meta)
-      && id.ai.civ === 'roman' && /roman\/symbol/.test(id.ai.sym) && /roman\/banner-plain/.test(id.ai.art) && /^Rome/.test(id.ai.meta) && id.m === 'turkish' && /backdrop-crimson/.test(id.bg), JSON.stringify(id));
+      && id.ai.civ === 'roman' && /roman\/symbol/.test(id.ai.sym) && /roman\/banner-plain/.test(id.ai.art) && /^Rome/.test(id.ai.meta) && id.m === 'turkish' && /cloak-left-crimson/.test(id.bg), JSON.stringify(id));
     const before = await measure(page);
     check('a long player name steps down and stays on its banner (layout unchanged)', before.right.nameFits && before.right.column[2].x >= before.right.box.x && before.right.column[2].x + before.right.column[2].w <= before.right.box.x + before.right.box.w + 0.5 && before.right.column.every((p, i) => near(p.y, before.left.column[i].y, 1.5)), JSON.stringify(before.right.column[2]));
     // the player's ranks come from the profile, the AI's from its difficulty (not fixed values)

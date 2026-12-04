@@ -2494,7 +2494,7 @@ body:not([data-screen="menu"]):not([data-screen="game"]) { background-color: var
 }
 .screen-game > .match-bar, .screen-game > .match-layout, .screen-game > .match-panel { position: relative; z-index: 1; }
 .screen-game > .match-bar { z-index: 5; }
-/* backdrop: warm smoke with draped velvet curtains on both sides (one image, mirrored halves) */
+/* backdrop: dark smoky hall (base) · worn warrior cloaks · haze — see the v16 block */
 .match-backdrop { position: fixed; inset: 0; z-index: 0; pointer-events: none; background: #1d1713 center / cover no-repeat; }
 
 /* top bar: centred title between gold rules, tools on the right */
@@ -2893,4 +2893,25 @@ body:not([data-screen="menu"]):not([data-screen="game"]) { background-color: var
   .screen-game .mp-tools { gap: 8px; }
   .screen-game .tool-btn { height: 50px; gap: 6px; padding: 0 6px; font-size: 13px; }
   .screen-game .tool-btn .tool-ic { width: 22px; height: 22px; }
+}
+
+/* ═════════ v16 · Backdrop: worn warrior cloaks instead of curtains ═════════
+   Layers, back to front: 1 the dark smoky hall (backdrop-base.webp, same for everyone) · 2 two pieces of an old,
+   heavy warrior cloak cut from the approved reference (cloak-{left,right}-<dye>.webp, transparent, one geometry
+   recoloured per host civilization) · 3 a haze that sinks them into the smoke · 4 the game UI. The pieces are placed
+   in design-grid units, so they sit behind the long banners exactly as in the reference and never stretch: the
+   left piece covers grid x -300…500, y -200…776, the right one x 1172…1972. Beyond the grid they fade out. */
+.match-backdrop { background: var(--bd-base) center / cover no-repeat, #1a1411; overflow: hidden; isolation: isolate; }
+.match-backdrop > i { position: absolute; display: block; pointer-events: none; }
+.match-backdrop { --cu: calc(100vw / 1300); --cloak-top: calc(-200 * var(--cu)); }
+.match-backdrop .mbd-cloak { top: var(--cloak-top); width: calc(800 * var(--cu)); height: calc(976 * var(--cu)); background: center / 100% 100% no-repeat; }
+.match-backdrop .mbd-cloak-l { left: calc(50% - 1136 * var(--cu)); background-image: var(--cloak-l); }
+.match-backdrop .mbd-cloak-r { left: calc(50% + 336 * var(--cu)); background-image: var(--cloak-r); }
+/* haze: the smoke drifts over the cloth a little, the top and the far corners fall into darkness */
+.match-backdrop .mbd-haze { inset: 0;
+  background: linear-gradient(180deg, rgba(12, 9, 7, 0.42), rgba(12, 9, 7, 0) 22%),
+    radial-gradient(ellipse 75% 70% at 50% 46%, rgba(10, 8, 6, 0) 55%, rgba(10, 8, 6, 0.5) 100%); }
+.match-backdrop .mbd-haze::after { content: ''; position: absolute; inset: 0; background: var(--bd-base) center / cover no-repeat; mix-blend-mode: screen; opacity: 0.35; }
+@media (min-width: 1000px) and (min-aspect-ratio: 1251/1000) {
+  .screen-game > .match-backdrop { --cu: var(--u); --cloak-top: calc(50% - 670.5 * var(--u)); }
 }

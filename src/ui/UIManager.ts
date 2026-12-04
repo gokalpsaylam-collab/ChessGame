@@ -35,7 +35,8 @@ const DIFFICULTIES: Difficulty[] = ['easy', 'normal', 'hard'];
 /** The AI commander's rank on its banner, by difficulty. */
 const AI_RANK: Record<Difficulty, string> = { easy: 'tactician', normal: 'regent', hard: 'sovereign' };
 /** The cloaks draped around the match, by the host's civilization. */
-const MATCH_CURTAIN: Record<CivilizationId, string> = { japanese: 'navy', roman: 'charcoal', turkish: 'crimson', egyptian: 'teal' };
+/** Tone of the worn warrior cloaks behind the banners, by the host's civilization (one geometry, four dyes). */
+const MATCH_CLOAK: Record<CivilizationId, string> = { japanese: 'navy', roman: 'charcoal', turkish: 'crimson', egyptian: 'teal' };
 
 export class UIManager {
   private app: HTMLElement;
@@ -464,9 +465,10 @@ export class UIManager {
           </div>
         </div>`;
     };
-    // the hall around the match follows the host's civilization (curtains, dock, metal); the host is the profile's
+    // the hall around the match follows the host's civilization (cloaks, dock, metal); the host is the profile's
     // player (the human side of the match), whichever colour they play. Each banner keeps its own civilization's palette.
-    const curtain = MATCH_CURTAIN[cfg.playerCiv];
+    const cloak = MATCH_CLOAK[cfg.playerCiv];
+    const abs = (p: string) => `url('${new URL(art(p), document.baseURI).href}')`;
     el.dataset.mtheme = cfg.playerCiv;
     el.style.setProperty('--tool-grain', `url('${new URL(art('ui/match/tool-grain.webp'), document.baseURI).href}')`);
     el.innerHTML = `
@@ -484,7 +486,9 @@ export class UIManager {
           </div>
         </div>
       </header>
-      <div class="match-backdrop" aria-hidden="true" style="background-image:url('${new URL(art(`ui/match/backdrop-${curtain}.webp`), document.baseURI).href}')"></div>
+      <div class="match-backdrop" aria-hidden="true" data-cloak="${cloak}" style="--bd-base:${abs('ui/match/backdrop-base.webp')};--cloak-l:${abs(`ui/match/cloak-left-${cloak}.webp`)};--cloak-r:${abs(`ui/match/cloak-right-${cloak}.webp`)}">
+        <i class="mbd-cloak mbd-cloak-l"></i><i class="mbd-cloak mbd-cloak-r"></i><i class="mbd-haze"></i>
+      </div>
       <div class="match-layout match-col">
         ${banner('ai')}
         <div class="board-slot"></div>
