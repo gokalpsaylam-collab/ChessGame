@@ -57,6 +57,63 @@ b = new ChessBoard();
 foreach (var u in new[] { "g1f3", "g8f6", "f3g1", "f6g8", "g1f3", "g8f6", "f3g1", "f6g8" }) b.TryPlayUci(u);
 Check("threefold repetition claimable", b.CanClaimThreefold, $"count {b.RepetitionCount}");
 
+// match record: history review, undo / redo (the match screen's MoveTimeline)
+{
+    var tl = new MoveTimeline(Side.White);
+    PlayedMove P(string u) => tl.Play(Sq.Parse(u.Substring(0, 2)), Sq.Parse(u.Substring(2, 2)));
+    string Sans() => string.Join(" ", System.Linq.Enumerable.Select(tl.History, h => h.San));
+    foreach (var u in new[] { "e2e4", "e7e5", "g1f3", "b8c6", "f1c4", "g8f6" }) P(u);
+    string liveFen = tl.Board.Fen(), liveSans = Sans();
+
+    // review: a separate board at an earlier move; the player cannot move; the record does not change
+    var at3 = tl.Review(3);
+    Check("review shows the position after move 3 (2. Nf3)", at3.Fen() == "rnbqkbnr/pppp1ppp/8/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R b KQkq - 1 2", at3.Fen());
+    Check("review start position", tl.Review(0).Fen() == ChessBoard.StartFen);
+    tl.Review(4);
+    Check("no player move while reviewing", P("d2d3") == null && tl.History.Count == 6);
+    Check("no undo / redo while reviewing", !tl.CanTakeBack && !tl.CanRedo);
+    Check("reviewing leaves the record unchanged", tl.Board.Fen() == liveFen && Sans() == liveSans, Sans());
+    tl.ReturnToLive();
+    Check("return to match: live board and move list", !tl.Reviewing && tl.Board.Fen() == liveFen && Sans() == liveSans && tl.PositionAt(tl.History.Count).Fen() == liveFen);
+    Check("reviewing the last move is the live position", tl.Review(6) == tl.Board && !tl.Reviewing);
+    // the AI's reply arriving during a review is recorded; the reviewed board stays as it was
+    var tlb = new MoveTimeline(Side.Black);
+    tlb.Play(Sq.Parse("e2"), Sq.Parse("e4"));
+    tlb.Play(Sq.Parse("e7"), Sq.Parse("e5"));
+    var seen = tlb.Review(1).Fen();
+    var ai2 = tlb.Play(Sq.Parse("g1"), Sq.Parse("f3"));
+    Check("AI move during a review goes to the record only", ai2 != null && tlb.History.Count == 3 && tlb.PositionAt(1).Fen() == seen && tlb.Reviewing);
+
+    // undo -> redo restores the same position and the same moves, with the AI's recorded reply
+    P("e1g1"); P("f8c5");   // player castles, AI replies Bc5
+    string before = tl.Board.Fen(), beforeSans = Sans();
+    var removed = tl.TakeBack();
+    Check("undo takes back the AI reply and the player's move", removed.Count == 2 && tl.History.Count == 6 && tl.Board.Turn == Side.White);
+    Check("redo is offered after undo", tl.CanRedo && tl.RedoMoves.Count == 2);
+    var redone = tl.Redo();
+    Check("redo brings back the same moves in order", redone.Count == 2 && redone[0].San == "O-O" && redone[1].San == "Bc5", string.Join(",", redone.ConvertAll(x => x.San)));
+    Check("undo -> redo gives the same position", tl.Board.Fen() == before && Sans() == beforeSans, tl.Board.Fen());
+    Check("nothing left to redo", !tl.CanRedo);
+    // two undos, two redos
+    tl.TakeBack(); tl.TakeBack();
+    Check("two undos keep four moves to redo", tl.RedoMoves.Count == 4 && tl.History.Count == 4);
+    tl.Redo(); tl.Redo();
+    Check("two redos restore the position", tl.Board.Fen() == before && Sans() == beforeSans);
+    // a different move drops the undone moves
+    tl.TakeBack();
+    P("d2d3");
+    Check("a different move disables redo", !tl.CanRedo && tl.RedoMoves.Count == 0);
+    // the same move as recorded keeps the AI's recorded reply available
+    tl.TakeBack();   // d3 (no reply yet)
+    tl.Redo();
+    Check("redo of a lone player move leaves the AI to move", tl.History[tl.History.Count - 1].San == "d3" && tl.Board.Turn == Side.Black && !tl.CanRedo);
+    // undo while the AI is still thinking: only the player's move comes back
+    var tl2 = new MoveTimeline(Side.White);
+    tl2.Play(Sq.Parse("d2"), Sq.Parse("d4"));
+    tl2.TakeBack();
+    Check("undo before the AI replies: one move to redo", tl2.RedoMoves.Count == 1 && tl2.Redo().Count == 1 && tl2.Board.Turn == Side.Black);
+}
+
 // AI
 var ai = new ChessAI(7);
 var mate1 = new ChessBoard("6k1/5ppp/8/8/8/8/8/K3R3 w - - 0 1");

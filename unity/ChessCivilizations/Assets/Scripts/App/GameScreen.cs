@@ -1,5 +1,6 @@
 // Match screen: player vs AI on the civilization board between two commander banners, with a dock below
-// (status, move history, captured pieces, material bar, undo / hint / flip, draw claims; PGN and restart in the menu), promotion,
+// (status, clickable move history, captured pieces, material bar, undo / redo / hint / flip, draw claims; PGN and restart in the menu),
+// history review (a past position on the board, the match paused for the player, "Return to match"), promotion,
 // battle-cry captions on the player's checks and the result dialog.
 using System.Collections.Generic;
 using System.Text;
@@ -11,7 +12,8 @@ namespace ChessCiv.App
 {
     public class GameScreen : ScreenBase
     {
-        ChessBoard board;
+        MoveTimeline timeline;   // the match record: undo / redo and history review
+        ChessBoard board;        // the live position (timeline.Board)
         BoardView view;
         Civ playerCiv, aiCiv;
         Side playerSide;
@@ -27,7 +29,9 @@ namespace ChessCiv.App
 
         UnityEngine.UI.Text status, statusSub, moves, capturedW, capturedB, aiFlag, playerFlag;
         RectTransform capIconsW, capIconsB, matFill, claimRow, aiStrip, playerStrip;
-        UnityEngine.UI.Button takeBackBtn, hintBtn;
+        UnityEngine.UI.Button takeBackBtn, redoBtn, hintBtn, reviewPrev, reviewNext;
+        RectTransform moveGrid, reviewBar;
+        UnityEngine.UI.Text reviewLabel;
         RectTransform boardHolder;
         int lastCry = -1;
 
@@ -68,7 +72,8 @@ namespace ChessCiv.App
         public override void Build()
         {
             playerCiv = app.MatchPlayerCiv; aiCiv = app.MatchAiCiv; playerSide = app.MatchPlayerSide; level = app.MatchDifficulty;
-            board = new ChessBoard();
+            timeline = new MoveTimeline(playerSide);
+            board = timeline.Board;
             // backdrop: the smoky hall with two worn warrior cloaks behind the banners, dyed for the host (cover-fit)
             // the cloaks around the match follow the host (the profile's player): navy, charcoal, faded bordeaux or teal
             var cloak = playerCiv switch { Civ.Japanese => "navy", Civ.Roman => "charcoal", Civ.Egyptian => "teal", _ => "crimson" };
@@ -84,7 +89,7 @@ namespace ChessCiv.App
             var black = playerSide == Side.White ? aiCiv : playerCiv;
             view = BoardView.Create(boardHolder, BoardSize, Store.Profile.boardId, white, black, playerSide);
             view.ShowLegal = Store.Settings.showLegalMoves;
-            view.CanSelect = s => PlayerTurn() && board[s] != 0 && Piece.SideOf(board[s]) == playerSide;
+            view.CanSelect = s => CanMove() && board[s] != 0 && Piece.SideOf(board[s]) == playerSide;
             view.Targets = s => board.LegalMovesFrom(s);
             view.OnMoveRequest = RequestMove;
             view.OnIllegal = () => Sfx.Play(SoundName.Illegal);
@@ -94,6 +99,7 @@ namespace ChessCiv.App
             playerBanner = Banner(false);
             aiStrip = aiBanner; playerStrip = playerBanner;
             BuildPanel();
+            BuildReviewBar();
             NewGame();
         }
 
@@ -254,10 +260,11 @@ namespace ChessCiv.App
             status.alignment = TextAnchor.MiddleLeft;
             statusSub = Ui.Label(t, "StatusSub", "", Theme.Name, 16, dockMuted, TextAnchor.MiddleLeft, FontStyle.Italic);
             statusSub.rectTransform.At(480, -16, histW - 500, 26, 0, 1);
-            claimRow = Ui.Rect("Claims", t).Place(new Vector2(0, 1), new Vector2(0, 1), new Vector2(0, 1), new Vector2(380, -82), new Vector2(histW - 400, 40));
             moves = Ui.Label(t, "Moves", "", Theme.Name, 18, Theme.Hex("#e6d6b8"), TextAnchor.UpperLeft);
             moves.rectTransform.At(28, -48, histW - 50, 66, 0, 1);
             moves.verticalOverflow = VerticalWrapMode.Truncate;
+            moveGrid = Ui.Rect("MoveGrid", t).At(28, -48, histW - 50, 66, 0, 1);   // one button per move: click to review
+            claimRow = Ui.Rect("Claims", t).Place(new Vector2(0, 1), new Vector2(0, 1), new Vector2(0, 1), new Vector2(380, -82), new Vector2(histW - 400, 40));
 
             Divider(t, histW);
             DockTitle(t, "CapturedTitle", "CAPTURED", histW + 24, capW - 44);
@@ -269,12 +276,32 @@ namespace ChessCiv.App
             matFill.Place(new Vector2(0, 0), new Vector2(0.5f, 1), new Vector2(0, 0.5f), Vector2.zero, Vector2.zero);
             Divider(t, histW + capW);
 
-            float tx = histW + capW + 24, tw = (W - tx - 24 - 2 * 12) / 3;
+            float tx = histW + capW + 24, tw = (W - tx - 24 - 3 * 10) / 4;
             takeBackBtn = Win.Plate(t, "TakeBack", "Undo", false, TakeBack, 16, "undo");
+            redoBtn = Win.Plate(t, "Redo", "Redo", false, Redo, 16, "undo");
+            redoBtn.transform.Find("Icon").localScale = new Vector3(-1, 1, 1);   // the undo arrow, mirrored
             hintBtn = Win.Plate(t, "Hint", "Hint", false, Hint, 16, "bulb");
-            var flip = Win.Plate(t, "Flip", "Flip board", false, () => { view.SetBottom(Piece.Other(view.Bottom)); PlaceBanners(); }, 16, "flip");
-            var tools = new[] { takeBackBtn, hintBtn, flip };
-            for (int i = 0; i < 3; i++) tools[i].GetComponent<RectTransform>().At(tx + i * (tw + 12), 0, tw, 66, 0, 0.5f);
+            var flip = Win.Plate(t, "Flip", "Flip", false, () => { view.SetBottom(Piece.Other(view.Bottom)); PlaceBanners(); }, 16, "flip");
+            var tools = new[] { takeBackBtn, redoBtn, hintBtn, flip };
+            for (int i = 0; i < tools.Length; i++) tools[i].GetComponent<RectTransform>().At(tx + i * (tw + 10), 0, tw, 66, 0, 0.5f);
+        }
+
+        /// <summary>The review strip above the board: step back / forward through the record and return to the live match.</summary>
+        void BuildReviewBar()
+        {
+            const float W = 720, H = 44;
+            reviewBar = Ui.Panel(root, "Review", Theme.Hex("#241912", 0.95f)).rectTransform;
+            reviewBar.At(0, BoardY + BoardSize / 2 + 23, W, H);
+            var t = reviewBar.transform;
+            reviewPrev = Win.Plate(t, "Prev", "‹", false, () => ShowPly(timeline.ReviewPly - 1), 18);
+            reviewPrev.GetComponent<RectTransform>().At(6, 0, 46, 36, 0, 0.5f);
+            reviewLabel = Ui.Label(t, "Label", "", Theme.Name, 18, Theme.Hex("#e6d6b8"), TextAnchor.MiddleCenter);
+            reviewLabel.rectTransform.At(58, 0, W - 58 - 52 - 250, 36, 0, 0.5f);
+            reviewNext = Win.Plate(t, "Next", "›", false, () => ShowPly(timeline.ReviewPly + 1), 18);
+            reviewNext.GetComponent<RectTransform>().At(W - 52 - 250, 0, 46, 36, 0, 0.5f);
+            var back = Win.Plate(t, "ReturnToMatch", "Return to match", true, ReturnToMatch, 15, "play");
+            back.GetComponent<RectTransform>().At(-6, 0, 240, 36, 1, 0.5f);
+            reviewBar.gameObject.SetActive(false);
         }
 
         static void DockTitle(Transform t, string name, string text, float x, float w)
@@ -306,7 +333,8 @@ namespace ChessCiv.App
         {
             session++;
             CancelThinking();
-            board = new ChessBoard();
+            timeline = new MoveTimeline(playerSide);
+            board = timeline.Board;
             over = false; overReason = GameOverReason.None; winner = null;
             view.SetBottom(playerSide);
             PlaceBanners();
@@ -317,24 +345,27 @@ namespace ChessCiv.App
         }
 
         bool PlayerTurn() => !over && board.Turn == playerSide && aiTask == null;
+        /// <summary>The player may move: their turn on the live position (not while reviewing the history).</summary>
+        bool CanMove() => PlayerTurn() && !timeline.Reviewing;
 
         void RequestMove(int from, int to)
         {
-            if (!PlayerTurn()) return;
+            if (!CanMove()) return;
             if (board.NeedsPromotion(from, to)) { PromotionDialog(p => Play(from, to, p)); return; }
             Play(from, to, PieceType.None);
         }
 
         void Play(int from, int to, PieceType promo)
         {
-            var pm = board.TryPlay(from, to, promo);
+            if (!CanMove()) return;
+            var pm = timeline.Play(from, to, promo);
             if (pm == null) { Sfx.Play(SoundName.Illegal); return; }
             Applied(pm, true);
         }
 
         void Applied(PlayedMove pm, bool byPlayer)
         {
-            view.ApplyMove(pm, board);
+            if (!timeline.Reviewing) view.ApplyMove(pm, board);   // while reviewing, the record grows but the board keeps the reviewed position
             Sfx.Play(pm.IsCheck ? SoundName.Check : pm.PromotionType != PieceType.None ? SoundName.Promote : pm.RookFrom >= 0 ? SoundName.Castle : pm.CapturedType != PieceType.None ? SoundName.Capture : byPlayer ? SoundName.Move : SoundName.MoveOpponent);
             if (byPlayer && pm.IsCheck && Store.Settings.battleCries) BattleCry();
             AfterMove();
@@ -342,11 +373,40 @@ namespace ChessCiv.App
 
         void AfterMove()
         {
-            var last = board.History.Count > 0 ? board.History[board.History.Count - 1] : null;
-            view.MarkState(last?.Move.From ?? -1, last?.Move.To ?? -1, board.InCheck() ? board.KingSquare(board.Turn) : -1);
+            if (!timeline.Reviewing) MarkLive();
             var end = board.AutomaticEnd();
             if (end != GameOverReason.None) { Finish(end); return; }
             if (board.Turn != playerSide) StartAi();
+            Refresh();
+        }
+
+        void MarkLive()
+        {
+            var last = board.History.Count > 0 ? board.History[board.History.Count - 1] : null;
+            view.MarkState(last?.Move.From ?? -1, last?.Move.To ?? -1, board.InCheck() ? board.KingSquare(board.Turn) : -1);
+        }
+
+        // ───────── history review ─────────
+        /// <summary>Shows the position after <paramref name="ply"/> moves; the last move is the live match.</summary>
+        void ShowPly(int ply)
+        {
+            if (ply < 0) return;
+            if (ply >= board.History.Count) { ReturnToMatch(); return; }
+            var pos = timeline.Review(ply);
+            view.SetInteractive(false);
+            view.SetPosition(pos);
+            var pm = ply > 0 ? board.History[ply - 1] : null;
+            view.MarkState(pm?.Move.From ?? -1, pm?.Move.To ?? -1, pos.InCheck() ? pos.KingSquare(pos.Turn) : -1);
+            Refresh();
+        }
+
+        /// <summary>Back to the live position: the board and the list follow the match record again.</summary>
+        void ReturnToMatch()
+        {
+            if (!timeline.Reviewing) return;
+            timeline.ReturnToLive();
+            view.SetPosition(board);
+            MarkLive();
             Refresh();
         }
 
@@ -380,7 +440,7 @@ namespace ChessCiv.App
                 if (!task.IsFaulted && task.Result.Found && !over)
                 {
                     var m = task.Result.Move;
-                    var pm = board.TryPlay(m.From, m.To, m.Promotion);
+                    var pm = timeline.Play(m.From, m.To, m.Promotion);
                     if (pm != null) Applied(pm, false);
                 }
                 else Refresh();
@@ -388,19 +448,19 @@ namespace ChessCiv.App
             if (hintTask != null && hintTask.IsCompleted)
             {
                 var task = hintTask; hintTask = null;
-                if (!task.IsFaulted && task.Result.Found && PlayerTurn())
+                if (!task.IsFaulted && task.Result.Found && CanMove())
                 {
                     view.ShowHint(task.Result.Move.From, task.Result.Move.To);
                     statusSub.text = $"Suggested move: {Sq.Name(task.Result.Move.From)}–{Sq.Name(task.Result.Move.To)}";
                 }
-                hintBtn.interactable = PlayerTurn();
+                hintBtn.interactable = CanMove();
             }
         }
 
         void Refresh()
         {
-            bool playerTurn = PlayerTurn();
-            view.SetInteractive(playerTurn);
+            bool playerTurn = PlayerTurn(), reviewing = timeline.Reviewing, canMove = playerTurn && !reviewing;
+            view.SetInteractive(canMove);
             bool check = board.InCheck();
             string side = board.Turn == Side.White ? "White" : "Black";
             if (over) { status.text = overReason == GameOverReason.Checkmate ? "Checkmate" : winner == null ? "Draw" : "Game over"; }
@@ -409,37 +469,29 @@ namespace ChessCiv.App
             if (!check || over) status.color = Theme.Hex("#f3e3c0");
             status.text = Ui.Spaced(status.text.ToUpperInvariant(), 1);
             statusSub.text = over ? ReasonText() : $"{side} to move · Move {board.FullmoveNumber}";
+            if (reviewing) { status.text = Ui.Spaced("REVIEWING", 1); status.color = Theme.Hex("#e6cf9c"); statusSub.text = "Live: " + statusSub.text; }
             aiFlag.text = !over && !playerTurn ? "THINKING…" : "";
             playerFlag.text = !over && playerTurn ? "TO MOVE" : "";
-            takeBackBtn.interactable = !over && HasPlayerMove();
-            hintBtn.interactable = playerTurn && hintTask == null;
+            takeBackBtn.interactable = !over && timeline.CanTakeBack;
+            redoBtn.interactable = !over && aiTask == null && timeline.CanRedo;
+            hintBtn.interactable = canMove && hintTask == null;
 
             // claims
             Ui.Clear(claimRow);
-            if (playerTurn)
+            bool claims = false;
+            if (canMove)
             {
+                claims = board.CanClaimThreefold || board.CanClaimFifty;
                 float x = 0;
                 if (board.CanClaimThreefold) { var b = Ui.Button(claimRow, "Threefold", "Claim draw (threefold)", Ui.ButtonKind.Secondary, () => Finish(GameOverReason.ThreefoldRepetition), 17); b.GetComponent<RectTransform>().Place(Vector2.zero, Vector2.zero, Vector2.zero, new Vector2(x, 0), new Vector2(200, 40)); x += 210; }
                 if (board.CanClaimFifty) { var b = Ui.Button(claimRow, "Fifty", "Claim draw (50 moves)", Ui.ButtonKind.Secondary, () => Finish(GameOverReason.FiftyMoves), 17); b.GetComponent<RectTransform>().Place(Vector2.zero, Vector2.zero, Vector2.zero, new Vector2(x, 0), new Vector2(200, 40)); }
             }
 
-            // move list (latest rows)
-            var h = board.History;
-            var sb = new StringBuilder();
-            int rows = (h.Count + 1) / 2, first = Mathf.Max(0, rows - 9);   // the latest moves, in one flowing line
-            for (int r = first; r < rows; r++)
-            {
-                string w = h[r * 2].San, bl = r * 2 + 1 < h.Count ? h[r * 2 + 1].San : "";
-                bool lastW = r * 2 == h.Count - 1, lastB = r * 2 + 1 == h.Count - 1;
-                sb.Append($"<color=#a08865>{r + 1}.</color> ");
-                sb.Append(lastW ? $"<b><color=#fff3d6>{w}</color></b>" : w);
-                sb.Append(' ');
-                sb.Append(lastB ? $"<b><color=#fff3d6>{bl}</color></b>" : bl);
-                sb.Append("     ");
-            }
-            moves.text = h.Count == 0 ? "<i><color=#bfa983>No moves yet</color></i>" : sb.ToString();
+            FillMoves(claims);
+            ReviewBar();
 
             // captured + material
+            var h = board.History;
             var takenBy = new Dictionary<Side, List<PieceType>> { [Side.White] = new List<PieceType>(), [Side.Black] = new List<PieceType>() };
             foreach (var pm in h) if (pm.CapturedType != PieceType.None) takenBy[pm.Side].Add(pm.CapturedType);
             int matW = 0, matB = 0;
@@ -449,6 +501,70 @@ namespace ChessCiv.App
             capturedW.text = matW > matB ? "+" + (matW - matB) : "";
             capturedB.text = matB > matW ? "+" + (matB - matW) : "";
             matFill.anchorMax = new Vector2(matW / (float)Mathf.Max(1, matW + matB), 1);
+        }
+
+        const float CellH = 30, LineGap = 33;
+
+        /// <summary>The move list: numbered rows of clickable moves, four per line, two lines (two rows fewer beside the claim buttons).
+        /// Live, it shows the latest moves; while reviewing, the rows around the reviewed move.</summary>
+        void FillMoves(bool claims)
+        {
+            Ui.Clear(moveGrid);
+            var h = board.History;
+            moves.text = h.Count == 0 ? "<i><color=#bfa983>No moves yet</color></i>" : "";
+            if (h.Count == 0) return;
+            int rows = (h.Count + 1) / 2, slots = claims ? 6 : 8;
+            int shown = timeline.Reviewing ? timeline.ReviewPly : h.Count;   // moves on the board
+            int first = timeline.Reviewing ? Mathf.Clamp((Mathf.Max(shown, 1) - 1) / 2 - slots / 2, 0, Mathf.Max(0, rows - slots)) : Mathf.Max(0, rows - slots);
+            float colW = moveGrid.rect.width > 0 ? moveGrid.rect.width / 4 : 167, numW = 38, mw = (colW - numW - 8) / 2;
+            for (int k = 0; k < slots && first + k < rows; k++)
+            {
+                int r = first + k, line = k < 4 ? 0 : 1, col = k < 4 ? k : k - 4;
+                float x = col * colW, y = -line * LineGap;
+                var num = Ui.Label(moveGrid, "N" + (r + 1), (r + 1) + ".", Theme.Name, 18, Theme.Hex("#a08865"), TextAnchor.MiddleLeft);
+                num.rectTransform.At(x, y, numW, CellH, 0, 1);
+                for (int j = 0; j < 2; j++)
+                {
+                    int i = r * 2 + j;
+                    if (i >= h.Count) break;
+                    MoveCell(i, h[i].San, x + numW + j * mw, y, mw - 2, i == shown - 1);
+                }
+            }
+        }
+
+        /// <summary>One move of the list: a button that shows the position after it.</summary>
+        void MoveCell(int index, string san, float x, float y, float w, bool current)
+        {
+            var img = Ui.Image(moveGrid, "Ply" + (index + 1), Color.white, Theme.Rounded, true);
+            img.rectTransform.At(x, y, w, CellH, 0, 1);
+            var b = img.gameObject.AddComponent<UnityEngine.UI.Button>();
+            var c = b.colors;
+            var gold = Theme.Hex("#c99a4e");
+            c.normalColor = current ? new Color(gold.r, gold.g, gold.b, timeline.Reviewing ? 0.34f : 0.16f) : new Color(1, 1, 1, 0);
+            c.highlightedColor = new Color(gold.r, gold.g, gold.b, current ? 0.42f : 0.22f);
+            c.pressedColor = new Color(gold.r, gold.g, gold.b, 0.5f);
+            c.selectedColor = c.normalColor; c.colorMultiplier = 1; c.fadeDuration = 0.08f;
+            b.colors = c;
+            b.targetGraphic = img;
+            int ply = index + 1;
+            b.onClick.AddListener(() => { Sfx.Play(SoundName.Select); ShowPly(ply); });
+            var l = Ui.Label(img.transform, "San", current ? $"<b>{san}</b>" : san, Theme.Name, 18, current ? Theme.Hex("#fff3d6") : Theme.Hex("#e6d6b8"), TextAnchor.MiddleLeft);
+            l.rectTransform.Fill(6, 0, 2, 0);
+            l.horizontalOverflow = HorizontalWrapMode.Overflow;
+            l.resizeTextForBestFit = true; l.resizeTextMinSize = 12; l.resizeTextMaxSize = 18;
+        }
+
+        void ReviewBar()
+        {
+            bool on = timeline.Reviewing;
+            reviewBar.gameObject.SetActive(on);
+            if (!on) return;
+            int ply = timeline.ReviewPly;
+            var h = board.History;
+            reviewLabel.text = ply == 0 ? "Reviewing · start position"
+                : $"Reviewing · after {(ply + 1) / 2}.{(h[ply - 1].Side == Side.Black ? ".." : "")} {h[ply - 1].San}";
+            reviewPrev.interactable = ply > 0;
+            reviewNext.interactable = true;   // the last step returns to the match
         }
 
         void FillCaptured(RectTransform holder, List<PieceType> taken, Side victimSide)
@@ -463,25 +579,32 @@ namespace ChessCiv.App
             }
         }
 
-        bool HasPlayerMove() { foreach (var pm in board.History) if (pm.Side == playerSide) return true; return false; }
-
         void TakeBack()
         {
-            if (!HasPlayerMove() || over) return;
+            if (over || !timeline.CanTakeBack) return;
             CancelThinking();
-            while (board.History.Count > 0)
-            {
-                var pm = board.TakeBack();
-                if (pm.Side == playerSide) break;
-            }
+            timeline.TakeBack();   // the removed moves stay in the record's redo list
             view.SetPosition(board);
             Sfx.Play(SoundName.MoveOpponent);
             AfterMove();
         }
 
+        /// <summary>Plays back the undone moves: the player's move and the AI's recorded reply.</summary>
+        void Redo()
+        {
+            if (over || aiTask != null || !timeline.CanRedo) return;
+            CancelThinking();
+            var done = timeline.Redo();
+            if (done.Count == 0) { Refresh(); return; }
+            view.SetPosition(board);
+            var last = done[done.Count - 1];
+            Sfx.Play(last.IsCheck ? SoundName.Check : last.CapturedType != PieceType.None ? SoundName.Capture : SoundName.Move);
+            AfterMove();
+        }
+
         void Hint()
         {
-            if (!PlayerTurn() || hintTask != null) return;
+            if (!CanMove() || hintTask != null) return;
             hintEngine = new ChessAI();
             var copy = board.Clone();
             statusSub.text = "Looking for the best move…";
@@ -514,7 +637,7 @@ namespace ChessCiv.App
             else { CancelThinking(); app.Show(ScreenId.Menu); }
         }
 
-        public override bool OnEscape() { LeaveToMenu(); return true; }
+        public override bool OnEscape() { if (timeline.Reviewing) ReturnToMatch(); else LeaveToMenu(); return true; }
         public override void Leave() => CancelThinking();
 
         // ───────── battle cry ─────────
@@ -567,6 +690,7 @@ namespace ChessCiv.App
             if (over) return;
             over = true; overReason = reason;
             CancelThinking();
+            ReturnToMatch();   // the result is shown on the final position
             winner = reason == GameOverReason.Checkmate ? Piece.Other(board.Turn) : (Side?)null;
             string outcome = winner == null ? "draw" : winner == playerSide ? "victory" : "defeat";
             int levelBefore = Store.Profile.Level;

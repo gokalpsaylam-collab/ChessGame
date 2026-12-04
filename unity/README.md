@@ -45,8 +45,8 @@ cd unity/CoreTests && dotnet run -c Release
 ```
 
 It runs perft on five standard positions (move generation is exact), special moves, SAN,
-draw rules, mate-in-one and hanging-queen checks for the AI, a 60-ply AI game and the sound,
-XP and profile rules.
+draw rules, mate-in-one and hanging-queen checks for the AI, a 60-ply AI game, the match
+record's history review and undo / redo, and the sound, XP and profile rules.
 
 ## Differences from the web game
 
@@ -74,8 +74,16 @@ XP and profile rules.
   for Egypt, charcoal and silver for Rome. The web game's 1672 × 941 reference grid is not ported: the Unity
   match screen keeps its own 1920 × 1080 layout. Each civilization has one board cut from the same reference (Crimson Velvet,
   Navy & Ivory, Marble & Silver, Nile Teal) plus the shared Stone & Walnut. A dock below holds Move
-  history (and the status), Captured and Undo / Hint / Flip board. Restart, Copy PGN and Main menu are
-  in the menu at the top right. The AI's rank follows its difficulty (Tactician, Regent, Sovereign).
+  history (and the status), Captured and Undo / Redo / Hint / Flip. Restart, Copy PGN and Main menu are
+  in the menu at the top right.
+  - Clicking a move in the history shows the position after it. While reviewing, the player
+    cannot move and Undo / Redo / Hint are off. A strip above the board steps back and forward
+    (‹ ›) and has "Return to match" (Esc does the same). The AI's reply can still arrive while
+    reviewing: it is added to the record, and the board shows it after the player returns. Reviewing never changes the record
+    (`Core/MoveTimeline.cs`).
+  - Redo plays back what Undo removed, in the same order: the player's move, then the AI's
+    recorded reply (no new search). If the player plays a different move, the undone moves are
+    dropped and Redo turns off. The AI's rank follows its difficulty (Tactician, Regent, Sovereign).
   The art is rebuilt with `scripts/build-boards.py`, `build-match-art.py`, `build-match-banners.py`
   and `build-match-cloaks.py` (on top of the base from `build-match-backdrop.mjs`).
 - Rank progress (XP, level, title, frame) is kept separately for each civilization: a level 20
