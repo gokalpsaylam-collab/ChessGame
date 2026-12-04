@@ -6,15 +6,24 @@
 import { ChessEngine, type Color, type DrawClaim, type GameOverState, type MoveResult, type PromotionPiece, type Square } from '../core/ChessEngine';
 import { AIController, type Difficulty } from '../ai/AIController';
 import type { CivilizationId } from '../civ/CivilizationManager';
+import type { MatchController } from './MatchController';
 
 export interface GameConfig {
   playerCiv: CivilizationId;
   aiCiv: CivilizationId;
   playerColor: Color;
   difficulty: Difficulty;
+  /** Training: start from this position (FEN) … */
+  startFen?: string;
+  /** … after replaying these moves (UCI), e.g. from a loaded PGN. */
+  startMoves?: string[];
 }
 
-export interface GameResult extends GameOverState {
+/** Why a game ended: the board rules, or (online) the clock, a resignation or an agreed draw. */
+export type ResultReason = GameOverState['reason'] | 'timeout' | 'timeout_insufficient' | 'resignation' | 'agreement';
+
+export interface GameResult extends Omit<GameOverState, 'reason'> {
+  reason: ResultReason;
   outcome: 'victory' | 'defeat' | 'draw';
   /** Who claimed a claimable draw, if any. */
   claimedBy?: 'player' | 'ai';
@@ -32,7 +41,7 @@ export type GameEvent =
 /** AI claims a claimable draw only when its own evaluation is worse than this. */
 const AI_CLAIM_THRESHOLD_CP = -50;
 
-export class GameManager {
+export class GameManager implements MatchController {
   readonly engine = new ChessEngine();
   private ai: AIController;
   private cfg: GameConfig | null = null;
@@ -48,6 +57,10 @@ export class GameManager {
   get config(): GameConfig {
     if (!this.cfg) throw new Error('Game not started');
     return this.cfg;
+  }
+
+  get playerColor(): Color {
+    return this.cfg?.playerColor ?? 'w';
   }
 
   get isAiThinking(): boolean {
@@ -72,11 +85,17 @@ export class GameManager {
     void this.ai.init();
   }
 
+  /** Resolves once the engine has loaded in its worker (or the built-in fallback took over). */
+  async whenAiReady(): Promise<void> {
+    await this.ai.init().catch(() => undefined);
+  }
+
   async start(cfg: GameConfig): Promise<void> {
     this.cfg = cfg;
     const session = ++this.session;
     this.ai.cancel();
-    this.engine.reset();
+    this.engine.reset(cfg.startFen);
+    for (const uci of cfg.startMoves ?? []) if (!this.engine.moveUci(uci)) break;
     this.result = null;
     this.aiThinking = false;
     this.emit({ type: 'reset' });
@@ -147,8 +166,10 @@ export class GameManager {
   async hint(): Promise<{ from: Square; to: Square } | null> {
     if (!this.isPlayerTurn()) return null;
     const fen = this.engine.fen();
+    const session = this.session;
     const uci = await this.ai.hint(fen, this.engine.legalMovesUci());
-    if (!uci || this.engine.fen() !== fen) return null;
+    // a reply for an older position (new game, undo, mode change) is dropped
+    if (!uci || session !== this.session || this.engine.fen() !== fen) return null;
     return { from: uci.slice(0, 2) as Square, to: uci.slice(2, 4) as Square };
   }
 

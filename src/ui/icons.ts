@@ -33,6 +33,9 @@ const PATHS = {
   pawn: '<circle cx="12" cy="6.5" r="2.8"/><path d="M9.6 10h4.8c-.3 2.4 1.3 5.2 2.4 8H7.2c1.1-2.8 2.7-5.6 2.4-8Z"/><path d="M5.5 20.5h13"/>',
   check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
   close: '<path d="M6 6l12 12M18 6 6 18"/>',
+  globe: '<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.6 2.4 3.8 5.2 3.8 8.5s-1.2 6.1-3.8 8.5c-2.6-2.4-3.8-5.2-3.8-8.5S9.4 5.9 12 3.5z"/>',
+  link: '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1.2 1.2"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1.2-1.2"/>',
+  target: '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.8"/><circle cx="12" cy="12" r="1.2" fill="currentColor"/>',
 } as const;
 
 export type IconName = keyof typeof PATHS;
@@ -52,6 +55,10 @@ const TOOL_PATHS = {
     '<path d="M12 1.6a7 7 0 0 0-4.2 12.6c.8.6 1.2 1.4 1.2 2.3v.8h6v-.8c0-.9.4-1.7 1.2-2.3A7 7 0 0 0 12 1.6z" fill="none" stroke-width="2"/>' +
     '<path d="M12 17.2v-4.6" fill="none" stroke-width="1.5"/><circle cx="12" cy="10.4" r="1.6" fill="none" stroke-width="1.4"/>' +
     '<path d="M8.9 19.8h6.2" fill="none" stroke-width="2"/><path d="M10.3 22.3h3.4" fill="none" stroke-width="2"/>',
+  flag: '<path d="M5.4 22V2.6" fill="none" stroke-width="2.4"/><path d="M6.4 3.4h12.4l-3.2 4.6 3.2 4.6H6.4z" stroke-width="1.2"/>',
+  half:
+    '<path d="M4.2 9.6 8 3.2v10.2" fill="none" stroke-width="2.2"/><path d="M17.8 3.2 6.2 20.8" fill="none" stroke-width="2"/>' +
+    '<path d="M13.4 14.6a3 3 0 1 1 5.4 1.9l-5.6 4.4h6.2" fill="none" stroke-width="2.2"/>',
   flip:
     '<path d="M4.4 11.6A7.6 7.6 0 0 1 16.4 5.4" fill="none" stroke-width="2.2"/><path d="M20.6 3.2v6.4h-6.4z" stroke-width="1"/>' +
     '<path d="M19.6 12.4A7.6 7.6 0 0 1 7.6 18.6" fill="none" stroke-width="2.2"/><path d="M3.4 20.8v-6.4h6.4z" stroke-width="1"/>',

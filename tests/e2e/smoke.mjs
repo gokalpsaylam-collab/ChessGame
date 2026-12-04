@@ -102,7 +102,7 @@ try {
 
   // ── Main menu ──
   const menu = await page.evaluate(() => ({
-    nav: [...document.querySelectorAll('.mm-band .mm-btn')].map((b) => b.textContent.trim()),
+    nav: [...document.querySelectorAll('.mm-band .mm-btn')].map((b) => b.querySelector('span').textContent.trim()),
     card: document.querySelector('.mm-player')?.textContent.replace(/\s+/g, ' ').trim(),
     civ: document.querySelector('.mm-civ-name')?.textContent,
     banners: document.querySelectorAll('.mm-civ .mm-emblem img.mm-banner[src*="japanese/banner"]').length,

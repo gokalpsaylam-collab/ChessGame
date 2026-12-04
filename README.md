@@ -121,6 +121,18 @@ Derlemeyi yerelde önizlemek için:
 npm run preview
 ```
 
+## Oyun modları ve çevrimiçi sunucu (v3.0)
+
+Ana menüde dört mod vardır: **Online Games** (puansız otomatik eşleştirme), **Play a Friend** (özel oda, paylaşım bağlantısı ve katılım kodu), **Training Game** (bilgisayara karşı, FEN/PGN'den başlama, ipucu ve geri alma) ve **Local Match** (klasik yapay zekâ maçı). Çevrimiçi modlar `server/` klasöründeki Node + PostgreSQL sunucusunu kullanır.
+
+Kurulum, PostgreSQL göçü, ortam değişkenleri, HTTPS/WSS yapılandırması, testler ve açık kabul maddeleri için: **[docs/online.md](docs/online.md)**.
+
+```bash
+DATABASE_URL=postgres://chess:chess-dev@localhost:5432/chess_dev npm run server
+```
+
+Stockfish (GPL-3.0) lisansı ve karşılık gelen kaynak kod bilgisi derlemeyle birlikte `engine/COPYING.txt` ve `engine/SOURCE.txt` olarak yayımlanır; Eğitim ekranından bağlantı verilir.
+
 ## Testler
 
 Birim testleri (kurallar ve yapay zekâ):

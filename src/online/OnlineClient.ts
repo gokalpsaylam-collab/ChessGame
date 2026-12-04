@@ -1,0 +1,207 @@
+/**
+ * Online client – the guest session, the WebSocket and the command protocol.
+ *
+ * Every command carries a unique request id. A command sent while the socket is down is
+ * kept and re-sent with the SAME id after reconnecting, so the server's idempotency turns
+ * a retry into "the same result" rather than a second move. The socket reconnects with
+ * backoff; on every (re)connect the server sends a `welcome` with the player's live match.
+ */
+export type NetStatus = 'idle' | 'connecting' | 'online' | 'reconnecting' | 'unavailable';
+export type Color = 'w' | 'b';
+
+export interface PlayerInfo {
+  id: string;
+  name: string;
+  civ: string;
+  online?: boolean;
+}
+
+export interface MatchView {
+  id: string;
+  kind: 'invite' | 'queue';
+  status: 'open' | 'pending' | 'active' | 'finished' | 'cancelled';
+  version: number;
+  tc: { id: string; initialMs: number; incrementMs: number };
+  you: Color | null;
+  role: 'creator' | 'opponent';
+  creator: PlayerInfo;
+  opponent: PlayerInfo | null;
+  white: string | null;
+  black: string | null;
+  ready: { you: boolean; opponent: boolean };
+  startFen: string;
+  moves: { uci: string; san: string }[];
+  fen: string;
+  turn: Color;
+  clocks: { w: number; b: number; running: Color | null };
+  serverNow: number;
+  drawOffer: Color | null;
+  claims: string[];
+  result: '1-0' | '0-1' | '1/2-1/2' | null;
+  reason: string | null;
+  rematch: { you: boolean; opponent: boolean };
+  nextMatchId: string | null;
+  inviteCode?: string;
+  inviteExpiresAt?: number;
+}
+
+export interface Ack {
+  type: 'ack';
+  requestId: string;
+  ok: boolean;
+  error?: string;
+  match?: MatchView | null;
+  queued?: string | null;
+}
+
+type ServerMsg =
+  | Ack
+  | { type: 'welcome'; you: PlayerInfo; match: MatchView | null; queued: string | null; serverNow: number }
+  | { type: 'state'; match: MatchView }
+  | { type: 'presence'; matchId: string; online: boolean };
+
+export type ClientEvent =
+  | { type: 'status'; status: NetStatus }
+  | { type: 'welcome'; you: PlayerInfo; match: MatchView | null; queued: string | null }
+  | { type: 'state'; match: MatchView; receivedAt: number }
+  | { type: 'presence'; matchId: string; online: boolean };
+
+const newRequestId = (): string =>
+  typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : `r${Date.now().toString(36)}${Math.random().toString(36).slice(2, 12)}`;
+
+export class OnlineClient {
+  status: NetStatus = 'idle';
+  me: PlayerInfo | null = null;
+  private ws: WebSocket | null = null;
+  private listeners = new Set<(e: ClientEvent) => void>();
+  private inflight = new Map<string, { payload: string; resolve: (a: Ack) => void; reject: (e: Error) => void; timer: number }>();
+  private retry = 0;
+  private retryTimer = 0;
+  private wanted = false;
+  private profile: { name: string; civ: string } = { name: 'Guest', civ: 'turkish' };
+
+  constructor(private base = '') {}
+
+  on(l: (e: ClientEvent) => void): () => void {
+    this.listeners.add(l);
+    return () => this.listeners.delete(l);
+  }
+
+  /** Creates (or refreshes) the guest session cookie, then opens the socket. */
+  connect(name: string, civ: string): Promise<boolean> {
+    this.profile = { name, civ };
+    this.wanted = true;
+    if (this.ws && this.ws.readyState <= WebSocket.OPEN) return Promise.resolve(true);
+    this.pending ??= this.doConnect().finally(() => (this.pending = null));
+    return this.pending;
+  }
+
+  private pending: Promise<boolean> | null = null;
+
+  private async doConnect(): Promise<boolean> {
+    this.setStatus(this.status === 'idle' || this.status === 'unavailable' ? 'connecting' : 'reconnecting');
+    try {
+      const res = await fetch(`${this.base}/api/session`, {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(this.profile),
+      });
+      if (!res.ok) throw new Error(String(res.status));
+      this.me = (await res.json()).player;
+    } catch {
+      this.setStatus('unavailable');
+      this.scheduleReconnect();
+      return false;
+    }
+    this.open();
+    return true;
+  }
+
+  disconnect(): void {
+    this.wanted = false;
+    clearTimeout(this.retryTimer);
+    this.ws?.close();
+    this.ws = null;
+    this.setStatus('idle');
+  }
+
+  /** Sends a command; resolves with the server's ack (re-sent after a reconnect with the same id). */
+  send(cmd: Record<string, unknown> & { type: string }, timeoutMs = 15_000): Promise<Ack> {
+    const requestId = newRequestId();
+    const payload = JSON.stringify({ ...cmd, requestId });
+    return new Promise<Ack>((resolve, reject) => {
+      const timer = window.setTimeout(() => {
+        this.inflight.delete(requestId);
+        reject(new Error('timeout'));
+      }, timeoutMs);
+      this.inflight.set(requestId, { payload, resolve, reject, timer });
+      if (this.ws?.readyState === WebSocket.OPEN) this.ws.send(payload);
+    });
+  }
+
+  private open(): void {
+    const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+    const url = this.base ? this.base.replace(/^http/, 'ws') + '/ws' : `${proto}//${location.host}/ws`;
+    let ws: WebSocket;
+    try {
+      ws = new WebSocket(url);
+    } catch {
+      this.setStatus('unavailable');
+      return this.scheduleReconnect();
+    }
+    this.ws = ws;
+    ws.onmessage = (e) => this.onMessage(JSON.parse(String(e.data)) as ServerMsg);
+    ws.onclose = () => {
+      if (this.ws !== ws) return;
+      this.ws = null;
+      if (!this.wanted) return;
+      this.setStatus('reconnecting');
+      this.scheduleReconnect();
+    };
+  }
+
+  private scheduleReconnect(): void {
+    if (!this.wanted) return;
+    clearTimeout(this.retryTimer);
+    const delay = Math.min(8000, 500 * 2 ** this.retry++) + Math.random() * 300;
+    // a new session request also covers an expired cookie
+    this.retryTimer = window.setTimeout(() => void this.connect(this.profile.name, this.profile.civ), delay);
+  }
+
+  private onMessage(msg: ServerMsg): void {
+    if (msg.type === 'welcome') {
+      this.retry = 0;
+      this.me = msg.you;
+      this.setStatus('online');
+      this.emit({ type: 'welcome', you: msg.you, match: msg.match, queued: msg.queued });
+      // anything sent while offline goes out again with its original request id
+      for (const f of this.inflight.values()) this.ws?.send(f.payload);
+      return;
+    }
+    if (msg.type === 'ack') {
+      const f = this.inflight.get(msg.requestId);
+      if (!f) return;
+      clearTimeout(f.timer);
+      this.inflight.delete(msg.requestId);
+      f.resolve(msg);
+      if (msg.match) this.emit({ type: 'state', match: msg.match, receivedAt: performance.now() });
+      return;
+    }
+    if (msg.type === 'state') this.emit({ type: 'state', match: msg.match, receivedAt: performance.now() });
+    if (msg.type === 'presence') this.emit(msg);
+  }
+
+  private setStatus(s: NetStatus): void {
+    if (this.status === s) return;
+    this.status = s;
+    this.emit({ type: 'status', status: s });
+  }
+
+  private emit(e: ClientEvent): void {
+    this.listeners.forEach((l) => l(e));
+  }
+}
+
+/** Shared instance (one connection per tab). */
+export const online = new OnlineClient();

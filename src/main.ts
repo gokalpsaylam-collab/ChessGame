@@ -31,7 +31,7 @@ async function boot(): Promise<void> {
   profiles.onChange((p) => hall.setBackground(p.backgroundId));
 
   const game = new GameManager();
-  game.preloadAI(); // load Stockfish in the background while menus are shown
+  // Stockfish loads in its Web Worker when a computer-opponent mode (training / local match) is opened.
 
   await Promise.all([UIManager.preloadAssets(), audio.init(), document.fonts?.ready]);
 

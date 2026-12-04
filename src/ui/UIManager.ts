@@ -4,8 +4,13 @@
  * API and events only. All markup is built from a small component kit
  * (button / panel / medallion / icon) so the look stays consistent.
  */
-import type { Color, MoveResult, PieceType, PromotionPiece, Square } from '../core/ChessEngine';
-import { GameManager, type GameConfig, type GameResult } from '../game/GameManager';
+import type { Color, GameOverReason, MoveResult, PieceType, PromotionPiece, Square } from '../core/ChessEngine';
+import { GameManager, type GameConfig, type GameEvent, type GameResult } from '../game/GameManager';
+import type { MatchController } from '../game/MatchController';
+import { online, type MatchView } from '../online/OnlineClient';
+import { OnlineMatch, type OnlineNotice } from '../online/OnlineMatch';
+import { LobbyView, type LobbyKind } from './LobbyView';
+import { parsePosition } from '../core/positionInput';
 import type { Difficulty } from '../ai/AIController';
 import { BoardController, DEFAULT_BOARD_THEME } from '../board/BoardController';
 import { pieceTitle } from '../board/PieceController';
@@ -27,7 +32,18 @@ import { boardLook } from '../profile/boardLook';
 import { levelProgress } from '../profile/progression';
 import { pieceAsset, pieceBust, preloadPieceSets, ROLE } from '../board/pieceArt';
 
-type ScreenId = 'menu' | 'setup' | 'game' | 'settings' | 'profile' | 'onboarding';
+type ScreenId = 'menu' | 'setup' | 'game' | 'settings' | 'profile' | 'onboarding' | 'lobby';
+/** The four ways to play. `local` is the classic match against the computer. */
+export type PlayMode = 'online' | 'friend' | 'training' | 'local';
+const PLAY_MODES: { id: PlayMode; icon: IconName }[] = [
+  { id: 'online', icon: 'globe' },
+  { id: 'friend', icon: 'link' },
+  { id: 'training', icon: 'target' },
+  { id: 'local', icon: 'cpu' },
+];
+const MODE_KEY = 'cc.playMode';
+/** Set once this browser has a guest session on the game server (so a refresh can reconnect). */
+const ONLINE_KEY = 'cc.online';
 
 const PIECE_VALUE: Record<PieceType, number> = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
 const CAPTURE_ORDER: PieceType[] = ['q', 'r', 'b', 'n', 'p'];
@@ -37,6 +53,14 @@ const AI_RANK: Record<Difficulty, string> = { easy: 'tactician', normal: 'regent
 /** The cloaks draped around the match, by the host's civilization. */
 /** Tone of the worn warrior cloaks behind the banners, by the host's civilization (one geometry, four dyes). */
 const MATCH_CLOAK: Record<CivilizationId, string> = { japanese: 'navy', roman: 'charcoal', turkish: 'crimson', egyptian: 'teal' };
+
+/** m:ss, and tenths under 20 s. */
+function fmtClock(ms: number): string {
+  const v = Math.max(0, ms);
+  if (v < 20_000) return `${Math.floor(v / 1000)}.${Math.floor((v % 1000) / 100)}`;
+  const s = Math.ceil(v / 1000);
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+}
 
 export class UIManager {
   private app: HTMLElement;
@@ -49,9 +73,28 @@ export class UIManager {
   private screenCleanup: (() => void) | null = null;
   /** Notified on every screen change (e.g. to dim the throne hall). */
   onScreen: (id: ScreenId) => void = () => undefined;
+  /** The controller of the match on screen: the local AI game / training, or an online match. */
+  private game: MatchController;
+  /** Mode chosen on the main menu (PLAY starts it). */
+  private playMode: PlayMode = 'local';
+  /** What the match screen is running right now. */
+  private matchMode: 'local' | 'training' | 'online' = 'local';
+  private onlineMatch: OnlineMatch | null = null;
+  private lobbyKind: LobbyKind = 'friend';
+  private joinCode: string | undefined;
+  /** Training start position (FEN or PGN text as typed) and its parse error, if any. */
+  private trainingText = '';
+  private trainingError = '';
 
-  constructor(root: HTMLElement, private game: GameManager) {
+  constructor(root: HTMLElement, private local: GameManager) {
     this.app = root;
+    this.game = local;
+    try {
+      const m = localStorage.getItem(MODE_KEY) as PlayMode | null;
+      if (m && PLAY_MODES.some((x) => x.id === m)) this.playMode = m;
+    } catch {
+      /* storage unavailable: default mode */
+    }
     installUiArt();
     this.board.setLabel(t('game.boardLabel'));
     this.board.setDelegate({
@@ -64,16 +107,7 @@ export class UIManager {
     this.board.pieces.setCivResolver((color) => this.civFor(color));
     this.applyProfile();
     profiles.onChange(() => this.applyProfile());
-    this.game.on((e) => {
-      if (e.type === 'move') this.onMove(e.move, e.by);
-      else if (e.type === 'turn') this.refreshGameInfo();
-      else if (e.type === 'over') this.onGameOver(e.result);
-      else if (e.type === 'reset') {
-        this.onReset();
-        audio.play('gameStart');
-      }
-      else if (e.type === 'sync') this.onSync();
-    });
+    this.local.on((e) => this.game === this.local && this.onGameEvent(e));
     settings.onChange((s) => {
       document.body.classList.toggle('no-anim', !s.animations);
       this.board.setShowLegalMoves(s.showLegalMoves);
@@ -90,10 +124,161 @@ export class UIManager {
       const b = (e.target as HTMLElement).closest<HTMLElement>('.btn, .icon-btn');
       if (b && !['start', 'again', 'swap', 'restart'].includes(b.dataset.act ?? '')) audio.play('select');
     });
+    // a live online match follows the player around the app (refresh, reconnect)
+    online.on((e) => {
+      if (e.type === 'welcome' && e.match?.status === 'active' && this.screen !== 'lobby' && this.onlineMatch?.id !== e.match.id) this.offerResume(e.match);
+    });
+  }
+
+  private onGameEvent(e: GameEvent): void {
+      if (e.type === 'turn' && this.matchMode === 'online') this.refreshRematch();
+      if (e.type === 'move') this.onMove(e.move, e.by);
+      else if (e.type === 'turn') this.refreshGameInfo();
+      else if (e.type === 'over') this.onGameOver(e.result);
+      else if (e.type === 'reset') {
+        this.onReset();
+        audio.play('gameStart');
+      }
+      else if (e.type === 'sync') this.onSync();
   }
 
   start(): void {
+    // a share link opened while the app is already running
+    window.addEventListener('hashchange', () => this.takeJoinLink());
+    if (this.takeJoinLink()) return;
     this.show(profiles.isOnboarded() ? 'menu' : 'onboarding');
+    this.resumeOnline();
+  }
+
+  /** A share link (#join=CODE) opens the friend lobby and joins right away; the code leaves the address bar. */
+  private takeJoinLink(): boolean {
+    const m = /^#join=([A-Za-z0-9-]{4,16})$/.exec(location.hash);
+    if (!m) return false;
+    history.replaceState(null, '', location.pathname + location.search);
+    if (this.screen === 'game' && this.onlineMatch && !this.onlineMatch.gameResult) return true; // finish the running game first
+    this.joinCode = m[1];
+    this.lobbyKind = 'friend';
+    this.show('lobby');
+    return true;
+  }
+
+  /** After a refresh: if this browser played online before, reconnect quietly; a live game reopens on its own. */
+  private resumeOnline(): void {
+    let played = false;
+    try {
+      played = localStorage.getItem(ONLINE_KEY) === '1';
+    } catch {
+      /* no storage: nothing to resume */
+    }
+    if (!played) return;
+    const p = profiles.get();
+    const off = online.on((e) => {
+      if (e.type === 'welcome' || e.type === 'status') {
+        // no server (or nothing running): stop trying in the background
+        if (e.type === 'welcome' ? !e.match : e.status === 'unavailable') {
+          off();
+          if (this.screen !== 'lobby' && !this.onlineMatch) online.disconnect();
+        } else if (e.type === 'welcome') off();
+      }
+    });
+    void online.connect(cleanUsername(p.username) || t('game.you'), p.civ);
+  }
+
+  // ───────────────────────── play modes ─────────────────────────
+
+  private setPlayMode(m: PlayMode): void {
+    this.playMode = m;
+    try {
+      localStorage.setItem(MODE_KEY, m);
+    } catch {
+      /* not remembered */
+    }
+  }
+
+  /** PLAY on the main menu: start the chosen mode. */
+  private startMode(m: PlayMode): void {
+    if (m === 'online' || m === 'friend') return this.openLobby(m === 'online' ? 'queue' : 'friend');
+    this.matchMode = m;
+    // the engine loads in its Web Worker as soon as the computer-opponent setup opens
+    this.local.preloadAI();
+    this.show('setup');
+  }
+
+  private openLobby(kind: LobbyKind): void {
+    if (this.onlineMatch && !this.onlineMatch.gameResult) return this.enterOnline(this.onlineMatch.view);
+    this.lobbyKind = kind;
+    this.show('lobby');
+  }
+
+  private lobbyScreen(): HTMLElement {
+    const p = profiles.get();
+    try {
+      localStorage.setItem(ONLINE_KEY, '1');
+    } catch {
+      /* resume after refresh needs storage */
+    }
+    const view = new LobbyView({
+      client: online,
+      kind: this.lobbyKind,
+      name: cleanUsername(p.username) || t('game.you'),
+      civ: p.civ,
+      joinCode: this.joinCode,
+      play: (v) => this.enterOnline(v),
+      menu: () => this.show(profiles.isOnboarded() ? 'menu' : 'onboarding'),
+      toast: (m) => this.toast(m),
+    });
+    this.joinCode = undefined;
+    this.screenCleanup = () => view.dispose();
+    return view.render();
+  }
+
+  /** Opens the match screen on an online match (from the lobby, a reconnect or a rematch). */
+  private enterOnline(v: MatchView): void {
+    if (this.onlineMatch?.id !== v.id) {
+      this.onlineMatch?.dispose();
+      const match = new OnlineMatch(online, v);
+      match.on((e) => this.game === match && this.onGameEvent(e));
+      match.onNotice((n) => this.game === match && this.onOnlineNotice(n));
+      this.onlineMatch = match;
+    }
+    const match = this.onlineMatch!;
+    const opp = match.opponent;
+    this.local.abandon();
+    this.game = match;
+    this.matchMode = 'online';
+    const civIds = civilizations.all().map((c) => c.id);
+    const oppCiv = (civIds.includes(opp?.civ as CivilizationId) ? opp!.civ : 'roman') as CivilizationId;
+    this.setup = { ...this.setup, playerCiv: profiles.get().civ, aiCiv: oppCiv, playerColor: match.playerColor };
+    preloadPieceSets([this.setup.playerCiv, this.setup.aiCiv]);
+    this.lastSummary = null;
+    this.flipped = false;
+    this.board.setOrientation(match.playerColor);
+    this.show('game');
+    this.onReset();
+    if (match.gameResult) setTimeout(() => this.resultDialog(match.gameResult!), 100);
+    else audio.play('gameStart');
+  }
+
+  /** A live online game exists (e.g. after a refresh): take the player back to it. */
+  private offerResume(v: MatchView): void {
+    if (this.screen === 'game' && this.matchMode !== 'online' && this.game.gameResult === null && this.game.engine.history().length) {
+      this.toast(t('net.resumeLater'));
+      return;
+    }
+    this.enterOnline(v);
+  }
+
+  private onOnlineNotice(n: OnlineNotice): void {
+    if (n.type === 'rejected') {
+      const known = ['stale_version', 'not_your_turn', 'illegal_move', 'time_expired', 'timeout', 'rate_limited', 'not_active', 'promotion_required'];
+      this.toast(t(known.includes(n.error) ? `net.rejected.${n.error}` : 'net.rejected.other'), 'warn');
+      audio.play('illegal');
+    }
+    if (n.type === 'next' && this.onlineMatch && this.screen === 'game') {
+      const next = n.matchId;
+      if (next !== this.onlineMatch.id) void online.send({ type: 'match.sync', matchId: next }).then((a) => a.ok && a.match && this.enterOnline(a.match)).catch(() => undefined);
+    }
+    this.refreshOnline();
   }
 
   private profileView: ProfileView | null = null;
@@ -114,8 +299,8 @@ export class UIManager {
     this.show('profile');
   }
 
-  private toast(message: string): void {
-    const el = h('div', 'toast', `${icon('check')}<span>${esc(message)}</span>`);
+  private toast(message: string, tone: 'ok' | 'warn' = 'ok'): void {
+    const el = h('div', `toast toast-${tone}`, `${icon(tone === 'warn' ? 'shield' : 'check')}<span>${esc(message)}</span>`);
     el.setAttribute('role', 'status');
     document.body.append(el);
     setTimeout(() => el.classList.add('out'), 1800);
@@ -144,6 +329,7 @@ export class UIManager {
       settings: () => this.settingsScreen(),
       profile: () => this.profileScreen(),
       onboarding: () => this.onboardingScreen(),
+      lobby: () => this.lobbyScreen(),
     }[id]();
     el.classList.add('screen', `screen-${id}`);
     if (changed) el.classList.add('enter');
@@ -152,7 +338,7 @@ export class UIManager {
 
   private onboardingScreen(): HTMLElement {
     return new SetupView({
-      play: () => this.show('setup'),
+      play: () => this.startMode('local'),
       customize: () => this.openProfile('appearance'),
       menu: () => this.show('menu'),
     }).render();
@@ -165,7 +351,7 @@ export class UIManager {
         exit: () => this.show('menu'),
         afterReset: () => this.show('onboarding'),
         toast: (m) => this.toast(m),
-        play: () => this.show('setup'),
+        play: () => this.startMode('local'),
       },
       this.profileTab,
     );
@@ -211,15 +397,47 @@ export class UIManager {
         <h1 class="mm-heading"><span class="mm-heading-top">Chess</span><span class="mm-heading-main">Civilizations</span></h1>
         <p class="mm-motto"><span aria-hidden="true"></span>${esc(t('menu.motto'))}<span aria-hidden="true"></span></p>
       </div>
+      <div class="mm-modes" role="radiogroup" aria-label="${esc(t('mode.label'))}">${PLAY_MODES.map(
+        (m) => `<button class="mm-mode ${this.playMode === m.id ? 'selected' : ''}" role="radio" aria-checked="${this.playMode === m.id}" data-mode="${m.id}">
+            ${icon(m.icon)}<span class="mm-mode-text"><b>${esc(t(`mode.${m.id}`))}</b><small>${esc(t(`mode.${m.id}.desc`))}</small></span></button>`,
+      ).join('')}</div>
       <nav class="mm-band" aria-label="${esc(t('menu.title'))}">
-        <button class="mm-btn mm-play" data-act="play">${icon('play')}<span>${esc(t('menu.play'))}</span></button>
+        <button class="mm-btn mm-play" data-act="play" aria-describedby="mm-play-mode">${icon('play')}<span>${esc(t('menu.play'))}</span><span class="sr-only" id="mm-play-mode">${esc(t(`mode.${this.playMode}`))}</span></button>
         <button class="mm-btn mm-profile" data-act="profile">${icon('user')}<span>${esc(t('menu.profile'))}</span></button>
         <button class="mm-btn mm-settings" data-act="settings">${icon('settings')}<span>${esc(t('menu.settings'))}</span></button>
         ${isDesktopShell() ? `<button class="mm-exit" data-act="exit" aria-label="${esc(t('menu.exitGame'))}" title="${esc(t('menu.exitGame'))}">${icon('exit')}</button>` : ''}
       </nav>`;
+    const modes = el.querySelector<HTMLElement>('.mm-modes')!;
+    const pick = (b: HTMLElement, focus = false) => {
+      this.setPlayMode(b.dataset.mode as PlayMode);
+      modes.querySelectorAll<HTMLElement>('.mm-mode').forEach((o) => {
+        o.classList.toggle('selected', o === b);
+        o.setAttribute('aria-checked', String(o === b));
+        o.tabIndex = o === b ? 0 : -1;
+      });
+      el.querySelector('#mm-play-mode')!.textContent = t(`mode.${this.playMode}`);
+      if (focus) b.focus();
+    };
+    modes.querySelectorAll<HTMLElement>('.mm-mode').forEach((o) => (o.tabIndex = o.classList.contains('selected') ? 0 : -1));
+    modes.addEventListener('keydown', (e) => {
+      const all = [...modes.querySelectorAll<HTMLElement>('.mm-mode')];
+      const i = all.indexOf(document.activeElement as HTMLElement);
+      const d = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0;
+      if (d && i >= 0) {
+        e.preventDefault();
+        pick(all[(i + d + all.length) % all.length], true);
+      }
+      if (e.key === 'Enter' && i >= 0) this.startMode(this.playMode);
+    });
+    // a double click / double tap on a mode starts it straight away
+    modes.addEventListener('dblclick', (e) => {
+      if ((e.target as HTMLElement).closest('.mm-mode')) this.startMode(this.playMode);
+    });
     el.addEventListener('click', (e) => {
+      const mode = (e.target as HTMLElement).closest<HTMLElement>('.mm-mode');
+      if (mode) return pick(mode);
       const act = (e.target as HTMLElement).closest<HTMLElement>('[data-act]')?.dataset.act;
-      if (act === 'play') this.show('setup');
+      if (act === 'play') this.startMode(this.playMode);
       if (act === 'profile') this.openProfile('profile');
       if (act === 'change-civ') this.openProfile('appearance');
       if (act === 'settings') this.show('settings');
@@ -242,6 +460,16 @@ export class UIManager {
   private setupScreen(): HTMLElement {
     const el = h('section');
     const aiColor: Color = this.setup.playerColor === 'w' ? 'b' : 'w';
+    const training = this.matchMode === 'training';
+    const base = import.meta.env?.BASE_URL ?? './';
+    const trainingBlock = training
+      ? `<div class="training-pos w-well">
+          <h3 class="option-label">${icon('history')}<span>${esc(t('training.position'))}</span></h3>
+          <textarea class="lb-input tr-pos" data-role="position" rows="3" spellcheck="false" aria-describedby="tr-err" placeholder="${esc(t('training.positionHint'))}">${esc(this.trainingText)}</textarea>
+          <p class="tr-err" id="tr-err" role="alert">${this.trainingError ? esc(t(`training.err.${this.trainingError}`)) : ''}</p>
+          <p class="tr-license">${esc(t('training.engine'))} · <a href="${base}engine/COPYING.txt" target="_blank" rel="noopener">${esc(t('training.licence'))}</a> · <a href="${base}engine/SOURCE.txt" target="_blank" rel="noopener">${esc(t('training.source'))}</a> · <span data-role="engine-state">${esc(t(this.local.aiUsesFallback ? 'training.engineFallback' : 'training.engineLoading'))}</span></p>
+        </div>`
+      : '';
     const civCards = (group: 'playerCiv' | 'aiCiv') =>
       civilizations
         .all()
@@ -284,10 +512,11 @@ export class UIManager {
           .join('<span class="fo-vs">VS</span>')}
       </div>`;
     el.classList.add('w-screen', 'w-fit', 'setup-screen');
+    if (training) el.classList.add('training-screen');
     el.innerHTML = `
       ${appBar(t('win.setup.section'))}
       <div class="w-window su-window">
-        ${windowHead(t('win.setup.kicker'), t('setup.title'), faceoff)}
+        ${windowHead(t(training ? 'training.kicker' : 'win.setup.kicker'), t(training ? 'training.title' : 'setup.title'), faceoff)}
         <div class="w-body su-body">
       <div class="setup-armies">
         <div class="army w-well" data-side="player">
@@ -305,6 +534,7 @@ export class UIManager {
         <div class="option-divider" aria-hidden="true"><i></i></div>
         <section class="option-group" aria-label="${esc(t('setup.difficulty'))}"><h3 class="option-label">${icon('cpu')}<span>${esc(t('setup.difficulty'))}</span></h3><div class="segmented">${DIFFICULTIES.map(diffOpt).join('')}</div></section>
       </div>
+      ${trainingBlock}
         </div>
         ${footBar(
           `<b>${esc(t('win.setup.status', { a: civName(this.setup.playerCiv), b: civName(this.setup.aiCiv) }))}</b><span>${esc(
@@ -342,6 +572,17 @@ export class UIManager {
       if (act === 'back' || act === 'close') this.show('menu');
       if (act === 'start') void this.startGame();
     });
+    if (training) {
+      el.addEventListener('input', (e) => {
+        const ta = e.target as HTMLTextAreaElement;
+        if (ta.dataset.role === 'position') this.trainingText = ta.value;
+      });
+      // the engine's state, once it has loaded (or fallen back) in its worker
+      void this.local.whenAiReady().then(() => {
+        const st = el.querySelector('[data-role="engine-state"]');
+        if (st) st.textContent = t(this.local.aiUsesFallback ? 'training.engineFallback' : 'training.engineReady');
+      });
+    }
     return el;
   }
 
@@ -420,11 +661,24 @@ export class UIManager {
   // ───────────────────────── game screen ─────────────────────────
 
   private async startGame(): Promise<void> {
+    let cfg: GameConfig = { playerCiv: this.setup.playerCiv, aiCiv: this.setup.aiCiv, playerColor: this.setup.playerColor, difficulty: this.setup.difficulty };
+    if (this.matchMode === 'training') {
+      if (this.trainingText.trim()) {
+        const pos = parsePosition(this.trainingText);
+        if (!pos.ok) {
+          this.trainingError = pos.error;
+          return this.rerenderKeepingFocus('[data-role="position"]');
+        }
+        cfg = { ...cfg, startFen: pos.fen, startMoves: pos.moves };
+      }
+      this.trainingError = '';
+    } else this.matchMode = 'local';
+    this.game = this.local;
     // both active sets are fetched once, before the first board render
     preloadPieceSets([this.setup.playerCiv, this.setup.aiCiv]);
     this.board.setOrientation(this.setup.playerColor);
     this.show('game');
-    await this.game.start({ ...this.setup });
+    await this.local.start(cfg);
   }
 
   private gameScreen(): HTMLElement {
@@ -432,6 +686,7 @@ export class UIManager {
     const cfg = this.setup;
     const aiColor: Color = cfg.playerColor === 'w' ? 'b' : 'w';
     const pp = profiles.get();
+    const onlineMode = this.matchMode === 'online';
     const art = (path: string) => (import.meta.env?.BASE_URL ?? './') + 'assets/' + path;
     // Each side hangs its civilization's own long banner (symbol, portrait in a laurel ring, name, side,
     // rank, seal laid over the plain cloth); the civilization's small banner hangs on its own rod outside it.
@@ -439,9 +694,9 @@ export class UIManager {
       const civId = who === 'ai' ? cfg.aiCiv : cfg.playerCiv;
       const civ = civilizations.get(civId);
       const color = who === 'ai' ? aiColor : cfg.playerColor;
-      const name = who === 'ai' ? t(`ai.${cfg.aiCiv}.${cfg.difficulty}`) : cleanUsername(pp.username) || t('game.you');
+      const name = who === 'ai' ? (onlineMode ? this.onlineMatch?.opponent?.name || t('online.opponent') : t(`ai.${cfg.aiCiv}.${cfg.difficulty}`)) : cleanUsername(pp.username) || t('game.you');
       const meta = [t(civ.nameKey), t(color === 'w' ? 'setup.white' : 'setup.black')];
-      const titleId = who === 'ai' ? AI_RANK[cfg.difficulty] : civRank(pp, cfg.playerCiv).titleId;
+      const titleId = who === 'ai' ? (onlineMode ? 'regent' : AI_RANK[cfg.difficulty]) : civRank(pp, cfg.playerCiv).titleId;
       const title = findById(TITLES, titleId) ?? TITLES[0];
       const symbol = art(`civilizations/${civId}/symbol.webp`);
       const laurel = art('ui/match/laurel-ring.webp');
@@ -457,7 +712,7 @@ export class UIManager {
                 <span class="turn-flag" data-role="turn-${who}">${icon('play')}<span>${esc(t('game.toMoveShort'))}</span></span></span>
               <span class="strip-text">
                 <span class="strip-name uname" title="${esc(name)}">${esc(name)}</span>
-                <span class="strip-meta"><span class="side-chip side-chip-${color === 'w' ? 'white' : 'black'}" aria-hidden="true"></span>${meta.map(esc).join(' · ')}${who === 'ai' ? `<span class="sr-only"> · ${esc(t('game.aiLevel', { level: t(`difficulty.${cfg.difficulty}`) }))}</span>` : ''}</span>
+                <span class="strip-meta"><span class="side-chip side-chip-${color === 'w' ? 'white' : 'black'}" aria-hidden="true"></span>${meta.map(esc).join(' · ')}${who === 'ai' && !onlineMode ? `<span class="sr-only"> · ${esc(t('game.aiLevel', { level: t(`difficulty.${cfg.difficulty}`) }))}</span>` : ''}</span>
               </span>
               <span class="mb-rank">${rankInsignia(title.id, 96, 'mb-insignia')}<span class="mb-rank-name">${esc(title.name)}</span></span>
             </div>
@@ -470,6 +725,7 @@ export class UIManager {
     const cloak = MATCH_CLOAK[cfg.playerCiv];
     const abs = (p: string) => `url('${new URL(art(p), document.baseURI).href}')`;
     el.dataset.mtheme = cfg.playerCiv;
+    el.dataset.mode = this.matchMode;
     el.style.setProperty('--tool-grain', `url('${new URL(art('ui/match/tool-grain.webp'), document.baseURI).href}')`);
     el.innerHTML = `
       <header class="match-bar">
@@ -479,7 +735,7 @@ export class UIManager {
           <div class="match-menu-wrap">
             <button class="icon-btn" data-act="match-menu" aria-haspopup="menu" aria-expanded="false" aria-controls="match-menu" aria-label="${esc(t('game.matchMenu'))}" title="${esc(t('game.matchMenu'))}"><span class="btn-face">${icon('menu')}</span></button>
             <div class="match-menu" id="match-menu" role="menu" hidden>
-              <button role="menuitem" data-act="restart">${icon('restart')}<span>${esc(t('game.restart'))}</span></button>
+              ${onlineMode ? '' : `<button role="menuitem" data-act="restart">${icon('restart')}<span>${esc(t('game.restart'))}</span></button>`}
               <button role="menuitem" data-act="pgn">${icon('history')}<span>${esc(t('game.copyPgn'))}</span></button>
               <button role="menuitem" data-act="menu">${icon('home')}<span>${esc(t('game.menu'))}</span></button>
             </div>
@@ -495,6 +751,15 @@ export class UIManager {
         ${banner('player')}
       </div>
       <aside class="match-panel" aria-label="${esc(t('game.matchPanel'))}">
+        ${
+          onlineMode
+            ? `<section class="mp-section mp-clocks" aria-label="${esc(t('online.clocks'))}">
+            <div class="mp-clock" data-role="clock-ai"><span class="side-chip side-chip-${aiColor === 'w' ? 'white' : 'black'}" aria-hidden="true"></span><span class="mc-name uname"></span><span class="mc-net" data-role="opp-net"></span><time class="mc-time" role="timer" aria-live="off"></time></div>
+            <div class="mp-clock" data-role="clock-player"><span class="side-chip side-chip-${cfg.playerColor === 'w' ? 'white' : 'black'}" aria-hidden="true"></span><span class="mc-name uname"></span><time class="mc-time" role="timer" aria-live="off"></time></div>
+            <p class="net-banner" data-role="net" role="status" aria-live="polite" hidden></p>
+          </section>`
+            : ''
+        }
         <section class="mp-section mp-moves">
           <h3 class="mp-title"><button class="mp-toggle" data-act="toggle-moves" aria-expanded="true" aria-controls="move-list">${esc(t('game.history'))}<span class="mp-sum" data-role="moves-sum"></span><span class="mp-chev" aria-hidden="true">${icon('next')}</span></button>
             <span class="mp-status" data-role="status-box"><span class="mp-status-title" role="status" aria-live="polite" data-role="status"></span><span class="mp-status-sub" data-role="status-sub"></span></span></h3>
@@ -507,8 +772,13 @@ export class UIManager {
         </section>
         <div class="mp-footer">
           <div class="mp-tools">
-            ${toolButton(t('game.takeBack'), { act: 'takeback', icon: 'undo', attrs: 'data-role="takeback"' })}
-            ${toolButton(t('game.hint'), { act: 'hint', icon: 'bulb', attrs: 'data-role="hint"' })}
+            ${
+              onlineMode
+                ? toolButton(t('online.resign'), { act: 'resign', icon: 'flag', attrs: 'data-role="resign"' }) +
+                  toolButton(t('online.offerDraw'), { act: 'offer-draw', icon: 'half', attrs: 'data-role="offer-draw"' })
+                : toolButton(t('game.takeBack'), { act: 'takeback', icon: 'undo', attrs: 'data-role="takeback"' }) +
+                  toolButton(t('game.hint'), { act: 'hint', icon: 'bulb', attrs: 'data-role="hint"' })
+            }
             ${toolButton(t('game.flip'), { act: 'flip', icon: 'flip', attrs: 'aria-pressed="false" data-role="flip"' })}
           </div>
         </div>
@@ -534,8 +804,13 @@ export class UIManager {
       claim: q('claim'),
       note: q('note'),
       flip: q('flip'),
-      takeback: q('takeback'),
-      hint: q('hint'),
+      takeback: el.querySelector<HTMLElement>('[data-role="takeback"]')!,
+      hint: el.querySelector<HTMLElement>('[data-role="hint"]')!,
+      resign: el.querySelector<HTMLElement>('[data-role="resign"]')!,
+      offerDraw: el.querySelector<HTMLElement>('[data-role="offer-draw"]')!,
+      net: el.querySelector<HTMLElement>('[data-role="net"]')!,
+      clockAi: el.querySelector<HTMLElement>('[data-role="clock-ai"]')!,
+      clockPlayer: el.querySelector<HTMLElement>('[data-role="clock-player"]')!,
       ai: el.querySelector('.strip-ai')!,
       player: el.querySelector('.strip-player')!,
     };
@@ -557,7 +832,12 @@ export class UIManager {
       if (!menu.hidden && !(e.target as HTMLElement).closest('.match-menu-wrap')) setMenu(false);
     };
     document.addEventListener('click', closeOutside);
-    this.screenCleanup = () => document.removeEventListener('click', closeOutside);
+    // online clocks count down between server updates
+    const clockTimer = onlineMode ? window.setInterval(() => this.renderClocks(), 200) : 0;
+    this.screenCleanup = () => {
+      document.removeEventListener('click', closeOutside);
+      clearInterval(clockTimer);
+    };
     el.addEventListener('click', (e) => {
       const target = e.target as HTMLElement;
       const act = target.closest<HTMLElement>('[data-act]')?.dataset.act;
@@ -565,6 +845,13 @@ export class UIManager {
       if (act === 'restart' || act === 'menu' || act === 'pgn') setMenu(false);
       if (act === 'pgn') void this.copyPgn();
       if (act === 'takeback') this.game.takeBack();
+      if (act === 'resign')
+        void this.confirm(t('online.confirmResign')).then((yes) => {
+          if (yes) void this.onlineMatch?.resign();
+        });
+      if (act === 'offer-draw') void this.onlineMatch?.offerDraw().then((a) => a?.ok && this.toast(t('online.drawOffered')));
+      if (act === 'accept-draw') void this.onlineMatch?.acceptDraw();
+      if (act === 'decline-draw') void this.onlineMatch?.declineDraw();
       if (act === 'hint') void this.showHint();
       if (act === 'settings') this.show('settings');
       if (act === 'flip') this.flipBoard();
@@ -575,14 +862,14 @@ export class UIManager {
       }
       if (act === 'restart') void this.confirmIfPlaying('game.confirmRestart', () => void this.game.restart());
       if (act === 'menu')
-        void this.confirmIfPlaying('game.confirmMenu', () => {
+        void this.confirmIfPlaying(onlineMode ? 'online.confirmMenu' : 'game.confirmMenu', () => {
           this.game.abandon();
           this.show('menu');
         });
       const claim = target.closest<HTMLElement>('[data-claim]')?.dataset.claim;
       if (claim) this.game.playerClaimDraw(claim as 'threefold_repetition' | 'fifty_moves');
     });
-    if (this.game.engine.history().length || this.game.isAiThinking) {
+    if (this.game.engine.history().length || this.game.isAiThinking || onlineMode) {
       // Returning from settings mid-game: rebuild the state.
       queueMicrotask(() => {
         this.board.pieces.render(this.game.engine.pieces());
@@ -690,20 +977,43 @@ export class UIManager {
     }
   }
 
-  private async copyPgn(): Promise<void> {
+  /** The game so far as PGN, with the players' names, the result and (online) the time control. */
+  private pgnText(): string {
     const cfg = this.setup;
     const me = cleanUsername(profiles.get().username) || t('game.you');
-    const ai = t(`ai.${cfg.aiCiv}.${cfg.difficulty}`);
+    const om = this.matchMode === 'online' ? this.onlineMatch : null;
+    const other = om ? om.opponent?.name ?? t('online.opponent') : t(`ai.${cfg.aiCiv}.${cfg.difficulty}`);
     const d = new Date();
     const r = this.game.gameResult;
-    const pgn = this.game.engine.pgn({
-      Event: 'Chess Civilizations',
+    const headers: Record<string, string> = {
+      Event: om ? t(om.view.kind === 'queue' ? 'mode.online' : 'mode.friend') : this.matchMode === 'training' ? t('mode.training') : 'Chess Civilizations',
       Site: 'Chess Civilizations',
       Date: `${d.getFullYear()}.${String(d.getMonth() + 1).padStart(2, '0')}.${String(d.getDate()).padStart(2, '0')}`,
-      White: cfg.playerColor === 'w' ? me : ai,
-      Black: cfg.playerColor === 'w' ? ai : me,
+      White: this.game.playerColor === 'w' ? me : other,
+      Black: this.game.playerColor === 'w' ? other : me,
       Result: !r ? '*' : r.winner === 'w' ? '1-0' : r.winner === 'b' ? '0-1' : '1/2-1/2',
-    });
+    };
+    if (om) {
+      headers.TimeControl = `${om.view.tc.initialMs / 1000}+${om.view.tc.incrementMs / 1000}`;
+      if (r) headers.Termination = r.reason === 'timeout' || r.reason === 'timeout_insufficient' ? 'time forfeit' : 'normal';
+    }
+    return this.game.engine.pgn(headers);
+  }
+
+  private downloadPgn(): void {
+    const blob = new Blob([this.pgnText() + '\n'], { type: 'application/x-chess-pgn' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    const d = new Date();
+    a.download = `chess-civilizations-${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}.pgn`;
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  }
+
+  private async copyPgn(): Promise<void> {
+    const pgn = this.pgnText();
     try {
       await navigator.clipboard.writeText(pgn);
       this.toast(t('game.pgnCopied'));
@@ -758,8 +1068,9 @@ export class UIManager {
     let title: string;
     let sub: string;
     let tone: 'turn' | 'thinking' | 'check' | 'over' = 'turn';
+    const onlineMode = this.matchMode === 'online';
     if (over) {
-      const who = over.claimedBy ? t(over.claimedBy === 'player' ? 'who.player' : 'who.ai') : '';
+      const who = over.claimedBy ? t(over.claimedBy === 'player' ? 'who.player' : onlineMode ? 'who.opponent' : 'who.ai') : '';
       title = over.reason === 'checkmate' ? t('reason.checkmate') : over.winner === null ? t('result.draw') : t(`reason.${over.reason}`, { who });
       sub = over.reason === 'checkmate' ? `${t(`result.${over.outcome}`)} · ${t('game.winner', { side: sideName(over.winner!) })}` : t(`reason.${over.reason}`, { who });
       tone = 'over';
@@ -771,9 +1082,10 @@ export class UIManager {
         sub = `${playerTurn ? t('game.youInCheck') : t('game.aiInCheck')} · ${toMove}`;
         tone = 'check';
       } else {
-        title = aiThinking ? t('game.opponentThinking') : t('game.yourTurn');
+        const theirs = onlineMode && eng.turn() !== this.game.playerColor;
+        title = aiThinking ? t('game.opponentThinking') : theirs ? t('online.theirTurn') : t('game.yourTurn');
         sub = `${toMove} · ${moveNo}`;
-        tone = aiThinking ? 'thinking' : 'turn';
+        tone = aiThinking || theirs ? 'thinking' : 'turn';
       }
     }
     this.gameEls.status.textContent = title;
@@ -781,15 +1093,67 @@ export class UIManager {
     this.gameEls.statusBox.dataset.tone = tone;
 
     const claims = this.game.playerDrawClaims();
-    this.gameEls.claim.innerHTML = claims
+    let claimHtml = claims
       .map((c) => btn(t(c === 'threefold_repetition' ? 'game.claimThreefold' : 'game.claimFifty'), { icon: 'scale', size: 'sm', attrs: `data-claim="${c}"` }))
       .join('');
+    const om = onlineMode ? this.onlineMatch : null;
+    if (om && !over && om.view.drawOffer && om.view.drawOffer !== om.playerColor)
+      claimHtml += `<span class="draw-offer" role="alert"><span>${esc(t('online.drawOfferIn'))}</span>${btn(t('online.accept'), { icon: 'check', size: 'sm', attrs: 'data-act="accept-draw"' })}${btn(t('online.decline'), { icon: 'close', size: 'sm', attrs: 'data-act="decline-draw"' })}</span>`;
+    if (this.gameEls.claim.innerHTML !== claimHtml) this.gameEls.claim.innerHTML = claimHtml;
 
     this.gameEls.note.textContent = this.game.aiUsesFallback ? t('game.engineFallback') : '';
-    (this.gameEls.takeback as HTMLButtonElement).disabled = !this.game.canTakeBack();
-    (this.gameEls.hint as HTMLButtonElement).disabled = !playerTurn;
+    if (this.gameEls.takeback) (this.gameEls.takeback as HTMLButtonElement).disabled = !this.game.canTakeBack();
+    if (this.gameEls.hint) (this.gameEls.hint as HTMLButtonElement).disabled = !playerTurn;
+    if (om) {
+      const live = om.view.status === 'active' && !over;
+      (this.gameEls.resign as HTMLButtonElement).disabled = !live;
+      const mine = om.view.drawOffer === om.playerColor;
+      const btnDraw = this.gameEls.offerDraw as HTMLButtonElement;
+      btnDraw.disabled = !live || mine;
+      btnDraw.setAttribute('aria-pressed', String(mine));
+      btnDraw.querySelector('.tool-label')!.textContent = t(mine ? 'online.drawPending' : om.view.drawOffer ? 'online.acceptDraw' : 'online.offerDraw');
+      this.refreshOnline();
+    }
     this.gameEls.ai.classList.toggle('thinking', aiThinking);
     this.renderCaptured();
+  }
+
+  /** Online extras: names on the clocks, connection / opponent banner. */
+  private refreshOnline(): void {
+    const om = this.onlineMatch;
+    if (this.screen !== 'game' || this.matchMode !== 'online' || !om || !this.gameEls.net) return;
+    const opp = om.opponent;
+    this.gameEls.clockAi.querySelector('.mc-name')!.textContent = opp?.name ?? t('online.opponent');
+    this.gameEls.clockPlayer.querySelector('.mc-name')!.textContent = cleanUsername(profiles.get().username) || t('game.you');
+    const live = om.view.status === 'active' && !om.gameResult;
+    let msg = '';
+    let tone = 'warn';
+    if (om.net === 'reconnecting' || om.net === 'connecting') msg = t('net.reconnecting');
+    else if (om.net === 'unavailable' || om.net === 'idle') msg = t('net.offline');
+    else if (live && !om.opponentOnline) msg = t('online.opponentAway');
+    else tone = 'ok';
+    this.gameEls.net.hidden = !msg;
+    this.gameEls.net.textContent = msg;
+    this.gameEls.net.dataset.tone = tone;
+    const dot = this.gameEls.clockAi.querySelector<HTMLElement>('.mc-net')!;
+    dot.dataset.online = String(om.opponentOnline);
+    dot.title = t(om.opponentOnline ? 'online.opponentOnline' : 'online.opponentOffline');
+    this.renderClocks();
+  }
+
+  private renderClocks(): void {
+    const om = this.onlineMatch;
+    if (this.screen !== 'game' || this.matchMode !== 'online' || !om || !this.gameEls.clockAi) return;
+    const me = om.playerColor;
+    const them: Color = me === 'w' ? 'b' : 'w';
+    for (const [el, c] of [[this.gameEls.clockAi, them], [this.gameEls.clockPlayer, me]] as [HTMLElement, Color][]) {
+      const ms = om.clockMs(c);
+      const txt = fmtClock(ms);
+      const time = el.querySelector('time')!;
+      if (time.textContent !== txt) time.textContent = txt;
+      el.classList.toggle('running', om.view.clocks.running === c && !om.gameResult);
+      el.classList.toggle('low', ms < 20_000);
+    }
   }
 
   /** Captured pieces per side, as small classic piece icons, plus material balance. */
@@ -851,14 +1215,15 @@ export class UIManager {
   private lastSummary: MatchSummary | null = null;
 
   private onGameOver(result: GameResult): void {
-    // Statistics & XP come only from real, completed matches.
-    this.lastSummary = profiles.recordMatch({
+    // Statistics & XP come only from real, completed matches against the computer
+    // (training has free undo; online results are kept by the server).
+    this.lastSummary = this.matchMode !== 'local' ? null : profiles.recordMatch({
       civ: this.setup.playerCiv,
       opponentCiv: this.setup.aiCiv,
       difficulty: this.setup.difficulty,
       color: this.setup.playerColor,
       outcome: result.outcome,
-      reason: result.reason,
+      reason: result.reason as GameOverReason,
       moves: result.fullMoves,
     });
     this.refreshGameInfo();
@@ -915,7 +1280,19 @@ export class UIManager {
 
   private resultDialog(r: GameResult): void {
     if (this.screen !== 'game' || this.game.gameResult !== r) return;
-    const who = r.claimedBy ? t(r.claimedBy === 'player' ? 'who.player' : 'who.ai') : '';
+    const onlineMode = this.matchMode === 'online';
+    const who = r.claimedBy ? t(r.claimedBy === 'player' ? 'who.player' : onlineMode ? 'who.opponent' : 'who.ai') : '';
+    const moves = this.game.engine.history();
+    const moveList = onlineMode
+      ? `<ol class="result-movelist" aria-label="${esc(t('game.history'))}">${Array.from({ length: Math.ceil(moves.length / 2) }, (_, i) => `<li><span>${i + 1}.</span> ${esc(moves[i * 2]?.san ?? '')} ${esc(moves[i * 2 + 1]?.san ?? '')}</li>`).join('')}</ol>`
+      : '';
+    const buttons = onlineMode
+      ? `${plate(t('online.rematch'), { act: 'rematch', icon: 'swords', gold: true, attrs: 'data-role="rematch"' })}
+         ${plate(t('online.downloadPgn'), { act: 'download-pgn', icon: 'history' })}
+         ${plate(t('result.mainMenu'), { act: 'menu', icon: 'home' })}`
+      : `${plate(t('result.playAgain'), { act: 'again', icon: 'restart', gold: true })}
+         ${plate(t('result.rematchSwap', { side: t(this.setup.playerColor === 'w' ? 'setup.black' : 'setup.white') }), { act: 'swap', icon: 'swords' })}
+         ${plate(t('result.mainMenu'), { act: 'menu', icon: 'home' })}`;
     const content = h(
       'div',
       `result result-${r.outcome}`,
@@ -926,11 +1303,11 @@ export class UIManager {
        <div class="result-divider" aria-hidden="true"></div>
        <p class="result-reason">${esc(t(`reason.${r.reason}`, { who }))}</p>
        <p class="result-moves">${esc(t('result.moves', { n: r.fullMoves }))}</p>
+       ${moveList}
        ${this.lastSummary ? `<p class="result-xp">${esc(t('result.xp', { n: this.lastSummary.xp }))}${this.lastSummary.levelAfter > this.lastSummary.levelBefore ? ` · <b>${esc(t('result.levelUp', { n: this.lastSummary.levelAfter }))}</b>` : ''}</p>` : ''}
+       <p class="result-rematch" data-role="rematch-note" role="status" aria-live="polite"></p>
        <div class="modal-buttons">
-         ${plate(t('result.playAgain'), { act: 'again', icon: 'restart', gold: true })}
-         ${plate(t('result.rematchSwap', { side: t(this.setup.playerColor === 'w' ? 'setup.black' : 'setup.white') }), { act: 'swap', icon: 'swords' })}
-         ${plate(t('result.mainMenu'), { act: 'menu', icon: 'home' })}
+         ${buttons}
        </div>`,
     );
     const winnerColor = r.winner ?? this.setup.playerColor;
@@ -951,6 +1328,8 @@ export class UIManager {
         this.setup.playerColor = this.setup.playerColor === 'w' ? 'b' : 'w';
         void this.startGame();
       }
+      if (act === 'download-pgn') this.downloadPgn();
+      if (act === 'rematch') void this.onlineMatch?.rematch().then(() => this.refreshRematch());
       if (act === 'menu') {
         this.closeModal();
         this.game.abandon();
@@ -958,6 +1337,19 @@ export class UIManager {
       }
     });
     this.openModal(content, undefined, 'cinematic');
+    this.refreshRematch();
+  }
+
+  /** Rematch button + note in the online result dialog, from the server's rematch flags. */
+  private refreshRematch(): void {
+    const om = this.onlineMatch;
+    const b = this.modal?.querySelector<HTMLButtonElement>('[data-role="rematch"]');
+    const note = this.modal?.querySelector<HTMLElement>('[data-role="rematch-note"]');
+    if (!om || !b || !note) return;
+    const { you, opponent } = om.view.rematch;
+    b.disabled = you || !!om.view.nextMatchId;
+    b.querySelector('span')!.textContent = t(you ? 'online.rematchWaiting' : opponent ? 'online.rematchAccept' : 'online.rematch');
+    note.textContent = opponent && !you ? t('online.rematchAsked') : you && !om.opponentOnline ? t('online.opponentOffline') : '';
   }
 
   private confirm(message: string): Promise<boolean> {
