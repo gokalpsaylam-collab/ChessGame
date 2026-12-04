@@ -12,7 +12,7 @@
     "preview": "vite preview",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.server.json --noEmit",
     "test": "vitest run",
-    "test:e2e": "node tests/e2e/smoke.mjs && node tests/e2e/pieces.mjs && node tests/e2e/features.mjs && node tests/e2e/layout.mjs && node tests/e2e/training.mjs && node tests/e2e/input.mjs",
+    "test:e2e": "node tests/e2e/smoke.mjs && node tests/e2e/pieces.mjs && node tests/e2e/features.mjs && node tests/e2e/layout.mjs && node tests/e2e/training.mjs && node tests/e2e/input.mjs && node tests/e2e/review.mjs",
     "server": "tsx server/index.ts",
     "server:migrate": "MIGRATE_ONLY=1 tsx server/index.ts",
     "test:server": "vitest run --config vitest.server.config.ts",

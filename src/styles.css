@@ -3016,3 +3016,51 @@ body:not([data-screen="menu"]):not([data-screen="game"]) { background-color: var
   .screen-game[data-mode="online"] .mp-clock .mc-time { font-size: max(15px, calc(22 * var(--u))); }
   .screen-game[data-mode="online"] .mp-clock .mc-name { font-size: max(12px, calc(16 * var(--u))); }
 }
+
+/* ═════════ v18 · History review, Redo, the caption over the board's top frame ═════════
+   Moves in the dock are buttons (click = show the position after it). While reviewing, Back / Forward /
+   Return to match take the place of Undo / Redo / Hint in the same tool row. The caption sits on the board's
+   top frame: the hint's reason, or for a few seconds why a move was refused. */
+.tool-btn[hidden] { display: none !important; }
+.screen-game .move-list button.mv { all: unset; box-sizing: border-box; padding: 0 4px; margin-left: -4px; border-radius: 3px; cursor: pointer; color: inherit; font: inherit; }
+.screen-game .move-list button.mv:hover { background: color-mix(in srgb, var(--metal, #c9a466) 18%, transparent); color: var(--dock-text, #fff3d6); }
+.screen-game .move-list button.mv:focus-visible { outline: 2px solid var(--metal-hi, #e3c287); outline-offset: 1px; }
+.screen-game .move-list button.mv.latest { color: #fff3d6; background: color-mix(in srgb, var(--metal, #c9a466) 28%, transparent); }
+.screen-game .mp-status[data-tone="review"] .mp-status-title { color: var(--metal-hi, #e3c287); }
+
+.board-caption { position: absolute; left: 50%; top: calc(var(--frame-pad) / 2); z-index: 21; translate: -50% -50%; margin: 0; box-sizing: border-box;
+  display: flex; align-items: center; gap: 8px; width: max-content; max-width: calc(100% - 2 * var(--frame-pad) - 12px); min-height: 28px; padding: 4px 14px;
+  border-radius: 6px; corner-shape: var(--tool-corner, round); background: linear-gradient(180deg, color-mix(in srgb, var(--dock-2, #3a2618) 92%, #000), color-mix(in srgb, var(--dock-1, #24160e) 95%, #000));
+  border: 1px solid color-mix(in srgb, var(--metal, #c9a466) 70%, transparent); box-shadow: 0 4px 12px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 240, 210, 0.08);
+  font: italic 400 15px/1.25 var(--f-name); color: var(--dock-text, #f1e2c3); text-wrap: balance; pointer-events: none; animation: bc-in 0.18s ease-out; }
+.board-caption[hidden] { display: none; }
+.board-caption b { font-style: normal; font-weight: 700; font-family: var(--f-display); letter-spacing: 0.04em; color: var(--metal-hi, #e3c287); }
+.board-caption .bc-ic { flex: none; display: inline-flex; color: var(--metal-hi, #e3c287); }
+.board-caption .bc-ic .icon { width: 18px; height: 18px; }
+.board-caption .bc-sep { margin: 0 6px; color: var(--dock-muted, #cdb48c); }
+.board-caption[data-kind="refused"] { border-color: color-mix(in srgb, #e07a64 70%, transparent); }
+.board-caption[data-kind="refused"] .bc-ic { color: #f0a08e; }
+@keyframes bc-in { from { opacity: 0; translate: -50% -30%; } }
+@media (prefers-reduced-motion: reduce) { .board-caption { animation: none; } }
+
+/* four tools in the row (Undo · Redo · Hint · Flip, or Back · Forward · Return · Flip) */
+.screen-game .mp-tools { flex-wrap: nowrap; }
+@media (min-width: 1000px) and (min-aspect-ratio: 1251/1000) {
+  /* the history column gives up room so four tools fit beside the captured pieces */
+  .screen-game:not([data-mode="online"]) > .match-panel { grid-template-columns: calc(640 * var(--u)) calc(300 * var(--u)) minmax(0, 1fr); }
+  .screen-game .tool-btn { gap: calc(7 * var(--u)); padding: 0 calc(6 * var(--u)) 0 calc(8 * var(--u)); font-size: max(11px, calc(17.5 * var(--u))); }
+  .screen-game .tool-btn .tool-ic { width: calc(29 * var(--u)); height: calc(29 * var(--u)); }
+  .screen-game .board-caption { min-height: calc(28 * var(--u)); font-size: max(13px, calc(16 * var(--u))); padding: calc(3 * var(--u)) calc(16 * var(--u)); }
+}
+@media (max-width: 999px), (max-aspect-ratio: 5/4) {
+  .screen-game .mp-tools { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+  /* the status gets its own line under the section title instead of being cut off */
+  .screen-game .mp-moves .mp-title { flex-wrap: wrap; row-gap: 2px; }
+  .screen-game .mp-moves .mp-status { flex: 1 0 100%; white-space: normal; flex-wrap: wrap; }
+  .screen-game .mp-moves .mp-status-sub { white-space: normal; }
+}
+@media (max-width: 600px) {
+  .screen-game .tool-btn { flex-direction: column; gap: 2px; padding: 4px 2px; height: 54px; font-size: 11px; letter-spacing: 0.02em; }
+  .screen-game .tool-btn .tool-label { text-align: center; }
+  .board-caption { top: 0; translate: -50% -40%; font-size: 13px; max-width: calc(100% - 8px); }
+}

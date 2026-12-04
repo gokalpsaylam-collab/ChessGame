@@ -17,6 +17,9 @@ export interface MatchController {
   playerMove(from: Square, to: Square, promotion?: PromotionPiece): MoveResult | null;
   canTakeBack(): boolean;
   takeBack(): boolean;
+  /** Redo plays back what take-back removed (the player's move and the recorded reply). */
+  canRedo(): boolean;
+  redo(): boolean;
   hint(): Promise<{ from: Square; to: Square } | null>;
   playerDrawClaims(): DrawClaim[];
   playerClaimDraw(claim: DrawClaim): boolean;

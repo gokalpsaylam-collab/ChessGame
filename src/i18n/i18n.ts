@@ -13,6 +13,15 @@ export function setLanguage(l: Lang): void {
   document.documentElement.lang = l;
 }
 
+/** Each language named in itself, as a language picker shows it. */
+export const LANGUAGE_NAMES: Record<Lang, string> = { en: 'English', tr: 'Türkçe' };
+
+/** Switch the interface language and the document title with it. */
+export function applyLanguage(l: Lang): void {
+  setLanguage(l);
+  document.title = t('app.title');
+}
+
 export function getLanguage(): Lang {
   return lang;
 }
@@ -20,4 +29,9 @@ export function getLanguage(): Lang {
 export function t(key: string, vars: Record<string, string | number> = {}): string {
   const s = DICTS[lang][key] ?? DICTS.en[key] ?? key;
   return s.replace(/\{(\w+)\}/g, (_, k) => String(vars[k] ?? `{${k}}`));
+}
+
+/** The text for `key` in the current language, or `fallback` when that language has none. */
+export function tOr(key: string, fallback: string): string {
+  return DICTS[lang][key] ?? fallback;
 }

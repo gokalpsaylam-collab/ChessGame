@@ -7,13 +7,12 @@ import { ThroneHall } from './ui/hall';
 import { audio } from './audio/AudioManager';
 import { voice } from './audio/voice';
 import { settings } from './settings/SettingsManager';
-import { setLanguage, t } from './i18n/i18n';
+import { applyLanguage } from './i18n/i18n';
 import { profiles } from './profile/ProfileStore';
 
 async function boot(): Promise<void> {
-  // The interface ships in English; the i18n layer stays in place for future languages.
-  setLanguage('en');
-  document.title = t('app.title');
+  // English unless the player picked another language in Settings.
+  applyLanguage(settings.get().language);
 
   const backdrop = new AmbientBackdrop();
   const hall = new ThroneHall(); // prepended last → sits behind the ember canvas

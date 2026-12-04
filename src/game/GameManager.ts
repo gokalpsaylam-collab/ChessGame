@@ -49,6 +49,8 @@ export class GameManager implements MatchController {
   private aiThinking = false;
   private result: GameResult | null = null;
   private session = 0;
+  /** Moves removed by take-back, in play order (UCI): redo plays them back. */
+  private redoLine: string[] = [];
 
   constructor(ai = new AIController()) {
     this.ai = ai;
@@ -98,6 +100,7 @@ export class GameManager implements MatchController {
     for (const uci of cfg.startMoves ?? []) if (!this.engine.moveUci(uci)) break;
     this.result = null;
     this.aiThinking = false;
+    this.redoLine = [];
     this.emit({ type: 'reset' });
     await this.ai.newGame(cfg.difficulty);
     if (session !== this.session) return;
@@ -129,6 +132,7 @@ export class GameManager implements MatchController {
     if (!this.canPlayerMovePiece(from)) return null;
     const move = this.engine.move(from, to, promotion);
     if (!move) return null;
+    this.followRedo(move.lan);
     this.emit({ type: 'move', move, by: 'player' });
     this.afterMove();
     return move;
@@ -155,9 +159,45 @@ export class GameManager implements MatchController {
     // undo until the player's last move is gone
     while (this.engine.history().length) {
       const m = this.engine.undo();
+      if (m) this.redoLine.unshift(m.lan);
       if (m?.color === me) break;
     }
     this.emit({ type: 'sync' });
+    this.afterMove();
+    return true;
+  }
+
+  /** A move matching the next undone move keeps the rest of the line; any other move drops it. */
+  private followRedo(lan: string): void {
+    if (!this.redoLine.length) return;
+    if (this.redoLine[0] === lan) this.redoLine.shift();
+    else this.redoLine = [];
+  }
+
+  canRedo(): boolean {
+    return this.isPlayerTurn() && this.redoLine.length > 0;
+  }
+
+  /** The undone moves, in play order (UCI). */
+  get redoMoves(): readonly string[] {
+    return this.redoLine;
+  }
+
+  /**
+   * Plays back the next undone player move and the AI's recorded reply (no new search), so it is
+   * the player's turn again. If only the player's move was undone, the AI answers as usual.
+   */
+  redo(): boolean {
+    if (!this.canRedo()) return false;
+    const me = this.cfg!.playerColor;
+    do {
+      const move = this.engine.moveUci(this.redoLine.shift()!);
+      if (!move) {
+        this.redoLine = [];
+        break;
+      }
+      this.emit({ type: 'move', move, by: move.color === me ? 'player' : 'ai' });
+    } while (this.redoLine.length && this.engine.turn() !== me && !this.engine.isGameOver());
     this.afterMove();
     return true;
   }
@@ -216,6 +256,7 @@ export class GameManager implements MatchController {
       console.error('[Game] AI produced an illegal move', res.uci);
       return;
     }
+    this.followRedo(move.lan);
     this.emit({ type: 'move', move, by: 'ai' });
     this.afterMove();
   }

@@ -4,6 +4,7 @@
  * Nothing in this file affects chess rules.
  */
 import type { CivilizationId } from '../civ/CivilizationManager';
+import { tOr } from '../i18n/i18n';
 
 const BASE = (import.meta.env?.BASE_URL ?? './') + 'assets/';
 
@@ -181,3 +182,17 @@ export const TITLES: TitleDef[] = [
 export const LEGACY_TITLES: Record<string, string> = { squire: 'novice', commander: 'tactician', strategist: 'sentinel', warlord: 'regent', emperor: 'sovereign' };
 
 export const findById = <T extends { id: string }>(list: T[], id: string | null | undefined): T | undefined => list.find((x) => x.id === id);
+
+/* ── names in the interface language ──
+ * The English names above are the defaults; other languages add `cat.<id>` / `cat.<id>.desc` keys to
+ * their dictionary. `name` and `description` read the current language each time they are used. */
+function localize(list: { id: string; name: string; description?: string }[]): void {
+  for (const item of list) {
+    const name = item.name;
+    const description = item.description;
+    Object.defineProperty(item, 'name', { get: () => tOr(`cat.${item.id}`, name), enumerable: true });
+    if (description !== undefined) Object.defineProperty(item, 'description', { get: () => tOr(`cat.${item.id}.desc`, description), enumerable: true });
+  }
+}
+[AVATARS, PIECE_SETS, BOARDS, BACKGROUNDS, FRAMES, TITLES].forEach(localize);
+

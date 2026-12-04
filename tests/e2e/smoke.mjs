@@ -279,7 +279,7 @@ try {
   // Settings round trip.
   await page.click('[data-act="settings"]');
   await page.waitForSelector('.screen-settings');
-  check('settings screen has 6 options (incl. sound pack and battle cries)', (await page.locator('.setting').count()) === 6);
+  check('settings screen has 7 options (incl. sound pack, battle cries and language)', (await page.locator('.setting').count()) === 7);
   await page.waitForTimeout(900);
   await page.screenshot({ path: `${OUT}/01b-settings.png` });
   await page.click('[data-act="back"]');
@@ -351,13 +351,13 @@ try {
       insignia: [ai, me].every((b) => loaded(b.querySelector('.mb-insignia'))),
       dockBelow: dock.top >= frame.bottom - 1,
       theme: (() => { const sc = document.querySelector('.screen-game'), civ = me.dataset.civ, bg = getComputedStyle(document.querySelector('.mbd-cloak-l')).backgroundImage; return sc.dataset.mtheme === civ && new RegExp(`cloak-left-${{ japanese: 'navy', roman: 'charcoal', turkish: 'crimson', egyptian: 'teal' }[civ]}\\.webp`).test(bg) ? true : { m: sc.dataset.mtheme, civ, bg }; })(),
-      tools: [...document.querySelectorAll('.mp-tools .tool-btn .tool-label')].map((e) => e.textContent.trim()).join('|'),
+      tools: [...document.querySelectorAll('.mp-tools .tool-btn:not([hidden]) .tool-label')].map((e) => e.textContent.trim()).join('|'),
       titles: [...document.querySelectorAll('.match-panel .mp-title')].map((e) => e.firstChild.textContent.trim()).join('|'),
     };
   });
   check('match banners: own civilization banner and symbol in the match colours, laurel portrait, rank insignia (AI by difficulty, player = Recruit), mirrored, flags on the same rod', banner.flags && banner.emblems && banner.insignia && banner.mirror === true && ['Tactician', 'Regent', 'Sovereign'].includes(banner.ranks[0]) && banner.ranks[1] === 'Recruit', JSON.stringify(banner));
   check('the hall around the match follows the player\'s civilization (cloaks, dock and metal theme)', banner.theme === true, JSON.stringify(banner.theme));
-  check('dock under the board: Move history | Captured | Undo, Hint, Flip board', banner.dockBelow && banner.tools === 'Undo|Hint|Flip board' && /^Move history/.test(banner.titles) && /Captured/.test(banner.titles), JSON.stringify(banner));
+  check('dock under the board: Move history | Captured | Undo, Redo, Hint, Flip board', banner.dockBelow && banner.tools === 'Undo|Redo|Hint|Flip board' && /^Move history/.test(banner.titles) && /Captured/.test(banner.titles), JSON.stringify(banner));
 
   // Player (white) e2 → e4.
   await page.click('.square[data-square="e2"]');
@@ -375,7 +375,7 @@ try {
   check('AI replied with a legal move', !!aiMove, aiMove);
   const fallback = await page.evaluate(() => window.__chess.game.aiUsesFallback);
   check('Stockfish engine in use (not fallback)', !fallback);
-  const hist = await page.evaluate(() => ({ row: [...document.querySelectorAll('.move-list li:first-child > span')].map((e) => e.textContent).join(' '), latest: document.querySelectorAll('.move-list .mv.latest').length, latestText: document.querySelector('.move-list .mv.latest')?.textContent }));
+  const hist = await page.evaluate(() => ({ row: [...document.querySelectorAll('.move-list li:first-child > span, .move-list li:first-child > button')].map((e) => e.textContent).join(' '), latest: document.querySelectorAll('.move-list .mv.latest').length, latestText: document.querySelector('.move-list .mv.latest')?.textContent }));
   check('move history shows "1. e4 <reply>" with the latest move highlighted', hist.row?.startsWith('1. e4 ') && hist.latest === 1 && hist.latestText === aiMove, JSON.stringify(hist));
   await page.click('[data-act="flip"]');
   const flipped = await page.evaluate(() => ({ ranks: [...document.querySelectorAll('.coords-ranks span')].map((e) => e.textContent).join(''), files: [...document.querySelectorAll('.coords-files span')].map((e) => e.textContent).join(''), playerTop: document.querySelector('.strip-player').getBoundingClientRect().right <= document.querySelector('.board').getBoundingClientRect().left, a1Top: document.querySelector('.square[data-square="a1"]').getBoundingClientRect().top < document.querySelector('.square[data-square="a8"]').getBoundingClientRect().top, pressed: document.querySelector('[data-act="flip"]').getAttribute('aria-pressed') }));

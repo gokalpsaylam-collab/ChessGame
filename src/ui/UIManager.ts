@@ -11,6 +11,8 @@ import { online, type MatchView } from '../online/OnlineClient';
 import { OnlineMatch, type OnlineNotice } from '../online/OnlineMatch';
 import { LobbyView, type LobbyKind } from './LobbyView';
 import { parsePosition } from '../core/positionInput';
+import { explainHint, explainIllegal } from '../core/explain';
+import { hintText, illegalText } from '../i18n/explainText';
 import type { Difficulty } from '../ai/AIController';
 import { BoardController, DEFAULT_BOARD_THEME } from '../board/BoardController';
 import { pieceTitle } from '../board/PieceController';
@@ -19,7 +21,7 @@ import { assets } from '../assets/AssetManager';
 import { audio, SOUND_PACKS, type SoundPackId } from '../audio/AudioManager';
 import { voice, CIV_VOICES } from '../audio/voice';
 import { settings } from '../settings/SettingsManager';
-import { t } from '../i18n/i18n';
+import { applyLanguage, getLanguage, LANGUAGE_NAMES, t, type Lang } from '../i18n/i18n';
 import { icon, type IconName } from './icons';
 import { h, esc, btn, iconBtn, sceneVar, bannerImg, heading, isDesktopShell, identity, civStyle } from './kit';
 import { ProfileView, type ProfileTab } from './ProfileView';
@@ -101,7 +103,7 @@ export class UIManager {
       canSelect: (sq) => this.game.canPlayerMovePiece(sq),
       targets: (sq) => (this.game.canPlayerMovePiece(sq) ? this.game.engine.legalMovesFrom(sq) : []),
       onSelect: () => audio.play('select'),
-      onIllegal: () => audio.play('illegal'),
+      onIllegal: (from, to) => this.onRefused(from, to),
       onMoveRequest: (from, to) => void this.requestMove(from, to),
     });
     this.board.pieces.setCivResolver((color) => this.civFor(color));
@@ -394,7 +396,7 @@ export class UIManager {
       </header>
       <div class="mm-title">
         <img class="mm-crown" src="${base}assets/ui/menu/crown.webp" alt="" draggable="false">
-        <h1 class="mm-heading"><span class="mm-heading-top">Chess</span><span class="mm-heading-main">Civilizations</span></h1>
+        <h1 class="mm-heading" lang="en"><span class="mm-heading-top">Chess</span><span class="mm-heading-main">Civilizations</span></h1>
         <p class="mm-motto"><span aria-hidden="true"></span>${esc(t('menu.motto'))}<span aria-hidden="true"></span></p>
       </div>
       <div class="mm-modes" role="radiogroup" aria-label="${esc(t('mode.label'))}">${PLAY_MODES.map(
@@ -620,6 +622,12 @@ export class UIManager {
             ${sectionHead('', t('settings.gameplay'), t('win.settings.playNote'))}
             ${toggle('showLegalMoves', 'eye', t('settings.legalMoves'), t('settings.legalHint'))}
             ${toggle('animations', 'sparkle', t('settings.animations'), t('settings.animHint'))}
+            <div class="setting setting-packs setting-lang" role="group" aria-labelledby="lang-label">${icon('globe')}<span class="setting-text"><span class="setting-label" id="lang-label">${esc(t('settings.language'))}</span><span class="setting-hint">${esc(t('settings.languageHint'))}</span></span>
+              <div class="pack-options w-well" role="radiogroup" aria-labelledby="lang-label">${(['en', 'tr'] as const).map(
+                (l) => `<button class="plate pack-opt lang-opt ${s.language === l ? 'selected gold' : ''}" role="radio" aria-checked="${s.language === l}" data-lang="${l}" lang="${l}">
+                  <span class="pack-name">${esc(LANGUAGE_NAMES[l])}</span></button>`,
+              ).join('')}</div>
+            </div>
           </section>
         </div>
         ${footBar(`<b>${esc(t('win.settings.status'))}</b><span>${esc(t('win.settings.statusNote'))}</span>`, plate(t('common.back'), { act: 'back', icon: 'back', gold: true }))}
@@ -641,6 +649,16 @@ export class UIManager {
       if (key === 'sfxVolume') audio.play('move');
     });
     el.addEventListener('click', (e) => {
+      const lb = (e.target as HTMLElement).closest<HTMLElement>('[data-lang]');
+      if (lb) {
+        const lang = lb.dataset.lang as Lang;
+        if (lang === getLanguage()) return;
+        settings.update({ language: lang });
+        applyLanguage(lang);
+        this.show('settings');
+        this.app.querySelector<HTMLElement>(`[data-lang="${lang}"]`)?.focus({ preventScroll: true });
+        return;
+      }
       const b = (e.target as HTMLElement).closest<HTMLElement>('[data-pack]');
       if (!b) return;
       const pack = b.dataset.pack as SoundPackId;
@@ -683,6 +701,8 @@ export class UIManager {
 
   private gameScreen(): HTMLElement {
     const el = h('section');
+    this.reviewPly = null;
+    this.hintCaption = null;
     const cfg = this.setup;
     const aiColor: Color = cfg.playerColor === 'w' ? 'b' : 'w';
     const pp = profiles.get();
@@ -729,7 +749,7 @@ export class UIManager {
     el.style.setProperty('--tool-grain', `url('${new URL(art('ui/match/tool-grain.webp'), document.baseURI).href}')`);
     el.innerHTML = `
       <header class="match-bar">
-        <div class="match-brand"><i class="mb-line" aria-hidden="true"></i>${icon('crown')}<span>Chess Civilizations</span><i class="mb-line" aria-hidden="true"></i></div>
+        <div class="match-brand"><i class="mb-line" aria-hidden="true"></i>${icon('crown')}<span lang="en">Chess Civilizations</span><i class="mb-line" aria-hidden="true"></i></div>
         <div class="match-actions">
           ${iconBtn('settings', t('menu.settings'), 'settings')}
           <div class="match-menu-wrap">
@@ -747,7 +767,7 @@ export class UIManager {
       </div>
       <div class="match-layout match-col">
         ${banner('ai')}
-        <div class="board-slot"></div>
+        <div class="board-slot"><p class="board-caption" data-role="caption" role="status" aria-live="polite" hidden><span class="bc-ic"></span><span class="bc-text"></span></p></div>
         ${banner('player')}
       </div>
       <aside class="match-panel" aria-label="${esc(t('game.matchPanel'))}">
@@ -777,8 +797,12 @@ export class UIManager {
                 ? toolButton(t('online.resign'), { act: 'resign', icon: 'flag', attrs: 'data-role="resign"' }) +
                   toolButton(t('online.offerDraw'), { act: 'offer-draw', icon: 'half', attrs: 'data-role="offer-draw"' })
                 : toolButton(t('game.takeBack'), { act: 'takeback', icon: 'undo', attrs: 'data-role="takeback"' }) +
+                  toolButton(t('game.redo'), { act: 'redo', icon: 'redo', attrs: 'data-role="redo"' }) +
                   toolButton(t('game.hint'), { act: 'hint', icon: 'bulb', attrs: 'data-role="hint"' })
             }
+            ${toolButton(t('review.prev'), { act: 'review-prev', icon: 'prev', attrs: `data-role="review-prev" data-review-tool hidden aria-label="${esc(t('review.prevFull'))}" title="${esc(t('review.prevFull'))}"` })}
+            ${toolButton(t('review.next'), { act: 'review-next', icon: 'next', attrs: `data-role="review-next" data-review-tool hidden aria-label="${esc(t('review.nextFull'))}" title="${esc(t('review.nextFull'))}"` })}
+            ${toolButton(t('review.back'), { act: 'review-live', icon: 'live', attrs: `data-role="review-live" data-review-tool hidden aria-label="${esc(t('review.backFull'))}" title="${esc(t('review.backFull'))}"` })}
             ${toolButton(t('game.flip'), { act: 'flip', icon: 'flip', attrs: 'aria-pressed="false" data-role="flip"' })}
           </div>
         </div>
@@ -805,6 +829,9 @@ export class UIManager {
       note: q('note'),
       flip: q('flip'),
       takeback: el.querySelector<HTMLElement>('[data-role="takeback"]')!,
+      redo: el.querySelector<HTMLElement>('[data-role="redo"]')!,
+      tools: el.querySelector<HTMLElement>('.mp-tools')!,
+      caption: q('caption'),
       hint: el.querySelector<HTMLElement>('[data-role="hint"]')!,
       resign: el.querySelector<HTMLElement>('[data-role="resign"]')!,
       offerDraw: el.querySelector<HTMLElement>('[data-role="offer-draw"]')!,
@@ -822,6 +849,11 @@ export class UIManager {
       if (open) menu.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
     };
     el.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && menu.hidden && this.reviewPly !== null && !this.modal) {
+        e.stopPropagation();
+        this.returnToLive();
+        return;
+      }
       if (e.key === 'Escape' && !menu.hidden) {
         e.stopPropagation();
         setMenu(false);
@@ -845,6 +877,12 @@ export class UIManager {
       if (act === 'restart' || act === 'menu' || act === 'pgn') setMenu(false);
       if (act === 'pgn') void this.copyPgn();
       if (act === 'takeback') this.game.takeBack();
+      if (act === 'redo') this.game.redo();
+      if (act === 'review-prev' && this.reviewPly !== null) this.reviewAt(this.reviewPly - 1);
+      if (act === 'review-next' && this.reviewPly !== null) this.reviewAt(this.reviewPly + 1);
+      if (act === 'review-live') this.returnToLive();
+      const plyBtn = target.closest<HTMLElement>('[data-ply]');
+      if (plyBtn) this.reviewAt(Number(plyBtn.dataset.ply));
       if (act === 'resign')
         void this.confirm(t('online.confirmResign')).then((yes) => {
           if (yes) void this.onlineMatch?.resign();
@@ -917,6 +955,8 @@ export class UIManager {
 
   private onReset(): void {
     this.closeModal();
+    this.reviewPly = null;
+    this.clearCaption();
     this.flipped = false;
     this.board.setOrientation(this.setup.playerColor);
     this.applyFlipState();
@@ -950,6 +990,8 @@ export class UIManager {
   /** After a take-back: redraw everything from the engine, keep the board orientation. */
   private onSync(): void {
     audio.play('moveOpponent');
+    this.reviewPly = null;
+    this.clearCaption();
     this.board.clearSelection();
     this.board.pieces.render(this.game.engine.pieces());
     this.rebuildHistory();
@@ -963,10 +1005,16 @@ export class UIManager {
     this.gameEls.hint?.setAttribute('aria-busy', 'true');
     this.gameEls.statusSub.textContent = t('game.hintThinking');
     try {
+      const fen = this.game.engine.fen();
       const h = await this.game.hint();
-      if (h && this.game.isPlayerTurn()) {
+      if (h && this.game.isPlayerTurn() && this.reviewPly === null && this.game.engine.fen() === fen) {
         this.board.showHint(h.from, h.to);
-        this.gameEls.statusSub.textContent = t('game.hintShown', { move: `${h.from}–${h.to}` });
+        const move = `${h.from}–${h.to}`;
+        this.gameEls.statusSub.textContent = t('game.hintShown', { move });
+        // what the move achieves, read from the live position (on a copy: the game does not move)
+        const why = explainHint(this.game.engine, h.from, h.to);
+        this.hintCaption = { move, text: why ? hintText(why) : '' };
+        this.showHintCaption();
       } else {
         this.refreshGameInfo();
         this.toast(t('game.noHint'));
@@ -1022,6 +1070,76 @@ export class UIManager {
     }
   }
 
+  // ───────── history review ─────────
+  /** Moves shown while reviewing (the position after that many moves), or null for the live game. */
+  private reviewPly: number | null = null;
+
+  /** Shows the position after `ply` moves; the latest move is the live game. The record is not changed. */
+  private reviewAt(ply: number): void {
+    const eng = this.game.engine;
+    if (ply < 0) return;
+    if (ply >= eng.history().length) return this.returnToLive();
+    this.reviewPly = ply;
+    this.clearCaption();
+    const pos = eng.positionAt(ply);
+    this.board.clearSelection();
+    this.board.pieces.render(pos.pieces());
+    this.board.markState(eng.history()[ply - 1] ?? null, pos.isCheck() ? pos.kingSquare(pos.turn()) : null);
+    this.rebuildHistory();
+    this.refreshGameInfo();
+  }
+
+  /** Back to the live position: the board and the list follow the game again. */
+  private returnToLive(): void {
+    if (this.reviewPly === null) return;
+    this.reviewPly = null;
+    this.board.pieces.render(this.game.engine.pieces());
+    this.rebuildHistory();
+    this.refreshGameInfo();
+  }
+
+  // ───────── caption over the board's top frame: the hint's reason, or why a move was refused ─────────
+  private hintCaption: { move: string; text: string } | null = null;
+  private captionTimer = 0;
+
+  private setCaption(kind: 'hint' | 'refused', html: string): void {
+    const el = this.gameEls.caption;
+    if (!el) return;
+    el.dataset.kind = kind;
+    el.querySelector('.bc-ic')!.innerHTML = icon(kind === 'hint' ? 'bulb' : 'lock');
+    el.querySelector('.bc-text')!.innerHTML = html;
+    el.hidden = false;
+  }
+
+  private showHintCaption(): void {
+    clearTimeout(this.captionTimer);
+    const c = this.hintCaption;
+    if (!c) {
+      if (this.gameEls.caption) this.gameEls.caption.hidden = true;
+      return;
+    }
+    this.setCaption('hint', `<b>${esc(c.move)}</b>${c.text ? `<span class="bc-sep" aria-hidden="true">·</span>${esc(c.text)}` : ''}`);
+  }
+
+  /** The position changed: the old hint and its reason no longer apply. */
+  private clearCaption(): void {
+    clearTimeout(this.captionTimer);
+    this.hintCaption = null;
+    this.board.clearHint();
+    if (this.gameEls.caption) this.gameEls.caption.hidden = true;
+  }
+
+  /** A refused move: the board is not touched; the caption says why for a few seconds. */
+  private onRefused(from: Square, to: Square): void {
+    audio.play('illegal');
+    if (!this.game.isPlayerTurn() || this.reviewPly !== null) return;
+    const why = explainIllegal(this.game.engine, from, to);
+    if (!why) return;
+    this.setCaption('refused', esc(illegalText(why)));
+    clearTimeout(this.captionTimer);
+    this.captionTimer = window.setTimeout(() => this.showHintCaption(), 3200);
+  }
+
   private async requestMove(from: Square, to: Square): Promise<void> {
     let promotion: PromotionPiece | undefined;
     if (this.game.engine.needsPromotion(from, to)) {
@@ -1034,7 +1152,9 @@ export class UIManager {
 
   private onMove(move: MoveResult, by: 'player' | 'ai' = 'player'): void {
     this.board.clearSelection();
-    this.board.pieces.applyMove(move);
+    this.clearCaption();
+    // while reviewing, the record grows but the board keeps the reviewed position
+    if (this.reviewPly === null) this.board.pieces.applyMove(move);
     // one sound per move, like online chess: the most specific event wins
     audio.play(
       move.isCheck ? 'check' : move.promotion ? 'promote' : move.rookMove ? 'castle' : move.captured ? 'capture' : by === 'ai' ? 'moveOpponent' : 'move',
@@ -1051,10 +1171,11 @@ export class UIManager {
     const history = eng.history();
     const last = history[history.length - 1] ?? null;
     const check = eng.isCheck() ? eng.kingSquare(eng.turn()) : null;
-    this.board.markState(last, check);
+    const reviewing = this.reviewPly !== null;
+    if (!reviewing) this.board.markState(last, check);
 
     const over = this.game.gameResult;
-    const playerTurn = this.game.isPlayerTurn();
+    const playerTurn = this.game.isPlayerTurn() && !reviewing;
     const aiThinking = !over && this.game.isAiThinking;
     this.board.setInteractive(playerTurn);
     this.board.setMovable(playerTurn ? [...eng.pieces()].filter(([sq, p]) => p.color === this.setup.playerColor && eng.legalMovesFrom(sq).length).map(([sq]) => sq) : []);
@@ -1088,9 +1209,22 @@ export class UIManager {
         tone = aiThinking || theirs ? 'thinking' : 'turn';
       }
     }
+    if (reviewing) {
+      const ply = this.reviewPly!;
+      const m = history[ply - 1];
+      title = t('review.title');
+      sub = m ? t('review.after', { move: `${Math.ceil(ply / 2)}.${m.color === 'b' ? '..' : ''} ${m.san}` }) : t('review.start');
+    }
     this.gameEls.status.textContent = title;
     this.gameEls.statusSub.textContent = sub;
-    this.gameEls.statusBox.dataset.tone = tone;
+    this.gameEls.statusBox.dataset.tone = reviewing ? 'review' : tone;
+    // review tools take the place of the live ones (flip stays)
+    this.gameEls.tools?.toggleAttribute('data-review', reviewing);
+    this.gameEls.tools?.querySelectorAll<HTMLButtonElement>('.tool-btn').forEach((b) => {
+      const reviewTool = b.hasAttribute('data-review-tool');
+      if (b.dataset.act !== 'flip') b.hidden = reviewTool !== reviewing;
+    });
+    if (reviewing) (this.gameEls.tools?.querySelector('[data-act="review-prev"]') as HTMLButtonElement | null)?.toggleAttribute('disabled', this.reviewPly === 0);
 
     const claims = this.game.playerDrawClaims();
     let claimHtml = claims
@@ -1102,7 +1236,8 @@ export class UIManager {
     if (this.gameEls.claim.innerHTML !== claimHtml) this.gameEls.claim.innerHTML = claimHtml;
 
     this.gameEls.note.textContent = this.game.aiUsesFallback ? t('game.engineFallback') : '';
-    if (this.gameEls.takeback) (this.gameEls.takeback as HTMLButtonElement).disabled = !this.game.canTakeBack();
+    if (this.gameEls.takeback) (this.gameEls.takeback as HTMLButtonElement).disabled = reviewing || !this.game.canTakeBack();
+    if (this.gameEls.redo) (this.gameEls.redo as HTMLButtonElement).disabled = reviewing || !this.game.canRedo();
     if (this.gameEls.hint) (this.gameEls.hint as HTMLButtonElement).disabled = !playerTurn;
     if (om) {
       const live = om.view.status === 'active' && !over;
@@ -1205,11 +1340,16 @@ export class UIManager {
       const r = rows[rows.length - 1];
       if (m.color === 'w') { r.w = m.san; r.wi = i; } else { r.b = m.san; r.bi = i; }
     });
-    const lastIdx = moves.length - 1;
+    // the move on the board: the latest one, or the reviewed one
+    const shownIdx = this.reviewPly === null ? moves.length - 1 : this.reviewPly - 1;
+    // each move is a button: it shows the position after it (history review)
     const cell = (san: string | undefined, idx: number | undefined) =>
-      `<span class="mv ${idx === lastIdx ? 'latest' : ''}" ${idx === lastIdx ? 'aria-current="true"' : ''}>${san ? esc(san) : san === undefined && idx === undefined ? '' : '…'}</span>`;
+      idx === undefined
+        ? `<span class="mv">${san === undefined ? '' : '…'}</span>`
+        : `<button type="button" class="mv ${idx === shownIdx ? 'latest' : ''}" data-ply="${idx + 1}" ${idx === shownIdx ? 'aria-current="true"' : ''} aria-label="${esc(t('review.show', { move: `${Math.floor(idx / 2) + 1}${moves[idx].color === 'b' ? '...' : '.'} ${moves[idx].san}` }))}">${esc(san!)}</button>`;
     list.innerHTML = rows.map((r) => `<li><span class="mv-no">${r.n}.</span>${cell(r.w ?? (r.b ? '…' : undefined), r.wi)}${cell(r.b, r.bi)}</li>`).join('');
-    list.scrollTop = list.scrollHeight;
+    if (this.reviewPly === null) list.scrollTop = list.scrollHeight;
+    else list.querySelector<HTMLElement>('.mv.latest')?.scrollIntoView({ block: 'nearest' });
   }
 
   private lastSummary: MatchSummary | null = null;
@@ -1380,6 +1520,7 @@ export class UIManager {
       this.modal.click(); // backdrop click = cancel
     } else if (this.screen === 'game') {
       this.board.clearSelection();
+      if (!this.modal) this.returnToLive();
     } else if (this.screen === 'profile' && !this.modal) {
       void this.profileView?.requestClose();
     }

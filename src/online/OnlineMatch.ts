@@ -126,6 +126,14 @@ export class OnlineMatch implements MatchController {
     return false;
   }
 
+  canRedo(): boolean {
+    return false;
+  }
+
+  redo(): boolean {
+    return false;
+  }
+
   async hint(): Promise<null> {
     return null;
   }

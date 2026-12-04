@@ -69,7 +69,7 @@ const measure = (page) =>
       frame: r(q('.board-frame')), board: r(q('.board')), dock: r(q('.match-panel')), bar: r(q('.match-bar')),
       squares: new Set([...document.querySelectorAll('.square')].map((s) => Math.round(s.getBoundingClientRect().width * 4))).size,
       left: side(left), right: side(right),
-      tools: [...document.querySelectorAll('.mp-tools .tool-btn')].map(r),
+      tools: [...document.querySelectorAll('.mp-tools .tool-btn:not([hidden])')].map(r),
       actions: [...document.querySelectorAll('.match-actions .icon-btn')].map(r),
       cloaks: [...document.querySelectorAll('.mbd-cloak')].map(r),
     };
@@ -94,7 +94,7 @@ try {
     const flags = [m.left, m.right].map((s) => ({ clear: ![m.left.banner, m.right.banner, m.left.box, m.right.box].some((b) => overlaps(s.flag, b)), shown: inside(s.flag, 1672, 941) }));
     check(`${civ}: the small flags hang on their own rods, clear of both long banners`, flags.every((f) => f.clear && f.shown), JSON.stringify(flags));
     // dock tools: one carved-hollow component, icon left of the label, themed metal (silver on Rome, never gold)
-    const tools = await page.evaluate(() => [...document.querySelectorAll('.mp-tools .tool-btn')].map((b) => {
+    const tools = await page.evaluate(() => [...document.querySelectorAll('.mp-tools .tool-btn:not([hidden])')].map((b) => {
       const cs = getComputedStyle(b), ic = b.querySelector('svg.tool-ic'), lb = b.querySelector('.tool-label'), stop = ic && getComputedStyle(ic.querySelector('stop')).stopColor;
       const rgb = (c) => { const v = (c.match(/[\d.]+/g) || []).slice(0, 3).map(Number); return c.startsWith('color(') ? v.map((x) => x * 255) : v; };
       return { tag: b.tagName, icon: !!ic, label: lb?.textContent.trim(), iconLeft: ic && lb && ic.getBoundingClientRect().right <= lb.getBoundingClientRect().left, grain: cs.backgroundImage.includes('tool-grain.webp'),
@@ -102,16 +102,17 @@ try {
     }));
     const warm = (c) => c[0] - c[2] > 40;
     check(`${civ}: dock tools are carved hollows with a grain, a metal icon left of a serif label${civ === 'roman' ? ', all in silver' : ''}`,
-      tools.length === 3 && tools.every((t) => t.tag === 'BUTTON' && t.icon && t.iconLeft && t.grain && t.hollow && /Cinzel/.test(t.font) && t.labelFits && (civ === 'roman' ? !warm(t.ink) && !warm(t.metal) : warm(t.metal))), JSON.stringify(tools));
+      tools.length === 4 && tools.every((t) => t.tag === 'BUTTON' && t.icon && t.iconLeft && t.grain && t.hollow && /Cinzel/.test(t.font) && t.labelFits && (civ === 'roman' ? !warm(t.ink) && !warm(t.metal) : warm(t.metal))), JSON.stringify(tools));
     await page.screenshot({ path: `${OUT}/layout-${civ}.png` });
     await ctx.close();
   }
   const g = geo.japanese;
   check('board frame at 490,70 (690²), squares 628² in equal cells', near(g.frame.x, 490) && near(g.frame.y, 70) && near(g.frame.w, 690) && near(g.frame.h, 690) && near(g.board.w, 628) && near(g.board.h, 628) && g.squares === 1, JSON.stringify([g.frame, g.board, g.squares]));
   check('banners 175–430 and 1242–1497, rod at 66, fringe at 760', near(g.left.box.x, 175) && near(g.left.box.w, 255) && near(g.right.box.x, 1242) && near(g.left.box.y, 66) && near(g.left.box.y + g.left.box.h, 760), JSON.stringify([g.left.box, g.right.box]));
-  check('the three tools share one height and width with even gaps (≈ x1165–1599, y812–871)', g.tools.every((t) => near(t.w, g.tools[0].w) && near(t.h, 59) && near(t.y, 812)) && near(g.tools[1].x - (g.tools[0].x + g.tools[0].w), g.tools[2].x - (g.tools[1].x + g.tools[1].w), 1) && near(g.tools[0].x, 1165, 4) && near(g.tools[2].x + g.tools[2].w, 1599, 4), JSON.stringify(g.tools));
+  const gaps = g.tools.slice(1).map((t, i) => t.x - (g.tools[i].x + g.tools[i].w));
+  check('the four tools (undo, redo, hint, flip) share one height and width with even gaps (≈ x1016–1599, y812–871)', g.tools.length === 4 && g.tools.every((t) => near(t.w, g.tools[0].w) && near(t.h, 59) && near(t.y, 812)) && gaps.every((x) => near(x, gaps[0], 1)) && near(g.tools[0].x, 1016, 4) && near(g.tools[3].x + g.tools[3].w, 1599, 4), JSON.stringify(g.tools));
   check('cloak pieces sit on the grid behind the banners (left -300…500, right 1172…1972, top -200; 800 × 976, not stretched), click-through', near(g.cloaks[0].x, -300, 3) && near(g.cloaks[0].y, -200, 3) && near(g.cloaks[1].x, 1172, 3) && g.cloaks.every((c) => near(c.w, 800, 3) && near(c.h, 976, 3)), JSON.stringify(g.cloaks));
-  check('dock at 52,786, 1568 × 110, with three tools inside it', near(g.dock.x, 52) && near(g.dock.y, 786) && near(g.dock.w, 1568) && near(g.dock.h, 110) && g.tools.length === 3 && g.tools.every((t) => t.y >= g.dock.y && t.y + t.h <= g.dock.y + g.dock.h), JSON.stringify(g.dock));
+  check('dock at 52,786, 1568 × 110, with four tools inside it', near(g.dock.x, 52) && near(g.dock.y, 786) && near(g.dock.w, 1568) && near(g.dock.h, 110) && g.tools.length === 4 && g.tools.every((t) => t.y >= g.dock.y && t.y + t.h <= g.dock.y + g.dock.h), JSON.stringify(g.dock));
   check('both banners mirror each other around the board', near(g.left.box.x + g.left.box.w / 2 + (g.right.box.x + g.right.box.w / 2), 2 * (g.frame.x + g.frame.w / 2), 2) && g.left.column.every((p, i) => near(p.y, g.right.column[i].y, 1.5)), '');
   const key = (m) => JSON.stringify([m.frame, m.board, m.dock, m.left.box, m.right.box, m.left.banner, m.left.flag, m.right.flag, m.left.column.map((p) => [p.y, p.h]), m.tools, m.actions, m.cloaks]);
   const same = (a, b) => (typeof a === 'number' ? Math.abs(a - b) <= 1 : Array.isArray(a) ? a.length === b.length && a.every((v, i) => same(v, b[i])) : a && typeof a === 'object' ? Object.keys(a).every((k) => same(a[k], b[k])) : a === b);

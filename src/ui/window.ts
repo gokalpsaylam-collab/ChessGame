@@ -28,7 +28,7 @@ export function appBar(section: string, title = ''): string {
     ? `<span class="w-section w-section-title"><small>${esc(section)}</small><b>${esc(title)}</b></span>`
     : `<span class="w-section">${esc(section)}</span>`;
   return `<header class="w-appbar">
-      <button class="w-brand" data-act="close" aria-label="${esc(t('menu.title'))}">${icon('crown')}<span>Chess Civilizations</span></button>
+      <button class="w-brand" data-act="close" aria-label="${esc(t('menu.title'))}">${icon('crown')}<span lang="en">Chess Civilizations</span></button>
       ${mid}
       <button class="w-home" data-act="close">${icon('back')}<span>${esc(t('menu.title'))}</span></button>
     </header>`;

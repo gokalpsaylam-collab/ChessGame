@@ -13,8 +13,8 @@ export interface BoardDelegate {
   /** Called when the user picks a legal target. */
   onMoveRequest(from: Square, to: Square): void;
   onSelect?(sq: Square): void;
-  /** The user tried a move that is not legal. */
-  onIllegal?(): void;
+  /** The user tried a move that is not legal (from → to). */
+  onIllegal?(from: Square, to: Square): void;
 }
 
 export interface BoardTheme {
@@ -184,7 +184,7 @@ export class BoardController {
       // dropped on a square it cannot reach, or off the board: put down, nothing stays selected
       // (a selection left behind made the next click on the piece deselect it, and a two-click move failed)
       this.clearSelection();
-      if (to) this.delegate?.onIllegal?.();
+      if (to) this.delegate?.onIllegal?.(d.from, to);
     }
   }
 
@@ -204,6 +204,11 @@ export class BoardController {
     this.hintTimer = setTimeout(() => this.clearMarks(['hint-from', 'hint-to']), 3500);
   }
   private hintTimer: ReturnType<typeof setTimeout> | undefined;
+
+  clearHint(): void {
+    clearTimeout(this.hintTimer);
+    this.clearMarks(['hint-from', 'hint-to']);
+  }
 
   setDelegate(d: BoardDelegate): void {
     this.delegate = d;
@@ -324,8 +329,9 @@ export class BoardController {
       this.delegate.onSelect?.(pick);
     } else {
       // a piece was picked up and put on a square it cannot reach
-      if (this.selected) this.delegate.onIllegal?.();
+      const from = this.selected;
       this.clearSelection();
+      if (from && candidates[0]) this.delegate.onIllegal?.(from, candidates[0]);
     }
   }
 

@@ -65,15 +65,18 @@ export class ChessEngine {
   private positionCounts = new Map<string, number>();
   private claimedDraw: DrawClaim | null = null;
   private moveLog: MoveResult[] = [];
+  private start: string;
 
   constructor(fen: string = STARTING_FEN) {
     this.chess = new Chess(fen);
+    this.start = this.chess.fen();
     this.recordPosition();
   }
 
   /** Restart from a FEN (defaults to the standard starting position). */
   reset(fen: string = STARTING_FEN): void {
     this.chess = new Chess(fen);
+    this.start = this.chess.fen();
     this.positionCounts.clear();
     this.claimedDraw = null;
     this.moveLog = [];
@@ -152,6 +155,18 @@ export class ChessEngine {
   moveUci(uci: string): MoveResult | null {
     if (!/^[a-h][1-8][a-h][1-8][qrbn]?$/.test(uci)) return null;
     return this.move(uci.slice(0, 2) as Square, uci.slice(2, 4) as Square, (uci[4] as PromotionPiece) || undefined);
+  }
+
+  /** The position the game started from (before the first move of the history). */
+  startFen(): string {
+    return this.start;
+  }
+
+  /** A separate engine after the first `ply` moves of this game (for reviewing; this game is untouched). */
+  positionAt(ply: number): ChessEngine {
+    const e = new ChessEngine(this.start);
+    for (const m of this.moveLog.slice(0, Math.max(0, ply))) e.moveUci(m.lan);
+    return e;
   }
 
   /** Takes back the last move (restores position, repetition counts and history). */

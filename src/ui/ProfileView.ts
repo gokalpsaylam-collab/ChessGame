@@ -11,7 +11,7 @@
  */
 import { civilizations, type CivilizationId } from '../civ/CivilizationManager';
 import { assets } from '../assets/AssetManager';
-import { t } from '../i18n/i18n';
+import { getLanguage, t } from '../i18n/i18n';
 import { profiles, normalize, cleanUsername, winRate, type Profile, type ProfileStore } from '../profile/ProfileStore';
 import { rankInsignia } from './ranks';
 import { TITLES, FRAMES, AVATARS, BACKGROUNDS, BOARDS, PIECE_SETS, findById, avatarsFor, backgroundsFor, boardsFor, backgroundForCiv, boardForCiv } from '../profile/catalog';
@@ -328,7 +328,7 @@ export class ProfileView {
     const rows = this.store.get().history.slice(0, limit);
     if (!rows.length)
       return `<div class="w-well pf-empty"><span>${icon('pawn')}</span><p>${esc(t('profile.noMatches'))}</p>${this.deps.play ? plate(t('profile.firstBattle'), { act: 'goto-setup', icon: 'swords', gold: true }) : ''}</div>`;
-    const fmt = new Intl.DateTimeFormat('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
+    const fmt = new Intl.DateTimeFormat(getLanguage() === 'tr' ? 'tr-TR' : 'en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
     const L = (k: string) => `data-l="${esc(t(k))}"`;
     return `<div class="table-wrap"><table class="history-table">
       <thead><tr><th class="c-date">${esc(t('stats.date'))}</th><th>${esc(t('stats.result'))}</th><th>${esc(t('stats.opponent'))}</th><th>${esc(t('stats.difficulty'))}</th><th class="c-side">${esc(t('stats.side'))}</th><th>${esc(t('stats.moves'))}</th><th class="c-reason">${esc(t('stats.reason'))}</th><th>${esc(t('stats.xpEarned'))}</th></tr></thead>

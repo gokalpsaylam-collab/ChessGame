@@ -141,7 +141,7 @@ try {
   await page.waitForSelector('.screen-menu');
   await page.click('[data-act="settings"]');
   await page.waitForSelector('.pack-opt');
-  const packs = await page.evaluate(() => [...document.querySelectorAll('.pack-opt')].map((b) => `${b.dataset.pack}:${b.getAttribute('aria-checked')}`));
+  const packs = await page.evaluate(() => [...document.querySelectorAll('.pack-opt[data-pack]')].map((b) => `${b.dataset.pack}:${b.getAttribute('aria-checked')}`));
   check('settings offer 3 sound packs (Classic Wood selected by default)', JSON.stringify(packs) === '["wood:true","marble:false","felt:false"]', packs.join(' '));
   await page.click('.pack-opt[data-pack="marble"]');
   await page.waitForTimeout(1500);
@@ -152,7 +152,7 @@ try {
   await page.reload();
   await page.waitForSelector('.screen-menu');
   await page.click('[data-act="settings"]');
-  check('chosen pack persists after reload', (await page.locator('.pack-opt.selected').getAttribute('data-pack')) === 'marble');
+  check('chosen pack persists after reload', (await page.locator('.pack-opt[data-pack].selected').getAttribute('data-pack')) === 'marble');
   await page.click('[data-act="back"]');
   // play positions that trigger each event and read the sound log
   await page.click('[data-act="play"]');

@@ -59,6 +59,12 @@ const TOOL_PATHS = {
   half:
     '<path d="M4.2 9.6 8 3.2v10.2" fill="none" stroke-width="2.2"/><path d="M17.8 3.2 6.2 20.8" fill="none" stroke-width="2"/>' +
     '<path d="M13.4 14.6a3 3 0 1 1 5.4 1.9l-5.6 4.4h6.2" fill="none" stroke-width="2.2"/>',
+  // redo: the undo arrow, mirrored
+  redo: '<g transform="matrix(-1 0 0 1 24 0)"><path d="M8.6 9.4h5.6a5.4 5.4 0 0 1 0 10.8h-2.4" fill="none" stroke-width="2.6"/><path d="M2.6 9.4 9.6 3.4v12z" stroke-width="1.1"/></g>',
+  // history review: one move back / forward, and back to the live position (to the end)
+  prev: '<path d="M16.4 4.2 6.6 12l9.8 7.8z" stroke-width="1.2"/>',
+  next: '<path d="M7.6 4.2 17.4 12l-9.8 7.8z" stroke-width="1.2"/>',
+  live: '<path d="M3.6 4.6 12.2 12l-8.6 7.4z" stroke-width="1.1"/><path d="M11.6 4.6 20.2 12l-8.6 7.4z" stroke-width="1.1"/><path d="M21.2 4v16" fill="none" stroke-width="2.2"/>',
   flip:
     '<path d="M4.4 11.6A7.6 7.6 0 0 1 16.4 5.4" fill="none" stroke-width="2.2"/><path d="M20.6 3.2v6.4h-6.4z" stroke-width="1"/>' +
     '<path d="M19.6 12.4A7.6 7.6 0 0 1 7.6 18.6" fill="none" stroke-width="2.2"/><path d="M3.4 20.8v-6.4h6.4z" stroke-width="1"/>',
