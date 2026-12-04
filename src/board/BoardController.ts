@@ -61,6 +61,9 @@ export class BoardController {
     board.addEventListener('pointermove', (e) => this.dragMove(e));
     board.addEventListener('pointerup', (e) => this.dragEnd(e));
     board.addEventListener('pointercancel', () => this.dragCancel());
+    // no native drag of a piece image or of selected text: it cancels the pointer and the drag is lost
+    board.addEventListener('dragstart', (e) => e.preventDefault());
+    board.addEventListener('selectstart', (e) => e.preventDefault());
     // keyboard: a square cursor moved with the arrow keys, Enter / Space to pick and move
     board.tabIndex = 0;
     board.setAttribute('role', 'application');
@@ -177,8 +180,11 @@ export class BoardController {
     if (to && this.delegate && to !== d.from && this.delegate.targets(d.from).some((m) => m.to === to)) {
       this.clearSelection();
       this.delegate.onMoveRequest(d.from, to);
-    } else if (to && to !== d.from) {
-      this.delegate?.onIllegal?.();
+    } else if (to !== d.from) {
+      // dropped on a square it cannot reach, or off the board: put down, nothing stays selected
+      // (a selection left behind made the next click on the piece deselect it, and a two-click move failed)
+      this.clearSelection();
+      if (to) this.delegate?.onIllegal?.();
     }
   }
 

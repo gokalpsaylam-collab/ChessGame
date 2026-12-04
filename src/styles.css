@@ -1742,7 +1742,7 @@ body[data-screen="game"] .hall-img { filter: blur(4px) saturate(0.85); transform
 /* v7 – match tools: take back / hint / flip, drag ghost, keyboard cursor, hint marks, thinking */
 .mp-tools { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s-2); width: 100%; }
 @keyframes busy-glow { 50% { filter: brightness(1.3); } }
-.board { touch-action: none; outline: none; }
+.board { touch-action: none; outline: none; user-select: none; -webkit-user-select: none; }
 .board:focus-visible { box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.55), 0 0 0 3px var(--focus); }
 .square.kbd-cursor { box-shadow: inset 0 0 0 3px var(--focus); z-index: 1; }
 .piece.dragging { opacity: 0.25; }
