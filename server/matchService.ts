@@ -1,0 +1,869 @@
+/**
+ * Match service – the authority for online games.
+ *
+ * Every command runs under an in-process lock (per player, then per match), is checked
+ * for membership, side, turn, version and legality, and is saved in ONE transaction
+ * together with its response (idempotency by request id). Only after COMMIT is the new
+ * state pushed to both players. Clocks are server-side: the side to move's time runs
+ * from `turn_started_at`, through disconnects and server restarts.
+ */
+import { createHash, createHmac, randomUUID, randomInt } from 'node:crypto';
+import { ChessEngine, STARTING_FEN, type Color, type Square } from '../src/core/ChessEngine';
+import { canStillMate } from '../src/core/rules';
+import { withTx, type Db, type Tx } from './db';
+import { log } from './log';
+import { INVITE_ALPHABET, INVITE_CODE_LEN, TIME_CONTROLS, normalizeInviteCode, type Command, type ColorPref, type TcId } from './validate';
+
+export type MatchStatus = 'open' | 'pending' | 'active' | 'finished' | 'cancelled';
+
+export interface MatchRow {
+  id: string;
+  kind: 'invite' | 'queue';
+  status: MatchStatus;
+  invite_expires_at: Date | null;
+  creator_id: string;
+  opponent_id: string | null;
+  color_pref: ColorPref;
+  white_id: string | null;
+  black_id: string | null;
+  tc_initial_ms: number;
+  tc_increment_ms: number;
+  start_fen: string;
+  moves: string[];
+  version: number;
+  clock_w_ms: number;
+  clock_b_ms: number;
+  turn_started_at: Date | null;
+  ready_creator: boolean;
+  ready_opponent: boolean;
+  draw_offer_by: Color | null;
+  result: '1-0' | '0-1' | '1/2-1/2' | null;
+  reason: string | null;
+  rematch_creator: boolean;
+  rematch_opponent: boolean;
+  rematch_of: string | null;
+  next_match_id: string | null;
+  created_at: Date;
+  started_at: Date | null;
+  ended_at: Date | null;
+}
+
+export interface PlayerInfo {
+  id: string;
+  name: string;
+  civ: string;
+}
+
+export interface MatchView {
+  id: string;
+  kind: 'invite' | 'queue';
+  status: MatchStatus;
+  version: number;
+  tc: { id: string; initialMs: number; incrementMs: number };
+  you: Color | null;
+  role: 'creator' | 'opponent';
+  creator: PlayerInfo & { online: boolean };
+  opponent: (PlayerInfo & { online: boolean }) | null;
+  white: string | null;
+  black: string | null;
+  ready: { you: boolean; opponent: boolean };
+  startFen: string;
+  moves: { uci: string; san: string }[];
+  fen: string;
+  turn: Color;
+  clocks: { w: number; b: number; running: Color | null };
+  serverNow: number;
+  drawOffer: Color | null;
+  claims: string[];
+  result: string | null;
+  reason: string | null;
+  rematch: { you: boolean; opponent: boolean };
+  nextMatchId: string | null;
+  inviteCode?: string;
+  inviteExpiresAt?: number;
+}
+
+export interface Ack {
+  type: 'ack';
+  requestId: string;
+  ok: boolean;
+  error?: string;
+  match?: MatchView | null;
+  queued?: string | null;
+}
+
+export class CommandError extends Error {
+  constructor(
+    readonly code: string,
+    readonly matchId?: string,
+  ) {
+    super(code);
+  }
+}
+
+export interface ServiceOptions {
+  inviteSecret: string;
+  now?: () => number;
+  /** How long a paired (queue) match may wait for both "ready" before it is called off. */
+  readyTimeoutMs?: number;
+  inviteTtlMs?: number;
+  /** Grace before a disconnected player is taken out of the pairing queue. */
+  queueGraceMs?: number;
+}
+
+type Listener = (playerId: string, msg: unknown) => void;
+
+const LIVE: MatchStatus[] = ['open', 'pending', 'active'];
+const sha256 = (s: string) => createHash('sha256').update(s).digest();
+const other = (c: Color): Color => (c === 'w' ? 'b' : 'w');
+const tcId = (r: Pick<MatchRow, 'tc_initial_ms' | 'tc_increment_ms'>) => `${r.tc_initial_ms / 60000}+${r.tc_increment_ms / 1000}`;
+
+/** Simple keyed async mutex (one server process). */
+class Locks {
+  private tails = new Map<string, Promise<void>>();
+  async run<T>(keys: string[], fn: () => Promise<T>): Promise<T> {
+    const sorted = [...new Set(keys)].sort();
+    const releases: (() => void)[] = [];
+    try {
+      for (const k of sorted) releases.push(await this.acquire(k));
+      return await fn();
+    } finally {
+      for (const r of releases.reverse()) r();
+    }
+  }
+  private async acquire(key: string): Promise<() => void> {
+    const prev = this.tails.get(key) ?? Promise.resolve();
+    let release!: () => void;
+    const next = new Promise<void>((r) => (release = r));
+    const tail = prev.then(() => next);
+    this.tails.set(key, tail);
+    await prev;
+    return () => {
+      release();
+      if (this.tails.get(key) === tail) this.tails.delete(key);
+    };
+  }
+}
+
+export class MatchService {
+  private locks = new Locks();
+  private engines = new Map<string, ChessEngine>();
+  private engineStart = new Map<string, string>();
+  private players = new Map<string, PlayerInfo>();
+  private online = new Map<string, number>();
+  private flagTimers = new Map<string, NodeJS.Timeout>();
+  private readyTimers = new Map<string, NodeJS.Timeout>();
+  private queue = new Map<string, { tc: TcId; since: number }>();
+  private queueDrop = new Map<string, NodeJS.Timeout>();
+  private sweepTimer: NodeJS.Timeout | null = null;
+  private listener: Listener = () => undefined;
+  private readonly now: () => number;
+  private readonly readyTimeoutMs: number;
+  private readonly inviteTtlMs: number;
+  private readonly queueGraceMs: number;
+  private closed = false;
+
+  constructor(
+    private db: Db,
+    private opts: ServiceOptions,
+  ) {
+    this.now = opts.now ?? Date.now;
+    this.readyTimeoutMs = opts.readyTimeoutMs ?? 30_000;
+    this.inviteTtlMs = opts.inviteTtlMs ?? 30 * 60_000;
+    this.queueGraceMs = opts.queueGraceMs ?? 5_000;
+  }
+
+  /** Where state pushes go (the WebSocket layer). */
+  onPush(l: Listener): void {
+    this.listener = l;
+  }
+
+  // ───────────────────────── lifecycle ─────────────────────────
+
+  /** After a (re)start: rebuild live matches, restart their clocks, finish the ones that ran out meanwhile. */
+  async restore(): Promise<{ active: number; finished: number }> {
+    const rows = (await this.db.query<MatchRow>(`SELECT * FROM matches WHERE status IN ('pending','active')`)).rows;
+    let finished = 0;
+    for (const row of rows) {
+      if (row.status === 'active') {
+        this.engineFor(row);
+        if (this.remaining(row).left <= 0) {
+          await this.flagCheck(row.id);
+          finished++;
+        } else this.scheduleFlag(row);
+      } else if (row.kind === 'queue') this.scheduleReadyTimeout(row, false);
+    }
+    await this.sweepInvites();
+    this.sweepTimer = setInterval(() => void this.sweepInvites().catch(() => undefined), 60_000);
+    this.sweepTimer.unref();
+    log('restore', { n: rows.length });
+    return { active: rows.length - finished, finished };
+  }
+
+  close(): void {
+    this.closed = true;
+    for (const t of [...this.flagTimers.values(), ...this.readyTimers.values(), ...this.queueDrop.values()]) clearTimeout(t);
+    this.flagTimers.clear();
+    this.readyTimers.clear();
+    this.queueDrop.clear();
+    if (this.sweepTimer) clearInterval(this.sweepTimer);
+  }
+
+  // ───────────────────────── sessions & presence ─────────────────────────
+
+  async playerByToken(token: string): Promise<PlayerInfo | null> {
+    const r = await this.db.query<PlayerInfo>('UPDATE players SET last_seen_at = now() WHERE token_hash = $1 RETURNING id, name, civ', [sha256(token)]);
+    const p = r.rows[0] ?? null;
+    if (p) this.players.set(p.id, p);
+    return p;
+  }
+
+  async createPlayer(token: string, name: string, civ: string): Promise<PlayerInfo> {
+    const r = await this.db.query<PlayerInfo>('INSERT INTO players (token_hash, name, civ) VALUES ($1, $2, $3) RETURNING id, name, civ', [sha256(token), name, civ]);
+    this.players.set(r.rows[0].id, r.rows[0]);
+    return r.rows[0];
+  }
+
+  async updatePlayer(id: string, name: string, civ: string): Promise<PlayerInfo> {
+    const r = await this.db.query<PlayerInfo>('UPDATE players SET name = $2, civ = $3 WHERE id = $1 RETURNING id, name, civ', [id, name, civ]);
+    this.players.set(id, r.rows[0]);
+    return r.rows[0];
+  }
+
+  /** A socket of this player connected; returns the welcome payload. */
+  async connected(playerId: string): Promise<{ match: MatchView | null; queued: string | null }> {
+    this.online.set(playerId, (this.online.get(playerId) ?? 0) + 1);
+    const drop = this.queueDrop.get(playerId);
+    if (drop) {
+      clearTimeout(drop);
+      this.queueDrop.delete(playerId);
+    }
+    const live = await this.liveMatchOf(playerId);
+    if (live) this.pushPresence(live, playerId);
+    return { match: live ? await this.view(live, playerId) : null, queued: this.queue.get(playerId)?.tc ?? null };
+  }
+
+  /** A socket closed. Clocks keep running; a searching player leaves the queue after a short grace. */
+  async disconnected(playerId: string): Promise<void> {
+    const n = (this.online.get(playerId) ?? 1) - 1;
+    if (n > 0) return void this.online.set(playerId, n);
+    this.online.delete(playerId);
+    if (this.queue.has(playerId) && !this.closed) {
+      const t = setTimeout(() => {
+        this.queueDrop.delete(playerId);
+        if (!this.online.has(playerId)) this.queue.delete(playerId);
+      }, this.queueGraceMs);
+      t.unref();
+      this.queueDrop.set(playerId, t);
+    }
+    const live = await this.liveMatchOf(playerId).catch(() => null);
+    if (live) this.pushPresence(live, playerId);
+  }
+
+  private pushPresence(row: MatchRow, playerId: string): void {
+    const otherId = row.creator_id === playerId ? row.opponent_id : row.creator_id;
+    if (otherId) this.listener(otherId, { type: 'presence', matchId: row.id, online: this.online.has(playerId) });
+  }
+
+  isQueued(playerId: string): string | null {
+    return this.queue.get(playerId)?.tc ?? null;
+  }
+
+  // ───────────────────────── command entry ─────────────────────────
+
+  async handle(playerId: string, cmd: Command): Promise<Ack> {
+    const matchId = 'matchId' in cmd ? cmd.matchId : undefined;
+    const keys = [`p:${playerId}`];
+    if (matchId) keys.push(`m:${matchId}`);
+    try {
+      if (cmd.type === 'room.join') return await this.joinRoom(playerId, cmd.requestId, cmd.code);
+      const ack = await this.locks.run(keys, () => this.dispatch(playerId, cmd));
+      if (cmd.type === 'queue.join' && ack.ok) void this.tryPair();
+      return ack;
+    } catch (err) {
+      if (err instanceof CommandError) {
+        const match = err.matchId ? await this.safeView(err.matchId, playerId) : undefined;
+        if (err.code !== 'stale_version') log('rejected', { matchId: err.matchId, code: err.code });
+        return { type: 'ack', requestId: cmd.requestId, ok: false, error: err.code, match };
+      }
+      if (matchId) this.engines.delete(matchId); // cache may be ahead of the rolled-back row
+      log('command_failed', { matchId, code: 'internal' });
+      return { type: 'ack', requestId: cmd.requestId, ok: false, error: 'internal' };
+    }
+  }
+
+  private async dispatch(playerId: string, cmd: Command): Promise<Ack> {
+    const ack = (match: MatchView | null, extra: Partial<Ack> = {}): Ack => ({ type: 'ack', requestId: cmd.requestId, ok: true, match, ...extra });
+    switch (cmd.type) {
+      case 'session.sync': {
+        const live = await this.liveMatchOf(playerId);
+        return ack(live ? await this.view(live, playerId) : null, { queued: this.isQueued(playerId) });
+      }
+      case 'match.sync': {
+        const row = await this.load(this.db, cmd.matchId);
+        this.member(row, playerId);
+        return ack(await this.view(row, playerId));
+      }
+      case 'queue.join':
+        return this.idempotent(playerId, cmd.requestId, null, async (tx) => {
+          if (await this.liveMatchOf(playerId, tx)) throw new CommandError('already_in_match');
+          if (this.queue.has(playerId)) throw new CommandError('already_queued');
+          this.queue.set(playerId, { tc: cmd.tc, since: this.now() });
+          return { result: ack(null, { queued: cmd.tc }) };
+        });
+      case 'queue.leave':
+        this.queue.delete(playerId);
+        return ack(null, { queued: null });
+      case 'room.create':
+        return this.idempotent(playerId, cmd.requestId, null, async (tx) => {
+          if (await this.liveMatchOf(playerId, tx)) throw new CommandError('already_in_match');
+          if (this.queue.has(playerId)) throw new CommandError('already_queued');
+          const tc = TIME_CONTROLS[cmd.tc];
+          let row: MatchRow | null = null;
+          for (let attempt = 0; !row && attempt < 5; attempt++) {
+            const id = randomUUID();
+            const res = await tx.query<MatchRow>(
+              `INSERT INTO matches (id, kind, status, invite_code_hash, invite_expires_at, creator_id, color_pref, tc_initial_ms, tc_increment_ms, start_fen, clock_w_ms, clock_b_ms)
+               VALUES ($1, 'invite', 'open', $2, $3, $4, $5, $6, $7, $8, $6, $6) ON CONFLICT (invite_code_hash) DO NOTHING RETURNING *`,
+              [id, sha256(this.inviteCode(id)), new Date(this.now() + this.inviteTtlMs), playerId, cmd.color, tc.initialMs, tc.incrementMs, STARTING_FEN],
+            );
+            row = res.rows[0] ?? null;
+          }
+          if (!row) throw new Error('invite collision');
+          log('room_created', { matchId: row.id });
+          return { result: ack(await this.view(row, playerId)), row };
+        });
+      case 'match.leave':
+        return this.withMatch(playerId, cmd, false, async (row, tx, me) => {
+          if (row.status === 'active' || row.status === 'finished' || row.status === 'cancelled') {
+            if (row.status === 'active') throw new CommandError('match_active', row.id);
+            return row; // nothing to leave
+          }
+          if (row.kind === 'invite' && me === 'opponent') {
+            // the friend steps out: the room is open again for the same link
+            return this.save(tx, row, { opponent_id: null, status: 'open', ready_creator: false, ready_opponent: false });
+          }
+          const reason = row.kind === 'queue' ? 'opponent_left' : 'cancelled';
+          this.clearTimer(this.readyTimers, row.id);
+          log('room_closed', { matchId: row.id, code: reason });
+          return this.save(tx, row, { status: 'cancelled', reason, ended_at: new Date(this.now()) });
+        });
+      case 'match.ready':
+        return this.withMatch(playerId, cmd, true, async (row, tx, me) => {
+          if (row.status !== 'open' && row.status !== 'pending') throw new CommandError('not_waiting', row.id);
+          const patch: Partial<MatchRow> = me === 'creator' ? { ready_creator: true } : { ready_opponent: true };
+          const both = (me === 'creator' || row.ready_creator) && (me === 'opponent' || row.ready_opponent);
+          if (row.status === 'pending' && row.opponent_id && both) Object.assign(patch, this.startPatch(row));
+          return this.save(tx, row, patch);
+        });
+      case 'match.move':
+        return this.withMatch(playerId, cmd, true, async (row, tx) => {
+          const color = this.activeSide(row, playerId);
+          const eng = this.engineFor(row);
+          if (eng.turn() !== color) throw new CommandError('not_your_turn', row.id);
+          const { left } = this.remaining(row);
+          // a move that arrives after the flag fell loses on time (the finish is committed, the move is not)
+          if (left <= 0) return { row: await this.finishOnTime(tx, row), error: 'time_expired' };
+          const from = cmd.from as Square;
+          const to = cmd.to as Square;
+          if (eng.needsPromotion(from, to) && !cmd.promotion) throw new CommandError('promotion_required', row.id);
+          if (!eng.needsPromotion(from, to) && cmd.promotion) throw new CommandError('illegal_move', row.id);
+          const mv = eng.move(from, to, cmd.promotion);
+          if (!mv) throw new CommandError('illegal_move', row.id);
+          const now = this.now();
+          const patch: Partial<MatchRow> = {
+            moves: [...row.moves, mv.lan],
+            turn_started_at: new Date(now),
+            draw_offer_by: null,
+            [color === 'w' ? 'clock_w_ms' : 'clock_b_ms']: left + row.tc_increment_ms,
+          };
+          const over = eng.gameOver();
+          if (over) Object.assign(patch, this.endPatch(over.winner, over.reason, now));
+          return this.save(tx, row, patch);
+        });
+      case 'match.resign':
+        return this.withMatch(playerId, cmd, true, async (row, tx) => {
+          const color = this.activeSide(row, playerId);
+          return this.save(tx, row, { ...this.clockStopPatch(row), ...this.endPatch(other(color), 'resignation', this.now()) });
+        });
+      case 'match.offerDraw':
+        return this.withMatch(playerId, cmd, true, async (row, tx) => {
+          const color = this.activeSide(row, playerId);
+          if (row.draw_offer_by === other(color)) return this.save(tx, row, { ...this.clockStopPatch(row), ...this.endPatch(null, 'agreement', this.now()) });
+          if (row.draw_offer_by === color) throw new CommandError('draw_already_offered', row.id);
+          return this.save(tx, row, { draw_offer_by: color });
+        });
+      case 'match.acceptDraw':
+        return this.withMatch(playerId, cmd, true, async (row, tx) => {
+          const color = this.activeSide(row, playerId);
+          if (row.draw_offer_by !== other(color)) throw new CommandError('no_draw_offer', row.id);
+          return this.save(tx, row, { ...this.clockStopPatch(row), ...this.endPatch(null, 'agreement', this.now()) });
+        });
+      case 'match.declineDraw':
+        return this.withMatch(playerId, cmd, true, async (row, tx) => {
+          const color = this.activeSide(row, playerId);
+          if (row.draw_offer_by !== other(color)) throw new CommandError('no_draw_offer', row.id);
+          return this.save(tx, row, { draw_offer_by: null });
+        });
+      case 'match.claimDraw':
+        return this.withMatch(playerId, cmd, true, async (row, tx) => {
+          const color = this.activeSide(row, playerId);
+          const eng = this.engineFor(row);
+          if (eng.turn() !== color) throw new CommandError('not_your_turn', row.id);
+          if (!eng.availableDrawClaims().includes(cmd.claim)) throw new CommandError('claim_unavailable', row.id);
+          return this.save(tx, row, { ...this.clockStopPatch(row), ...this.endPatch(null, cmd.claim, this.now()) });
+        });
+      case 'match.rematch':
+        return this.withMatch(playerId, cmd, false, async (row, tx, me, after) => {
+          if (row.status !== 'finished') throw new CommandError('not_finished', row.id);
+          if (row.next_match_id) return row;
+          const patch: Partial<MatchRow> = me === 'creator' ? { rematch_creator: true } : { rematch_opponent: true };
+          const both = (me === 'creator' || row.rematch_creator) && (me === 'opponent' || row.rematch_opponent);
+          if (both) {
+            for (const pid of [row.creator_id, row.opponent_id!]) {
+              if (await this.liveMatchOf(pid, tx)) throw new CommandError('opponent_unavailable', row.id);
+              this.queue.delete(pid);
+            }
+            const next = await this.createRematch(tx, row);
+            patch.next_match_id = next.id;
+            after.push(() => {
+              this.scheduleFlag(next);
+              void this.broadcast(next);
+            });
+          }
+          return this.save(tx, row, patch);
+        });
+      default:
+        throw new CommandError('unknown_type');
+    }
+  }
+
+  // ───────────────────────── invites ─────────────────────────
+
+  /** The room's invite code: derived from the match id with the server secret, so only its hash needs storing. */
+  inviteCode(matchId: string): string {
+    const mac = createHmac('sha256', this.opts.inviteSecret).update(matchId).digest();
+    let out = '';
+    for (let i = 0; i < INVITE_CODE_LEN; i++) out += INVITE_ALPHABET[mac[i] % INVITE_ALPHABET.length];
+    return out;
+  }
+
+  private async joinRoom(playerId: string, requestId: string, rawCode: string): Promise<Ack> {
+    const fail = (error: string, match?: MatchView): Ack => ({ type: 'ack', requestId, ok: false, error, match });
+    const code = normalizeInviteCode(rawCode);
+    if (!code) return fail('invite_invalid');
+    const found = await this.db.query<{ id: string }>('SELECT id FROM matches WHERE invite_code_hash = $1', [sha256(code)]);
+    if (!found.rowCount) {
+      log('rejected', { code: 'invite_invalid' });
+      return fail('invite_invalid');
+    }
+    const matchId = found.rows[0].id;
+    try {
+      return await this.locks.run([`p:${playerId}`, `m:${matchId}`], () =>
+        this.idempotent(playerId, requestId, matchId, async (tx, after) => {
+          const row = await this.load(tx, matchId, true);
+          if (row.creator_id === playerId) throw new CommandError('own_room', row.id);
+          if (row.opponent_id === playerId) return { result: { type: 'ack', requestId, ok: true, match: await this.view(row, playerId) } };
+          if (row.status === 'cancelled') throw new CommandError(row.reason === 'expired' ? 'invite_expired' : 'room_cancelled');
+          if (row.status !== 'open' || row.opponent_id) throw new CommandError('room_full');
+          if (row.invite_expires_at && row.invite_expires_at.getTime() <= this.now()) throw new CommandError('invite_expired');
+          if (await this.liveMatchOf(playerId, tx)) throw new CommandError('already_in_match');
+          if (this.queue.has(playerId)) throw new CommandError('already_queued');
+          // atomic claim of the free seat
+          const res = await tx.query<MatchRow>(
+            `UPDATE matches SET opponent_id = $2, status = 'pending', ready_creator = false, ready_opponent = false, version = version + 1, updated_at = now()
+             WHERE id = $1 AND status = 'open' AND opponent_id IS NULL RETURNING *`,
+            [matchId, playerId],
+          );
+          if (!res.rowCount) throw new CommandError('room_full');
+          const saved = res.rows[0];
+          log('room_joined', { matchId });
+          after.push(() => void this.broadcast(saved));
+          return { result: { type: 'ack', requestId, ok: true, match: await this.view(saved, playerId) }, row: saved };
+        }),
+      );
+    } catch (err) {
+      if (err instanceof CommandError) {
+        log('rejected', { matchId, code: err.code });
+        const visible = err.code === 'own_room' ? await this.safeView(matchId, playerId) : undefined;
+        return fail(err.code, visible);
+      }
+      log('command_failed', { matchId, code: 'internal' });
+      return fail('internal');
+    }
+  }
+
+  /** Open rooms whose invite ran out are closed. */
+  async sweepInvites(): Promise<number> {
+    const r = await this.db.query<{ id: string }>(
+      `UPDATE matches SET status = 'cancelled', reason = 'expired', version = version + 1, ended_at = now(), updated_at = now()
+       WHERE status = 'open' AND invite_expires_at <= $1 RETURNING id`,
+      [new Date(this.now())],
+    );
+    for (const { id } of r.rows) {
+      const row = await this.load(this.db, id);
+      void this.broadcast(row);
+    }
+    return r.rowCount ?? 0;
+  }
+
+  // ───────────────────────── matchmaking ─────────────────────────
+
+  private pairing = false;
+  /** Pairs waiting players with the same time control, oldest first. */
+  async tryPair(): Promise<void> {
+    if (this.pairing) return;
+    this.pairing = true;
+    try {
+      for (;;) {
+        const pair = this.nextPair();
+        if (!pair) return;
+        const [a, b, tc] = pair;
+        this.queue.delete(a);
+        this.queue.delete(b);
+        try {
+          await this.locks.run([`p:${a}`, `p:${b}`], () =>
+            withTx(this.db, async (tx) => {
+              for (const pid of [a, b]) if (await this.liveMatchOf(pid, tx)) throw new CommandError(pid);
+              const t = TIME_CONTROLS[tc];
+              const res = await tx.query<MatchRow>(
+                `INSERT INTO matches (kind, status, creator_id, opponent_id, color_pref, tc_initial_ms, tc_increment_ms, start_fen, clock_w_ms, clock_b_ms)
+                 VALUES ('queue', 'pending', $1, $2, 'random', $3, $4, $5, $3, $3) RETURNING *`,
+                [a, b, t.initialMs, t.incrementMs, STARTING_FEN],
+              );
+              const row = res.rows[0];
+              log('paired', { matchId: row.id });
+              return row;
+            }).then((row) => {
+              this.scheduleReadyTimeout(row);
+              void this.broadcast(row);
+            }),
+          );
+        } catch (err) {
+          // whoever is still free goes back to the front of the queue
+          const busy = err instanceof CommandError ? err.code : null;
+          for (const pid of [a, b]) if (pid !== busy && this.online.has(pid)) this.queue.set(pid, { tc, since: 0 });
+          if (!busy) return;
+        }
+      }
+    } finally {
+      this.pairing = false;
+    }
+  }
+
+  private nextPair(): [string, string, TcId] | null {
+    const byTc = new Map<TcId, string[]>();
+    for (const [pid, q] of [...this.queue].sort((x, y) => x[1].since - y[1].since)) {
+      const list = byTc.get(q.tc) ?? [];
+      list.push(pid);
+      if (list.length === 2) return [list[0], list[1], q.tc];
+      byTc.set(q.tc, list);
+    }
+    return null;
+  }
+
+  /** `fresh`: just paired (full wait); otherwise (restore) the wait counts from creation. */
+  private scheduleReadyTimeout(row: MatchRow, fresh = true): void {
+    if (this.closed) return;
+    this.clearTimer(this.readyTimers, row.id);
+    const since = fresh ? this.now() : Math.min(this.now(), row.created_at.getTime());
+    const wait = Math.min(this.readyTimeoutMs, Math.max(0, since + this.readyTimeoutMs - this.now()));
+    const t = setTimeout(() => {
+      this.readyTimers.delete(row.id);
+      void this.locks
+        .run([`m:${row.id}`], () =>
+          withTx(this.db, async (tx) => {
+            const cur = await this.load(tx, row.id, true);
+            if (cur.status !== 'pending') return null;
+            log('room_closed', { matchId: row.id, code: 'not_ready' });
+            return this.saveRaw(tx, cur, { status: 'cancelled', reason: 'opponent_left', ended_at: new Date(this.now()) });
+          }),
+        )
+        .then((saved) => saved && this.broadcast(saved))
+        .catch(() => undefined);
+    }, wait);
+    t.unref();
+    this.readyTimers.set(row.id, t);
+  }
+
+  // ───────────────────────── clocks ─────────────────────────
+
+  /** Time left for the side to move right now. */
+  remaining(row: MatchRow): { side: Color; left: number } {
+    const side = this.engineFor(row).turn();
+    const stored = side === 'w' ? row.clock_w_ms : row.clock_b_ms;
+    if (row.status !== 'active' || !row.turn_started_at) return { side, left: stored };
+    return { side, left: stored - (this.now() - row.turn_started_at.getTime()) };
+  }
+
+  private scheduleFlag(row: MatchRow): void {
+    this.clearTimer(this.flagTimers, row.id);
+    if (row.status !== 'active' || this.closed) return;
+    const { left } = this.remaining(row);
+    const t = setTimeout(() => void this.flagCheck(row.id).catch(() => undefined), Math.min(2 ** 31 - 1, Math.max(0, left) + 25));
+    t.unref();
+    this.flagTimers.set(row.id, t);
+  }
+
+  /** Ends the match on time if the side to move has run out. */
+  async flagCheck(matchId: string): Promise<boolean> {
+    this.flagTimers.delete(matchId);
+    const saved = await this.locks.run([`m:${matchId}`], () =>
+      withTx(this.db, async (tx) => {
+        const row = await this.load(tx, matchId, true);
+        if (row.status !== 'active') return null;
+        if (this.remaining(row).left > 0) {
+          this.scheduleFlag(row);
+          return null;
+        }
+        return this.finishOnTime(tx, row);
+      }),
+    );
+    if (saved) {
+      this.clearTimer(this.flagTimers, matchId);
+      await this.broadcast(saved);
+    }
+    return !!saved;
+  }
+
+  /** Flag fall: the opponent wins unless they cannot mate any more (then it is a draw). */
+  private async finishOnTime(tx: Tx, row: MatchRow): Promise<MatchRow> {
+    const eng = this.engineFor(row);
+    const side = eng.turn();
+    const winner = other(side);
+    const mate = canStillMate(eng.pieces(), winner);
+    log('match_over', { matchId: row.id, code: mate ? 'timeout' : 'timeout_insufficient' });
+    const saved = await this.saveRaw(tx, row, {
+      [side === 'w' ? 'clock_w_ms' : 'clock_b_ms']: 0,
+      ...this.endPatch(mate ? winner : null, mate ? 'timeout' : 'timeout_insufficient', this.now()),
+    });
+    return saved;
+  }
+
+  // ───────────────────────── helpers ─────────────────────────
+
+  /** Runs a command once per (player, request id): a repeat returns the stored response. */
+  private async idempotent(
+    playerId: string,
+    requestId: string,
+    matchId: string | null,
+    fn: (tx: Tx, after: (() => void)[]) => Promise<{ result: Ack; row?: MatchRow }>,
+  ): Promise<Ack> {
+    const hooks: (() => void)[] = [];
+    const out = await withTx(this.db, async (tx) => {
+      const prev = await tx.query<{ response: Ack }>('SELECT response FROM match_commands WHERE player_id = $1 AND request_id = $2', [playerId, requestId]);
+      if (prev.rowCount) return { result: prev.rows[0].response, replay: true };
+      const { result, row } = await fn(tx, hooks);
+      await tx.query('INSERT INTO match_commands (player_id, request_id, match_id, response) VALUES ($1, $2, $3, $4)', [playerId, requestId, row?.id ?? matchId, result]);
+      return { result, replay: false };
+    });
+    if (!out.replay) for (const h of hooks) h();
+    // a replay returns the response as first given; the client then re-syncs from pushes
+    return out.result;
+  }
+
+  /** Common path for match commands: load, check membership & version, mutate, save, push. */
+  private withMatch(
+    playerId: string,
+    cmd: Extract<Command, { matchId: string }>,
+    checkVersion: boolean,
+    fn: (row: MatchRow, tx: Tx, me: 'creator' | 'opponent', after: (() => void)[]) => Promise<MatchRow | { row: MatchRow; error: string }>,
+  ): Promise<Ack> {
+    return this.idempotent(playerId, cmd.requestId, cmd.matchId, async (tx, after) => {
+      const row = await this.load(tx, cmd.matchId, true);
+      const me = this.member(row, playerId);
+      if (checkVersion && 'version' in cmd && cmd.version !== row.version) throw new CommandError('stale_version', row.id);
+      const out = await fn(row, tx, me, after);
+      const saved = 'error' in out ? out.row : out;
+      const error = 'error' in out ? out.error : undefined;
+      if (saved !== row) {
+        if (saved.status === 'finished' && row.status !== 'finished') log('match_over', { matchId: saved.id, code: saved.reason ?? undefined });
+        after.push(() => {
+          if (saved.status === 'active') this.scheduleFlag(saved);
+          else {
+            this.clearTimer(this.flagTimers, saved.id);
+            if (saved.status !== 'pending') this.clearTimer(this.readyTimers, saved.id);
+          }
+          void this.broadcast(saved);
+        });
+      }
+      const view = await this.view(saved, playerId);
+      return { result: error ? { type: 'ack', requestId: cmd.requestId, ok: false, error, match: view } : { type: 'ack', requestId: cmd.requestId, ok: true, match: view }, row: saved };
+    });
+  }
+
+  private member(row: MatchRow, playerId: string): 'creator' | 'opponent' {
+    if (row.creator_id === playerId) return 'creator';
+    if (row.opponent_id === playerId) return 'opponent';
+    throw new CommandError('not_a_member');
+  }
+
+  private activeSide(row: MatchRow, playerId: string): Color {
+    if (row.status !== 'active') throw new CommandError('not_active', row.id);
+    if (row.white_id === playerId) return 'w';
+    if (row.black_id === playerId) return 'b';
+    throw new CommandError('not_a_member');
+  }
+
+  private startPatch(row: MatchRow): Partial<MatchRow> {
+    const creatorWhite = row.color_pref === 'w' ? true : row.color_pref === 'b' ? false : randomInt(2) === 0;
+    const now = new Date(this.now());
+    log('match_started', { matchId: row.id });
+    return {
+      status: 'active',
+      white_id: creatorWhite ? row.creator_id : row.opponent_id,
+      black_id: creatorWhite ? row.opponent_id : row.creator_id,
+      clock_w_ms: row.tc_initial_ms,
+      clock_b_ms: row.tc_initial_ms,
+      turn_started_at: now,
+      started_at: now,
+    };
+  }
+
+  /** Charges the running clock up to now (a game ending without a move). */
+  private clockStopPatch(row: MatchRow): Partial<MatchRow> {
+    const { side, left } = this.remaining(row);
+    return { [side === 'w' ? 'clock_w_ms' : 'clock_b_ms']: Math.max(0, left) };
+  }
+
+  private endPatch(winner: Color | null, reason: string, now: number): Partial<MatchRow> {
+    return { status: 'finished', result: winner === 'w' ? '1-0' : winner === 'b' ? '0-1' : '1/2-1/2', reason, ended_at: new Date(now), draw_offer_by: null };
+  }
+
+  private async createRematch(tx: Tx, row: MatchRow): Promise<MatchRow> {
+    const now = new Date(this.now());
+    const res = await tx.query<MatchRow>(
+      `INSERT INTO matches (kind, status, creator_id, opponent_id, color_pref, white_id, black_id, tc_initial_ms, tc_increment_ms, start_fen,
+         clock_w_ms, clock_b_ms, turn_started_at, started_at, ready_creator, ready_opponent, rematch_of)
+       VALUES ($1, 'active', $2, $3, 'random', $4, $5, $6, $7, $8, $6, $6, $9, $9, true, true, $10) RETURNING *`,
+      [row.kind, row.creator_id, row.opponent_id, row.black_id, row.white_id, row.tc_initial_ms, row.tc_increment_ms, row.start_fen, now, row.id],
+    );
+    log('rematch', { matchId: res.rows[0].id });
+    return res.rows[0];
+  }
+
+  private async save(tx: Tx, row: MatchRow, patch: Partial<MatchRow>): Promise<MatchRow> {
+    return this.saveRaw(tx, row, patch);
+  }
+
+  /** Writes a patch guarded by the version it was computed from (optimistic concurrency) and bumps it. */
+  private async saveRaw(tx: Tx, row: MatchRow, patch: Partial<MatchRow>): Promise<MatchRow> {
+    const keys = Object.keys(patch) as (keyof MatchRow)[];
+    const sets = keys.map((k, i) => `${k} = $${i + 3}`);
+    const res = await tx.query<MatchRow>(
+      `UPDATE matches SET ${[...sets, 'version = version + 1', 'updated_at = now()'].join(', ')} WHERE id = $1 AND version = $2 RETURNING *`,
+      [row.id, row.version, ...keys.map((k) => patch[k])],
+    );
+    if (!res.rowCount) throw new CommandError('stale_version', row.id);
+    const saved = res.rows[0];
+    if (patch.moves === undefined && saved.status !== 'active') this.engines.delete(saved.id);
+    return saved;
+  }
+
+  private async load(q: Db | Tx, id: string, forUpdate = false): Promise<MatchRow> {
+    const r = await q.query<MatchRow>(`SELECT * FROM matches WHERE id = $1${forUpdate ? ' FOR UPDATE' : ''}`, [id]);
+    if (!r.rowCount) throw new CommandError('not_found');
+    return r.rows[0];
+  }
+
+  private async liveMatchOf(playerId: string, q: Db | Tx = this.db): Promise<MatchRow | null> {
+    const r = await q.query<MatchRow>(
+      `SELECT * FROM matches WHERE status = ANY($2) AND (creator_id = $1 OR opponent_id = $1) ORDER BY created_at DESC LIMIT 1`,
+      [playerId, LIVE],
+    );
+    return r.rows[0] ?? null;
+  }
+
+  /** The rules engine for a match, rebuilt by replaying every move (so repetition counts survive a restart). */
+  engineFor(row: MatchRow): ChessEngine {
+    let eng = this.engines.get(row.id);
+    if (!eng || eng.history().length !== row.moves.length || this.engineStart.get(row.id) !== row.start_fen) {
+      eng = new ChessEngine(row.start_fen);
+      for (const uci of row.moves) if (!eng.moveUci(uci)) throw new Error('corrupt move list');
+      if (row.status === 'active') {
+        this.engines.set(row.id, eng);
+        this.engineStart.set(row.id, row.start_fen);
+      }
+    }
+    return eng;
+  }
+
+  private async playerInfo(id: string): Promise<PlayerInfo> {
+    const cached = this.players.get(id);
+    if (cached) return cached;
+    const r = await this.db.query<PlayerInfo>('SELECT id, name, civ FROM players WHERE id = $1', [id]);
+    const p = r.rows[0] ?? { id, name: 'Guest', civ: 'turkish' };
+    this.players.set(id, p);
+    return p;
+  }
+
+  async view(row: MatchRow, playerId: string): Promise<MatchView> {
+    const eng = this.engineFor(row);
+    const role = row.creator_id === playerId ? 'creator' : 'opponent';
+    const you: Color | null = row.white_id === playerId ? 'w' : row.black_id === playerId ? 'b' : null;
+    const creator = await this.playerInfo(row.creator_id);
+    const opp = row.opponent_id ? await this.playerInfo(row.opponent_id) : null;
+    const { side, left } = this.remaining(row);
+    const clocks = { w: row.clock_w_ms, b: row.clock_b_ms, running: row.status === 'active' ? side : null };
+    if (row.status === 'active') clocks[side] = Math.max(0, left);
+    const v: MatchView = {
+      id: row.id,
+      kind: row.kind,
+      status: row.status,
+      version: row.version,
+      tc: { id: tcId(row), initialMs: row.tc_initial_ms, incrementMs: row.tc_increment_ms },
+      you,
+      role,
+      creator: { ...creator, online: this.online.has(creator.id) },
+      opponent: opp ? { ...opp, online: this.online.has(opp.id) } : null,
+      white: row.white_id,
+      black: row.black_id,
+      ready: role === 'creator' ? { you: row.ready_creator, opponent: row.ready_opponent } : { you: row.ready_opponent, opponent: row.ready_creator },
+      startFen: row.start_fen,
+      moves: eng.history().map((m) => ({ uci: m.lan, san: m.san })),
+      fen: eng.fen(),
+      turn: eng.turn(),
+      clocks,
+      serverNow: this.now(),
+      drawOffer: row.draw_offer_by,
+      claims: row.status === 'active' && you === eng.turn() ? eng.availableDrawClaims() : [],
+      result: row.result,
+      reason: row.reason,
+      rematch: role === 'creator' ? { you: row.rematch_creator, opponent: row.rematch_opponent } : { you: row.rematch_opponent, opponent: row.rematch_creator },
+      nextMatchId: row.next_match_id,
+    };
+    if (role === 'creator' && row.kind === 'invite' && row.status === 'open') {
+      v.inviteCode = this.inviteCode(row.id);
+      v.inviteExpiresAt = row.invite_expires_at?.getTime();
+    }
+    return v;
+  }
+
+  private async safeView(matchId: string, playerId: string): Promise<MatchView | undefined> {
+    try {
+      const row = await this.load(this.db, matchId);
+      this.member(row, playerId);
+      return await this.view(row, playerId);
+    } catch {
+      return undefined;
+    }
+  }
+
+  /** Pushes the committed state to every member (each gets their own view). */
+  async broadcast(row: MatchRow): Promise<void> {
+    for (const pid of [row.creator_id, row.opponent_id]) {
+      if (!pid) continue;
+      try {
+        this.listener(pid, { type: 'state', match: await this.view(row, pid) });
+      } catch {
+        /* a failed push is recovered by the client's sync */
+      }
+    }
+  }
+
+  private clearTimer(map: Map<string, NodeJS.Timeout>, id: string): void {
+    const t = map.get(id);
+    if (t) clearTimeout(t);
+    map.delete(id);
+  }
+}

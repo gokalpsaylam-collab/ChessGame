@@ -1,0 +1,257 @@
+/**
+ * HTTP + WebSocket front of the online service.
+ *
+ *   POST /api/session   create or refresh the guest session (HttpOnly cookie `cc_session`)
+ *   GET  /api/session   who am I (401 without a valid cookie)
+ *   GET  /health        liveness + database check
+ *   GET  /ws            WebSocket; authenticated by the session cookie, Origin-checked
+ *   anything else       the built client from dist/ (production)
+ */
+import { createServer, type IncomingMessage, type ServerResponse, type Server } from 'node:http';
+import { randomBytes } from 'node:crypto';
+import { readFile, stat } from 'node:fs/promises';
+import path from 'node:path';
+import { WebSocketServer, WebSocket } from 'ws';
+import type { Db } from './db';
+import { MatchService, type ServiceOptions } from './matchService';
+import { RateLimiter } from './rateLimit';
+import { parseCommand, cleanName, cleanCiv } from './validate';
+import { log } from './log';
+
+export interface AppOptions extends ServiceOptions {
+  db: Db;
+  /** Exact origins allowed to open the WebSocket; empty = same host as the request only. */
+  allowedOrigins?: string[];
+  secureCookies?: boolean;
+  /** Use X-Forwarded-For for the client IP (only behind a trusted reverse proxy). */
+  trustProxy?: boolean;
+  staticDir?: string | null;
+}
+
+const COOKIE = 'cc_session';
+const MIME: Record<string, string> = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json',
+  '.webp': 'image/webp',
+  '.png': 'image/png',
+  '.svg': 'image/svg+xml',
+  '.mp3': 'audio/mpeg',
+  '.ogg': 'audio/ogg',
+  '.wav': 'audio/wav',
+  '.wasm': 'application/wasm',
+  '.woff2': 'font/woff2',
+  '.txt': 'text/plain; charset=utf-8',
+  '.ico': 'image/x-icon',
+};
+
+function readCookie(req: IncomingMessage, name: string): string | null {
+  for (const part of (req.headers.cookie ?? '').split(';')) {
+    const [k, ...v] = part.trim().split('=');
+    if (k === name) return decodeURIComponent(v.join('='));
+  }
+  return null;
+}
+
+function json(res: ServerResponse, status: number, body: unknown, headers: Record<string, string> = {}): void {
+  res.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store', ...headers });
+  res.end(JSON.stringify(body));
+}
+
+async function readBody(req: IncomingMessage, limit = 2048): Promise<unknown> {
+  let size = 0;
+  const chunks: Buffer[] = [];
+  for await (const c of req) {
+    size += (c as Buffer).length;
+    if (size > limit) throw new Error('too_large');
+    chunks.push(c as Buffer);
+  }
+  const raw = Buffer.concat(chunks).toString('utf8');
+  return raw ? JSON.parse(raw) : {};
+}
+
+export interface App {
+  server: Server;
+  service: MatchService;
+  listen(port: number, host?: string): Promise<number>;
+  close(): Promise<void>;
+}
+
+export function createApp(opts: AppOptions): App {
+  const service = new MatchService(opts.db, opts);
+  const sessionLimit = new RateLimiter(10, 10 / 60); // per IP: 10 sessions, refills 10/min
+  const cmdLimit = new RateLimiter(20, 10); // per player: burst 20, 10 commands/s
+  const joinLimit = new RateLimiter(8, 8 / 60); // per player: invite code attempts
+  const sockets = new Map<string, Set<WebSocket>>();
+
+  const clientIp = (req: IncomingMessage) =>
+    (opts.trustProxy ? String(req.headers['x-forwarded-for'] ?? '').split(',')[0].trim() : '') || req.socket.remoteAddress || '?';
+  const cookieHeader = (token: string) =>
+    `${COOKIE}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${60 * 60 * 24 * 30}${opts.secureCookies ? '; Secure' : ''}`;
+
+  service.onPush((playerId, msg) => {
+    const data = JSON.stringify(msg);
+    for (const ws of sockets.get(playerId) ?? []) if (ws.readyState === WebSocket.OPEN) ws.send(data);
+  });
+
+  const sameOrigin = (req: IncomingMessage): boolean => {
+    const origin = req.headers.origin;
+    if (!origin) return false;
+    if (opts.allowedOrigins?.length) return opts.allowedOrigins.includes(origin);
+    try {
+      return new URL(origin).host === req.headers.host;
+    } catch {
+      return false;
+    }
+  };
+
+  async function handleHttp(req: IncomingMessage, res: ServerResponse): Promise<void> {
+    const url = new URL(req.url ?? '/', 'http://local');
+    if (url.pathname === '/health') {
+      try {
+        await opts.db.query('SELECT 1');
+        return json(res, 200, { ok: true });
+      } catch {
+        return json(res, 503, { ok: false });
+      }
+    }
+    if (url.pathname === '/api/session') {
+      const token = readCookie(req, COOKIE);
+      if (req.method === 'GET') {
+        const p = token ? await service.playerByToken(token) : null;
+        return p ? json(res, 200, { player: p }) : json(res, 401, { error: 'no_session' });
+      }
+      if (req.method === 'POST') {
+        // a cross-site page must not be able to mint or rename sessions
+        if (req.headers.origin && !sameOrigin(req)) return json(res, 403, { error: 'bad_origin' });
+        let body: Record<string, unknown>;
+        try {
+          body = (await readBody(req)) as Record<string, unknown>;
+        } catch {
+          return json(res, 400, { error: 'bad_body' });
+        }
+        const name = cleanName(body?.name);
+        const civ = cleanCiv(body?.civ);
+        const existing = token ? await service.playerByToken(token) : null;
+        if (existing) return json(res, 200, { player: await service.updatePlayer(existing.id, name, civ) });
+        if (!sessionLimit.take(clientIp(req))) return json(res, 429, { error: 'rate_limited' });
+        const fresh = randomBytes(32).toString('base64url');
+        const p = await service.createPlayer(fresh, name, civ);
+        log('session_created');
+        return json(res, 200, { player: p }, { 'set-cookie': cookieHeader(fresh) });
+      }
+      return json(res, 405, { error: 'method' });
+    }
+    if (opts.staticDir && (req.method === 'GET' || req.method === 'HEAD')) return serveStatic(opts.staticDir, url.pathname, res);
+    json(res, 404, { error: 'not_found' });
+  }
+
+  async function serveStatic(root: string, pathname: string, res: ServerResponse): Promise<void> {
+    const rel = decodeURIComponent(pathname === '/' ? '/index.html' : pathname);
+    const file = path.normalize(path.join(root, rel));
+    if (!file.startsWith(path.normalize(root + path.sep))) return json(res, 403, { error: 'forbidden' });
+    try {
+      const st = await stat(file);
+      if (!st.isFile()) throw new Error('dir');
+      const ext = path.extname(file);
+      res.writeHead(200, {
+        'content-type': MIME[ext] ?? 'application/octet-stream',
+        'cache-control': rel.startsWith('/assets/index-') ? 'public, max-age=31536000, immutable' : 'no-cache',
+        'x-content-type-options': 'nosniff',
+      });
+      res.end(await readFile(file));
+    } catch {
+      json(res, 404, { error: 'not_found' });
+    }
+  }
+
+  const server = createServer((req, res) => {
+    handleHttp(req, res).catch(() => {
+      if (!res.headersSent) json(res, 500, { error: 'internal' });
+      else res.end();
+    });
+  });
+
+  const wss = new WebSocketServer({ noServer: true, maxPayload: 4096 });
+  server.on('upgrade', (req, socket, head) => {
+    const url = new URL(req.url ?? '/', 'http://local');
+    const reject = (code: number) => {
+      socket.write(`HTTP/1.1 ${code} ${code === 401 ? 'Unauthorized' : 'Forbidden'}\r\nConnection: close\r\n\r\n`);
+      socket.destroy();
+    };
+    if (url.pathname !== '/ws') return reject(403);
+    if (!sameOrigin(req)) return reject(403);
+    const token = readCookie(req, COOKIE);
+    if (!token) return reject(401);
+    service
+      .playerByToken(token)
+      .then((player) => {
+        if (!player) return reject(401);
+        wss.handleUpgrade(req, socket, head, (ws) => void onSocket(ws, player.id, { id: player.id, name: player.name, civ: player.civ }));
+      })
+      .catch(() => reject(403));
+  });
+
+  async function onSocket(ws: WebSocket, playerId: string, you: { id: string; name: string; civ: string }): Promise<void> {
+    let set = sockets.get(playerId);
+    if (!set) sockets.set(playerId, (set = new Set()));
+    set.add(ws);
+    let alive = true;
+    ws.on('pong', () => (alive = true));
+    const ping = setInterval(() => {
+      if (!alive) return ws.terminate();
+      alive = false;
+      ws.ping();
+    }, 20_000);
+    // queue messages until the welcome is out, so the order is always welcome → acks
+    let ready = false;
+    const pending: string[] = [];
+    const onMessage = async (raw: string) => {
+      const parsed = parseCommand(raw);
+      if (!parsed.ok) return ws.send(JSON.stringify({ type: 'ack', requestId: parsed.requestId ?? null, ok: false, error: parsed.error }));
+      const cmd = parsed.cmd;
+      if (!cmdLimit.take(playerId) || (cmd.type === 'room.join' && !joinLimit.take(playerId)))
+        return ws.send(JSON.stringify({ type: 'ack', requestId: cmd.requestId, ok: false, error: 'rate_limited' }));
+      const ack = await service.handle(playerId, cmd);
+      if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(ack));
+    };
+    ws.on('message', (data) => {
+      const raw = String(data);
+      if (!ready) pending.push(raw);
+      else void onMessage(raw).catch(() => undefined);
+    });
+    ws.on('close', () => {
+      clearInterval(ping);
+      set!.delete(ws);
+      if (!set!.size) sockets.delete(playerId);
+      void service.disconnected(playerId);
+    });
+    try {
+      const welcome = await service.connected(playerId);
+      ws.send(JSON.stringify({ type: 'welcome', you, serverNow: Date.now(), ...welcome }));
+    } catch {
+      ws.close(1011);
+      return;
+    }
+    ready = true;
+    for (const raw of pending.splice(0)) await onMessage(raw).catch(() => undefined);
+  }
+
+  return {
+    server,
+    service,
+    async listen(port, host = '127.0.0.1') {
+      await service.restore();
+      await new Promise<void>((resolve) => server.listen(port, host, resolve));
+      const addr = server.address();
+      return typeof addr === 'object' && addr ? addr.port : port;
+    },
+    async close() {
+      service.close();
+      for (const ws of wss.clients) ws.terminate();
+      await new Promise<void>((resolve) => wss.close(() => resolve()));
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    },
+  };
+}

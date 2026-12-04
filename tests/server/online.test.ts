@@ -1,0 +1,468 @@
+/**
+ * Online play, end to end against a real server + PostgreSQL:
+ * invite rooms, matchmaking, moves, clocks, idempotency, versions, access control,
+ * draws, resignation, rematch, reconnect and server restart.
+ */
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import WebSocket from 'ws';
+import { freshDb, startApp, Client, FakeClock, startInviteMatch, play, rid } from './helpers';
+import type { Db } from '../../server/db';
+import type { App } from '../../server/app';
+
+let db: Db;
+let app: App;
+let base: string;
+let clock: FakeClock;
+const clients: Client[] = [];
+const client = async (name: string) => {
+  const c = await Client.create(base, name);
+  clients.push(c);
+  return c;
+};
+
+beforeAll(async () => {
+  db = await freshDb();
+});
+afterAll(async () => {
+  await db.end();
+});
+beforeEach(async () => {
+  await db.query('TRUNCATE match_commands, matches, players CASCADE');
+  clock = new FakeClock();
+  ({ app, base } = await startApp(db, clock));
+});
+afterEach(async () => {
+  await Promise.all(clients.splice(0).map((c) => c.close()));
+  await app.close();
+});
+
+describe('invite flow', () => {
+  it('creates a room, joins by code, starts when both are ready, and both sides see the same game', async () => {
+    const a = await client('Alice');
+    const b = await client('Bora');
+    const created = await a.send({ type: 'room.create', tc: '5+3', color: 'w' });
+    expect(created.ok).toBe(true);
+    expect(created.match.status).toBe('open');
+    expect(created.match.inviteCode).toMatch(/^[A-HJ-NP-Z2-9]{8}$/);
+
+    const joined = await b.send({ type: 'room.join', code: created.match.inviteCode.toLowerCase() });
+    expect(joined.ok).toBe(true);
+    expect(joined.match.status).toBe('pending');
+    expect(joined.match.inviteCode).toBeUndefined(); // the code is never sent to the guest
+    const id = joined.match.id;
+    const pa = await a.state(id, (m) => m.status === 'pending');
+    expect(pa.opponent.name).toBe('Bora');
+    expect(pa.inviteCode).toBeUndefined(); // nor once the room is no longer open
+
+    // one ready is not enough
+    const r1 = await a.send({ type: 'match.ready', matchId: id, version: pa.version });
+    expect(r1.match.status).toBe('pending');
+    const r2 = await b.send({ type: 'match.ready', matchId: id, version: r1.match.version });
+    expect(r2.match.status).toBe('active');
+    expect(r2.match.you).toBe('b'); // creator asked for white
+    const ma = await a.state(id, (m) => m.status === 'active');
+    expect(ma.you).toBe('w');
+
+    // only the side to move may move
+    expect((await play(b, id, 'e7e5', ma.version)).error).toBe('not_your_turn');
+    const first = await play(a, id, 'e2e4', ma.version);
+    expect(first.ok).toBe(true);
+    const seenByB = await b.state(id, (m) => m.version === first.match.version);
+    expect(seenByB.fen).toBe(first.match.fen);
+    expect(seenByB.turn).toBe('b');
+  });
+
+  it('plays a game to checkmate with identical state on both sides', async () => {
+    const a = await client('A');
+    const b = await client('B');
+    const { id, a: start } = await startInviteMatch(a, b);
+    const seq: [Client, string][] = [[a, 'f2f3'], [b, 'e7e5'], [a, 'g2g4'], [b, 'd8h4']];
+    let v = start.version;
+    for (const [c, uci] of seq) {
+      clock.advance(2000);
+      const r = await play(c, id, uci, v);
+      expect(r.ok, r.error).toBe(true);
+      v = r.match.version;
+    }
+    const fa = await a.state(id, (m) => m.status === 'finished');
+    const fb = await b.state(id, (m) => m.status === 'finished');
+    expect(fa.result).toBe('0-1');
+    expect(fa.reason).toBe('checkmate');
+    for (const k of ['fen', 'turn', 'result', 'reason', 'version'] as const) expect(fb[k]).toEqual(fa[k]);
+    expect(fb.moves.map((m: any) => m.san)).toEqual(['f3', 'e5', 'g4', 'Qh4#']);
+    expect(fb.clocks).toEqual(fa.clocks);
+    // 5+3: white used 2s twice and got +3s twice
+    expect(fa.clocks.w).toBe(300_000 - 4000 + 6000);
+  });
+
+  it('rejects a full room, an invalid code, an expired invite and a cancelled room with clear errors', async () => {
+    const a = await client('A');
+    const b = await client('B');
+    const c = await client('C');
+    const created = await a.send({ type: 'room.create', tc: '10+0', color: 'random' });
+    const code = created.match.inviteCode;
+    expect((await b.send({ type: 'room.join', code })).ok).toBe(true);
+    expect((await c.send({ type: 'room.join', code })).error).toBe('room_full');
+    expect((await c.send({ type: 'room.join', code: 'ZZZZZZZZ' })).error).toBe('invite_invalid');
+    expect((await c.send({ type: 'room.join', code: 'bad!' })).error).toBe('invalid_field');
+    expect((await a.send({ type: 'room.join', code })).error).toBe('own_room');
+
+    // the creator cancels: the guest is told, the link is dead
+    const left = await a.send({ type: 'match.leave', matchId: created.match.id });
+    expect(left.match.status).toBe('cancelled');
+    const seen = await b.state(created.match.id, (m) => m.status === 'cancelled');
+    expect(seen.reason).toBe('cancelled');
+    expect((await c.send({ type: 'room.join', code })).error).toBe('room_cancelled');
+
+    // expiry (30 min)
+    const d = await client('D');
+    const room2 = await c.send({ type: 'room.create', tc: '5+3', color: 'w' });
+    clock.advance(31 * 60_000);
+    expect((await d.send({ type: 'room.join', code: room2.match.inviteCode })).error).toBe('invite_expired');
+    expect(await app.service.sweepInvites()).toBe(1);
+    const swept = await c.state(room2.match.id, (m) => m.status === 'cancelled');
+    expect(swept.reason).toBe('expired');
+    expect((await d.send({ type: 'room.join', code: room2.match.inviteCode })).error).toBe('invite_expired');
+  });
+
+  it('lets exactly one of two simultaneous joiners in', async () => {
+    const a = await client('A');
+    const others = await Promise.all(['B', 'C', 'D', 'E'].map(client));
+    const { match } = await a.send({ type: 'room.create', tc: '5+3', color: 'w' });
+    const acks = await Promise.all(others.map((o) => o.send({ type: 'room.join', code: match.inviteCode })));
+    expect(acks.filter((x) => x.ok)).toHaveLength(1);
+    expect(acks.filter((x) => !x.ok).every((x) => x.error === 'room_full')).toBe(true);
+  });
+
+  it('a guest who leaves before the start reopens the room for the same link', async () => {
+    const a = await client('A');
+    const b = await client('B');
+    const c = await client('C');
+    const { match } = await a.send({ type: 'room.create', tc: '5+3', color: 'w' });
+    const j = await b.send({ type: 'room.join', code: match.inviteCode });
+    await b.send({ type: 'match.leave', matchId: j.match.id });
+    const reopened = await a.state(match.id, (m) => m.status === 'open');
+    expect(reopened.opponent).toBeNull();
+    expect((await c.send({ type: 'room.join', code: match.inviteCode })).ok).toBe(true);
+  });
+});
+
+describe('commands: idempotency, versions, access', () => {
+  it('a double-submitted move is applied once and returns the same result', async () => {
+    const a = await client('A');
+    const b = await client('B');
+    const { id, a: m } = await startInviteMatch(a, b);
+    const requestId = rid();
+    const cmd = { type: 'match.move', requestId, matchId: id, version: m.version, from: 'e2', to: 'e4' };
+    const [r1, r2] = await Promise.all([a.send(cmd), a.send(cmd)]);
+    expect(r1.ok).toBe(true);
+    expect(r2).toEqual(r1);
+    const r3 = await a.send(cmd); // a late retry, too
+    expect(r3).toEqual(r1);
+    const acks = () => a.messages.filter((x) => x.type === 'ack' && x.requestId === requestId);
+    for (let i = 0; i < 50 && acks().length < 3; i++) await new Promise((r) => setTimeout(r, 20));
+    expect(acks()).toHaveLength(3);
+    for (const x of acks()) expect(x).toEqual(r1);
+    const synced = await a.send({ type: 'match.sync', matchId: id });
+    expect(synced.match.moves).toHaveLength(1);
+    expect(synced.match.version).toBe(m.version + 1);
+  });
+
+  it('a stale version is rejected and the current state is returned', async () => {
+    const a = await client('A');
+    const b = await client('B');
+    const { id, a: m } = await startInviteMatch(a, b);
+    await play(a, id, 'e2e4', m.version);
+    const stale = await play(b, id, 'e7e5', m.version);
+    expect(stale.ok).toBe(false);
+    expect(stale.error).toBe('stale_version');
+    expect(stale.match.version).toBe(m.version + 1);
+    expect(stale.match.moves.map((x: any) => x.uci)).toEqual(['e2e4']);
+    expect((await play(b, id, 'e7e5', stale.match.version)).ok).toBe(true);
+  });
+
+  it('only members can see or act on a match, and only on their own side', async () => {
+    const a = await client('A');
+    const b = await client('B');
+    const x = await client('X');
+    const { id, a: m } = await startInviteMatch(a, b);
+    expect((await x.send({ type: 'match.sync', matchId: id })).error).toBe('not_a_member');
+    const intruder = await play(x, id, 'e2e4', m.version);
+    expect(intruder.error).toBe('not_a_member');
+    expect(intruder.match).toBeUndefined(); // no state leaks to outsiders
+    // black tries to move a white piece on white's turn
+    expect((await play(b, id, 'e2e4', m.version)).error).toBe('not_your_turn');
+    // white tries to move a black piece
+    expect((await play(a, id, 'e7e5', m.version)).error).toBe('illegal_move');
+    expect((await play(a, id, 'e2e5', m.version)).error).toBe('illegal_move');
+  });
+
+  it('refuses sockets without a session, from another origin, and malformed commands', async () => {
+    const noCookie = new WebSocket(base.replace('http', 'ws') + '/ws', { headers: { origin: base } });
+    await expect(new Promise((_, rej) => noCookie.on('unexpected-response', (_q, r) => rej(r.statusCode)))).rejects.toBe(401);
+    const a = await client('A');
+    const evil = new WebSocket(base.replace('http', 'ws') + '/ws', { headers: { origin: 'https://evil.example', cookie: a.cookie } });
+    await expect(new Promise((_, rej) => evil.on('unexpected-response', (_q, r) => rej(r.statusCode)))).rejects.toBe(403);
+    expect((await a.send({ type: 'room.create', tc: '5+3', color: 'w', extra: 1 })).error).toBe('unexpected_field');
+    expect((await a.send({ type: 'room.create', tc: '7+7', color: 'w' })).error).toBe('invalid_field');
+    expect((await a.send({ type: 'nope' })).error).toBe('unknown_type');
+    const res = await fetch(`${base}/api/session`, { method: 'POST', headers: { origin: 'https://evil.example' }, body: '{}' });
+    expect(res.status).toBe(403);
+  });
+
+  it('rate-limits command floods', async () => {
+    const a = await client('A');
+    const acks = await Promise.all(Array.from({ length: 40 }, () => a.send({ type: 'session.sync' })));
+    expect(acks.some((x) => x.error === 'rate_limited')).toBe(true);
+    expect(acks.filter((x) => x.ok).length).toBeGreaterThanOrEqual(20);
+  });
+});
+
+describe('clocks', () => {
+  it('a move that arrives after the time limit loses on time; one just before it counts', async () => {
+    const a = await client('A');
+    const b = await client('B');
+    const { id, a: m } = await startInviteMatch(a, b, '3+2');
+    clock.advance(179_999);
+    const r = await play(a, id, 'e2e4', m.version);
+    expect(r.ok).toBe(true);
+    expect(r.match.clocks.w).toBe(1 + 2000);
+    clock.advance(180_000);
+    const late = await play(b, id, 'e7e5', r.match.version);
+    expect(late.ok).toBe(false);
+    expect(late.error).toBe('time_expired');
+    expect(late.match.status).toBe('finished');
+    expect(late.match.result).toBe('1-0');
+    expect(late.match.reason).toBe('timeout');
+    expect(late.match.moves).toHaveLength(1);
+    const seen = await a.state(id, (x) => x.status === 'finished');
+    expect(seen.clocks.b).toBe(0);
+  });
+
+  it('a flag against a side that cannot mate is a draw', async () => {
+    const a = await client('A');
+    const b = await client('B');
+    const { id } = await startInviteMatch(a, b, '3+2');
+    // black is left with a bare king; white (to move) runs out of time
+    await db.query(`UPDATE matches SET start_fen = '4k3/8/8/8/8/8/8/R3K3 w - - 0 1' WHERE id = $1`, [id]);
+    clock.advance(181_000);
+    // white has a rook – black (bare king) cannot mate: draw
+    expect(await app.service.flagCheck(id)).toBe(true);
+    const fin = await a.state(id, (x) => x.status === 'finished');
+    expect(fin.result).toBe('1/2-1/2');
+    expect(fin.reason).toBe('timeout_insufficient');
+  });
+});
+
+describe('promotion, draws, resignation, rematch', () => {
+  it('requires a promotion piece and applies it', async () => {
+    const a = await client('A');
+    const b = await client('B');
+    const { id, a: m } = await startInviteMatch(a, b);
+    await db.query(`UPDATE matches SET start_fen = 'k7/4P3/8/8/8/8/8/4K3 w - - 0 1' WHERE id = $1`, [id]);
+    expect((await play(a, id, 'e7e8', m.version)).error).toBe('promotion_required');
+    expect((await play(a, id, 'e1e2q', m.version)).error).toBe('illegal_move');
+    const ok = await play(a, id, 'e7e8n', m.version);
+    expect(ok.ok).toBe(true);
+    expect(ok.match.moves[0].san).toBe('e8=N');
+  });
+
+  it('draw offer → decline, offer → accept', async () => {
+    const a = await client('A');
+    const b = await client('B');
+    const { id, a: m } = await startInviteMatch(a, b);
+    const o1 = await a.send({ type: 'match.offerDraw', matchId: id, version: m.version });
+    expect(o1.match.drawOffer).toBe('w');
+    expect((await a.send({ type: 'match.acceptDraw', matchId: id, version: o1.match.version })).error).toBe('no_draw_offer');
+    const seen = await b.state(id, (x) => x.drawOffer === 'w');
+    const d = await b.send({ type: 'match.declineDraw', matchId: id, version: seen.version });
+    expect(d.match.drawOffer).toBeNull();
+    const o2 = await a.send({ type: 'match.offerDraw', matchId: id, version: d.match.version });
+    const acc = await b.send({ type: 'match.acceptDraw', matchId: id, version: o2.match.version });
+    expect(acc.match.result).toBe('1/2-1/2');
+    expect(acc.match.reason).toBe('agreement');
+  });
+
+  it('a move clears a pending draw offer; threefold repetition can be claimed', async () => {
+    const a = await client('A');
+    const b = await client('B');
+    const { id, a: m } = await startInviteMatch(a, b);
+    let v = (await a.send({ type: 'match.offerDraw', matchId: id, version: m.version })).match.version;
+    const cycle: [Client, string][] = [[a, 'g1f3'], [b, 'g8f6'], [a, 'f3g1'], [b, 'f6g8']];
+    let last: any;
+    for (let i = 0; i < 2; i++)
+      for (const [c, uci] of cycle) {
+        last = await play(c, id, uci, v);
+        expect(last.ok, last.error).toBe(true);
+        expect(last.match.drawOffer).toBeNull();
+        v = last.match.version;
+      }
+    const wView = await a.state(id, (x) => x.version === v);
+    expect(wView.claims).toContain('threefold_repetition');
+    expect((await b.send({ type: 'match.claimDraw', matchId: id, version: v, claim: 'threefold_repetition' })).error).toBe('not_your_turn');
+    const cl = await a.send({ type: 'match.claimDraw', matchId: id, version: v, claim: 'threefold_repetition' });
+    expect(cl.match.reason).toBe('threefold_repetition');
+  });
+
+  it('resignation ends the game; a rematch starts when both confirm, colours swapped', async () => {
+    const a = await client('A');
+    const b = await client('B');
+    const { id, a: m } = await startInviteMatch(a, b);
+    const res = await b.send({ type: 'match.resign', matchId: id, version: m.version });
+    expect(res.match.result).toBe('1-0');
+    expect(res.match.reason).toBe('resignation');
+    expect((await b.send({ type: 'match.resign', matchId: id, version: res.match.version })).error).toBe('not_active');
+    const r1 = await a.send({ type: 'match.rematch', matchId: id });
+    expect(r1.match.rematch).toEqual({ you: true, opponent: false });
+    expect(r1.match.nextMatchId).toBeNull();
+    const r2 = await b.send({ type: 'match.rematch', matchId: id });
+    const next = r2.match.nextMatchId;
+    expect(next).toBeTruthy();
+    const nb = await b.state(next, (x) => x.status === 'active');
+    const na = await a.state(next, (x) => x.status === 'active');
+    expect(na.you).toBe('b');
+    expect(nb.you).toBe('w');
+    expect(nb.moves).toHaveLength(0);
+  });
+});
+
+describe('matchmaking', () => {
+  it('joins, shows waiting, cancels; two players with the same time control are paired', async () => {
+    const a = await client('A');
+    const b = await client('B');
+    const c = await client('C');
+    expect((await a.send({ type: 'queue.join', tc: '5+3' })).queued).toBe('5+3');
+    expect((await a.send({ type: 'queue.join', tc: '5+3' })).error).toBe('already_queued');
+    expect((await a.send({ type: 'room.create', tc: '5+3', color: 'w' })).error).toBe('already_queued');
+    expect((await a.send({ type: 'queue.leave' })).queued).toBeNull();
+    expect((await a.send({ type: 'session.sync' })).queued).toBeNull();
+    expect((await a.send({ type: 'queue.join', tc: '3+2' })).error).toBe('invalid_field'); // not a queue time control
+
+    await a.send({ type: 'queue.join', tc: '10+0' });
+    await c.send({ type: 'queue.join', tc: '5+3' }); // different time control: no pairing
+    await b.send({ type: 'queue.join', tc: '10+0' });
+    const pa = await a.waitFor((x) => x.type === 'state' && x.match.kind === 'queue');
+    const id = pa.match.id;
+    expect(pa.match.status).toBe('pending');
+    expect(pa.match.tc.id).toBe('10+0');
+    const pb = await b.state(id);
+    // both clients send ready automatically → the same match flow as invites
+    await a.send({ type: 'match.ready', matchId: id, version: pb.version });
+    const st = await b.send({ type: 'match.ready', matchId: id, version: pb.version + 1 });
+    expect(st.match.status).toBe('active');
+    expect(new Set([st.match.you, (await a.state(id, (x) => x.status === 'active')).you])).toEqual(new Set(['w', 'b']));
+    expect((await c.send({ type: 'session.sync' })).queued).toBe('5+3');
+    // no second queue / room while in a match
+    expect((await a.send({ type: 'queue.join', tc: '5+3' })).error).toBe('already_in_match');
+    expect((await b.send({ type: 'room.create', tc: '5+3', color: 'w' })).error).toBe('already_in_match');
+  });
+
+  it('when the opponent leaves before being ready, the other is told and can search again', async () => {
+    const a = await client('A');
+    const b = await client('B');
+    await a.send({ type: 'queue.join', tc: '5+3' });
+    await b.send({ type: 'queue.join', tc: '5+3' });
+    const pa = await a.waitFor((x) => x.type === 'state' && x.match.kind === 'queue');
+    await b.send({ type: 'match.leave', matchId: pa.match.id });
+    const gone = await a.state(pa.match.id, (x) => x.status === 'cancelled');
+    expect(gone.reason).toBe('opponent_left');
+    expect((await a.send({ type: 'queue.join', tc: '5+3' })).ok).toBe(true);
+  });
+
+  it('calls a paired match off when a side never gets ready', async () => {
+    await app.close();
+    ({ app, base } = await startApp(db, undefined, { readyTimeoutMs: 300 }));
+    const a = await client('A');
+    const b = await client('B');
+    await a.send({ type: 'queue.join', tc: '5+3' });
+    await b.send({ type: 'queue.join', tc: '5+3' });
+    const pa = await a.waitFor((x) => x.type === 'state' && x.match.kind === 'queue');
+    await a.send({ type: 'match.ready', matchId: pa.match.id, version: pa.match.version });
+    const gone = await a.state(pa.match.id, (x) => x.status === 'cancelled', 3000);
+    expect(gone.reason).toBe('opponent_left');
+  });
+});
+
+describe('disconnects and restarts', () => {
+  it('a reconnecting player gets the same colour, position, history and a clock that kept running', async () => {
+    const a = await client('A');
+    const b = await client('B');
+    const { id, a: m } = await startInviteMatch(a, b);
+    const r = await play(a, id, 'e2e4', m.version);
+    await b.close();
+    const off = await a.waitFor((x) => x.type === 'presence' && x.online === false);
+    expect(off.matchId).toBe(id);
+    clock.advance(7000);
+    const w = await b.connect();
+    expect(w.match.id).toBe(id);
+    expect(w.match.you).toBe('b');
+    expect(w.match.moves.map((x: any) => x.uci)).toEqual(['e2e4']);
+    expect(w.match.version).toBe(r.match.version);
+    expect(w.match.clocks.b).toBe(300_000 - 7000);
+    expect(w.match.clocks.running).toBe('b');
+    await a.waitFor((x) => x.type === 'presence' && x.online === true);
+  });
+
+  it('restores active matches after a server restart (repetition history included) and finishes expired ones', async () => {
+    const a = await client('A');
+    const b = await client('B');
+    const c = await client('C');
+    const d = await client('D');
+    const g1 = await startInviteMatch(a, b);
+    const g2 = await startInviteMatch(c, d, '3+2');
+    let v = g1.a.version;
+    for (const [cl, uci] of [[a, 'g1f3'], [b, 'g8f6'], [a, 'f3g1'], [b, 'f6g8'], [a, 'g1f3'], [b, 'g8f6'], [a, 'f3g1']] as [Client, string][]) {
+      const res = await play(cl, g1.id, uci, v);
+      v = res.match.version;
+    }
+    await Promise.all(clients.map((x) => x.close()));
+    await app.close();
+
+    clock.advance(200_000); // game 2 (3+2) runs out while the server is down; game 1 (5+3) does not
+    ({ app, base } = await startApp(db, clock));
+    await b.connect(base);
+    expect(b.welcome.match.id).toBe(g1.id);
+    expect(b.welcome.match.status).toBe('active');
+    expect(b.welcome.match.moves).toHaveLength(7);
+    // f6g8 now reaches the start position for the third time → black may claim
+    const r = await play(b, g1.id, 'f6g8', v);
+    expect(r.ok, r.error).toBe(true);
+    await a.connect(base);
+    expect(a.welcome.match.claims).toContain('threefold_repetition');
+
+    await c.connect(base);
+    expect(c.welcome.match).toBeNull(); // no live match any more
+    const fin = await c.send({ type: 'match.sync', matchId: g2.id });
+    expect(fin.match.status).toBe('finished');
+    expect(fin.match.reason).toBe('timeout');
+    expect(fin.match.result).toBe('0-1');
+  });
+});
+
+describe('privacy', () => {
+  it('never logs session tokens, cookies or invite codes', async () => {
+    const lines: string[] = [];
+    const orig = console.log;
+    const { setQuiet } = await import('../../server/log');
+    setQuiet(false);
+    console.log = (...args: unknown[]) => void lines.push(args.map(String).join(' '));
+    try {
+      const a = await client('Secretname');
+      const b = await client('B');
+      const { id, code, a: m } = await startInviteMatch(a, b);
+      await b.send({ type: 'room.join', code: 'ZZZZZZZZ' });
+      await play(a, id, 'e2e4', m.version);
+      await a.send({ type: 'match.resign', matchId: id, version: m.version + 1 });
+      const text = lines.join('\n');
+      expect(lines.length).toBeGreaterThan(3);
+      expect(text).not.toContain(code);
+      expect(text).not.toContain(a.cookie.split('=')[1]);
+      expect(text).not.toContain('Secretname');
+      expect(text).not.toContain('ZZZZZZZZ');
+      for (const l of lines) expect(Object.keys(JSON.parse(l)).every((k) => ['t', 'event', 'matchId', 'code', 'n'].includes(k))).toBe(true);
+    } finally {
+      console.log = orig;
+      setQuiet(true);
+    }
+  });
+});

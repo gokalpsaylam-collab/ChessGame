@@ -8,18 +8,26 @@
   "scripts": {
     "postinstall": "node scripts/copy-engine.mjs",
     "dev": "vite",
-    "build": "tsc --noEmit && vite build",
+    "build": "npm run typecheck && vite build",
     "preview": "vite preview",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.server.json --noEmit",
     "test": "vitest run",
-    "test:e2e": "node tests/e2e/smoke.mjs && node tests/e2e/pieces.mjs && node tests/e2e/features.mjs && node tests/e2e/layout.mjs"
+    "test:e2e": "node tests/e2e/smoke.mjs && node tests/e2e/pieces.mjs && node tests/e2e/features.mjs && node tests/e2e/layout.mjs",
+    "server": "tsx server/index.ts",
+    "server:migrate": "MIGRATE_ONLY=1 tsx server/index.ts",
+    "test:server": "vitest run --config vitest.server.config.ts"
   },
   "dependencies": {
     "chess.js": "1.4.0",
-    "stockfish": "19.0.1"
+    "pg": "^8.23.1",
+    "stockfish": "19.0.1",
+    "ws": "^8.23.1"
   },
   "devDependencies": {
     "@types/node": "^22.19.0",
+    "@types/pg": "^8.23.1",
+    "@types/ws": "^8.18.2",
+    "tsx": "^4.23.15",
     "typescript": "^7.0.2",
     "vite": "^7.3.8",
     "vitest": "^5.1.2"
