@@ -10,6 +10,7 @@
 import { createHash, createHmac, randomUUID, randomInt } from 'node:crypto';
 import { ChessEngine, STARTING_FEN, type Color, type Square } from '../src/core/ChessEngine';
 import { canStillMate } from '../src/core/rules';
+import { RATING, rate } from '../src/core/balance';
 import { withTx, type Db, type Tx } from './db';
 import { log } from './log';
 import { INVITE_ALPHABET, INVITE_CODE_LEN, TIME_CONTROLS, normalizeInviteCode, type Command, type ColorPref, type TcId } from './validate';
@@ -43,6 +44,9 @@ export interface MatchRow {
   rematch_opponent: boolean;
   rematch_of: string | null;
   next_match_id: string | null;
+  /** Ranked (queue) match: finishing it changes both players' ratings. */
+  rated: boolean;
+  rating: RatingChange | null;
   created_at: Date;
   started_at: Date | null;
   ended_at: Date | null;
@@ -53,6 +57,16 @@ export interface PlayerInfo {
   name: string;
   civ: string;
 }
+
+/** A player's ranked rating: current MMR, the highest ever reached and the number of rated games. */
+export interface Rating {
+  mmr: number;
+  peak: number;
+  games: number;
+}
+
+/** What a rated match did to both ratings (or that it was aborted before both sides moved). */
+export type RatingChange = { w: { before: number; after: number }; b: { before: number; after: number } } | { aborted: true };
 
 export interface MatchView {
   id: string;
@@ -79,6 +93,12 @@ export interface MatchView {
   reason: string | null;
   rematch: { you: boolean; opponent: boolean };
   nextMatchId: string | null;
+  /** Ranked match (from the queue). */
+  rated: boolean;
+  /** Set once a rated match has ended. */
+  rating: RatingChange | null;
+  /** The viewer's rating now (rated matches). */
+  myRating?: Rating;
   inviteCode?: string;
   inviteExpiresAt?: number;
 }
@@ -90,6 +110,8 @@ export interface Ack {
   error?: string;
   match?: MatchView | null;
   queued?: string | null;
+  /** session.sync: the player's rating. */
+  rating?: Rating;
 }
 
 export class CommandError extends Error {
@@ -231,7 +253,7 @@ export class MatchService {
   }
 
   /** A socket of this player connected; returns the welcome payload. */
-  async connected(playerId: string): Promise<{ match: MatchView | null; queued: string | null }> {
+  async connected(playerId: string): Promise<{ match: MatchView | null; queued: string | null; rating: Rating }> {
     this.online.set(playerId, (this.online.get(playerId) ?? 0) + 1);
     const drop = this.queueDrop.get(playerId);
     if (drop) {
@@ -240,7 +262,7 @@ export class MatchService {
     }
     const live = await this.liveMatchOf(playerId);
     if (live) this.pushPresence(live, playerId);
-    return { match: live ? await this.view(live, playerId) : null, queued: this.queue.get(playerId)?.tc ?? null };
+    return { match: live ? await this.view(live, playerId) : null, queued: this.queue.get(playerId)?.tc ?? null, rating: await this.ratingOf(playerId) };
   }
 
   /** A socket closed. Clocks keep running; a searching player leaves the queue after a short grace. */
@@ -297,7 +319,7 @@ export class MatchService {
     switch (cmd.type) {
       case 'session.sync': {
         const live = await this.liveMatchOf(playerId);
-        return ack(live ? await this.view(live, playerId) : null, { queued: this.isQueued(playerId) });
+        return ack(live ? await this.view(live, playerId) : null, { queued: this.isQueued(playerId), rating: await this.ratingOf(playerId) });
       }
       case 'match.sync': {
         const row = await this.load(this.db, cmd.matchId);
@@ -527,8 +549,8 @@ export class MatchService {
               for (const pid of [a, b]) if (await this.liveMatchOf(pid, tx)) throw new CommandError(pid);
               const t = TIME_CONTROLS[tc];
               const res = await tx.query<MatchRow>(
-                `INSERT INTO matches (kind, status, creator_id, opponent_id, color_pref, tc_initial_ms, tc_increment_ms, start_fen, clock_w_ms, clock_b_ms)
-                 VALUES ('queue', 'pending', $1, $2, 'random', $3, $4, $5, $3, $3) RETURNING *`,
+                `INSERT INTO matches (kind, status, creator_id, opponent_id, color_pref, tc_initial_ms, tc_increment_ms, start_fen, clock_w_ms, clock_b_ms, rated)
+                 VALUES ('queue', 'pending', $1, $2, 'random', $3, $4, $5, $3, $3, true) RETURNING *`,
                 [a, b, t.initialMs, t.incrementMs, STARTING_FEN],
               );
               const row = res.rows[0];
@@ -734,9 +756,9 @@ export class MatchService {
     const now = new Date(this.now());
     const res = await tx.query<MatchRow>(
       `INSERT INTO matches (kind, status, creator_id, opponent_id, color_pref, white_id, black_id, tc_initial_ms, tc_increment_ms, start_fen,
-         clock_w_ms, clock_b_ms, turn_started_at, started_at, ready_creator, ready_opponent, rematch_of)
-       VALUES ($1, 'active', $2, $3, 'random', $4, $5, $6, $7, $8, $6, $6, $9, $9, true, true, $10) RETURNING *`,
-      [row.kind, row.creator_id, row.opponent_id, row.black_id, row.white_id, row.tc_initial_ms, row.tc_increment_ms, row.start_fen, now, row.id],
+         clock_w_ms, clock_b_ms, turn_started_at, started_at, ready_creator, ready_opponent, rematch_of, rated)
+       VALUES ($1, 'active', $2, $3, 'random', $4, $5, $6, $7, $8, $6, $6, $9, $9, true, true, $10, $11) RETURNING *`,
+      [row.kind, row.creator_id, row.opponent_id, row.black_id, row.white_id, row.tc_initial_ms, row.tc_increment_ms, row.start_fen, now, row.id, row.rated],
     );
     log('rematch', { matchId: res.rows[0].id });
     return res.rows[0];
@@ -748,6 +770,8 @@ export class MatchService {
 
   /** Writes a patch guarded by the version it was computed from (optimistic concurrency) and bumps it. */
   private async saveRaw(tx: Tx, row: MatchRow, patch: Partial<MatchRow>): Promise<MatchRow> {
+    // a rated match that finishes now: both ratings change in this same transaction
+    if (row.rated && row.status !== 'finished' && patch.status === 'finished' && !row.rating) patch = { ...patch, rating: await this.rateMatch(tx, row, patch) };
     const keys = Object.keys(patch) as (keyof MatchRow)[];
     const sets = keys.map((k, i) => `${k} = $${i + 3}`);
     const res = await tx.query<MatchRow>(
@@ -758,6 +782,40 @@ export class MatchService {
     const saved = res.rows[0];
     if (patch.moves === undefined && saved.status !== 'active') this.engines.delete(saved.id);
     return saved;
+  }
+
+  /**
+   * Elo for a finished rated match (core/balance.ts RATING): both players' rows are locked, updated
+   * and the change is returned for the match row. Fewer than `abortPlies` moves = aborted, no change.
+   */
+  private async rateMatch(tx: Tx, row: MatchRow, patch: Partial<MatchRow>): Promise<RatingChange> {
+    const moves = patch.moves ?? row.moves;
+    const result = patch.result ?? row.result;
+    if (moves.length < RATING.abortPlies || !row.white_id || !row.black_id || !result) {
+      log('rating', { matchId: row.id, code: 'aborted' });
+      return { aborted: true };
+    }
+    const r = await tx.query<{ id: string; mmr: number; peak_mmr: number; rated_games: number }>(
+      'SELECT id, mmr, peak_mmr, rated_games FROM players WHERE id = ANY($1) ORDER BY id FOR UPDATE',
+      [[row.white_id, row.black_id]],
+    );
+    const by = new Map(r.rows.map((x) => [x.id, x]));
+    const w = by.get(row.white_id)!;
+    const b = by.get(row.black_id)!;
+    const sw: 0 | 0.5 | 1 = result === '1-0' ? 1 : result === '0-1' ? 0 : 0.5;
+    const wAfter = rate(w.mmr, b.mmr, sw, w.rated_games);
+    const bAfter = rate(b.mmr, w.mmr, (1 - sw) as 0 | 0.5 | 1, b.rated_games);
+    for (const [p, after] of [[w, wAfter], [b, bAfter]] as const)
+      await tx.query('UPDATE players SET mmr = $2, peak_mmr = GREATEST(peak_mmr, $2), rated_games = rated_games + 1 WHERE id = $1', [p.id, after]);
+    log('rating', { matchId: row.id, code: 'rated' });
+    return { w: { before: w.mmr, after: wAfter }, b: { before: b.mmr, after: bAfter } };
+  }
+
+  /** A player's current rating. */
+  async ratingOf(playerId: string, q: Db | Tx = this.db): Promise<Rating> {
+    const r = await q.query<{ mmr: number; peak_mmr: number; rated_games: number }>('SELECT mmr, peak_mmr, rated_games FROM players WHERE id = $1', [playerId]);
+    const x = r.rows[0];
+    return x ? { mmr: x.mmr, peak: x.peak_mmr, games: x.rated_games } : { mmr: RATING.start, peak: RATING.start, games: 0 };
   }
 
   private async load(q: Db | Tx, id: string, forUpdate = false): Promise<MatchRow> {
@@ -831,7 +889,10 @@ export class MatchService {
       reason: row.reason,
       rematch: role === 'creator' ? { you: row.rematch_creator, opponent: row.rematch_opponent } : { you: row.rematch_opponent, opponent: row.rematch_creator },
       nextMatchId: row.next_match_id,
+      rated: !!row.rated,
+      rating: row.rating ?? null,
     };
+    if (row.rated) v.myRating = await this.ratingOf(playerId);
     if (role === 'creator' && row.kind === 'invite' && row.status === 'open') {
       v.inviteCode = this.inviteCode(row.id);
       v.inviteExpiresAt = row.invite_expires_at?.getTime();

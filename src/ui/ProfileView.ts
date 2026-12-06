@@ -1,28 +1,36 @@
 /**
- * Player Profile – one framed window with two modes:
- *   PROFILE     name, title and frame, statistics, the army showcase and the match history
- *   APPEARANCE  civilization, avatar, board and hall, with a live preview of the hall and board
+ * Player Profile – one framed window with four modes:
+ *   PROFILE       name, title and frame, points (game points per mode, achievement points, MMR),
+ *                 the next cosmetic unlock, statistics and the match history
+ *   COLLECTION    civilization (identity: banner, avatar, battle cry) and the three independent
+ *                 match looks – board, hall, piece set – each locked/open by MMR, with a preview
+ *   ACHIEVEMENTS  every achievement with its progress, target, points and completion
+ *   ARMY          the civilization's characters
  * A left column always shows who the player is (banner, avatar, name, rank, civilization).
  *
- * Everything edits a draft: SAVE CHANGES commits it, CANCEL discards it (asking first
- * when something changed). A civilization's own boards and halls are only offered while
- * that civilization is chosen; switching civilization moves the avatar, board and hall
- * to the new civilization's when needed (and says so).
+ * Everything edits a draft: SAVE CHANGES commits it, CANCEL discards it (asking first when
+ * something changed). Previewing a look never changes the draft: only SELECT does, and only
+ * for an open choice.
  */
 import { civilizations, type CivilizationId } from '../civ/CivilizationManager';
 import { assets } from '../assets/AssetManager';
 import { getLanguage, t } from '../i18n/i18n';
 import { profiles, normalize, cleanUsername, winRate, type Profile, type ProfileStore } from '../profile/ProfileStore';
 import { rankInsignia } from './ranks';
-import { TITLES, FRAMES, AVATARS, BACKGROUNDS, BOARDS, PIECE_SETS, findById, avatarsFor, backgroundsFor, boardsFor, backgroundForCiv, boardForCiv } from '../profile/catalog';
+import { TITLES, FRAMES, AVATARS, BACKGROUNDS, BOARDS, findById, avatarsFor } from '../profile/catalog';
 import { levelProgress } from '../profile/progression';
+import { CHOICES, CLASSIC, choiceMmr, isChoiceOpen, pieceStyle, type Look, type LookChoice } from '../profile/looks';
+import { ACHIEVEMENTS, FAMILY_ORDER } from '../progress/achievements';
+import { achievementState, nextUnlock } from '../progress/progress';
+import type { CosmeticCategory } from '../core/balance';
 import { h, esc, icon, hangingBanner, bannerImg, identity, civStyle } from './kit';
 import { appBar, toggle, plate, footBar, sectionHead } from './window';
 import { avatarForCiv } from './civPicker';
+import { pieceAsset } from '../board/pieceArt';
 import { CivShowcase, type ShowcaseState } from './civShowcase';
 import { MatchPreview } from './preview';
 
-export type ProfileTab = 'profile' | 'appearance' | 'army';
+export type ProfileTab = 'profile' | 'appearance' | 'achievements' | 'army';
 
 export interface ProfileViewDeps {
   confirm(message: string): Promise<boolean>;
@@ -38,6 +46,9 @@ export interface ProfileViewDeps {
 
 /** Fields a draft edits (stats/xp/history are owned by the store). */
 const EDITABLE: (keyof Profile)[] = ['username', 'civ', 'avatarId', 'pieceSetId', 'boardId', 'backgroundId', 'frameId', 'titleId'];
+const CATEGORIES: CosmeticCategory[] = ['board', 'hall', 'pieces'];
+/** The white king of a piece set, as its swatch. */
+const pieceAssetFor = (id: string) => (id === CLASSIC ? pieceAsset('classic', 'k', 'w') : pieceAsset(id as CivilizationId, 'k', 'w', true));
 
 export class ProfileView {
   private store: ProfileStore;
@@ -49,6 +60,8 @@ export class ProfileView {
   private preview = new MatchPreview('lg');
   /** The avatar picker under the portrait (opened by clicking the portrait or its edit button). */
   private avatarOpen = false;
+  /** The look on the preview stage (the draft's, or one being previewed – never saved by itself). */
+  private previewLook: Look | null = null;
 
   constructor(private deps: ProfileViewDeps, initial: ProfileTab = 'profile') {
     this.store = deps.store ?? profiles;
@@ -78,7 +91,11 @@ export class ProfileView {
   isDirty(): boolean {
     const saved = this.store.get();
     const choices = (p: Readonly<Profile>) => JSON.stringify(Object.entries(p.ranks).map(([c, r]) => [c, r.titleId, r.frameId]));
-    return EDITABLE.some((k) => (k === 'username' ? cleanUsername(this.draft.username) : this.draft[k]) !== saved[k]) || choices(this.draft) !== choices(saved);
+    return (
+      EDITABLE.some((k) => (k === 'username' ? cleanUsername(this.draft.username) : this.draft[k]) !== saved[k]) ||
+      choices(this.draft) !== choices(saved) ||
+      JSON.stringify(this.draft.look) !== JSON.stringify(saved.look)
+    );
   }
 
   /** Escape / main-menu link. */
@@ -95,7 +112,7 @@ export class ProfileView {
       <div class="w-window pf-window">
         <header class="w-head pf-head">
           <div class="pf-head-civ" data-role="head-civ"></div>
-          ${toggle('mode', [{ value: 'profile', label: t('pw.profile') }, { value: 'appearance', label: t('pw.appearance') }, { value: 'army', label: t('pw.army') }], this.mode, t('profile.title'))}
+          ${toggle('mode', [{ value: 'profile', label: t('pw.profile') }, { value: 'appearance', label: t('pw.appearance') }, { value: 'achievements', label: t('ach.tab') }, { value: 'army', label: t('pw.army') }], this.mode, t('profile.title'))}
         </header>
         <div class="pf-body">
           <aside class="pf-id" data-role="identity"></aside>
@@ -141,8 +158,8 @@ export class ProfileView {
         <small>${esc(t('profile.usernameHint'))}</small></label>
       <div class="pf-rank">
         <div class="pf-rank-head">${rankInsignia(title.id, 46)}<div><span class="w-label">${esc(t('pw.currentRank'))}</span><b>${esc(title.name)}</b></div></div>
-        <div class="pf-rank-level"><span><small>${esc(t('pw.level'))}</small><b>${two(lp.level)}</b></span><span class="pf-rank-xp"><b>${lp.into}</b> / ${lp.needed} XP</span></div>
-        <div class="pf-xp" role="progressbar" aria-label="XP" aria-valuemin="0" aria-valuemax="${lp.needed}" aria-valuenow="${lp.into}"><i style="width:${(lp.ratio * 100).toFixed(1)}%"></i></div>
+        <div class="pf-rank-level"><span><small>${esc(t('pw.level'))}</small><b>${two(lp.level)}</b></span><span class="pf-rank-xp"><b>${lp.into}</b> / ${lp.needed} ${esc(t('pts.gameShort'))}</span></div>
+        <div class="pf-xp" role="progressbar" aria-label="${esc(t('pts.game'))}" aria-valuemin="0" aria-valuemax="${lp.needed}" aria-valuenow="${lp.into}"><i style="width:${(lp.ratio * 100).toFixed(1)}%"></i></div>
         <div class="pf-rank-foot"><span class="pf-next"><b>${lp.needed - lp.into}</b> ${esc(t('pw.toNextXp'))}</span><span>${esc(t('pw.level'))} ${two(lp.level + 1)}</span></div>
       </div>`;
   }
@@ -153,7 +170,11 @@ export class ProfileView {
     if (this.mode === 'appearance') {
       box.innerHTML = this.appearanceHTML();
       box.querySelector('[data-role="preview-board"]')!.replaceChildren(this.preview.el);
-      this.preview.update({ white: this.draft.civ, black: this.draft.civ, boardId: this.draft.boardId });
+      const look = this.previewLook ?? this.draft.look;
+      const set = pieceStyle(look);
+      this.preview.update({ white: set, black: set, boardId: look.board, backgroundId: look.hall === CLASSIC ? undefined : look.hall });
+    } else if (this.mode === 'achievements') {
+      box.innerHTML = this.achievementsHTML();
     } else if (this.mode === 'army') {
       const civ = civilizations.get(this.draft.civ);
       box.innerHTML = `${sectionHead(t(civ.nameKey), t('pw.army'), t(`${civ.nameKey}.tag`))}<div data-role="showcase"></div>`;
@@ -198,12 +219,13 @@ export class ProfileView {
 
   private appearanceHTML(): string {
     const d = this.draft;
-    const civ = civilizations.get(d.civ);
-    const hall = findById(BACKGROUNDS, d.backgroundId) ?? BACKGROUNDS[0];
-    const pieceSet = PIECE_SETS.find((s) => s.civ === d.civ);
-    const hallUrl = new URL(hall.preview, document.baseURI).href;
+    const look = this.previewLook ?? d.look;
+    const previewing = !!this.previewLook && JSON.stringify(this.previewLook) !== JSON.stringify(d.look);
+    const hallName = look.hall === CLASSIC ? t('look.classic.hall') : (findById(BACKGROUNDS, look.hall)?.name ?? '');
+    const hallImg = look.hall === CLASSIC ? null : findById(BACKGROUNDS, look.hall)?.preview;
     return `
-      ${sectionHead(t('pw.studio'), t('pw.chooseLegacy'), t('pw.sameRules'))}
+      ${sectionHead(t('pw.studio'), t('col.title'), t('col.note'))}
+      <h4 class="pf-pick-title">${esc(t('col.identity'))}</h4>
       <div class="w-well pf-civs" role="radiogroup" aria-label="${esc(t('setup.civTitle'))}">${civilizations
         .all()
         .map((c) => {
@@ -215,20 +237,58 @@ export class ProfileView {
             </button>`;
         })
         .join('')}</div>
-      <div class="pf-studio">
+      <div class="pf-studio col-studio">
         <section class="pf-pick pf-stage-col">
-        <h4 class="pf-pick-title">${esc(t('pw.livePreview'))}</h4>
-        <figure class="pf-stage" style="--hall:url('${hallUrl}')">
-          <figcaption class="pf-stage-head"><b>${esc(hall.name)}</b></figcaption>
+        <h4 class="pf-pick-title">${esc(t(previewing ? 'col.previewing' : 'pw.livePreview'))}</h4>
+        <figure class="pf-stage ${previewing ? 'is-preview' : ''}" ${hallImg ? `style="--hall:url('${new URL(hallImg, document.baseURI).href}')"` : ''} data-role="stage">
+          <figcaption class="pf-stage-head"><b>${esc(hallName)}</b></figcaption>
           <div class="pf-stage-board" data-role="preview-board"></div>
-          <div class="pf-stage-foot"><span>${esc(pieceSet?.name ?? '')}</span><span>◇ ${esc(t(`${civ.nameKey}.tag`))}</span></div>
+          <div class="pf-stage-foot"><span>${esc(this.choiceName('pieces', look.pieces))}</span><span>◇ ${esc(this.choiceName('board', look.board))}</span></div>
         </figure>
+        ${previewing ? `<p class="col-preview-note">${esc(t('col.previewNote'))} ${plate(t('col.backToSelection'), { act: 'end-preview', icon: 'back' })}</p>` : ''}
         </section>
-        <div class="pf-pickers">
-          ${this.boardsHTML()}
-        </div>
-        ${this.hallsHTML()}
+        <div class="col-areas">${CATEGORIES.map((c) => this.categoryHTML(c)).join('')}</div>
       </div>`;
+  }
+
+  private choiceName(cat: CosmeticCategory, id: string): string {
+    if (id === CLASSIC) return t(`look.classic.${cat}`);
+    if (cat === 'board') return findById(BOARDS, id)?.name ?? id;
+    if (cat === 'hall') return findById(BACKGROUNDS, id)?.name ?? id;
+    return t('look.civPieces', { civ: t(civilizations.get(id as never).nameKey) });
+  }
+
+  /** One collection area: every choice with its state (selected / open / locked + condition and progress). */
+  private categoryHTML(cat: CosmeticCategory): string {
+    const progress = this.store.get().progress;
+    const peak = progress.rating?.peak ?? 0;
+    const selected = this.draft.look[cat];
+    const previewed = this.previewLook?.[cat];
+    const card = (c: LookChoice) => {
+      const open = isChoiceOpen(c, progress);
+      const sel = c.id === selected;
+      const need = choiceMmr(c);
+      const thumb = cat === 'pieces' ? `<img src="${pieceAssetFor(c.id)}" alt="">` : c.thumb ? `<img src="${c.thumb}" alt="" loading="lazy">` : `<i class="col-thumb-${cat}-classic"></i>`;
+      const state = sel
+        ? `<span class="col-state is-sel">${icon('check')}${esc(t('col.selected'))}</span>`
+        : open
+          ? `<span class="col-state is-open">${esc(t('col.open'))}</span>`
+          : `<span class="col-state is-locked">${icon('lock')}${esc(t('col.needs', { n: need }))}</span>`;
+      const progressBar = open ? '' : `<span class="col-progress" role="progressbar" aria-label="${esc(t('col.progress'))}" aria-valuemin="0" aria-valuemax="${need}" aria-valuenow="${Math.min(peak, need)}"><i style="width:${Math.min(100, (peak / need) * 100).toFixed(1)}%"></i></span><small class="col-cond">${esc(t('col.condition', { n: need, peak: peak || '—' }))}</small>`;
+      return `<div class="col-item ${sel ? 'selected' : ''} ${open ? '' : 'locked'} ${previewed === c.id ? 'previewed' : ''}" data-cat="${cat}" data-choice="${c.id}">
+          <button class="col-card" data-act="preview" data-cat="${cat}" data-choice="${c.id}" aria-pressed="${previewed === c.id}" aria-label="${esc(t('col.previewItem', { name: this.choiceName(cat, c.id) }))}">
+            <span class="col-thumb">${thumb}</span><span class="col-name">${esc(this.choiceName(cat, c.id))}</span>${state}
+          </button>
+          ${progressBar}
+          ${open && !sel ? `<button class="plate col-select" data-act="select" data-cat="${cat}" data-choice="${c.id}">${icon('check')}<span>${esc(t('col.select'))}</span></button>` : ''}
+        </div>`;
+    };
+    const need = choiceMmr(CHOICES[cat].find((c) => !c.free)!);
+    const open = peak >= need;
+    return `<section class="col-area" data-area="${cat}" aria-label="${esc(t(`col.${cat}`))}">
+        <h4 class="pf-pick-title">${esc(t(`col.${cat}`))}<small class="${open ? 'is-open' : ''}">${esc(open ? t('col.areaOpen') : t('col.areaLocked', { n: need }))}</small></h4>
+        <div class="col-grid">${CHOICES[cat].map(card).join('')}</div>
+      </section>`;
   }
 
   private avatarHTML(): string {
@@ -248,41 +308,6 @@ export class ProfileView {
       </section>`;
   }
 
-  private boardsHTML(): string {
-    const all = boardsFor(this.draft.civ);
-    const row = (b: (typeof BOARDS)[number]) => {
-      const sel = b.id === this.draft.boardId;
-      return `<button class="plate pf-board ${sel ? 'gold' : ''}" role="radio" aria-checked="${sel}" data-board="${b.id}" title="${esc(b.description)}">
-          <span class="pf-swatch">${b.thumb ? `<img src="${b.thumb}" alt="">` : ''}</span><span>${esc(b.name)}</span>${sel ? icon('check') : ''}
-        </button>`;
-    };
-    const own = all.filter((b) => b.civ);
-    const shared = all.filter((b) => !b.civ);
-    return `<section class="pf-pick">
-        <h4 class="pf-pick-title">${esc(t('pw.board'))}</h4>
-        <div class="w-well pf-boards" role="radiogroup" aria-label="${esc(t('pw.board'))}">${own.map(row).join('')}${shared.length ? `<span class="pf-group">${esc(t('pw.shared'))}</span>${shared.map(row).join('')}` : ''}</div>
-      </section>`;
-  }
-
-  /** Halls under the preview: the civilization's own row, then the shared row. */
-  private hallsHTML(): string {
-    const all = backgroundsFor(this.draft.civ);
-    const card = (b: (typeof BACKGROUNDS)[number]) => {
-      const sel = b.id === this.draft.backgroundId;
-      return `<button class="pf-hall ${sel ? 'selected' : ''}" role="radio" aria-checked="${sel}" data-bg="${b.id}" title="${esc(b.description)}">
-          <img src="${b.preview}" alt="" loading="lazy"><span>${esc(b.name)}</span>${sel ? `<i class="pf-hall-check">${icon('check')}</i>` : ''}
-        </button>`;
-    };
-    const row = (label: string, list: (typeof BACKGROUNDS)[number][], aria: string) =>
-      list.length ? `<div class="pf-hall-row"><h4 class="pf-hall-label">${esc(label)}</h4><div class="pf-halls" role="radiogroup" aria-label="${esc(aria)}">${list.map(card).join('')}</div></div>` : '';
-    const own = all.filter((b) => b.civ);
-    const shared = all.filter((b) => !b.civ);
-    return `<section class="pf-hall-rows" style="--hall-cols:${Math.max(own.length, shared.length, 1)}">
-        ${row(t('pw.hall'), own, t('pw.hall'))}
-        ${row(t('pw.shared'), shared, t('appearance.hallsShared'))}
-      </section>`;
-  }
-
   // ───────────────────────── profile ─────────────────────────
 
   private profileHTML(): string {
@@ -297,7 +322,6 @@ export class ProfileView {
       ['stats.winRate', `${winRate(s)}%`],
       ['stats.checkmates', String(s.checkmates)],
       ['stats.level', String(levelProgress(p.xp).level)],
-      ['stats.xp', String(p.xp)],
     ];
     const option = (kind: 'title' | 'frame', item: { id: string; name: string; unlockLevel: number }, selected: boolean, art: string) => {
       const locked = item.unlockLevel > lvl;
@@ -319,9 +343,81 @@ export class ProfileView {
           <div class="pf-opts pf-titles" role="radiogroup" aria-label="${esc(t('profile.title.label'))}">${TITLES.map((ti) => option('title', ti, ti.id === this.draft.titleId, rankInsignia(ti.id, 44))).join('')}</div>
         </section>
       </div>
+      ${this.pointsHTML()}
       <div class="pf-stats">${tiles.map(([k, v]) => `<div class="w-well pf-stat" data-stat="${k}"><b>${esc(v)}</b><span>${esc(t(k))}</span></div>`).join('')}</div>
       <h4 class="pf-pick-title">${esc(t('stats.history'))}</h4>
       ${this.historyHTML(50)}`;
+  }
+
+  /**
+   * The three kinds of points side by side: game points (total and each mode's share), achievement
+   * points, MMR (current and peak) – and the next cosmetic with the MMR it needs.
+   */
+  private pointsHTML(): string {
+    const pr = this.store.get().progress;
+    const total = pr.points.tutorial + pr.points.single + pr.points.vs;
+    const share = (n: number) => (total ? Math.round((n / total) * 100) : 0);
+    const next = nextUnlock(pr);
+    const peak = pr.rating?.peak ?? 0;
+    const lang = getLanguage() === 'tr' ? 'tr' : 'en';
+    const lastAward = [...pr.awards].reverse()[0];
+    const lastName = lastAward ? ACHIEVEMENTS.find((a) => a.id === lastAward.achievementId)?.name[lang] : undefined;
+    const mode = (m: 'tutorial' | 'single' | 'vs') =>
+      `<li data-pmode="${m}"><span>${esc(t(`pmode.${m}`))}</span><b>${pr.points[m]}</b><i style="--share:${share(pr.points[m])}%"></i><small>${share(pr.points[m])}%</small></li>`;
+    return `<div class="pts-grid">
+        <section class="w-well pts-card" data-points="game">
+          <span class="w-label">${esc(t('pts.game'))}</span>
+          <b class="pts-big">${total}</b>
+          <ul class="pts-modes">${mode('tutorial')}${mode('single')}${mode('vs')}</ul>
+        </section>
+        <section class="w-well pts-card" data-points="achievement">
+          <span class="w-label">${esc(t('pts.achievement'))}</span>
+          <b class="pts-big">${pr.achievementPoints}</b>
+          <small>${esc(t('pts.achCount', { n: pr.awards.length }))}</small>
+          ${lastName ? `<small>${esc(t('pts.lastAward', { name: lastName, n: lastAward.points }))}</small>` : ''}
+          <button class="w-link" data-mode="achievements">${esc(t('pts.seeAll'))}</button>
+        </section>
+        <section class="w-well pts-card" data-points="mmr">
+          <span class="w-label">${esc(t('pts.mmr'))}</span>
+          <b class="pts-big">${pr.rating ? pr.rating.mmr : '—'}</b>
+          <small>${esc(pr.rating ? t('pts.peak', { n: pr.rating.peak, g: pr.rating.games }) : t('pts.noRanked'))}</small>
+          <div class="pts-next">${
+            next
+              ? `<span>${esc(t('pts.next', { what: t(`unlock.${next.category}`), n: next.mmr }))}</span>
+                 <span class="col-progress" role="progressbar" aria-valuemin="0" aria-valuemax="${next.mmr}" aria-valuenow="${Math.min(peak, next.mmr)}"><i style="width:${Math.min(100, (peak / next.mmr) * 100).toFixed(1)}%"></i></span>
+                 <small>${esc(t('pts.toGo', { n: Math.max(0, next.mmr - peak) }))}</small>`
+              : `<span>${esc(t('unlock.all'))}</span>`
+          }</div>
+        </section>
+      </div>`;
+  }
+
+  /** Every achievement, by family: progress, target, points and completion (tiers shown as steps). */
+  private achievementsHTML(): string {
+    const pr = this.store.get().progress;
+    const lang = getLanguage() === 'tr' ? 'tr' : 'en';
+    const done = ACHIEVEMENTS.filter((a) => achievementState(pr, a).complete).length;
+    const fam = FAMILY_ORDER.map((f) => {
+      const list = ACHIEVEMENTS.filter((a) => a.family === f);
+      return `<section class="ach-family" data-family="${f}">
+          <h4 class="pf-pick-title">${esc(t(`ach.family.${f}`))}<small>${list.filter((a) => achievementState(pr, a).complete).length} / ${list.length}</small></h4>
+          <ul class="ach-list">${list
+            .map((a) => {
+              const st = achievementState(pr, a);
+              const shown = Math.min(st.value, st.target);
+              const pts = a.tiers.reduce((n, x) => n + x.points, 0);
+              const tiers = a.tiers.length > 1 ? `<span class="ach-tiers">${a.tiers.map((x, i) => `<i class="${i < st.tiersDone ? 'on' : ''}" title="${x.target} · +${x.points}"></i>`).join('')}</span>` : '';
+              return `<li class="ach ${st.complete ? 'complete' : ''}" data-ach="${a.id}">
+                  <span class="ach-mark">${st.complete ? icon('check') : st.tiersDone ? icon('sparkle') : icon('lock')}</span>
+                  <span class="ach-text"><b>${esc(a.name[lang])}</b><small>${esc(a.desc[lang])}</small>
+                    <span class="col-progress"><i style="width:${st.target ? Math.min(100, (shown / st.target) * 100).toFixed(1) : 0}%"></i></span></span>
+                  <span class="ach-side"><b>${st.complete ? esc(t('ach.done')) : `${shown} / ${st.target}`}</b><small>${esc(st.complete ? t('reward.ach', { n: pts }) : t('reward.ach', { n: st.nextPoints }))}</small>${tiers}</span>
+                </li>`;
+            })
+            .join('')}</ul>
+        </section>`;
+    }).join('');
+    return `${sectionHead(t('ach.kicker'), t('ach.title'), t('ach.summary', { done, all: ACHIEVEMENTS.length, pts: pr.achievementPoints }))}<div class="ach-families">${fam}</div>`;
   }
 
   private historyHTML(limit: number): string {
@@ -331,18 +427,18 @@ export class ProfileView {
     const fmt = new Intl.DateTimeFormat(getLanguage() === 'tr' ? 'tr-TR' : 'en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
     const L = (k: string) => `data-l="${esc(t(k))}"`;
     return `<div class="table-wrap"><table class="history-table">
-      <thead><tr><th class="c-date">${esc(t('stats.date'))}</th><th>${esc(t('stats.result'))}</th><th>${esc(t('stats.opponent'))}</th><th>${esc(t('stats.difficulty'))}</th><th class="c-side">${esc(t('stats.side'))}</th><th>${esc(t('stats.moves'))}</th><th class="c-reason">${esc(t('stats.reason'))}</th><th>${esc(t('stats.xpEarned'))}</th></tr></thead>
+      <thead><tr><th class="c-date">${esc(t('stats.date'))}</th><th>${esc(t('stats.result'))}</th><th>${esc(t('stats.opponent'))}</th><th>${esc(t('stats.mode'))}</th><th class="c-side">${esc(t('stats.side'))}</th><th>${esc(t('stats.moves'))}</th><th class="c-reason">${esc(t('stats.reason'))}</th><th>${esc(t('pts.game'))}</th></tr></thead>
       <tbody>${rows
         .map(
           (r) => `<tr class="res-${r.outcome}">
             <td ${L('stats.date')} class="c-date">${esc(fmt.format(new Date(r.at)))}</td>
             <td ${L('stats.result')}><b>${esc(t(`result.${r.outcome}`))}</b></td>
             <td ${L('stats.opponent')}>${esc(t(civilizations.get(r.opponentCiv).nameKey))}</td>
-            <td ${L('stats.difficulty')}>${esc(t(`difficulty.${r.difficulty}`))}</td>
+            <td ${L('stats.mode')}>${esc(t(`hist.${r.mode}`))}${r.difficulty ? ` · ${esc(t(`difficulty.${r.difficulty}`))}` : ''}</td>
             <td ${L('stats.side')} class="c-side">${esc(t(r.color === 'w' ? 'setup.white' : 'setup.black'))}</td>
             <td ${L('stats.moves')}>${r.moves}</td>
             <td ${L('stats.reason')} class="c-reason">${esc(t(`reason.${r.reason}`, { who: '' }).replace(/\s*\([^)]*\)\s*$/, ''))}</td>
-            <td ${L('stats.xpEarned')}>+${r.xp}</td>
+            <td ${L('pts.game')}>+${r.points}</td>
           </tr>`,
         )
         .join('')}</tbody></table></div>`;
@@ -380,23 +476,15 @@ export class ProfileView {
   private pickCiv(civ: CivilizationId): void {
     if (civ === this.draft.civ) return;
     const civName = t(civilizations.get(civ).nameKey);
+    // the civilization is the player's identity (banner, avatar, battle cry); board, hall and pieces stay as chosen
     const avatar = avatarForCiv(civ, this.draft.avatarId);
-    const hall = backgroundForCiv(civ, this.draft.backgroundId);
-    const board = boardForCiv(civ, this.draft.boardId);
-    this.setDraft({ civ, avatarId: avatar.avatarId, backgroundId: hall.backgroundId, boardId: board.boardId });
-    const msg = [
-      avatar.changed ? t('setup.avatarSwitched', { avatar: findById(AVATARS, avatar.avatarId)?.name ?? t('setup.emblemAvatar'), civ: civName }) : '',
-      hall.changed ? t('profile.hallSwitched', { hall: findById(BACKGROUNDS, hall.backgroundId)?.name ?? '', civ: civName }) : '',
-      board.changed ? t('profile.boardSwitched', { board: findById(BOARDS, board.boardId)?.name ?? '' }) : '',
-    ]
-      .filter(Boolean)
-      .join(' ');
-    if (msg) this.deps.toast(msg);
+    this.setDraft({ civ, avatarId: avatar.avatarId });
+    if (avatar.changed) this.deps.toast(t('setup.avatarSwitched', { avatar: findById(AVATARS, avatar.avatarId)?.name ?? t('setup.emblemAvatar'), civ: civName }));
     this.el.querySelector<HTMLElement>(`[data-civ-pick="${civ}"]`)?.focus({ preventScroll: true });
   }
 
   private async onClick(e: Event): Promise<void> {
-    const el = (e.target as HTMLElement).closest<HTMLElement>('[data-mode],[data-civ-pick],[data-avatar],[data-board],[data-bg],[data-title-pick],[data-frame-pick],[data-act]');
+    const el = (e.target as HTMLElement).closest<HTMLElement>('[data-mode],[data-civ-pick],[data-avatar],[data-title-pick],[data-frame-pick],[data-act]');
     if (!el || (el as HTMLButtonElement).disabled) return;
     const ds = el.dataset;
     if (ds.mode) {
@@ -418,12 +506,31 @@ export class ProfileView {
       this.el.querySelector<HTMLElement>('.pf-avatar-btn')?.focus({ preventScroll: true });
       return;
     }
-    if (ds.board) return this.setDraft({ boardId: ds.board });
-    if (ds.bg) return this.setDraft({ backgroundId: ds.bg });
     if (ds.titlePick) return this.setDraft({ titleId: ds.titlePick });
     if (ds.framePick) return this.setDraft({ frameId: ds.framePick });
 
     switch (ds.act) {
+      case 'preview': {
+        // the stage shows the choice; the draft (and the saved look) stay as they are
+        const cat = ds.cat as CosmeticCategory;
+        this.previewLook = { ...(this.previewLook ?? this.draft.look), [cat]: ds.choice! };
+        this.paintMain();
+        this.el.querySelector<HTMLElement>(`.col-card[data-cat="${cat}"][data-choice="${ds.choice}"]`)?.focus({ preventScroll: true });
+        return;
+      }
+      case 'select': {
+        const cat = ds.cat as CosmeticCategory;
+        const c = CHOICES[cat].find((x) => x.id === ds.choice);
+        if (!c || !isChoiceOpen(c, this.store.get().progress)) return;
+        this.previewLook = null;
+        this.setDraft({ look: { ...this.draft.look, [cat]: c.id } });
+        this.el.querySelector<HTMLElement>(`.col-card[data-cat="${cat}"][data-choice="${c.id}"]`)?.focus({ preventScroll: true });
+        return;
+      }
+      case 'end-preview':
+        this.previewLook = null;
+        this.paintMain();
+        return;
       case 'edit-avatar':
         this.avatarOpen = !this.avatarOpen;
         this.paintIdentity();

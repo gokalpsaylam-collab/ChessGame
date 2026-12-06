@@ -1,27 +1,35 @@
 /**
- * Profile Store – the player's persistent identity, cosmetics and statistics.
+ * Profile Store – the player's persistent identity, cosmetics, progress and statistics.
  *
  * Saved in localStorage (versioned, validated on load). Editing happens on a
  * draft: SAVE commits it, CANCEL discards it, RESET wipes the profile.
- * Statistics and XP come only from completed matches (recordMatch).
+ * Game points, achievements and the rating mirror (`progress`) change only through
+ * applyResult / syncRating, which are idempotent per result id.
  */
 import type { CivilizationId } from '../civ/CivilizationManager';
 import type { Color, GameOverReason } from '../core/ChessEngine';
 import type { Difficulty } from '../ai/AIController';
-import { AVATARS, BACKGROUNDS, BOARDS, FRAMES, LEGACY_TITLES, PIECE_SETS, TITLES, backgroundForCiv, boardForCiv, findById, pieceSetsFor } from './catalog';
-import { levelFromXp, matchXp, type Outcome } from './progression';
+import { AVATARS, BACKGROUNDS, BOARDS, FRAMES, LEGACY_TITLES, PIECE_SETS, TITLES, findById, pieceSetsFor } from './catalog';
+import { levelFromXp, type Outcome } from './progression';
+import { applyResult, emptyProgress, normalizeProgress, syncRating, totalPoints, type Mode, type Progress, type RatingMirror, type Report, type ResultEvent } from '../progress/progress';
+import type { CosmeticCategory } from '../core/balance';
+import { CLASSIC_LOOK, validLook, type Look } from './looks';
 
 export interface MatchRecord {
   /** ISO timestamp of completion. */
   at: string;
+  /** Single (vs computer) or VS (same device / ranked online). */
+  mode: 'single' | 'vsLocal' | 'ranked';
   civ: CivilizationId;
   opponentCiv: CivilizationId;
-  difficulty: Difficulty;
+  /** Computer level (Single only). */
+  difficulty?: Difficulty;
   color: Color;
   outcome: Outcome;
-  reason: GameOverReason;
+  reason: GameOverReason | string;
   moves: number;
-  xp: number;
+  /** Game points this match earned. */
+  points: number;
 }
 
 export interface ProfileStats {
@@ -48,11 +56,16 @@ export interface Profile {
   pieceSetId: string;
   boardId: string;
   backgroundId: string;
-  /** Frame, title and XP of the active civilization (a view of `ranks[civ]`; XP is read-only). */
+  /** Frame and title of the active civilization (a view of `ranks[civ]`). */
   frameId: string;
   titleId: string;
+  /** Total game points (read-only mirror of `progress`; the level comes from it). */
   xp: number;
-  /** Per-civilization rank progress – the source of truth for XP. */
+  /** Board, hall and piece set used in matches (independent of the civilization). */
+  look: Look;
+  /** Game points per mode, achievements and the ranked rating mirror. */
+  progress: Progress;
+  /** Per-civilization title and frame choice (`xp` mirrors the shared game points). */
   ranks: Record<CivilizationId, CivRank>;
   /** Civilization the top-level frame/title belong to (detects a civilization switch). */
   rankCiv: CivilizationId;
@@ -62,11 +75,7 @@ export interface Profile {
   onboarded: boolean;
 }
 
-export interface MatchSummary {
-  xp: number;
-  levelBefore: number;
-  levelAfter: number;
-}
+export type MatchSummary = Report;
 
 const KEY = 'chess-civilizations.profile.v1';
 const HISTORY_LIMIT = 50;
@@ -95,6 +104,8 @@ export function defaultProfile(): Profile {
     frameId: FRAMES[0].id,
     titleId: TITLES[0].id,
     xp: 0,
+    look: { ...CLASSIC_LOOK },
+    progress: emptyProgress(),
     ranks: emptyRanks(),
     rankCiv: 'turkish',
     stats: { matches: 0, victories: 0, defeats: 0, draws: 0, checkmates: 0 },
@@ -119,20 +130,30 @@ export function normalize(p: Profile): Profile {
   // Piece set must belong to the chosen civilization.
   const set = findById(PIECE_SETS, out.pieceSetId);
   if (!set || set.civ !== out.civ) out.pieceSetId = pieceSetsFor(out.civ)[0].id;
-  // A removed or other civilization's board falls back to the civilization's own board.
-  out.boardId = boardForCiv(out.civ, out.boardId).boardId;
-  // A civilization's own hall is only available while playing that civilization.
-  if (!findById(BACKGROUNDS, out.backgroundId)) out.backgroundId = BACKGROUNDS[0].id;
-  else out.backgroundId = backgroundForCiv(out.civ, out.backgroundId).backgroundId;
-  // Per-civilization ranks. Older saves had one XP pool: it goes to the civilization played then.
+  if (!findById(BOARDS, out.boardId)) out.boardId = BOARDS[0].id;
+  // the menu's throne hall is one of the shared paintings (the civilization halls are match halls, see `look`)
+  const menuHall = findById(BACKGROUNDS, out.backgroundId);
+  if (!menuHall || menuHall.civ) out.backgroundId = BACKGROUNDS[0].id;
+  // Progress. Saves from before game points carried XP per civilization: it becomes Single game points
+  // at half its value, which keeps every level exactly (levels cost half as many points as they cost XP).
+  const legacyXp = !p.progress ? Object.values((p.ranks ?? {}) as Record<string, Partial<CivRank>>).reduce((s, r) => s + Math.max(0, Math.floor(Number(r?.xp) || 0)), 0) || Math.max(0, Math.floor(Number(p.xp) || 0)) : 0;
+  out.progress = normalizeProgress(p.progress);
+  if (legacyXp) {
+    out.progress.points.single = Math.floor(legacyXp / 2);
+    out.progress.processed = ['legacy-xp'];
+  }
+  // Looks: anything unknown or not (yet) open falls back to classic. Old saves start classic.
+  out.look = validLook(p.look, out.progress);
+  const points = totalPoints(out.progress);
+  // Per-civilization title/frame choices.
   const hadRanks = !!p.ranks && typeof p.ranks === 'object';
   const ranks = emptyRanks();
   for (const c of CIVS) {
     const r = (hadRanks ? (p.ranks as Partial<Record<CivilizationId, Partial<CivRank>>>)[c] : undefined) ?? {};
-    ranks[c] = { xp: Math.max(0, Math.floor(Number(r.xp) || 0)), titleId: r.titleId ?? TITLES[0].id, frameId: r.frameId ?? FRAMES[0].id };
+    ranks[c] = { xp: points, titleId: r.titleId ?? TITLES[0].id, frameId: r.frameId ?? FRAMES[0].id };
   }
   if (!hadRanks) {
-    ranks[out.civ] = { xp: Math.max(0, Math.floor(Number(p.xp) || 0)), titleId: out.titleId, frameId: out.frameId };
+    ranks[out.civ] = { xp: points, titleId: out.titleId, frameId: out.frameId };
     out.rankCiv = out.civ;
   }
   if (!CIVS.includes(out.rankCiv)) out.rankCiv = out.civ;
@@ -160,7 +181,12 @@ export function normalize(p: Profile): Profile {
   out.xp = ranks[out.civ].xp;
   out.titleId = ranks[out.civ].titleId;
   out.frameId = ranks[out.civ].frameId;
-  out.history = Array.isArray(out.history) ? out.history.slice(0, HISTORY_LIMIT) : [];
+  out.history = Array.isArray(out.history)
+    ? out.history.slice(0, HISTORY_LIMIT).map((h) => {
+        const old = h as MatchRecord & { xp?: number };
+        return { ...old, mode: old.mode ?? 'single', points: Math.max(0, Math.floor(Number(old.points ?? 0) || 0)) };
+      })
+    : [];
   return out;
 }
 
@@ -191,10 +217,8 @@ export class ProfileStore {
 
   /** Commits a draft. Returns the normalized, saved profile. */
   save(draft: Profile): Profile {
-    // Stats/XP/history are owned by recordMatch – a draft can't rewrite them.
-    const ranks = structuredClone(draft.ranks ?? this.saved.ranks);
-    for (const c of CIVS) if (ranks[c]) ranks[c].xp = this.saved.ranks[c].xp;
-    const merged = normalize({ ...draft, ranks, stats: this.saved.stats, history: this.saved.history, createdAt: this.saved.createdAt });
+    // Stats, progress and history are owned by the store – a draft can't rewrite them.
+    const merged = normalize({ ...draft, progress: this.saved.progress, stats: this.saved.stats, history: this.saved.history, createdAt: this.saved.createdAt });
     this.saved = merged;
     this.persist();
     return merged;
@@ -212,26 +236,52 @@ export class ProfileStore {
     return this.saved;
   }
 
-  /** Records one completed match and awards XP. */
-  recordMatch(m: Omit<MatchRecord, 'xp' | 'at'>): MatchSummary {
-    // XP goes to the civilization that was played; each civilization ranks up on its own
-    const before = civRank(this.saved, m.civ).xp;
-    const levelBefore = levelFromXp(before);
-    const xp = matchXp(m.outcome, m.difficulty, m.reason === 'checkmate');
-    const s = this.saved.stats;
-    const stats: ProfileStats = {
-      matches: s.matches + 1,
-      victories: s.victories + (m.outcome === 'victory' ? 1 : 0),
-      defeats: s.defeats + (m.outcome === 'defeat' ? 1 : 0),
-      draws: s.draws + (m.outcome === 'draw' ? 1 : 0),
-      checkmates: s.checkmates + (m.outcome === 'victory' && m.reason === 'checkmate' ? 1 : 0),
-    };
-    const record: MatchRecord = { ...m, xp, at: new Date().toISOString() };
-    const ranks = structuredClone(this.saved.ranks);
-    ranks[m.civ] = { ...civRank(this.saved, m.civ), xp: before + xp };
-    this.saved = normalize({ ...this.saved, ranks, stats, history: [record, ...this.saved.history].slice(0, HISTORY_LIMIT) });
+  /**
+   * Applies one finished lesson or match to the progress (game points, achievements, rating mirror).
+   * The same result id twice changes nothing (report.duplicate). A match record goes into the
+   * statistics and history once, together with its result.
+   */
+  applyResult(ev: ResultEvent, record?: Omit<MatchRecord, 'at' | 'points'>): Report {
+    const { progress, report } = applyResult(this.saved.progress, ev);
+    if (report.duplicate) return report;
+    let { stats, history } = this.saved;
+    if (record) {
+      const s = stats;
+      stats = {
+        matches: s.matches + 1,
+        victories: s.victories + (record.outcome === 'victory' ? 1 : 0),
+        defeats: s.defeats + (record.outcome === 'defeat' ? 1 : 0),
+        draws: s.draws + (record.outcome === 'draw' ? 1 : 0),
+        checkmates: s.checkmates + (record.outcome === 'victory' && record.reason === 'checkmate' ? 1 : 0),
+      };
+      const points = report.points.reduce((sum, l) => sum + l.amount, 0);
+      history = [{ ...record, points, at: new Date().toISOString() }, ...history].slice(0, HISTORY_LIMIT);
+    }
+    this.saved = normalize({ ...this.saved, progress, stats, history });
     this.persist();
-    return { xp, levelBefore, levelAfter: levelFromXp(before + xp) };
+    return report;
+  }
+
+  /** The server's rating for this player (connect / after a ranked game). */
+  syncRating(r: RatingMirror): { unlocked: CosmeticCategory[]; awards: Report['awards'] } {
+    const cur = this.saved.progress.rating;
+    if (cur && cur.mmr === r.mmr && cur.peak >= r.peak && cur.games === r.games) return { unlocked: [], awards: [] };
+    const res = syncRating(this.saved.progress, r);
+    this.saved = normalize({ ...this.saved, progress: res.progress });
+    this.persist();
+    return { unlocked: res.unlocked, awards: res.awards };
+  }
+
+  /** Remembers that the unlock notice of these categories was shown. */
+  markUnlocksSeen(cats: CosmeticCategory[]): void {
+    const seen = new Set([...this.saved.progress.unlocksSeen, ...cats]);
+    this.saved = normalize({ ...this.saved, progress: { ...this.saved.progress, unlocksSeen: [...seen] } });
+    this.persist();
+  }
+
+  /** Game points of one mode. */
+  modePoints(mode: Mode): number {
+    return this.saved.progress.points[mode];
   }
 
   onChange(l: Listener): () => void {

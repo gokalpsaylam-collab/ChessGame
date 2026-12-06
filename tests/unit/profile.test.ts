@@ -1,7 +1,9 @@
 import { describe, it, expect } from 'vitest';
 import { ProfileStore, defaultProfile, normalize, winRate, cleanUsername } from '../../src/profile/ProfileStore';
-import { levelFromXp, levelProgress, matchXp, xpForLevel } from '../../src/profile/progression';
+import { levelFromXp, levelProgress, xpForLevel } from '../../src/profile/progression';
 import { avatarsFor, AVATARS, BACKGROUNDS, BOARDS, backgroundsFor, backgroundForCiv, boardsFor, boardForCiv } from '../../src/profile/catalog';
+import { CLASSIC_LOOK } from '../../src/profile/looks';
+import { moveStats, type ResultEvent } from '../../src/progress/progress';
 import { BOARD_ART } from '../../src/profile/boardArt';
 
 class MemoryStorage implements Storage {
@@ -14,36 +16,36 @@ class MemoryStorage implements Storage {
   setItem(k: string, v: string) { this.m.set(k, String(v)); }
 }
 
-const match = (outcome: 'victory' | 'defeat' | 'draw', reason: any = 'checkmate', difficulty: any = 'normal') =>
-  ({ civ: 'turkish', opponentCiv: 'roman', difficulty, color: 'w', outcome, reason, moves: 30 }) as const;
+let n = 0;
+const stats = (playerMoves = 30) => ({ ...moveStats([], 'w', false), playerMoves });
+/** A Single (vs computer) result plus its history record. */
+const match = (outcome: 'victory' | 'defeat' | 'draw', reason: any = 'checkmate', difficulty: any = 'normal'): [ResultEvent, any] => [
+  { kind: 'single', id: `t${++n}`, outcome, color: 'w', reason, difficulty, stats: { ...stats(), mated: outcome === 'victory' && reason === 'checkmate' }, look: { board: null, hall: null, pieces: null } },
+  { mode: 'single', civ: 'turkish', opponentCiv: 'roman', difficulty, color: 'w', outcome, reason, moves: 30 },
+];
 
-describe('progression (independent of ELO)', () => {
-  it('levels follow an increasing XP curve', () => {
+describe('levels (from game points, independent of MMR)', () => {
+  it('levels follow an increasing game-point curve', () => {
     expect(xpForLevel(1)).toBe(0);
-    expect(xpForLevel(2)).toBe(100);
-    expect(xpForLevel(3)).toBe(300);
+    expect(xpForLevel(2)).toBe(50);
+    expect(xpForLevel(3)).toBe(150);
     expect(levelFromXp(0)).toBe(1);
-    expect(levelFromXp(99)).toBe(1);
-    expect(levelFromXp(100)).toBe(2);
-    expect(levelFromXp(299)).toBe(2);
-    expect(levelFromXp(300)).toBe(3);
-    expect(levelProgress(200)).toEqual({ level: 2, into: 100, needed: 200, ratio: 0.5 });
-  });
-
-  it('awards XP by outcome, difficulty and checkmate', () => {
-    expect(matchXp('victory', 'easy', false)).toBe(100);
-    expect(matchXp('victory', 'easy', true)).toBe(125);
-    expect(matchXp('victory', 'hard', true)).toBe(188);
-    expect(matchXp('draw', 'normal', false)).toBe(63);
-    expect(matchXp('defeat', 'easy', false)).toBe(25);
+    expect(levelFromXp(49)).toBe(1);
+    expect(levelFromXp(50)).toBe(2);
+    expect(levelFromXp(149)).toBe(2);
+    expect(levelFromXp(150)).toBe(3);
+    expect(levelProgress(100)).toEqual({ level: 2, into: 50, needed: 100, ratio: 0.5 });
   });
 });
 
 describe('ProfileStore', () => {
-  it('starts with an empty, not-onboarded default profile', () => {
+  it('starts with an empty, not-onboarded default profile on the classic look', () => {
     const s = new ProfileStore(new MemoryStorage());
     expect(s.isOnboarded()).toBe(false);
     expect(s.get().stats.matches).toBe(0);
+    expect(s.get().look).toEqual(CLASSIC_LOOK);
+    expect(s.get().progress.points).toEqual({ tutorial: 0, single: 0, vs: 0 });
+    expect(s.get().progress.rating).toBeNull();
   });
 
   it('saves a draft and reloads it after a restart', () => {
@@ -76,24 +78,79 @@ describe('ProfileStore', () => {
     expect(normalize({ ...p, avatarId: 'egyptian-3' }).avatarId).toBe('egyptian-3');
   });
 
-  it('records real match results, XP and history; a draft cannot overwrite them', () => {
+  it('records real match results, game points and history; a draft cannot overwrite them', () => {
     const s = new ProfileStore(new MemoryStorage());
-    const r1 = s.recordMatch(match('victory', 'checkmate', 'easy'));
-    expect(r1).toEqual({ xp: 125, levelBefore: 1, levelAfter: 2 });
-    s.recordMatch(match('defeat', 'checkmate'));
-    s.recordMatch(match('draw', 'stalemate'));
-    s.recordMatch(match('victory', 'threefold_repetition'));
+    const r1 = s.applyResult(...match('victory', 'checkmate', 'easy'));
+    expect(r1.points).toEqual([{ mode: 'single', amount: 10, source: 'win' }, { mode: 'single', amount: 5, source: 'checkmate' }]);
+    s.applyResult(...match('defeat', 'checkmate'));
+    s.applyResult(...match('draw', 'stalemate'));
+    s.applyResult(...match('victory', 'threefold_repetition'));
     const st = s.get().stats;
     expect(st).toEqual({ matches: 4, victories: 2, defeats: 1, draws: 1, checkmates: 1 });
     expect(winRate(st)).toBe(50);
     expect(s.get().history).toHaveLength(4);
     expect(s.get().history[0].outcome).toBe('victory');
+    expect(s.get().history[0].points).toBe(20);
     const d = s.draft();
     d.xp = 999999;
     d.stats.victories = 500;
+    d.progress.points.single = 99999;
     s.save(d);
     expect(s.get().stats.victories).toBe(2);
-    expect(s.get().xp).toBe(125 + 31 + 63 + 125);
+    expect(s.get().xp).toBe(15 + 2 + 8 + 20);
+    expect(s.get().progress.points.single).toBe(45);
+  });
+
+  it('the same result applied twice (refresh, double click, repeated message) counts once', () => {
+    const s = new ProfileStore(new MemoryStorage());
+    const m = match('victory');
+    s.applyResult(...m);
+    const again = s.applyResult(...m);
+    expect(again.duplicate).toBe(true);
+    expect(s.get().stats.matches).toBe(1);
+    expect(s.get().progress.points.single).toBe(25);
+  });
+
+  it('progress, looks and the rating survive a reload (re-login)', () => {
+    const storage = new MemoryStorage();
+    const s = new ProfileStore(storage);
+    s.syncRating({ mmr: 1210, peak: 1210, games: 12 });
+    const d = s.draft();
+    d.look = { board: 'japanese-navy', hall: 'sakura-garden', pieces: 'japanese' };
+    s.save(d);
+    s.applyResult(...match('victory'));
+    const back = new ProfileStore(storage).get();
+    expect(back.look).toEqual({ board: 'japanese-navy', hall: 'sakura-garden', pieces: 'japanese' });
+    expect(back.progress.rating).toEqual({ mmr: 1210, peak: 1210, games: 12 });
+    expect(back.progress.points.single).toBe(25);
+  });
+
+  it('a locked look cannot be saved; an MMR loss keeps what the peak opened', () => {
+    const s = new ProfileStore(new MemoryStorage());
+    const d = s.draft();
+    d.look = { board: 'roman-silver', hall: 'colosseum', pieces: 'roman' };
+    s.save(d);
+    expect(s.get().look).toEqual(CLASSIC_LOOK);
+    s.syncRating({ mmr: 1065, peak: 1065, games: 4 });
+    const d2 = s.draft();
+    d2.look = { board: 'roman-silver', hall: 'colosseum', pieces: 'roman' };
+    s.save(d2);
+    expect(s.get().look).toEqual({ board: 'roman-silver', hall: 'classic', pieces: 'classic' });
+    s.syncRating({ mmr: 990, peak: 1065, games: 6 });
+    expect(s.get().look.board).toBe('roman-silver');
+  });
+
+  it('older saves: XP becomes Single game points at half (same level), looks start classic', () => {
+    const old = { ...defaultProfile(), civ: 'roman' as const, boardId: 'roman-silver', backgroundId: 'colosseum', onboarded: true, username: 'Old' } as any;
+    delete old.progress;
+    delete old.look;
+    old.ranks = { roman: { xp: 600, titleId: 'tactician', frameId: 'silver' }, turkish: { xp: 100, titleId: 'recruit', frameId: 'iron' } };
+    const p = normalize(old);
+    expect(p.progress.points.single).toBe(350);
+    expect(levelFromXp(p.xp)).toBe(levelFromXp(350));
+    expect(p.look).toEqual(CLASSIC_LOOK);
+    expect(p.backgroundId).toBe('celestial-hall'); // the menu hall is a shared painting
+    expect(p.titleId).toBe('recruit'); // level 3 (350 pts) – tactician needs level 6
   });
 
   it('locks frames and titles above the player level', () => {
@@ -104,44 +161,26 @@ describe('ProfileStore', () => {
 
   it('maps titles from older saves onto the current ranks', () => {
     const old = (titleId: string) => {
-      const { ranks: _r, ...rest } = { ...defaultProfile(), titleId, xp: 100000 };
+      const { ranks: _r, progress: _p, ...rest } = { ...defaultProfile(), titleId, xp: 100000 };
       return normalize(rest as never);
     };
     expect(old('squire').titleId).toBe('novice');
     expect(old('emperor').titleId).toBe('sovereign');
   });
 
-  it('older saves keep their XP on the civilization they were playing', () => {
-    const { ranks: _r, ...rest } = { ...defaultProfile(), civ: 'roman' as const, xp: 1000 };
-    const p = normalize(rest as never);
-    expect(p.ranks.roman.xp).toBe(1000);
-    expect(p.ranks.japanese.xp).toBe(0);
-  });
-
-  it('each civilization ranks up on its own', () => {
+  it('every civilization shares the same level (game points are per player, not per civilization)', () => {
     const s = new ProfileStore(new MemoryStorage());
-    const d0 = s.draft();
-    d0.civ = 'roman';
-    s.save(d0);
-    for (let i = 0; i < 6; i++) s.recordMatch({ ...match('victory', 'checkmate', 'hard'), civ: 'roman' });
-    expect(s.get().xp).toBeGreaterThan(1000);
+    for (let i = 0; i < 6; i++) s.applyResult(...match('victory', 'checkmate', 'hard'));
+    expect(s.get().xp).toBe(240);
     const d = s.draft();
     d.titleId = 'novice';
     s.save(d);
     expect(s.get().titleId).toBe('novice');
-    // switching to Japan starts from zero, with Japan's own title and frame
     const j = s.draft();
     j.civ = 'japanese';
     s.save(j);
-    expect(s.get().xp).toBe(0);
-    expect(s.get().titleId).toBe('recruit');
-    expect(s.get().ranks.roman.titleId).toBe('novice');
-    // and back to Rome: its progress and choices are still there
-    const r = s.draft();
-    r.civ = 'roman';
-    s.save(r);
-    expect(s.get().titleId).toBe('novice');
-    expect(s.get().xp).toBeGreaterThan(1000);
+    expect(s.get().xp).toBe(240);
+    expect(s.get().ranks.turkish.titleId).toBe('novice');
   });
 
   it('reset wipes everything', () => {
@@ -151,7 +190,7 @@ describe('ProfileStore', () => {
     d.username = 'X';
     d.onboarded = true;
     s.save(d);
-    s.recordMatch(match('victory'));
+    s.applyResult(...match('victory'));
     s.reset();
     expect(new ProfileStore(storage).isOnboarded()).toBe(false);
     expect(new ProfileStore(storage).get().stats.matches).toBe(0);
@@ -197,11 +236,10 @@ describe('civilization halls', () => {
       expect(ids.every((b) => !b.civ || b.civ === c)).toBe(true);
     }
   });
-  it("normalize never keeps another civilization's hall", () => {
+  it('the menu hall is always a shared painting (civilization halls are match halls in the collection)', () => {
     const p = { ...defaultProfile(), civ: 'roman' as const, backgroundId: 'colosseum' };
-    expect(normalize(p).backgroundId).toBe('colosseum');
-    expect(normalize({ ...p, civ: 'egyptian' }).backgroundId).toBe('nile-moon');
-    expect(normalize({ ...p, backgroundId: 'storm-of-kings', civ: 'japanese' }).backgroundId).toBe('storm-of-kings');
+    expect(normalize(p).backgroundId).toBe('celestial-hall');
+    expect(normalize({ ...p, backgroundId: 'storm-of-kings' }).backgroundId).toBe('storm-of-kings');
   });
   it('switching civilization keeps a shared hall and swaps an own hall', () => {
     expect(backgroundForCiv('turkish', 'celestial-hall')).toEqual({ backgroundId: 'celestial-hall', changed: false });
@@ -222,13 +260,9 @@ describe('civilization boards', () => {
   it('a civilization is offered only its own boards and the shared one', () => {
     for (const c of civs) expect(boardsFor(c).every((b) => !b.civ || b.civ === c)).toBe(true);
   });
-  it("normalize and civ changes never keep another civilization's board", () => {
-    const p = { ...defaultProfile(), civ: 'roman' as const, boardId: 'roman-silver' };
-    expect(normalize(p).boardId).toBe('roman-silver');
-    expect(normalize({ ...p, civ: 'japanese' }).boardId).toBe('japanese-navy');
-    // a board that no longer exists (the earlier civilization boards) moves to the civilization's own board
-    expect(normalize({ ...p, boardId: 'roman-mosaic' }).boardId).toBe('roman-silver');
+  it('civ helpers still map boards per civilization', () => {
     expect(boardForCiv('egyptian', 'marble-walnut')).toEqual({ boardId: 'marble-walnut', changed: false });
     expect(boardForCiv('egyptian', 'turkish-velvet')).toEqual({ boardId: 'egyptian-teal', changed: true });
+    expect(normalize({ ...defaultProfile(), boardId: 'roman-mosaic' }).boardId).toBe('marble-walnut');
   });
 });

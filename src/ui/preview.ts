@@ -7,9 +7,10 @@
 import type { Color } from '../core/ChessEngine';
 import { ChessEngine } from '../core/ChessEngine';
 import { BoardController } from '../board/BoardController';
-import { civilizations, type CivilizationId } from '../civ/CivilizationManager';
+import { civilizations } from '../civ/CivilizationManager';
 import { BOARDS, BACKGROUNDS, TITLES, findById } from '../profile/catalog';
 import { boardLook } from '../profile/boardLook';
+import type { PieceStyle } from '../board/pieceArt';
 import { levelProgress } from '../profile/progression';
 import { cleanUsername, type Profile } from '../profile/ProfileStore';
 import { t } from '../i18n/i18n';
@@ -29,8 +30,9 @@ function showcasePieces() {
 }
 
 export interface MatchLook {
-  white: CivilizationId;
-  black: CivilizationId;
+  /** Piece set of each colour: 'classic' or a civilization's characters. */
+  white: PieceStyle;
+  black: PieceStyle;
   boardId: string;
   /** Background id; omit for no hall behind the board. */
   backgroundId?: string;
@@ -54,13 +56,13 @@ export class MatchPreview {
     this.look = look;
     this.board.pieces.setCivResolver((c: Color) => (c === 'w' ? look.white : look.black));
     if (!prev || prev.white !== look.white || prev.black !== look.black) this.board.pieces.render(showcasePieces());
-    const board = findById(BOARDS, look.boardId) ?? BOARDS[0];
-    this.board.setLook(boardLook(board.id));
+    this.board.setLook(boardLook(look.boardId));
+    const boardName = look.boardId === 'classic' ? t('look.classic.board') : (findById(BOARDS, look.boardId) ?? BOARDS[0]).name;
     const bg = look.backgroundId ? findById(BACKGROUNDS, look.backgroundId) : undefined;
     this.el.classList.toggle('has-hall', !!bg);
     this.el.style.backgroundImage = bg ? `url("${new URL(bg.preview, document.baseURI).href}")` : '';
-    const name = (c: CivilizationId) => t(civilizations.get(c).nameKey);
-    this.el.setAttribute('aria-label', t('preview.matchLabel', { w: name(look.white), b: name(look.black), board: board.name, hall: bg?.name ?? '' }));
+    const name = (c: PieceStyle) => (c === 'classic' ? t('look.classic.pieces') : t(civilizations.get(c).nameKey));
+    this.el.setAttribute('aria-label', t('preview.matchLabel', { w: name(look.white), b: name(look.black), board: boardName, hall: bg?.name ?? t('look.classic.hall') }));
   }
 }
 

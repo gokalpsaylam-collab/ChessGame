@@ -383,6 +383,108 @@ describe('matchmaking', () => {
   });
 });
 
+describe('ranked rating (MMR)', () => {
+  /** Pairs two players in the ranked queue and starts the match; returns who is white. */
+  async function rankedMatch(a: Client, b: Client, not?: string) {
+    await a.send({ type: 'queue.join', tc: '5+3' });
+    await b.send({ type: 'queue.join', tc: '5+3' });
+    const pa = await a.waitFor((x) => x.type === 'state' && x.match.kind === 'queue' && x.match.status === 'pending' && x.match.id !== not);
+    const id = pa.match.id;
+    expect(pa.match.rated).toBe(true);
+    await a.send({ type: 'match.ready', matchId: id, version: pa.match.version });
+    const st = await b.send({ type: 'match.ready', matchId: id, version: pa.match.version + 1 });
+    expect(st.match.status).toBe('active');
+    const white = st.match.you === 'w' ? b : a;
+    const black = white === a ? b : a;
+    return { id, white, black, version: st.match.version };
+  }
+
+  it('new players start at 1000; a decisive ranked game moves both ratings once, in opposite directions', async () => {
+    const a = await client('A');
+    const b = await client('B');
+    expect((await a.send({ type: 'session.sync' })).rating).toEqual({ mmr: 1000, peak: 1000, games: 0 });
+    const { id, white, black, version } = await rankedMatch(a, b);
+    let v = version;
+    for (const [c, uci] of [[white, 'f2f3'], [black, 'e7e5'], [white, 'g2g4'], [black, 'd8h4']] as [Client, string][]) {
+      const r = await play(c, id, uci, v);
+      expect(r.ok, r.error).toBe(true);
+      v = r.match.version;
+    }
+    const fw = await white.state(id, (m) => m.status === 'finished');
+    const fb = await black.state(id, (m) => m.status === 'finished');
+    expect(fb.result).toBe('0-1');
+    // equal ratings, provisional K = 40: +20 / −20
+    expect(fb.rating).toEqual({ w: { before: 1000, after: 980 }, b: { before: 1000, after: 1020 } });
+    expect(fb.myRating).toEqual({ mmr: 1020, peak: 1020, games: 1 });
+    expect(fw.myRating).toEqual({ mmr: 980, peak: 1000, games: 1 });
+    // the same final state asked again (refresh / reconnect) changes nothing
+    await white.send({ type: 'match.sync', matchId: id });
+    expect((await black.send({ type: 'session.sync' })).rating).toEqual({ mmr: 1020, peak: 1020, games: 1 });
+    const rows = await db.query('SELECT mmr, peak_mmr, rated_games FROM players ORDER BY mmr');
+    expect(rows.rows).toEqual([{ mmr: 980, peak_mmr: 1000, rated_games: 1 }, { mmr: 1020, peak_mmr: 1020, rated_games: 1 }]);
+  });
+
+  it('a resignation is rated; a loss after a win keeps the peak', async () => {
+    const a = await client('A');
+    const b = await client('B');
+    let m = await rankedMatch(a, b);
+    let r = await play(m.white, m.id, 'e2e4', m.version);
+    r = await play(m.black, m.id, 'e7e5', r.match.version);
+    // white resigns → black +20
+    await m.white.send({ type: 'match.resign', matchId: m.id, version: r.match.version });
+    const loser = m.white;
+    const winner = m.black;
+    await winner.state(m.id, (x) => x.status === 'finished');
+    expect((await winner.send({ type: 'session.sync' })).rating.mmr).toBe(1020);
+    // second game: the former winner now loses (resigns after both moved)
+    m = await rankedMatch(winner, loser, m.id);
+    r = await play(m.white, m.id, 'd2d4', m.version);
+    r = await play(m.black, m.id, 'd7d5', r.match.version);
+    await winner.send({ type: 'match.resign', matchId: m.id, version: r.match.version });
+    await winner.state(m.id, (x) => x.status === 'finished');
+    const after = (await winner.send({ type: 'session.sync' })).rating;
+    expect(after.mmr).toBeLessThan(1020);
+    expect(after.peak).toBe(1020); // cosmetics follow the peak, so they stay open
+    expect(after.games).toBe(2);
+  });
+
+  it('a game resigned before both sides moved is aborted: no rating change', async () => {
+    const a = await client('A');
+    const b = await client('B');
+    const m = await rankedMatch(a, b);
+    await m.black.send({ type: 'match.resign', matchId: m.id, version: m.version });
+    const f = await m.white.state(m.id, (x) => x.status === 'finished');
+    expect(f.rating).toEqual({ aborted: true });
+    expect((await a.send({ type: 'session.sync' })).rating).toEqual({ mmr: 1000, peak: 1000, games: 0 });
+  });
+
+  it('friend (invite) games are not rated', async () => {
+    const a = await client('A');
+    const b = await client('B');
+    const { id, a: start } = await startInviteMatch(a, b);
+    expect(start.rated).toBe(false);
+    let v = start.version;
+    for (const [c, uci] of [[a, 'f2f3'], [b, 'e7e5'], [a, 'g2g4'], [b, 'd8h4']] as [Client, string][]) v = (await play(c, id, uci, v)).match.version;
+    const f = await a.state(id, (m) => m.status === 'finished');
+    expect(f.rating).toBeNull();
+    expect((await a.send({ type: 'session.sync' })).rating.games).toBe(0);
+  });
+
+  it('a ranked game lost on time is rated', async () => {
+    const a = await client('A');
+    const b = await client('B');
+    const m = await rankedMatch(a, b);
+    let r = await play(m.white, m.id, 'e2e4', m.version);
+    r = await play(m.black, m.id, 'e7e5', r.match.version);
+    clock.advance(301_000 + 3000); // white's clock runs out
+    const late = await play(m.white, m.id, 'g1f3', r.match.version);
+    expect(late.error).toBe('time_expired');
+    const f = await m.black.state(m.id, (x) => x.status === 'finished');
+    expect(f.reason).toBe('timeout');
+    expect(f.rating.b.after).toBe(1020);
+  });
+});
+
 describe('disconnects and restarts', () => {
   it('a reconnecting player gets the same colour, position, history and a clock that kept running', async () => {
     const a = await client('A');

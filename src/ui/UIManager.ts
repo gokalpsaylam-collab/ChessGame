@@ -27,25 +27,37 @@ import { h, esc, btn, iconBtn, sceneVar, bannerImg, heading, isDesktopShell, ide
 import { ProfileView, type ProfileTab } from './ProfileView';
 import { SetupView } from './SetupView';
 import { installUiArt, appBar, windowHead, sectionHead, footBar, plate, toolButton } from './window';
-import { profiles, cleanUsername, civRank, type MatchSummary } from '../profile/ProfileStore';
+import { profiles, cleanUsername, civRank } from '../profile/ProfileStore';
 import { rankInsignia } from './ranks';
 import { AVATARS, TITLES, findById } from '../profile/catalog';
 import { boardLook } from '../profile/boardLook';
 import { levelProgress } from '../profile/progression';
-import { pieceAsset, pieceBust, preloadPieceSets, ROLE } from '../board/pieceArt';
+import { pieceAsset, pieceBust, preloadPieceSets, ROLE, type PieceStyle } from '../board/pieceArt';
+import { hallBackdrop, lookCivs, pieceStyle } from '../profile/looks';
+import { LESSONS, lessonById, type Lesson } from '../progress/lessons';
+import { moveStats, nextUnlock, type Report, type ResultEvent } from '../progress/progress';
+import { rankedEvent } from '../progress/matchEvents';
+import { GAME_POINTS, tierFor as tierMmr, type CosmeticCategory } from '../core/balance';
 
 type ScreenId = 'menu' | 'setup' | 'game' | 'settings' | 'profile' | 'onboarding' | 'lobby';
-/** The four ways to play. `local` is the classic match against the computer. */
-export type PlayMode = 'online' | 'friend' | 'training' | 'local';
+/**
+ * The ways to play: Tutorial (lessons), Single (against the computer), VS (same device, ranked
+ * online or a friend online) and Position (free play from a FEN/PGN, no rewards).
+ */
+export type PlayMode = 'lesson' | 'local' | 'vs' | 'training';
 const PLAY_MODES: { id: PlayMode; icon: IconName }[] = [
-  { id: 'online', icon: 'globe' },
-  { id: 'friend', icon: 'link' },
-  { id: 'training', icon: 'target' },
+  { id: 'lesson', icon: 'bulb' },
   { id: 'local', icon: 'cpu' },
+  { id: 'vs', icon: 'swords' },
+  { id: 'training', icon: 'target' },
 ];
+/** Same-device clock choices (minutes + increment seconds); null = no clock. */
+const HOTSEAT_CLOCKS: ({ minutes: number; increment: number } | null)[] = [null, { minutes: 5, increment: 0 }, { minutes: 10, increment: 5 }];
 const MODE_KEY = 'cc.playMode';
 /** Set once this browser has a guest session on the game server (so a refresh can reconnect). */
 const ONLINE_KEY = 'cc.online';
+
+const newId = (): string => (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : `${Date.now().toString(36)}${Math.random().toString(36).slice(2)}`);
 
 const PIECE_VALUE: Record<PieceType, number> = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
 const CAPTURE_ORDER: PieceType[] = ['q', 'r', 'b', 'n', 'p'];
@@ -80,7 +92,18 @@ export class UIManager {
   /** Mode chosen on the main menu (PLAY starts it). */
   private playMode: PlayMode = 'local';
   /** What the match screen is running right now. */
-  private matchMode: 'local' | 'training' | 'online' = 'local';
+  private matchMode: 'local' | 'training' | 'online' | 'lesson' | 'hotseat' = 'local';
+  /** Same-device game: clock choice (index into HOTSEAT_CLOCKS). */
+  private hotseatClock = 0;
+  /** The lesson on the board, its mistakes and the id of this attempt (one reward per attempt id). */
+  private lesson: Lesson | null = null;
+  private lessonMistakes = 0;
+  private lessonRun = '';
+  /** Unique id of the local game on the board (Single / same device): its result is applied once. */
+  private resultId = '';
+  /** What the last finished lesson or match earned (shown in its result window). */
+  private lastReport: Report | null = null;
+  private lastReportFor = '';
   private onlineMatch: OnlineMatch | null = null;
   private lobbyKind: LobbyKind = 'friend';
   private joinCode: string | undefined;
@@ -106,7 +129,7 @@ export class UIManager {
       onIllegal: (from, to) => this.onRefused(from, to),
       onMoveRequest: (from, to) => void this.requestMove(from, to),
     });
-    this.board.pieces.setCivResolver((color) => this.civFor(color));
+    this.board.pieces.setCivResolver(() => this.pieceStyle());
     this.applyProfile();
     profiles.onChange(() => this.applyProfile());
     this.local.on((e) => this.game === this.local && this.onGameEvent(e));
@@ -129,7 +152,12 @@ export class UIManager {
     // a live online match follows the player around the app (refresh, reconnect)
     online.on((e) => {
       if (e.type === 'welcome' && e.match?.status === 'active' && this.screen !== 'lobby' && this.onlineMatch?.id !== e.match.id) this.offerResume(e.match);
+      // ranked rewards come only from the server's final record, once per match id
+      if ((e.type === 'state' || e.type === 'welcome') && e.match) this.applyRanked(e.match);
+      if (e.type === 'welcome' && e.rating) this.syncRating(e.rating);
     });
+    // cosmetics opened earlier (e.g. on another visit) whose notice was not shown yet
+    queueMicrotask(() => this.unlockNotice([]));
   }
 
   private onGameEvent(e: GameEvent): void {
@@ -138,6 +166,7 @@ export class UIManager {
       else if (e.type === 'turn') this.refreshGameInfo();
       else if (e.type === 'over') this.onGameOver(e.result);
       else if (e.type === 'reset') {
+        this.resultId = newId();
         this.onReset();
         audio.play('gameStart');
       }
@@ -199,7 +228,8 @@ export class UIManager {
 
   /** PLAY on the main menu: start the chosen mode. */
   private startMode(m: PlayMode): void {
-    if (m === 'online' || m === 'friend') return this.openLobby(m === 'online' ? 'queue' : 'friend');
+    if (m === 'lesson') return this.lessonPicker();
+    if (m === 'vs') return this.vsChooser();
     this.matchMode = m;
     // the engine loads in its Web Worker as soon as the computer-opponent setup opens
     this.local.preloadAI();
@@ -251,8 +281,7 @@ export class UIManager {
     const civIds = civilizations.all().map((c) => c.id);
     const oppCiv = (civIds.includes(opp?.civ as CivilizationId) ? opp!.civ : 'roman') as CivilizationId;
     this.setup = { ...this.setup, playerCiv: profiles.get().civ, aiCiv: oppCiv, playerColor: match.playerColor };
-    preloadPieceSets([this.setup.playerCiv, this.setup.aiCiv]);
-    this.lastSummary = null;
+    this.lesson = null;
     this.flipped = false;
     this.board.setOrientation(match.playerColor);
     this.show('game');
@@ -293,7 +322,8 @@ export class UIManager {
       this.setup.playerCiv = p.civ;
       if (this.setup.aiCiv === p.civ) this.setup.aiCiv = civilizations.all().find((c) => c.id !== p.civ)!.id;
     }
-    this.board.setLook(boardLook(p.boardId));
+    this.board.setLook(boardLook(p.look.board));
+    preloadPieceSets([pieceStyle(p.look)]);
   }
 
   private openProfile(tab: ProfileTab = 'profile'): void {
@@ -307,6 +337,227 @@ export class UIManager {
     document.body.append(el);
     setTimeout(() => el.classList.add('out'), 1800);
     setTimeout(() => el.remove(), 2300);
+  }
+
+  /** The piece set both sides are drawn with: the profile's choice ('classic' or a civilization). */
+  private pieceStyle(): PieceStyle {
+    return pieceStyle(profiles.get().look);
+  }
+
+  // ───────────────────────── modes: lessons and VS ─────────────────────────
+
+  /** Tutorial: the lessons, with their first-completion reward and whether each is done. */
+  private lessonPicker(): void {
+    const lang = getLanguage() === 'tr' ? 'tr' : 'en';
+    const done = profiles.get().progress.lessons;
+    const content = h(
+      'div',
+      'mode-pick lesson-pick',
+      `${heading(t('lesson.pickTitle'))}<p class="mp-lead">${esc(t('lesson.pickLead'))}</p>
+       <ol class="mode-list">${LESSONS.map(
+         (l, i) => `<li><button class="mode-opt" data-lesson="${l.id}">
+            <span class="mode-no">${i + 1}</span>
+            <span class="mode-text"><b>${esc(l.title[lang])}</b><small>${esc(l.task[lang])}</small></span>
+            <span class="mode-state ${done[l.id] ? 'done' : ''}">${done[l.id] ? `${icon('check')}<span>${esc(t('lesson.done'))}</span>` : `<span>${esc(t('reward.gameShort', { n: GAME_POINTS.tutorial.lessonFirst }))}</span>`}</span>
+          </button></li>`,
+       ).join('')}</ol>
+       <div class="modal-buttons">${plate(t('common.back'), { act: 'close', icon: 'back' })}</div>`,
+    );
+    content.addEventListener('click', (e) => {
+      const b = (e.target as HTMLElement).closest<HTMLElement>('[data-lesson]');
+      if (b) {
+        this.closeModal();
+        return void this.startLesson(b.dataset.lesson!);
+      }
+      if ((e.target as HTMLElement).closest('[data-act="close"]')) this.closeModal();
+    });
+    this.openModal(content, () => this.closeModal());
+  }
+
+  /** VS: two people on this device, a ranked online game, or an unrated game with a friend. */
+  private vsChooser(): void {
+    const opts: { id: string; ic: IconName }[] = [
+      { id: 'hotseat', ic: 'swords' },
+      { id: 'ranked', ic: 'globe' },
+      { id: 'friend', ic: 'link' },
+    ];
+    const r = profiles.get().progress.rating;
+    const content = h(
+      'div',
+      'mode-pick vs-pick',
+      `${heading(t('vs.pickTitle'))}
+       <ul class="mode-list">${opts
+         .map(
+           (o) => `<li><button class="mode-opt" data-vs="${o.id}">${icon(o.ic)}
+            <span class="mode-text"><b>${esc(t(`vs.${o.id}`))}</b><small>${esc(t(`vs.${o.id}.desc`))}</small></span>
+            ${o.id === 'ranked' ? `<span class="mode-state">${esc(r ? t('stats.mmrValue', { n: r.mmr }) : t('stats.mmrNone'))}</span>` : ''}</button></li>`,
+         )
+         .join('')}</ul>
+       <div class="modal-buttons">${plate(t('common.back'), { act: 'close', icon: 'back' })}</div>`,
+    );
+    content.addEventListener('click', (e) => {
+      const v = (e.target as HTMLElement).closest<HTMLElement>('[data-vs]')?.dataset.vs;
+      if (v) {
+        this.closeModal();
+        if (v === 'ranked') return this.openLobby('queue');
+        if (v === 'friend') return this.openLobby('friend');
+        this.matchMode = 'hotseat';
+        return this.show('setup');
+      }
+      if ((e.target as HTMLElement).closest('[data-act="close"]')) this.closeModal();
+    });
+    this.openModal(content, () => this.closeModal());
+  }
+
+  /** Opens a lesson: its position on the board, the task in the status, the learner's side only. */
+  private async startLesson(id: string): Promise<void> {
+    const l = lessonById(id);
+    if (!l) return;
+    this.lesson = l;
+    this.lessonMistakes = 0;
+    this.lessonRun = `lesson:${l.id}:${newId()}`;
+    this.matchMode = 'lesson';
+    this.setup = { ...this.setup, playerColor: l.side };
+    this.game = this.local;
+    this.local.onRejected = () => this.onLessonMiss();
+    this.board.setOrientation(l.side);
+    this.show('game');
+    await this.local.start({ ...this.setup, playerColor: l.side, startFen: l.fen, opponent: 'none', accept: (uci) => l.answers.includes(uci) });
+  }
+
+  /** A legal move that is not the lesson's answer: refused, counted, and the hint shown. */
+  private onLessonMiss(): void {
+    const l = this.lesson;
+    if (!l) return;
+    this.lessonMistakes++;
+    audio.play('illegal');
+    const lang = getLanguage() === 'tr' ? 'tr' : 'en';
+    this.setCaption('refused', `<b>${esc(t('lesson.notYet'))}</b> ${esc(l.hint[lang])}`);
+    clearTimeout(this.captionTimer);
+    this.captionTimer = window.setTimeout(() => this.clearCaption(), 4200);
+  }
+
+  /** The lesson's answer was played: apply the result (once per attempt) and show the completion window. */
+  private completeLesson(): void {
+    const l = this.lesson;
+    if (!l || this.matchMode !== 'lesson') return;
+    const report = profiles.applyResult({ kind: 'lesson', id: this.lessonRun, lessonId: l.id, mistakes: this.lessonMistakes });
+    this.lastReport = report;
+    this.lastReportFor = this.lessonRun;
+    audio.play('victory');
+    setTimeout(() => this.lessonDialog(l, report), settings.get().animations ? 600 : 100);
+  }
+
+  private lessonDialog(l: Lesson, report: Report): void {
+    if (this.screen !== 'game' || this.lesson !== l) return;
+    const lang = getLanguage() === 'tr' ? 'tr' : 'en';
+    const i = LESSONS.indexOf(l);
+    const next = LESSONS[i + 1];
+    const content = h(
+      'div',
+      'result result-victory lesson-result',
+      `<div class="result-rays" aria-hidden="true"></div>
+       <p class="result-kicker">${esc(t('lesson.kicker', { n: i + 1 }))}</p>
+       <h2>${esc(t('lesson.complete'))}</h2>
+       <div class="result-divider" aria-hidden="true"></div>
+       <p class="result-reason">${esc(l.title[lang])}${this.lessonMistakes ? ` · ${esc(t('lesson.mistakes', { n: this.lessonMistakes }))}` : ` · ${esc(t('lesson.flawless'))}`}</p>
+       ${this.rewardHtml(report, 'tutorial')}
+       <div class="modal-buttons">
+         ${next ? plate(t('lesson.next'), { act: 'next', icon: 'next', gold: true }) : ''}
+         ${plate(t('lesson.replay'), { act: 'replay', icon: 'restart', gold: !next })}
+         ${plate(t('lesson.all'), { act: 'lessons', icon: 'history' })}
+         ${plate(t('result.mainMenu'), { act: 'menu', icon: 'home' })}
+       </div>`,
+    );
+    content.addEventListener('click', (e) => {
+      const act = (e.target as HTMLElement).closest<HTMLElement>('[data-act]')?.dataset.act;
+      if (!act) return;
+      this.closeModal();
+      if (act === 'next' && next) void this.startLesson(next.id);
+      if (act === 'replay') void this.startLesson(l.id);
+      if (act === 'lessons') {
+        this.show('menu');
+        this.lessonPicker();
+      }
+      if (act === 'menu') this.show('menu');
+    });
+    this.openModal(content, undefined, 'cinematic');
+    this.unlockNotice(report.unlocked);
+  }
+
+  /**
+   * What a lesson or match earned, every line naming its point type: game points (and the mode),
+   * achievement points (and the achievement), achievements that moved closer, level, MMR.
+   */
+  private rewardHtml(r: Report | null, mode: 'tutorial' | 'single' | 'vs', note?: string): string {
+    if (!r) return note ? `<p class="reward-note">${esc(note)}</p>` : '';
+    const lang = getLanguage() === 'tr' ? 'tr' : 'en';
+    const lines: string[] = [];
+    if (r.duplicate) lines.push(`<li class="rw-none">${esc(t('reward.already'))}</li>`);
+    for (const p of r.points) {
+      if (p.source === 'short') lines.push(`<li class="rw-none">${esc(t('reward.short'))}</li>`);
+      else lines.push(`<li class="rw-game"><span>${esc(t(`reward.src.${p.source}`, { mode: t(`pmode.${p.mode}`) }))}</span><b>${esc(t('reward.game', { n: p.amount }))}</b></li>`);
+    }
+    if (!r.duplicate && !r.points.length && mode === 'tutorial') lines.push(`<li class="rw-none">${esc(t('reward.lessonRepeat'))}</li>`);
+    for (const a of r.awards) {
+      const tierTag = a.achievement.tiers.length > 1 ? ` ${['I', 'II', 'III', 'IV'][a.tier] ?? a.tier + 1}` : '';
+      lines.push(`<li class="rw-ach"><span>${esc(t('reward.achName', { name: a.achievement.name[lang] + tierTag }))}</span><b>${esc(t('reward.ach', { n: a.points }))}</b></li>`);
+    }
+    for (const a of r.advanced.slice(0, 3)) lines.push(`<li class="rw-adv"><span>${esc(a.achievement.name[lang])}</span><b>${esc(`${Math.min(a.value, a.target)} / ${a.target}`)}</b></li>`);
+    if (r.rating?.after) {
+      const before = r.rating.before?.mmr;
+      const d = before === undefined ? 0 : r.rating.after.mmr - before;
+      lines.push(`<li class="rw-mmr"><span>${esc(t('reward.mmr'))}</span><b>${esc(`${r.rating.after.mmr}${before === undefined ? '' : ` (${d >= 0 ? '+' : ''}${d})`}`)}</b></li>`);
+    }
+    if (r.levelAfter > r.levelBefore) lines.push(`<li class="rw-level"><b>${esc(t('result.levelUp', { n: r.levelAfter }))}</b></li>`);
+    return `<ul class="reward-list" aria-label="${esc(t('reward.title'))}">${lines.join('')}</ul>${note ? `<p class="reward-note">${esc(note)}</p>` : ''}`;
+  }
+
+  /** Shows the "unlocked" window for categories opened by MMR whose notice was not shown yet. */
+  private unlockNotice(fresh: CosmeticCategory[]): void {
+    const p = profiles.get().progress;
+    const peak = p.rating?.peak ?? 0;
+    const open = (['board', 'hall', 'pieces'] as CosmeticCategory[]).filter((c) => !p.unlocksSeen.includes(c) && (fresh.includes(c) || peak >= tierMmr(c)));
+    if (!open.length || !profiles.isOnboarded()) return;
+    profiles.markUnlocksSeen(open);
+    const show = () => {
+      const next = nextUnlock(profiles.get().progress);
+      const content = h(
+        'div',
+        'unlock-notice',
+        `${heading(t('unlock.title'))}
+         <ul class="unlock-list">${open.map((c) => `<li>${icon('sparkle')}<span><b>${esc(t(`unlock.${c}`))}</b><small>${esc(t('unlock.at', { n: tierMmr(c) }))}</small></span></li>`).join('')}</ul>
+         <p>${esc(next ? t('unlock.next', { what: t(`unlock.${next.category}`), n: next.mmr }) : t('unlock.all'))}</p>
+         <div class="modal-buttons">${plate(t('unlock.open'), { act: 'collection', icon: 'eye', gold: true })}${plate(t('common.close'), { act: 'close', icon: 'close' })}</div>`,
+      );
+      content.addEventListener('click', (e) => {
+        const act = (e.target as HTMLElement).closest<HTMLElement>('[data-act]')?.dataset.act;
+        if (!act) return;
+        this.closeModal();
+        if (act === 'collection') this.openProfile('appearance');
+      });
+      this.openModal(content, () => this.closeModal());
+    };
+    // never on top of another window: after the current one closes
+    if (this.modal) this.toast(t('unlock.toast', { what: open.map((c) => t(`unlock.${c}`)).join(', ') }));
+    else show();
+  }
+
+  /** A ranked match the server finished: its rewards, built from the server's record (idempotent). */
+  private applyRanked(v: MatchView): void {
+    if (v.myRating) this.syncRating(v.myRating);
+    const ev = rankedEvent(v, lookCivs(profiles.get().look));
+    if (!ev) return;
+    const report = profiles.applyResult(ev, { mode: 'ranked', civ: profiles.get().civ, opponentCiv: this.setup.aiCiv, color: ev.color, outcome: ev.outcome, reason: v.reason ?? '', moves: Math.ceil(v.moves.length / 2) });
+    if (!report.duplicate) {
+      this.lastReport = report;
+      this.lastReportFor = ev.id;
+    }
+  }
+
+  private syncRating(r: { mmr: number; peak: number; games: number }): void {
+    const res = profiles.syncRating(r);
+    if (res.unlocked.length && this.screen !== 'game') this.unlockNotice(res.unlocked);
   }
 
   private civFor(color: Color): CivilizationId {
@@ -341,6 +592,7 @@ export class UIManager {
   private onboardingScreen(): HTMLElement {
     return new SetupView({
       play: () => this.startMode('local'),
+      lesson: () => void this.startLesson('castle'),
       customize: () => this.openProfile('appearance'),
       menu: () => this.show('menu'),
     }).render();
@@ -463,6 +715,8 @@ export class UIManager {
     const el = h('section');
     const aiColor: Color = this.setup.playerColor === 'w' ? 'b' : 'w';
     const training = this.matchMode === 'training';
+    const hotseat = this.matchMode === 'hotseat';
+    const set = this.pieceStyle();
     const base = import.meta.env?.BASE_URL ?? './';
     const trainingBlock = training
       ? `<div class="training-pos w-well">
@@ -507,8 +761,8 @@ export class UIManager {
             const col: Color = who === 'player' ? this.setup.playerColor : aiColor;
             return `<figure class="fo-side fo-${who} side-${col === 'w' ? 'white' : 'black'}" style="${civStyle(civ)}">
                 <span class="fo-glow"></span>
-                <img src="${pieceAsset(civ, 'k', col)}" alt="" draggable="false">
-                <figcaption><b>${esc(t(civilizations.get(civ).nameKey))}</b><span>${esc(t(`char.${civ}.king`))}</span></figcaption>
+                <img src="${pieceAsset(set, 'k', col)}" alt="" draggable="false">
+                <figcaption><b>${esc(t(civilizations.get(civ).nameKey))}</b><span>${esc(hotseat ? t(who === 'player' ? 'vs.profileTag' : 'vs.guestTag') : set === 'classic' ? t('piece.k') : t(`char.${set}.king`))}</span></figcaption>
               </figure>`;
           })
           .join('<span class="fo-vs">VS</span>')}
@@ -518,7 +772,7 @@ export class UIManager {
     el.innerHTML = `
       ${appBar(t('win.setup.section'))}
       <div class="w-window su-window">
-        ${windowHead(t(training ? 'training.kicker' : 'win.setup.kicker'), t(training ? 'training.title' : 'setup.title'), faceoff)}
+        ${windowHead(t(training ? 'training.kicker' : hotseat ? 'vs.setupKicker' : 'win.setup.kicker'), t(training ? 'training.title' : hotseat ? 'vs.setupTitle' : 'setup.title'), faceoff)}
         <div class="w-body su-body">
       <div class="setup-armies">
         <div class="army w-well" data-side="player">
@@ -527,20 +781,29 @@ export class UIManager {
         </div>
         <div class="versus" aria-hidden="true"><span>${esc(t('setup.vs'))}</span></div>
         <div class="army w-well" data-side="ai">
-          <header class="army-head">${icon('cpu')}<h3>${esc(t('setup.aiCiv'))}</h3><em class="side-tag"><span class="side-chip side-chip-${aiColor === 'w' ? 'white' : 'black'}"></span>${esc(t(aiColor === 'w' ? 'setup.white' : 'setup.black'))}</em></header>
+          <header class="army-head">${icon(hotseat ? 'user' : 'cpu')}<h3>${esc(t(hotseat ? 'vs.guestCiv' : 'setup.aiCiv'))}</h3><em class="side-tag"><span class="side-chip side-chip-${aiColor === 'w' ? 'white' : 'black'}"></span>${esc(t(aiColor === 'w' ? 'setup.white' : 'setup.black'))}</em></header>
           <div class="civ-cards">${civCards('aiCiv')}</div>
         </div>
       </div>
       <div class="setup-options w-well">
         <section class="option-group" aria-label="${esc(t('setup.color'))}"><h3 class="option-label">${icon('shield')}<span>${esc(t('setup.color'))}</span></h3><div class="segmented">${sideOpt('w')}${sideOpt('b')}</div></section>
         <div class="option-divider" aria-hidden="true"><i></i></div>
-        <section class="option-group" aria-label="${esc(t('setup.difficulty'))}"><h3 class="option-label">${icon('cpu')}<span>${esc(t('setup.difficulty'))}</span></h3><div class="segmented">${DIFFICULTIES.map(diffOpt).join('')}</div></section>
+        ${
+          hotseat
+            ? `<section class="option-group" aria-label="${esc(t('vs.clock'))}"><h3 class="option-label">${icon('history')}<span>${esc(t('vs.clock'))}</span></h3><div class="segmented">${HOTSEAT_CLOCKS.map(
+                (c, i) => `<button data-seg="clock" data-value="${i}" class="seg-opt ${this.hotseatClock === i ? 'selected' : ''}" aria-pressed="${this.hotseatClock === i}">
+                   <span class="seg-title">${esc(c ? `${c.minutes}+${c.increment}` : t('vs.noClock'))}</span><span class="seg-desc">${esc(c ? t('vs.clockDesc', { m: c.minutes, s: c.increment }) : t('vs.noClockDesc'))}</span></button>`,
+              ).join('')}</div></section>`
+            : `<section class="option-group" aria-label="${esc(t('setup.difficulty'))}"><h3 class="option-label">${icon('cpu')}<span>${esc(t('setup.difficulty'))}</span></h3><div class="segmented">${DIFFICULTIES.map(diffOpt).join('')}</div></section>`
+        }
       </div>
       ${trainingBlock}
         </div>
         ${footBar(
           `<b>${esc(t('win.setup.status', { a: civName(this.setup.playerCiv), b: civName(this.setup.aiCiv) }))}</b><span>${esc(
-            t('win.setup.statusNote', { side: t(this.setup.playerColor === 'w' ? 'setup.white' : 'setup.black'), level: t(`difficulty.${this.setup.difficulty}`) }),
+            hotseat
+              ? t('vs.setupNote', { side: t(this.setup.playerColor === 'w' ? 'setup.white' : 'setup.black') })
+              : t('win.setup.statusNote', { side: t(this.setup.playerColor === 'w' ? 'setup.white' : 'setup.black'), level: t(`difficulty.${this.setup.difficulty}`) }),
           )}</span>`,
           plate(t('common.back'), { act: 'back', icon: 'back' }) + plate(t('setup.start'), { act: 'start', icon: 'swords', gold: true }),
         )}
@@ -567,6 +830,7 @@ export class UIManager {
       if (seg) {
         if (seg.dataset.seg === 'color') this.setup.playerColor = seg.dataset.value as Color;
         if (seg.dataset.seg === 'difficulty') this.setup.difficulty = seg.dataset.value as Difficulty;
+        if (seg.dataset.seg === 'clock') this.hotseatClock = Number(seg.dataset.value);
         audio.play('select');
         return this.rerenderKeepingFocus(`[data-seg="${seg.dataset.seg}"][data-value="${seg.dataset.value}"]`);
       }
@@ -680,7 +944,12 @@ export class UIManager {
 
   private async startGame(): Promise<void> {
     let cfg: GameConfig = { playerCiv: this.setup.playerCiv, aiCiv: this.setup.aiCiv, playerColor: this.setup.playerColor, difficulty: this.setup.difficulty };
-    if (this.matchMode === 'training') {
+    this.lesson = null;
+    this.local.onRejected = null;
+    if (this.matchMode === 'hotseat') {
+      const clock = HOTSEAT_CLOCKS[this.hotseatClock];
+      cfg = { ...cfg, opponent: 'human', clock: clock ?? undefined };
+    } else if (this.matchMode === 'training') {
       if (this.trainingText.trim()) {
         const pos = parsePosition(this.trainingText);
         if (!pos.ok) {
@@ -692,8 +961,8 @@ export class UIManager {
       this.trainingError = '';
     } else this.matchMode = 'local';
     this.game = this.local;
-    // both active sets are fetched once, before the first board render
-    preloadPieceSets([this.setup.playerCiv, this.setup.aiCiv]);
+    // the active set is fetched once, before the first board render
+    preloadPieceSets([this.pieceStyle()]);
     this.board.setOrientation(this.setup.playerColor);
     this.show('game');
     await this.local.start(cfg);
@@ -707,6 +976,9 @@ export class UIManager {
     const aiColor: Color = cfg.playerColor === 'w' ? 'b' : 'w';
     const pp = profiles.get();
     const onlineMode = this.matchMode === 'online';
+    const hotseat = this.matchMode === 'hotseat';
+    const lessonMode = this.matchMode === 'lesson';
+    const clocked = onlineMode || (hotseat && this.local.hasClock);
     const art = (path: string) => (import.meta.env?.BASE_URL ?? './') + 'assets/' + path;
     // Each side hangs its civilization's own long banner (symbol, portrait in a laurel ring, name, side,
     // rank, seal laid over the plain cloth); the civilization's small banner hangs on its own rod outside it.
@@ -714,8 +986,19 @@ export class UIManager {
       const civId = who === 'ai' ? cfg.aiCiv : cfg.playerCiv;
       const civ = civilizations.get(civId);
       const color = who === 'ai' ? aiColor : cfg.playerColor;
-      const name = who === 'ai' ? (onlineMode ? this.onlineMatch?.opponent?.name || t('online.opponent') : t(`ai.${cfg.aiCiv}.${cfg.difficulty}`)) : cleanUsername(pp.username) || t('game.you');
+      const name =
+        who === 'ai'
+          ? onlineMode
+            ? this.onlineMatch?.opponent?.name || t('online.opponent')
+            : hotseat
+              ? t('vs.guest')
+              : lessonMode
+                ? t('lesson.coach')
+                : t(`ai.${cfg.aiCiv}.${cfg.difficulty}`)
+          : cleanUsername(pp.username) || t('game.you');
       const meta = [t(civ.nameKey), t(color === 'w' ? 'setup.white' : 'setup.black')];
+      // same device: which side is the profile (and earns the rewards) and which is the guest
+      if (hotseat) meta.unshift(t(who === 'ai' ? 'vs.guestTag' : 'vs.profileTag'));
       const titleId = who === 'ai' ? (onlineMode ? 'regent' : AI_RANK[cfg.difficulty]) : civRank(pp, cfg.playerCiv).titleId;
       const title = findById(TITLES, titleId) ?? TITLES[0];
       const symbol = art(`civilizations/${civId}/symbol.webp`);
@@ -740,11 +1023,16 @@ export class UIManager {
           </div>
         </div>`;
     };
-    // the hall around the match follows the host's civilization (cloaks, dock, metal); the host is the profile's
-    // player (the human side of the match), whichever colour they play. Each banner keeps its own civilization's palette.
-    const cloak = MATCH_CLOAK[cfg.playerCiv];
+    // the hall around the match is the profile's chosen hall: classic (neutral dock, no cloaks) or a civilization's
+    // hall (its cloaks, dock, metal and its painting behind the board). Each banner keeps its own civilization's palette.
+    const hall = hallBackdrop(pp.look.hall);
+    const cloak = hall ? MATCH_CLOAK[hall.civ] : 'none';
     const abs = (p: string) => `url('${new URL(art(p), document.baseURI).href}')`;
-    el.dataset.mtheme = cfg.playerCiv;
+    const absUrl = (u: string) => `url('${new URL(u, document.baseURI).href}')`;
+    el.dataset.mtheme = hall?.civ ?? 'classic';
+    el.dataset.hall = pp.look.hall;
+    el.dataset.board = pp.look.board;
+    el.dataset.pieces = pp.look.pieces;
     el.dataset.mode = this.matchMode;
     el.style.setProperty('--tool-grain', `url('${new URL(art('ui/match/tool-grain.webp'), document.baseURI).href}')`);
     el.innerHTML = `
@@ -762,7 +1050,7 @@ export class UIManager {
           </div>
         </div>
       </header>
-      <div class="match-backdrop" aria-hidden="true" data-cloak="${cloak}" style="--bd-base:${abs('ui/match/backdrop-base.webp')};--cloak-l:${abs(`ui/match/cloak-left-${cloak}.webp`)};--cloak-r:${abs(`ui/match/cloak-right-${cloak}.webp`)}">
+      <div class="match-backdrop" aria-hidden="true" data-cloak="${cloak}" style="--bd-base:${hall ? absUrl(hall.soft) : abs('ui/match/backdrop-base.webp')};${hall ? `--cloak-l:${abs(`ui/match/cloak-left-${cloak}.webp`)};--cloak-r:${abs(`ui/match/cloak-right-${cloak}.webp`)}` : ''}">
         <i class="mbd-cloak mbd-cloak-l"></i><i class="mbd-cloak mbd-cloak-r"></i><i class="mbd-haze"></i>
       </div>
       <div class="match-layout match-col">
@@ -772,7 +1060,7 @@ export class UIManager {
       </div>
       <aside class="match-panel" aria-label="${esc(t('game.matchPanel'))}">
         ${
-          onlineMode
+          clocked
             ? `<section class="mp-section mp-clocks" aria-label="${esc(t('online.clocks'))}">
             <div class="mp-clock" data-role="clock-ai"><span class="side-chip side-chip-${aiColor === 'w' ? 'white' : 'black'}" aria-hidden="true"></span><span class="mc-name uname"></span><span class="mc-net" data-role="opp-net"></span><time class="mc-time" role="timer" aria-live="off"></time></div>
             <div class="mp-clock" data-role="clock-player"><span class="side-chip side-chip-${cfg.playerColor === 'w' ? 'white' : 'black'}" aria-hidden="true"></span><span class="mc-name uname"></span><time class="mc-time" role="timer" aria-live="off"></time></div>
@@ -796,9 +1084,11 @@ export class UIManager {
               onlineMode
                 ? toolButton(t('online.resign'), { act: 'resign', icon: 'flag', attrs: 'data-role="resign"' }) +
                   toolButton(t('online.offerDraw'), { act: 'offer-draw', icon: 'half', attrs: 'data-role="offer-draw"' })
-                : toolButton(t('game.takeBack'), { act: 'takeback', icon: 'undo', attrs: 'data-role="takeback"' }) +
-                  toolButton(t('game.redo'), { act: 'redo', icon: 'redo', attrs: 'data-role="redo"' }) +
-                  toolButton(t('game.hint'), { act: 'hint', icon: 'bulb', attrs: 'data-role="hint"' })
+                : lessonMode
+                  ? toolButton(t('game.hint'), { act: 'hint', icon: 'bulb', attrs: 'data-role="hint"' })
+                  : toolButton(t('game.takeBack'), { act: 'takeback', icon: 'undo', attrs: 'data-role="takeback"' }) +
+                    toolButton(t('game.redo'), { act: 'redo', icon: 'redo', attrs: 'data-role="redo"' }) +
+                    (hotseat ? '' : toolButton(t('game.hint'), { act: 'hint', icon: 'bulb', attrs: 'data-role="hint"' }))
             }
             ${toolButton(t('review.prev'), { act: 'review-prev', icon: 'prev', attrs: `data-role="review-prev" data-review-tool hidden aria-label="${esc(t('review.prevFull'))}" title="${esc(t('review.prevFull'))}"` })}
             ${toolButton(t('review.next'), { act: 'review-next', icon: 'next', attrs: `data-role="review-next" data-review-tool hidden aria-label="${esc(t('review.nextFull'))}" title="${esc(t('review.nextFull'))}"` })}
@@ -865,7 +1155,7 @@ export class UIManager {
     };
     document.addEventListener('click', closeOutside);
     // online clocks count down between server updates
-    const clockTimer = onlineMode ? window.setInterval(() => this.renderClocks(), 200) : 0;
+    const clockTimer = clocked ? window.setInterval(() => this.renderClocks(), 200) : 0;
     this.screenCleanup = () => {
       document.removeEventListener('click', closeOutside);
       clearInterval(clockTimer);
@@ -890,7 +1180,7 @@ export class UIManager {
       if (act === 'offer-draw') void this.onlineMatch?.offerDraw().then((a) => a?.ok && this.toast(t('online.drawOffered')));
       if (act === 'accept-draw') void this.onlineMatch?.acceptDraw();
       if (act === 'decline-draw') void this.onlineMatch?.declineDraw();
-      if (act === 'hint') void this.showHint();
+      if (act === 'hint') void (lessonMode ? this.showLessonHint() : this.showHint());
       if (act === 'settings') this.show('settings');
       if (act === 'flip') this.flipBoard();
       if (act === 'toggle-moves') {
@@ -898,7 +1188,7 @@ export class UIManager {
         const open = sec.classList.toggle('collapsed') === false;
         el.querySelector('[data-act="toggle-moves"]')!.setAttribute('aria-expanded', String(open));
       }
-      if (act === 'restart') void this.confirmIfPlaying('game.confirmRestart', () => void this.game.restart());
+      if (act === 'restart') void (lessonMode && this.lesson ? this.startLesson(this.lesson.id) : this.confirmIfPlaying('game.confirmRestart', () => void this.game.restart()));
       if (act === 'menu')
         void this.confirmIfPlaying(onlineMode ? 'online.confirmMenu' : 'game.confirmMenu', () => {
           this.game.abandon();
@@ -1166,6 +1456,7 @@ export class UIManager {
     }
     this.rebuildHistory();
     this.refreshGameInfo();
+    if (this.matchMode === 'lesson' && by === 'player') this.completeLesson();
   }
 
   private refreshGameInfo(): void {
@@ -1181,8 +1472,11 @@ export class UIManager {
     const playerTurn = this.game.isPlayerTurn() && !reviewing;
     const aiThinking = !over && this.game.isAiThinking;
     this.board.setInteractive(playerTurn);
-    this.board.setMovable(playerTurn ? [...eng.pieces()].filter(([sq, p]) => p.color === this.setup.playerColor && eng.legalMovesFrom(sq).length).map(([sq]) => sq) : []);
-    for (const [who, active] of [['ai', aiThinking], ['player', !over && playerTurn]] as [string, boolean][]) {
+    const hotseat = this.matchMode === 'hotseat';
+    const mover = hotseat ? eng.turn() : this.setup.playerColor;
+    this.board.setMovable(playerTurn ? [...eng.pieces()].filter(([sq, p]) => p.color === mover && eng.legalMovesFrom(sq).length).map(([sq]) => sq) : []);
+    const guestTurn = hotseat && !over && eng.turn() !== this.setup.playerColor;
+    for (const [who, active] of [['ai', aiThinking || guestTurn], ['player', !over && playerTurn && !guestTurn]] as [string, boolean][]) {
       this.gameEls[who].classList.toggle('active', active);
       this.gameEls[who].setAttribute('aria-current', active ? 'true' : 'false');
     }
@@ -1211,6 +1505,17 @@ export class UIManager {
         sub = `${toMove} · ${moveNo}`;
         tone = aiThinking || theirs ? 'thinking' : 'turn';
       }
+    }
+    if (this.matchMode === 'lesson' && this.lesson && !reviewing) {
+      const lang = getLanguage() === 'tr' ? 'tr' : 'en';
+      title = this.lesson.title[lang];
+      sub = this.lesson.task[lang];
+      tone = 'turn';
+    } else if (hotseat && !over && !reviewing) {
+      const name = eng.turn() === this.setup.playerColor ? cleanUsername(profiles.get().username) || t('game.you') : t('vs.guest');
+      title = check ? t('game.check') : t('vs.turnOf', { name });
+      sub = `${t('game.toMove', { side: sideName(eng.turn()) })} · ${t('game.move', { n: Math.floor(history.length / 2) + 1 })}`;
+      tone = check ? 'check' : 'turn';
     }
     if (reviewing) {
       const ply = this.reviewPly!;
@@ -1280,18 +1585,34 @@ export class UIManager {
   }
 
   private renderClocks(): void {
-    const om = this.onlineMatch;
-    if (this.screen !== 'game' || this.matchMode !== 'online' || !om || !this.gameEls.clockAi) return;
-    const me = om.playerColor;
+    if (this.screen !== 'game' || !this.gameEls.clockAi) return;
+    const om = this.matchMode === 'online' ? this.onlineMatch : null;
+    const local = this.matchMode === 'hotseat' && this.local.hasClock ? this.local : null;
+    if (!om && !local) return;
+    const me = this.setup.playerColor;
     const them: Color = me === 'w' ? 'b' : 'w';
+    if (local) {
+      this.gameEls.clockAi.querySelector('.mc-name')!.textContent = t('vs.guest');
+      this.gameEls.clockPlayer.querySelector('.mc-name')!.textContent = cleanUsername(profiles.get().username) || t('game.you');
+    }
     for (const [el, c] of [[this.gameEls.clockAi, them], [this.gameEls.clockPlayer, me]] as [HTMLElement, Color][]) {
-      const ms = om.clockMs(c);
+      const ms = om ? om.clockMs(c) : local!.clockMs(c);
       const txt = fmtClock(ms);
       const time = el.querySelector('time')!;
       if (time.textContent !== txt) time.textContent = txt;
-      el.classList.toggle('running', om.view.clocks.running === c && !om.gameResult);
+      el.classList.toggle('running', om ? om.view.clocks.running === c && !om.gameResult : local!.runningClock() === c);
       el.classList.toggle('low', ms < 20_000);
     }
+  }
+
+  /** Lessons: the hint points at the piece to move and says what to do. */
+  private showLessonHint(): void {
+    const l = this.lesson;
+    if (!l || !this.game.isPlayerTurn()) return;
+    const lang = getLanguage() === 'tr' ? 'tr' : 'en';
+    const a = l.answers[0];
+    this.board.showHint(a.slice(0, 2) as Square, a.slice(2, 4) as Square);
+    this.setCaption('hint', esc(l.hint[lang]));
   }
 
   /** Captured pieces per side, as small classic piece icons, plus material balance. */
@@ -1307,7 +1628,7 @@ export class UIManager {
     const material = (c: Color) => takenBy[c].reduce((sum, p) => sum + PIECE_VALUE[p], 0);
     const row = (capturer: Color) => {
       const victim: Color = capturer === 'w' ? 'b' : 'w';
-      const victimCiv = this.civFor(victim);
+      const victimCiv = this.pieceStyle();
       const icons = [...takenBy[capturer]]
         .sort((a, b) => CAPTURE_ORDER.indexOf(a) - CAPTURE_ORDER.indexOf(b))
         .map((p) => `<img src="${pieceAsset(victimCiv, p, victim, true)}" alt="${esc(t(`piece.${p}`))}" title="${esc(t(`piece.${p}`))}">`)
@@ -1355,20 +1676,42 @@ export class UIManager {
     else list.querySelector<HTMLElement>('.mv.latest')?.scrollIntoView({ block: 'nearest' });
   }
 
-  private lastSummary: MatchSummary | null = null;
+  /**
+   * Rewards of a finished local game: Single (against the computer) and the profile's side of a
+   * same-device VS game. Position play (imported FEN/PGN, free undo) and lessons that end in a
+   * mate give nothing here; ranked games are rewarded from the server's record (applyRanked).
+   */
+  private localEvent(result: GameResult): ResultEvent | null {
+    const me = this.setup.playerColor;
+    const base = {
+      id: `${this.matchMode}:${this.resultId}`,
+      outcome: result.outcome,
+      color: me,
+      reason: result.reason,
+      stats: moveStats(this.game.engine.history(), me, result.reason === 'checkmate' && result.winner === me),
+      look: lookCivs(profiles.get().look),
+    };
+    if (this.matchMode === 'local') return { ...base, kind: 'single', difficulty: this.setup.difficulty };
+    if (this.matchMode === 'hotseat') return { ...base, kind: 'vsLocal' };
+    return null;
+  }
 
   private onGameOver(result: GameResult): void {
-    // Statistics & XP come only from real, completed matches against the computer
-    // (training has free undo; online results are kept by the server).
-    this.lastSummary = this.matchMode !== 'local' ? null : profiles.recordMatch({
-      civ: this.setup.playerCiv,
-      opponentCiv: this.setup.aiCiv,
-      difficulty: this.setup.difficulty,
-      color: this.setup.playerColor,
-      outcome: result.outcome,
-      reason: result.reason as GameOverReason,
-      moves: result.fullMoves,
-    });
+    if (this.matchMode === 'lesson') return this.refreshGameInfo();
+    const ev = this.localEvent(result);
+    if (ev) {
+      this.lastReport = profiles.applyResult(ev, {
+        mode: ev.kind === 'single' ? 'single' : 'vsLocal',
+        civ: this.setup.playerCiv,
+        opponentCiv: this.setup.aiCiv,
+        difficulty: ev.kind === 'single' ? this.setup.difficulty : undefined,
+        color: this.setup.playerColor,
+        outcome: result.outcome,
+        reason: result.reason as GameOverReason,
+        moves: result.fullMoves,
+      });
+      this.lastReportFor = ev.id;
+    } else if (this.matchMode !== 'online') this.lastReportFor = '';
     this.refreshGameInfo();
     audio.play(result.outcome === 'victory' ? 'victory' : result.outcome === 'defeat' ? 'defeat' : 'draw');
     setTimeout(() => this.resultDialog(result), settings.get().animations ? 700 : 100);
@@ -1397,8 +1740,8 @@ export class UIManager {
 
   private promotionDialog(): Promise<PromotionPiece | null> {
     return new Promise((resolve) => {
-      const civ = this.setup.playerCiv;
-      const color = this.setup.playerColor;
+      const civ = this.pieceStyle();
+      const color = this.game.engine.turn();
       const content = h('div', 'promotion', `${heading(t('promotion.title'))}<div class="promotion-options"></div>`);
       const opts = content.querySelector('.promotion-options')!;
       for (const p of ['q', 'r', 'b', 'n'] as PromotionPiece[]) {
@@ -1407,7 +1750,7 @@ export class UIManager {
         // the same character image the board will show after promoting
         const art = h('span', `promotion-art side-${color === 'w' ? 'white' : 'black'}`, `<img src="${pieceAsset(civ, p, color)}" alt="" draggable="false">`);
         b.title = pieceTitle(civ, p);
-        b.append(art, h('span', 'promotion-name', esc(t(`piece.${p}`))), h('span', 'promotion-char', esc(t(`char.${civ}.${ROLE[p]}`))));
+        b.append(art, h('span', 'promotion-name', esc(t(`piece.${p}`))), h('span', 'promotion-char', civ === 'classic' ? '' : esc(t(`char.${civ}.${ROLE[p]}`))));
         b.addEventListener('click', () => {
           this.closeModal();
           resolve(p);
@@ -1447,7 +1790,7 @@ export class UIManager {
        <p class="result-reason">${esc(t(`reason.${r.reason}`, { who }))}</p>
        <p class="result-moves">${esc(t('result.moves', { n: r.fullMoves }))}</p>
        ${moveList}
-       ${this.lastSummary ? `<p class="result-xp">${esc(t('result.xp', { n: this.lastSummary.xp }))}${this.lastSummary.levelAfter > this.lastSummary.levelBefore ? ` · <b>${esc(t('result.levelUp', { n: this.lastSummary.levelAfter }))}</b>` : ''}</p>` : ''}
+       ${this.resultRewards()}
        <p class="result-rematch" data-role="rematch-note" role="status" aria-live="polite"></p>
        <div class="modal-buttons">
          ${buttons}
@@ -1455,10 +1798,11 @@ export class UIManager {
     );
     const winnerColor = r.winner ?? this.setup.playerColor;
     const winCiv = this.civFor(winnerColor);
+    const set = this.pieceStyle();
     const fig = content.querySelector<HTMLElement>('.result-figure')!;
     fig.style.cssText = civStyle(winCiv);
-    fig.querySelector('img')!.src = pieceAsset(winCiv, 'k', winnerColor);
-    fig.style.setProperty('--fig', `url("${new URL(pieceAsset(winCiv, 'k', winnerColor), document.baseURI).href}")`);
+    fig.querySelector('img')!.src = pieceAsset(set, 'k', winnerColor);
+    fig.style.setProperty('--fig', `url("${new URL(pieceAsset(set, 'k', winnerColor), document.baseURI).href}")`);
     fig.classList.toggle('side-black', winnerColor === 'b');
     content.addEventListener('click', (e) => {
       const act = (e.target as HTMLElement).closest<HTMLElement>('[data-act]')?.dataset.act;
@@ -1481,6 +1825,23 @@ export class UIManager {
     });
     this.openModal(content, undefined, 'cinematic');
     this.refreshRematch();
+    if (this.lastReport?.unlocked.length) this.unlockNotice(this.lastReport.unlocked);
+  }
+
+  /** The reward lines of the result window (or why this game gives none). */
+  private resultRewards(): string {
+    const om = this.matchMode === 'online' ? this.onlineMatch : null;
+    if (om) {
+      const v = om.view;
+      if (!v.rated) return this.rewardHtml(null, 'vs', t('reward.friendNone'));
+      if (v.rating && 'aborted' in v.rating) return this.rewardHtml(null, 'vs', t('reward.aborted'));
+      return this.lastReportFor === `ranked:${v.id}` ? this.rewardHtml(this.lastReport, 'vs') : this.rewardHtml(null, 'vs', t('reward.pending'));
+    }
+    if (this.matchMode === 'training') return this.rewardHtml(null, 'single', t('reward.positionNone'));
+    const id = `${this.matchMode}:${this.resultId}`;
+    if (this.lastReportFor !== id) return '';
+    const note = this.matchMode === 'hotseat' ? t('reward.hotseatNote', { side: t(this.setup.playerColor === 'w' ? 'setup.white' : 'setup.black') }) : undefined;
+    return this.rewardHtml(this.lastReport, this.matchMode === 'hotseat' ? 'vs' : 'single', note);
   }
 
   /** Rematch button + note in the online result dialog, from the server's rematch flags. */

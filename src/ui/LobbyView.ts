@@ -281,7 +281,7 @@ export class LobbyView {
       return `<div class="lb-card lb-search w-well" role="status" aria-live="polite">
           <span class="lb-spinner" aria-hidden="true"></span>
           <h3>${esc(t('lobby.searching'))}</h3>
-          <p class="lb-meta"><span class="lb-tc">${esc(p.tc)}</span> · ${esc(t('lobby.unrated'))} · <span data-role="elapsed">0:00</span></p>
+          <p class="lb-meta"><span class="lb-tc">${esc(p.tc)}</span> · ${esc(t('lobby.rated'))} · <span data-role="elapsed">0:00</span></p>
           <div class="lb-actions">${plate(t('lobby.cancelSearch'), { act: 'cancel-search', icon: 'close', attrs: this.busy ? 'disabled' : '' })}</div>
         </div>`;
     }
@@ -338,7 +338,7 @@ export class LobbyView {
         : '';
     const waiting = v.status === 'open' ? t('lobby.waitingFriend') : !v.ready.you ? t(v.kind === 'queue' ? 'lobby.found' : 'lobby.pressReady') : t('lobby.waitingReady');
     return `<div class="lb-card lb-room w-well">
-        <p class="lb-meta"><span class="lb-tc">${esc(v.tc.id)}</span> · ${esc(t(v.kind === 'queue' ? 'lobby.unrated' : 'lobby.private'))}</p>
+        <p class="lb-meta"><span class="lb-tc">${esc(v.tc.id)}</span> · ${esc(t(v.kind === 'queue' ? 'lobby.rated' : 'lobby.private'))}</p>
         ${share}
         <ul class="lb-players">${player(this.deps.client.me?.name ?? this.deps.name, v.ready.you, true)}${opp ? player(opp.name, v.ready.opponent, false, opp.online !== false) : `<li class="lb-player lb-empty"><span class="lb-spinner sm" aria-hidden="true"></span>${esc(t('lobby.emptySeat'))}</li>`}</ul>
         <p class="lb-wait" role="status" aria-live="polite">${esc(waiting)}</p>

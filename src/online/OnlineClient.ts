@@ -41,8 +41,21 @@ export interface MatchView {
   reason: string | null;
   rematch: { you: boolean; opponent: boolean };
   nextMatchId: string | null;
+  /** Ranked (queue) match: the server rates it when it ends. */
+  rated?: boolean;
+  /** Both ratings before/after (or aborted), once a rated match has ended. */
+  rating?: { w: { before: number; after: number }; b: { before: number; after: number } } | { aborted: true } | null;
+  /** The viewer's rating now (rated matches). */
+  myRating?: Rating;
   inviteCode?: string;
   inviteExpiresAt?: number;
+}
+
+/** Ranked rating as the server keeps it. */
+export interface Rating {
+  mmr: number;
+  peak: number;
+  games: number;
 }
 
 export interface Ack {
@@ -52,17 +65,18 @@ export interface Ack {
   error?: string;
   match?: MatchView | null;
   queued?: string | null;
+  rating?: Rating;
 }
 
 type ServerMsg =
   | Ack
-  | { type: 'welcome'; you: PlayerInfo; match: MatchView | null; queued: string | null; serverNow: number }
+  | { type: 'welcome'; you: PlayerInfo; match: MatchView | null; queued: string | null; serverNow: number; rating?: Rating }
   | { type: 'state'; match: MatchView }
   | { type: 'presence'; matchId: string; online: boolean };
 
 export type ClientEvent =
   | { type: 'status'; status: NetStatus }
-  | { type: 'welcome'; you: PlayerInfo; match: MatchView | null; queued: string | null }
+  | { type: 'welcome'; you: PlayerInfo; match: MatchView | null; queued: string | null; rating?: Rating }
   | { type: 'state'; match: MatchView; receivedAt: number }
   | { type: 'presence'; matchId: string; online: boolean };
 
@@ -174,7 +188,7 @@ export class OnlineClient {
       this.retry = 0;
       this.me = msg.you;
       this.setStatus('online');
-      this.emit({ type: 'welcome', you: msg.you, match: msg.match, queued: msg.queued });
+      this.emit({ type: 'welcome', you: msg.you, match: msg.match, queued: msg.queued, rating: msg.rating });
       // anything sent while offline goes out again with its original request id
       for (const f of this.inflight.values()) this.ws?.send(f.payload);
       return;

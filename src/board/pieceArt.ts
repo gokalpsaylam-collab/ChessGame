@@ -61,8 +61,12 @@ const SHAPES: Record<PieceType, { body: string; extra?: string; collar: [number,
 
 const cache = new Map<string, string>();
 
-export function pieceSvg(civ: CivilizationId, type: PieceType, color: Color): string {
-  const o = ORNAMENTS[civ] ?? ORNAMENTS.turkish;
+/** The classic set: the same silhouettes without any civilization band or motif. */
+export type PieceStyle = CivilizationId | 'classic';
+
+export function pieceSvg(civ: PieceStyle, type: PieceType, color: Color): string {
+  const classic = civ === 'classic';
+  const o = classic ? { band: 'none', motif: () => '' } : (ORNAMENTS[civ] ?? ORNAMENTS.turkish);
   const s = SHAPES[type];
   const white = color === 'w';
   const id = `pg-${civ}-${type}-${color}`;
@@ -72,7 +76,9 @@ export function pieceSvg(civ: CivilizationId, type: PieceType, color: Color): st
     ? '<stop offset="0" stop-color="#fbf5e8"/><stop offset=".55" stop-color="#e8dcc2"/><stop offset="1" stop-color="#c9b994"/>'
     : '<stop offset="0" stop-color="#555b63"/><stop offset=".5" stop-color="#2f3339"/><stop offset="1" stop-color="#17191c"/>';
   const [cx, cy, rx] = s.collar;
-  const collar = rx
+  const collar = classic
+    ? ''
+    : rx
     ? `<rect x="${cx - rx}" y="${cy - 2.6}" width="${rx * 2}" height="5.2" rx="2.6" fill="${o.band}" stroke="${stroke}" stroke-width="1.4"/>`
     : // knight: a bridle band across the neck
       `<path d="M47 56 L62 40" stroke="${o.band}" stroke-width="4.2" stroke-linecap="round"/>`;
@@ -88,7 +94,7 @@ export function pieceSvg(civ: CivilizationId, type: PieceType, color: Color): st
 }
 
 /** Data URL for an <img>; cached per civilization/type/colour. */
-export function pieceUrl(civ: CivilizationId, type: PieceType, color: Color): string {
+export function pieceUrl(civ: PieceStyle, type: PieceType, color: Color): string {
   const key = `${civ}/${type}/${color}`;
   let url = cache.get(key);
   if (!url) {
@@ -108,12 +114,14 @@ export const ROLE: Record<PieceType, string> = { k: 'king', q: 'queen', b: 'bish
  * (assets/pieces/<civ>/<white|black>/<role>.webp, made by scripts/piece-cutout).
  * Chosen by civilization + colour + role only. `mini` = 96 px variant for small UI.
  */
-export function pieceAsset(civ: CivilizationId, type: PieceType, color: Color, mini = false): string {
+export function pieceAsset(civ: PieceStyle, type: PieceType, color: Color, mini = false): string {
+  if (civ === 'classic') return pieceUrl(civ, type, color);
   return `${ASSET_BASE}${civ}/${color === 'w' ? 'white' : 'black'}/${mini ? 'mini/' : ''}${ROLE[type]}.webp`;
 }
 
 /** Head-and-shoulders crop of a piece (round medallions: setup list, player strips). */
-export function pieceBust(civ: CivilizationId, type: PieceType, color: Color): string {
+export function pieceBust(civ: PieceStyle, type: PieceType, color: Color): string {
+  if (civ === 'classic') return pieceUrl(civ, type, color);
   return `${ASSET_BASE}${civ}/${color === 'w' ? 'white' : 'black'}/bust/${ROLE[type]}.webp`;
 }
 
@@ -121,8 +129,9 @@ const preloaded = new Map<string, HTMLImageElement>();
 const missing = new Set<string>();
 
 /** Starts loading all twelve pieces of each civilization once (kept alive, so the browser reuses them). */
-export function preloadPieceSets(civs: CivilizationId[]): void {
+export function preloadPieceSets(civs: PieceStyle[]): void {
   for (const civ of new Set(civs)) {
+    if (civ === 'classic') continue;
     for (const color of ['w', 'b'] as Color[]) {
       for (const type of Object.keys(ROLE) as PieceType[]) {
         const url = pieceAsset(civ, type, color);

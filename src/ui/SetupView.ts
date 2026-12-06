@@ -1,17 +1,17 @@
 /**
- * First-time setup – two short steps, then a "ready" screen:
- *   1. Choose your civilization   (cards + real pieces + mini board)
- *   2. Create your identity        (username + avatar, live profile card)
- *   →  Profile created: Start a match · Customize appearance
- * Everything is edited on an in-memory draft; nothing is stored until
- * "Create profile", which saves once (repeat clicks are ignored).
- * Pieces, board and hall get sensible defaults from the catalog.
+ * First-time setup – one step, then a "ready" screen:
+ *   Create your identity  (username, optional avatar, live profile card)
+ *   →  Profile created: the castling lesson · a Single game · the collection
+ * No civilization choice is needed: a new profile plays its first match on the classic board
+ * with the standard white and black pieces (the civilization and the collection can be changed
+ * later in the profile). The civilization step is still reachable from the stepper code (step 0)
+ * but is not shown. Nothing is stored until "Create profile", which saves once.
  */
 import type { CivilizationId } from '../civ/CivilizationManager';
 import { civilizations } from '../civ/CivilizationManager';
 import { t } from '../i18n/i18n';
 import { profiles, normalize, cleanUsername, USERNAME_MAX, type Profile, type ProfileStore } from '../profile/ProfileStore';
-import { findById, AVATARS, BACKGROUNDS, BOARDS } from '../profile/catalog';
+import { findById, AVATARS } from '../profile/catalog';
 import { h, esc, icon } from './kit';
 import { appBar, windowHead, footBar, plate } from './window';
 import { civCardsHTML, civFactsHTML, pieceRowHTML, avatarGridHTML, avatarForCiv, defaultAvatar } from './civPicker';
@@ -19,6 +19,8 @@ import { MatchPreview, profileCard } from './preview';
 
 export interface SetupDeps {
   play(): void;
+  /** The first lesson (castling). */
+  lesson?(): void;
   customize(): void;
   menu(): void;
   store?: ProfileStore;
@@ -29,7 +31,7 @@ type Step = 0 | 1 | 2; // 2 = done
 export class SetupView {
   private store: ProfileStore;
   private draft: Profile;
-  private step: Step = 0;
+  private step: Step = 1;
   private el!: HTMLElement;
   private error = '';
   private notice = '';
@@ -56,11 +58,11 @@ export class SetupView {
   private paint(): void {
     const titles = [t('setup.civTitle'), t('setup.identityTitle'), t('setup.readyTitle')];
     this.el.dataset.step = String(this.step);
-    const kicker = this.step < 2 ? `${t('onboard.title')} · ${t('win.onboard.kicker', { n: this.step + 1 })}` : t('win.onboard.readyKicker');
+    const kicker = this.step < 2 ? t('onboard.title') : t('win.onboard.readyKicker');
     this.el.innerHTML = `
       ${appBar(t('win.onboard.section'))}
       <div class="w-window sf-window">
-        ${windowHead(kicker, titles[this.step], this.step < 2 ? this.stepperHTML() : '')}
+        ${windowHead(kicker, titles[this.step], '')}
         <div class="w-body sf-body" data-step="${this.step}">${[() => this.civStep(), () => this.identityStep(), () => this.readyStep()][this.step]()}</div>
         ${this.step < 2 ? footBar(`<b>${esc(t('onboard.title'))}</b><span>${esc(t(this.step === 0 ? 'win.onboard.civNote' : 'win.onboard.idNote'))}</span>`, this.actionsHTML()) : ''}
       </div>
@@ -69,7 +71,8 @@ export class SetupView {
     this.el.querySelector<HTMLElement>('.sf-body')?.classList.add('swap');
   }
 
-  private stepperHTML(): string {
+  /** Kept for a future multi-step flow (the civilization step is not shown). */
+  protected stepperHTML(): string {
     const steps = [t('onboard.step.civ'), t('onboard.step.identity')];
     return `<ol class="sf-stepper" aria-label="${esc(t('setup.progress'))}">${steps
       .map((label, i) => {
@@ -82,7 +85,7 @@ export class SetupView {
 
   private actionsHTML(): string {
     if (this.step === 0) return plate(t('setup.continue'), { act: 'next', icon: 'next', gold: true });
-    return plate(t('onboard.back'), { act: 'back', icon: 'back' }) + plate(t('setup.create'), { act: 'create', icon: 'crown', gold: true, attrs: this.creating ? 'disabled' : '' });
+    return plate(t('setup.create'), { act: 'create', icon: 'crown', gold: true, attrs: this.creating ? 'disabled' : '' });
   }
 
   private civStep(): string {
@@ -137,7 +140,8 @@ export class SetupView {
         ${profileCard(p, { showRank: true })}
         <p class="sf-ready-text">${esc(t('setup.readyText'))}</p>
         <div class="sf-ready-actions">
-          ${plate(t('setup.startMatch'), { act: 'play', icon: 'swords', gold: true })}
+          ${this.deps.lesson ? plate(t('setup.firstLesson'), { act: 'lesson', icon: 'bulb', gold: true }) : ''}
+          ${plate(t('setup.startMatch'), { act: 'play', icon: 'swords', gold: !this.deps.lesson })}
           ${plate(t('setup.customize'), { act: 'customize', icon: 'sparkle' })}
           <button class="link-quiet" data-act="menu">${esc(t('game.menu'))}</button>
         </div>
@@ -234,10 +238,8 @@ export class SetupView {
         }
         this.creating = true;
         (el as HTMLButtonElement).disabled = true;
-        // a new profile starts in its civilization's own hall and on its own board
-        const hall = BACKGROUNDS.find((b) => b.civ === this.draft.civ);
-        const board = BOARDS.find((b) => b.civ === this.draft.civ);
-        this.store.save({ ...this.draft, backgroundId: hall?.id ?? this.draft.backgroundId, boardId: board?.id ?? this.draft.boardId, onboarded: true });
+        // a new profile keeps the classic look (board, hall, pieces); civilization looks open with MMR
+        this.store.save({ ...this.draft, onboarded: true });
         this.step = 2;
         this.paint();
         this.el.querySelector<HTMLElement>('[data-act="play"]')?.focus();
@@ -245,6 +247,8 @@ export class SetupView {
       }
       case 'play':
         return this.deps.play();
+      case 'lesson':
+        return this.deps.lesson?.();
       case 'customize':
         return this.deps.customize();
       case 'close':

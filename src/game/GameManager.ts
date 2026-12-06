@@ -1,12 +1,14 @@
 /**
- * Game Manager – owns one Player-vs-AI match: whose turn it is, applying
- * moves, asking the AI, draw claims and the final result. It knows nothing
- * about rendering; the UI subscribes to its events.
+ * Game Manager – owns one local match: against the computer (Single, Position), two people on
+ * one device (VS hotseat, optional clocks) or a lesson (only the learner moves, every move is
+ * checked against the lesson's goal). Whose turn it is, applying moves, asking the AI, draw
+ * claims, clocks and the final result. It knows nothing about rendering; the UI subscribes.
  */
 import { ChessEngine, type Color, type DrawClaim, type GameOverState, type MoveResult, type PromotionPiece, type Square } from '../core/ChessEngine';
 import { AIController, type Difficulty } from '../ai/AIController';
 import type { CivilizationId } from '../civ/CivilizationManager';
 import type { MatchController } from './MatchController';
+import { canStillMate } from '../core/rules';
 
 export interface GameConfig {
   playerCiv: CivilizationId;
@@ -17,6 +19,15 @@ export interface GameConfig {
   startFen?: string;
   /** … after replaying these moves (UCI), e.g. from a loaded PGN. */
   startMoves?: string[];
+  /**
+   * Who plays the other side: the computer (default), another person on this device (both colours
+   * are moved here; `playerColor` is the profile's side) or nobody (a lesson: only `playerColor` moves).
+   */
+  opponent?: 'ai' | 'human' | 'none';
+  /** Chess clock (same-device games): minutes per side and the increment in seconds. */
+  clock?: { minutes: number; increment: number };
+  /** Lessons: a legal move is played only when this accepts it (UCI); otherwise it is refused. */
+  accept?: (uci: string) => boolean;
 }
 
 /** Why a game ended: the board rules, or (online) the clock, a resignation or an agreed draw. */
@@ -51,6 +62,12 @@ export class GameManager implements MatchController {
   private session = 0;
   /** Moves removed by take-back, in play order (UCI): redo plays them back. */
   private redoLine: string[] = [];
+  /** Remaining time per side (ms) and when the running side's clock started. */
+  private clocks: Record<Color, number> = { w: 0, b: 0 };
+  private clockSince = 0;
+  private clockTimer = 0;
+  /** A legal move the lesson refused (reported to the UI). */
+  onRejected: ((uci: string) => void) | null = null;
 
   constructor(ai = new AIController()) {
     this.ai = ai;
@@ -101,10 +118,70 @@ export class GameManager implements MatchController {
     this.result = null;
     this.aiThinking = false;
     this.redoLine = [];
+    this.stopClock();
+    if (cfg.clock) {
+      const ms = cfg.clock.minutes * 60_000;
+      this.clocks = { w: ms, b: ms };
+    }
     this.emit({ type: 'reset' });
-    await this.ai.newGame(cfg.difficulty);
+    if (this.opponent === 'ai') await this.ai.newGame(cfg.difficulty);
     if (session !== this.session) return;
     this.afterMove();
+  }
+
+  /** Who plays the other side. */
+  get opponent(): 'ai' | 'human' | 'none' {
+    return this.cfg?.opponent ?? 'ai';
+  }
+
+  /** Same-device game: the side to move is always a person here. */
+  get hotseat(): boolean {
+    return this.opponent === 'human';
+  }
+
+  get hasClock(): boolean {
+    return !!this.cfg?.clock;
+  }
+
+  /** Remaining time of a side (ms), counting the running clock. */
+  clockMs(c: Color): number {
+    const running = this.runningClock();
+    return this.clocks[c] - (running === c ? Date.now() - this.clockSince : 0);
+  }
+
+  runningClock(): Color | null {
+    // the clock starts with the first move (like over-the-board play) and stops at the end
+    if (!this.cfg?.clock || this.result || !this.engine.history().length || !this.clockSince) return null;
+    return this.engine.turn();
+  }
+
+  private stopClock(): void {
+    clearInterval(this.clockTimer);
+    this.clockTimer = 0;
+    this.clockSince = 0;
+  }
+
+  /** After a move: charge the mover, add the increment, start the other side. */
+  private pressClock(mover: Color): void {
+    if (!this.cfg?.clock) return;
+    const now = Date.now();
+    if (this.clockSince) this.clocks[mover] -= now - this.clockSince;
+    if (this.engine.history().length > 1 || this.clockSince) this.clocks[mover] += this.cfg.clock.increment * 1000;
+    this.clockSince = now;
+    if (!this.clockTimer) this.clockTimer = window.setInterval(() => this.checkFlag(), 200);
+  }
+
+  private checkFlag(): void {
+    const c = this.runningClock();
+    if (!c || this.clockMs(c) > 0) return;
+    this.clocks[c] = 0;
+    this.stopClock();
+    const winner: Color = c === 'w' ? 'b' : 'w';
+    // flag fall: the other side wins unless it has no mating material left
+    const insufficient = !canStillMate(this.engine.pieces(), winner);
+    const outcome = insufficient ? 'draw' : winner === this.config.playerColor ? 'victory' : 'defeat';
+    this.result = { winner: insufficient ? null : winner, reason: insufficient ? 'timeout_insufficient' : 'timeout', outcome, fullMoves: this.engine.fullMoveCount() } as GameResult;
+    this.emit({ type: 'over', result: this.result });
   }
 
   restart(): Promise<void> {
@@ -116,33 +193,50 @@ export class GameManager implements MatchController {
     this.session++;
     this.ai.cancel();
     this.aiThinking = false;
+    this.stopClock();
+  }
+
+  /** The colour a person moves now: the side to move in a same-device game, else the player's. */
+  private moverColor(): Color {
+    return this.hotseat ? this.engine.turn() : this.cfg!.playerColor;
   }
 
   isPlayerTurn(): boolean {
-    return !!this.cfg && !this.result && !this.aiThinking && this.engine.turn() === this.cfg.playerColor;
+    return !!this.cfg && !this.result && !this.aiThinking && this.engine.turn() === this.moverColor();
   }
 
   canPlayerMovePiece(square: Square): boolean {
     const p = this.engine.pieceAt(square);
-    return this.isPlayerTurn() && !!p && p.color === this.cfg!.playerColor;
+    return this.isPlayerTurn() && !!p && p.color === this.moverColor();
   }
 
   /** Attempts a player move. Returns the move or null if not allowed. */
   playerMove(from: Square, to: Square, promotion?: PromotionPiece): MoveResult | null {
     if (!this.canPlayerMovePiece(from)) return null;
+    if (this.cfg!.accept) {
+      // a lesson: the move must be legal *and* the one the task asks for
+      const legal = this.engine.legalMovesUci().find((u) => u.slice(0, 4) === from + to && (u.length === 4 || u[4] === (promotion ?? 'q')));
+      if (!legal) return null;
+      if (!this.cfg!.accept(legal)) {
+        this.onRejected?.(legal);
+        return null;
+      }
+    }
     const move = this.engine.move(from, to, promotion);
     if (!move) return null;
     this.followRedo(move.lan);
-    this.emit({ type: 'move', move, by: 'player' });
+    this.pressClock(move.color);
+    // in a same-device game the profile's side is "player", the guest's side "ai" (for sounds and calls)
+    this.emit({ type: 'move', move, by: this.hotseat && move.color !== this.cfg!.playerColor ? 'ai' : 'player' });
     this.afterMove();
     return move;
   }
 
-  /** A take-back is possible once the player has made a move in an unfinished game. */
+  /** A take-back is possible once the player has made a move in an unfinished game (not in lessons or clocked games). */
   canTakeBack(): boolean {
-    if (!this.cfg || this.result) return false;
+    if (!this.cfg || this.result || this.cfg.accept || this.cfg.clock) return false;
     const h = this.engine.history();
-    return h.some((m) => m.color === this.cfg!.playerColor);
+    return this.hotseat ? h.length > 0 : h.some((m) => m.color === this.cfg!.playerColor);
   }
 
   /**
@@ -156,11 +250,11 @@ export class GameManager implements MatchController {
     this.ai.cancel();
     this.aiThinking = false;
     const me = this.cfg!.playerColor;
-    // undo until the player's last move is gone
+    // undo until the player's last move is gone (one move in a same-device game)
     while (this.engine.history().length) {
       const m = this.engine.undo();
       if (m) this.redoLine.unshift(m.lan);
-      if (m?.color === me) break;
+      if (this.hotseat || m?.color === me) break;
     }
     this.emit({ type: 'sync' });
     this.afterMove();
@@ -175,7 +269,7 @@ export class GameManager implements MatchController {
   }
 
   canRedo(): boolean {
-    return this.isPlayerTurn() && this.redoLine.length > 0;
+    return this.isPlayerTurn() && this.redoLine.length > 0 && !this.cfg?.clock;
   }
 
   /** The undone moves, in play order (UCI). */
@@ -197,7 +291,7 @@ export class GameManager implements MatchController {
         break;
       }
       this.emit({ type: 'move', move, by: move.color === me ? 'player' : 'ai' });
-    } while (this.redoLine.length && this.engine.turn() !== me && !this.engine.isGameOver());
+    } while (!this.hotseat && this.redoLine.length && this.engine.turn() !== me && !this.engine.isGameOver());
     this.afterMove();
     return true;
   }
@@ -229,7 +323,7 @@ export class GameManager implements MatchController {
       return;
     }
     const turn = this.engine.turn();
-    const aiTurn = turn !== this.config.playerColor;
+    const aiTurn = this.opponent === 'ai' && turn !== this.config.playerColor;
     this.aiThinking = aiTurn;
     this.emit({ type: 'turn', turn, aiThinking: aiTurn });
     if (aiTurn) void this.runAi();
@@ -265,6 +359,7 @@ export class GameManager implements MatchController {
     const over = this.engine.gameOver();
     if (!over) return;
     this.aiThinking = false;
+    this.stopClock();
     const outcome = over.winner === null ? 'draw' : over.winner === this.config.playerColor ? 'victory' : 'defeat';
     this.result = { ...over, outcome, claimedBy, fullMoves: this.engine.fullMoveCount() };
     this.emit({ type: 'over', result: this.result });

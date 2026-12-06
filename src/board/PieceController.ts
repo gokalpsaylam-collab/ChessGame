@@ -8,13 +8,14 @@
 import type { BoardPiece, Color, MoveResult, PieceType, Square } from '../core/ChessEngine';
 import type { CivilizationId } from '../civ/CivilizationManager';
 import { t } from '../i18n/i18n';
-import { pieceAsset, pieceBust, pieceUrl, reportMissing, ROLE } from './pieceArt';
+import { pieceAsset, pieceBust, pieceUrl, reportMissing, ROLE, type PieceStyle } from './pieceArt';
 import { civStyle } from '../ui/kit';
 
 export const PIECE_SYMBOL: Record<PieceType, string> = { k: 'K', q: 'Q', b: 'B', n: 'N', r: 'R', p: 'P' };
 
 /** "Knight · Roman Cavalry" – role and character of a piece. */
-export function pieceTitle(civ: CivilizationId, type: PieceType): string {
+export function pieceTitle(civ: PieceStyle, type: PieceType): string {
+  if (civ === 'classic') return t(`piece.${type}`);
   return `${t(`piece.${type}`)} · ${t(`char.${civ}.${ROLE[type]}`)}`;
 }
 
@@ -39,7 +40,7 @@ export function createPortrait(civ: CivilizationId, type: PieceType, color: Colo
 export class PieceController {
   private layer: HTMLElement;
   private els = new Map<Square, HTMLDivElement>();
-  private civFor: (color: Color) => CivilizationId = () => 'turkish';
+  private civFor: (color: Color) => PieceStyle = () => 'classic';
   /** Called after the pieces changed (labels for the squares). */
   onChange: (() => void) | null = null;
 
@@ -47,7 +48,8 @@ export class PieceController {
     this.layer = layer;
   }
 
-  setCivResolver(fn: (color: Color) => CivilizationId): void {
+  /** The set each colour is drawn with: 'classic' or a civilization's characters. */
+  setCivResolver(fn: (color: Color) => PieceStyle): void {
     this.civFor = fn;
   }
 
@@ -106,6 +108,7 @@ export class PieceController {
     el.dataset.piece = `${p.color}${p.type}`;
     const civ = this.civFor(p.color);
     el.dataset.civ = civ;
+    if (civ === 'classic') el.classList.add('classic');
     const img = document.createElement('img');
     img.className = 'piece-art';
     const src = pieceAsset(civ, p.type, p.color);
