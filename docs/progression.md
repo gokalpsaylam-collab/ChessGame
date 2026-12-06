@@ -1,0 +1,102 @@
+# İlerleme: modlar, puanlar, MMR, koleksiyon ve başarımlar (ChessGame v2)
+
+Bu belge oyunun ilerleme sistemini anlatır. Tüm sayılar tek yerde, `src/core/balance.ts` dosyasındadır. İstemci de sunucu da bu dosyayı kullanır; bir değeri değiştirince onu gösteren ve kontrol eden her yer onu izler.
+
+## Klasik başlangıç
+
+- Yeni profil yalnızca ad (ve isteğe bağlı fotoğraf) ister; medeniyet seçimi yoktur.
+- İlk maç klasik tahta, klasik salon ve klasik (Staunton benzeri) taşlarla oynanır. Hazır ekranı ilk dersi (kısa rok), tekli oyunu ve özelleştirmeyi önerir.
+- **Koleksiyon** sekmesinde üç bağımsız seçim vardır: tahta, salon, taşlar (`src/profile/looks.ts`).
+  - Klasik her zaman açıktır. Paylaşılan "Stone & Walnut" tahtası da ücretsizdir.
+  - Kilitli öğe önizlenebilir; kart koşulu (gereken en yüksek MMR), oyuncunun değerini ve ilerleme çubuğunu gösterir. Önizleme seçimi veya sonraki maçı değiştirmez ("Back to my selection" ile çıkılır).
+  - Seçilen taş seti iki tarafa da giydirilir; beyaz ve siyah görseller ayrıdır, altı taş türü küçük ekranda da ayırt edilir (390 px testi).
+  - Görünüm kuralları asla değiştirmez. Saklanan görünüm her yüklemede doğrulanır: kilitli veya bilinmeyen öğe klasiğe döner.
+- Medeniyet plakası artık yalnızca kimliği (sancak, avatar, savaş narası) değiştirir; tahta/salon/taşa dokunmaz.
+
+## Üç puan türü
+
+| Tür | Nereden | Nerede saklanır |
+| --- | --- | --- |
+| **Oyun puanı** | Mod hedefleri (aşağıdaki tablo). Mod başına ayrı tutulur (Tutorial / Single / VS); seviye toplamdan gelir. | `profile.progress.points` |
+| **Başarım puanı** | Her başarım veya kademe bir kez verir; her kayıt başarıma bağlıdır. | `profile.progress.awards[]` (`achievementId`, `tier`, `points`, `at`) |
+| **MMR** | Yalnızca sunucunun doğruladığı sıralı maçlar. Güncel ve en yüksek değer tutulur. | Sunucu: `players.mmr`, `peak_mmr`, `rated_games`; istemcide yansıması `progress.rating` |
+
+Ödül satırları türü adlandırır: "Lesson complete · +20 game points", "First Castle achievement · +10 achievement points", "MMR (ranked) · 1020 (+20)". Aynı anda çok başarım gelirse en büyük ikisi adıyla, kalanı "N more achievements" satırıyla gösterilir (tamamı Başarımlar sekmesindedir).
+
+### Oyun puanı tablosu (`GAME_POINTS`)
+
+| Mod | Galibiyet | Beraberlik | Yenilgi | Not |
+| --- | --- | --- | --- | --- |
+| Ders (ilk tamamlama) | 20 | – | – | Ders başına bir kez; tekrar oynanabilir, puan vermez. |
+| Single – Kolay | 10 | 4 | 1 | Mat ile kazanınca +5. Oyuncu 5 hamleden az oynadıysa puan yok. |
+| Single – Normal | 20 | 8 | 2 | |
+| Single – Zor | 35 | 14 | 3 | |
+| VS – aynı cihaz | 6 | 4 | 2 | Yalnızca profil tarafına; 10 hamleden kısa maç puansız; MMR yok. |
+| VS – sıralı çevrimiçi | 30 | 15 | 8 | Sunucunun son kaydından. |
+
+Seviye: L. seviye 25·(L−1)·L toplam oyun puanı ister (50, 150, 300, 500 …). Eski profillerin XP'si Single puanına (xp/2) çevrilir; seviyeler aynen korunur.
+
+**Gerekçe:** Ders 20 puan, yeni oyuncuyu ilk dakikada 1. seviye eşiğinin yarısına getirir; altı dersin tamamı (120) 2. seviyeyi geçirir. Single puanı zorlukla artar ama yenilgi de 1–3 puan verir, böylece öğrenen oyuncu boşa oynamaz. Asgari hamle sayısı hızlı yeniden başlatmayla puan toplamayı engeller. Aynı cihazdaki VS düşük tutuldu çünkü iki tarafı aynı kişi oynayabilir. Sıralı maç en yüksek puanı verir çünkü sonucu sunucu doğrular.
+
+## MMR (sıralı maçlar)
+
+- Elo, sunucuda (`server/matchService.ts`, `rateMatch`). Başlangıç 1000, taban 100. İlk 10 maçta K=40, sonra K=24.
+- Puanlama, maçı bitiren işlemin içinde yapılır; iki oyuncunun satırı `FOR UPDATE` ile kilitlenir, iki taraf aynı anda ve tutarlı güncellenir. Maç kaydı her iki tarafın önce/sonra değerini (`matches.rating`) saklar.
+- Sonuç kuralları:
+  - **İki taraf da hamle yapmadan biten maç** (2 yarım hamleden az): iptal, MMR değişmez, ödül yok.
+  - **Terk (resign):** iki taraf da oynadıysa puanlanır.
+  - **Süre bitmesi:** puanlanır; karşı tarafın mat materyali yoksa beraberlik.
+  - **Bağlantı kopması:** saat işlemeye devam eder; yeniden bağlanan oyuncu maça döner; süresi biterse süre kaybı (puanlı).
+  - **Beraberlik:** puanlanır.
+  - **Arkadaş maçı (davet):** puansız, ödül yok. Sıralı kuyruktan gelen maçın rövanşı da sıralıdır.
+  - **Aynı cihazda VS / tekli oyunda vazgeçme:** ödül yok.
+  - **FEN/PGN ile başlatılan konum oyunu:** ödül yok.
+- İstemci ödülü yalnızca sunucunun bitmiş maç görünümünden kurar (`src/progress/matchEvents.ts`). Olay kimliği maç kimliğidir; yenileme, yeniden bağlanma veya tekrar gelen mesaj ödülü ikinci kez vermez.
+
+## MMR ile açılan kozmetikler (`COSMETIC_TIERS`)
+
+| Kademe | Kategori | En yüksek MMR | Öğeler |
+| --- | --- | --- | --- |
+| 1 | Tahtalar | 1060 | 4 medeniyet tahtası |
+| 2 | Salonlar | 1120 | 8 medeniyet salonu (medeniyet başına 2) |
+| 3 | Taş setleri | 1200 | 4 medeniyet seti |
+
+Eşik en yüksek MMR'ye bakar: sonraki bir yenilgi açılmış öğeyi kapatmaz. Yeni profil 1000'den başlar (1. kademenin altında). Başlangıçta K=40 olduğu için eşit rakibe her galibiyet +20 verir: 3 net galibiyet tahtaları, yaklaşık 6 salonları, yaklaşık 10 taş setlerini açar. Bu, "ilk kozmetik bir oturumda" ve "taş setleri gerçek bir emek" dengesini kurar.
+
+Yeni kategori açılınca menüde bir kez bildirim çıkar ("Unlocked · Civilization boards · Next: halls at 1120"). Seçimler profilde saklanır, yeniden girişte korunur ve sonraki maçta kullanılır.
+
+## Başarımlar (`src/progress/achievements.ts`)
+
+48 başarım, altı aile: Tutorial 8, Single 8, VS 8, Skills 12, Game points 8, Civilization collection 4. İlk dilim (12): Tutorial 3, Single 2, VS 2, Skills 2, Game points 2, Collection 1.
+
+- Koşullar veri olarak yazılır (`metric` ≥ hedef veya bir kümede değer). Var olan bir koşul için yeni hedef eklemek yalnızca katalogda bir kayıt ister.
+- Beceri başarımları (rok, geçerken alma, terfi, mat…) yalnızca hamleyi yapan oyuncuya yazılır.
+- Her hedef ulaşılabilir; birim testi 48 başarımın tamamını gerçek olaylarla tamamlar.
+- İşlenen olay kimlikleri saklanır (`progress.processed`), aynı sonuç ikinci kez uygulanmaz.
+
+## Yerelde deneme
+
+**İlk başarım (First Castle):**
+
+1. `npm run dev` ve http://localhost:5173 adresini açın.
+2. Bir ad girip **Create profile**'a basın, ardından **First lesson: castling**'i seçin.
+3. Şahı e1'den g1'e taşıyın. Sonuç penceresinde "Lesson complete · +20 game points" ve "First Castle achievement · +10 achievement points" görünür. Dersi tekrar oynamak puan vermez.
+
+**İlk kozmetik açılışı (gerçek sıralı maçla):**
+
+1. PostgreSQL'i başlatın ve sunucuyu derlenmiş istemciyle çalıştırın (`docs/online.md`):
+   ```bash
+   npm run build
+   ```
+   ```bash
+   DATABASE_URL=postgres://chess:chess-dev@localhost:5432/chess_dev npm run server
+   ```
+2. İki ayrı tarayıcı profilinde (örneğin normal ve gizli pencere) http://localhost:8787 adresini açın ve iki profil oluşturun.
+3. İkisinde de **VS → Ranked online**, aynı süre kontrolüyle **Search**. Eşleşen maçta bir taraf kazanınca kazanan 1000 → 1020 olur.
+4. Aynı oyuncu üç maç kazanınca en yüksek MMR 1060'a ulaşır; menüde "Civilization boards" bildirimi çıkar ve Koleksiyon'da dört tahta seçilebilir olur.
+
+**Hızlı yol (yalnızca görsel kontrol için):** tarayıcı konsolunda saklanan yansımayı değiştirin; gerçek MMR sunucudadır ve bir sonraki bağlantıda sunucunun değeri geçerli olur:
+
+```js
+const k = 'chess-civilizations.profile.v1'; const p = JSON.parse(localStorage.getItem(k)); p.progress.rating = { mmr: 1060, peak: 1060, games: 3 }; localStorage.setItem(k, JSON.stringify(p)); location.reload();
+```

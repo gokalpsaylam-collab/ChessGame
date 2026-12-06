@@ -6,6 +6,7 @@
 import { spawn } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
+import { civLook, onboard, PROFILE_KEY, unlockLook } from './lib.mjs';
 const { chromium } = createRequire(import.meta.url)('playwright');
 
 const PORT = 4183;
@@ -32,7 +33,9 @@ const check = (name, ok, detail = '') => {
 const BOARD_MATCHES = () => {
   const g = window.__chess.game;
   const ROLE = { k: 'king', q: 'queen', b: 'bishop', n: 'knight', r: 'rook', p: 'pawn' };
-  const civFor = (c) => (c === g.config.playerColor ? g.config.playerCiv : g.config.aiCiv);
+  // The profile's selected piece set dresses both sides (white and black images of that set).
+  const set = JSON.parse(localStorage.getItem('chess-civilizations.profile.v1')).look.pieces;
+  const civFor = () => set;
   const eng = g.engine.pieces();
   const els = [...document.querySelectorAll('.board .piece:not(.captured)')];
   const problems = [];
@@ -84,13 +87,17 @@ try {
   const bad = files.filter((f) => !f.ok || f.corners > 0 || f.cover < 0.08 || f.cover > 0.7 || f.w !== f.h);
   check('48 piece images (4 civs × 2 colours × 6 roles) load, square canvas, transparent background', files.length === 48 && bad.length === 0, bad.map((f) => f.url).join(', '));
 
-  // ── first launch → profile → match setup: Rome (white, player) vs Türks (black, AI) ──
-  await page.waitForSelector('.setup-flow');
-  await page.click('[data-civ-pick="roman"]');
-  await page.click('[data-act="next"]');
-  await page.fill('#profile-username', 'Gökalp');
-  await page.click('[data-act="create"]');
+  // ── first launch: the classic set; then a profile whose peak MMR opens the Roman pieces ──
+  await onboard(page, 'Gökalp');
   await page.click('[data-act="play"]');
+  await page.waitForSelector('.screen-setup');
+  await page.click('[data-act="start"]');
+  await page.waitForSelector('.screen-game .piece');
+  const classic = await page.evaluate(() => ({ pieces: document.querySelectorAll('.board .piece.classic').length, imgs: [...document.querySelectorAll('.board .piece img')].filter((i) => /pieces\/(turkish|japanese|roman|egyptian)\//.test(i.getAttribute('src'))).length, board: document.querySelector('.screen-game')?.dataset.board ?? document.querySelector('[data-board]')?.dataset.board }));
+  check('a new profile plays with the classic pieces and board', classic.pieces === 32 && classic.imgs === 0 && classic.board === 'classic', JSON.stringify(classic));
+  await page.evaluate(() => window.__chess.game.abandon());
+  await unlockLook(page, { pieces: 'roman' }, URL);
+  await page.click('.mm-band [data-act="play"]');
   await page.waitForSelector('.screen-setup');
   await page.click('.civ-card[data-group="playerCiv"][data-civ="roman"]');
   await page.click('.civ-card[data-group="aiCiv"][data-civ="turkish"]');
@@ -102,9 +109,9 @@ try {
   let p = await page.evaluate(BOARD_MATCHES);
   check('start: 32 pieces, each the image of its civ + colour + role on the engine square', p.length === 0 && (await page.locator('.board .piece').count()) === 32, p.join('; '));
   const srcs = await page.evaluate(() => [...new Set([...document.querySelectorAll('.board .piece img')].map((i) => i.getAttribute('src').replace(/.*pieces\//, '')))].sort());
-  check('Rome white set below, Türk black set above', srcs.length === 12 && srcs.filter((s) => s.startsWith('roman/white/')).length === 6 && srcs.filter((s) => s.startsWith('turkish/black/')).length === 6, srcs.join(' '));
+  check('the selected Roman set: white below, black above', srcs.length === 12 && srcs.filter((s) => s.startsWith('roman/white/')).length === 6 && srcs.filter((s) => s.startsWith('roman/black/')).length === 6, srcs.join(' '));
   const tip = await page.evaluate(() => ({ b1: document.querySelector('.square[data-square="b1"]').title, g8: document.querySelector('.square[data-square="g8"]').getAttribute('aria-label'), e4: document.querySelector('.square[data-square="e4"]').getAttribute('aria-label') }));
-  check('hover title and square label name role and character', tip.b1 === 'Knight · Roman Cavalry' && tip.g8 === 'g8, Black Knight · Steppe Horse Archer' && tip.e4 === 'e4', JSON.stringify(tip));
+  check('hover title and square label name role and character', tip.b1 === 'Knight · Roman Cavalry' && tip.g8 === 'g8, Black Knight · Roman Cavalry' && tip.e4 === 'e4', JSON.stringify(tip));
   const fit = await page.evaluate(() => {
     const out = [];
     for (const el of document.querySelectorAll('.board .piece')) {
@@ -157,9 +164,9 @@ try {
   const afterCapture = { d5: await srcAt('d5'), e4: await srcAt('e4') };
   await settle();
   p = await page.evaluate(BOARD_MATCHES);
-  check('capture: the taken Türk pawn is removed, the Roman pawn stands on d5', afterCapture.d5 === 'roman/white/pawn.webp' && afterCapture.e4 === null && p.length === 0, JSON.stringify(afterCapture) + ' ' + p.join('; '));
+  check('capture: the taken black pawn is removed, the Roman pawn stands on d5', afterCapture.d5 === 'roman/white/pawn.webp' && afterCapture.e4 === null && p.length === 0, JSON.stringify(afterCapture) + ' ' + p.join('; '));
   const cap = await page.evaluate(() => [...document.querySelectorAll('[data-role="captured"] img')].map((i) => i.getAttribute('src').replace(/.*pieces\//, '')));
-  check('captured panel shows the taken piece with its civilization image', cap.includes('turkish/black/mini/pawn.webp'), cap.join(' '));
+  check('captured panel shows the taken piece with its civilization image', cap.includes('roman/black/mini/pawn.webp'), cap.join(' '));
 
   // ── castling ──
   await setPosition('r3k2r/pppq1ppp/2npbn2/2b1p3/2B1P3/2NPBN2/PPPQ1PPP/R3K2R w KQkq - 0 1');
@@ -209,30 +216,25 @@ try {
   await page.screenshot({ path: `${OUT}/pieces-05-flipped.png` });
   await page.click('[data-act="flip"]');
 
-  // ── same civilization on both sides + every civ as white and as black ──
-  const combos = [['japanese', 'japanese'], ['egyptian', 'roman'], ['turkish', 'egyptian'], ['roman', 'japanese']];
-  for (const [pc, ac] of combos) {
+  // ── every selectable set, as white and as black (selection persists through a reload) ──
+  for (const set of ['japanese', 'egyptian', 'turkish', 'classic']) {
     await page.evaluate(() => window.__chess.game.abandon());
-    await page.click('[data-act="match-menu"]');
-    await page.click('[data-act="menu"]');
-    const leave = page.locator('.modal [data-v="1"]');
-    if (await leave.count()) await leave.click();
-    await page.waitForSelector('.screen-menu');
-    await page.click('[data-act="play"]');
-    await page.click(`.civ-card[data-group="playerCiv"][data-civ="${pc}"]`);
-    await page.click(`.civ-card[data-group="aiCiv"][data-civ="${ac}"]`);
+    await page.evaluate(({ key, set }) => { const p = JSON.parse(localStorage.getItem(key)); p.look.pieces = set; localStorage.setItem(key, JSON.stringify(p)); }, { key: PROFILE_KEY, set });
+    await page.goto(URL);
+    await page.waitForSelector('.screen-menu .mm-modes');
+    await page.click('.mm-band [data-act="play"]');
     await page.click('[data-seg="color"][data-value="w"]');
     await page.click('[data-act="start"]');
     await page.waitForSelector('.screen-game .piece');
+    if (set === 'classic') {
+      const c = await page.evaluate(() => ({ w: document.querySelectorAll('.piece.classic[data-piece^="w"]').length, b: document.querySelectorAll('.piece.classic[data-piece^="b"]').length }));
+      check('classic set selected again: 16 white and 16 black classic pieces', c.w === 16 && c.b === 16, JSON.stringify(c));
+      continue;
+    }
     await page.waitForFunction(() => [...document.querySelectorAll('.board .piece img')].every((i) => i.complete && i.naturalWidth > 0));
     p = await page.evaluate(BOARD_MATCHES);
     const sides = await page.evaluate(() => ({ w: [...new Set([...document.querySelectorAll('.piece[data-piece^="w"] img')].map((i) => i.getAttribute('src').split('/').slice(-3, -1).join('/')))], b: [...new Set([...document.querySelectorAll('.piece[data-piece^="b"] img')].map((i) => i.getAttribute('src').split('/').slice(-3, -1).join('/')))] }));
-    const w = [...sides.w], b = [...sides.b];
-    check(`${pc} (white) vs ${ac} (black): correct sets, sides distinct`, p.length === 0 && w.length === 1 && b.length === 1 && w[0] === `${pc}/white` && b[0] === `${ac}/black`, `${w} | ${b} ${p.join('; ')}`);
-    if (pc === ac) {
-      await page.waitForTimeout(300);
-      await page.screenshot({ path: `${OUT}/pieces-06-same-civ.png` });
-    }
+    check(`${set} set: white and black images of the set, sides distinct`, p.length === 0 && sides.w.length === 1 && sides.b.length === 1 && sides.w[0] === `${set}/white` && sides.b[0] === `${set}/black`, `${sides.w} | ${sides.b} ${p.join('; ')}`);
   }
 
   // ── narrow screen: pieces shrink with the squares ──

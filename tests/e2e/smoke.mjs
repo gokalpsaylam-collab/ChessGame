@@ -32,28 +32,14 @@ try {
   page.on('console', (m) => m.type() === 'error' && !/404|Failed to load resource/.test(m.text()) && errors.push(m.text()));
   await page.addInitScript(() => localStorage.setItem('chess-civilizations.settings.v1', JSON.stringify({ language: 'en' })));
 
-  // ── First-time player: 1 Civilization → 2 Identity → ready ──
+  const prof = () => page.evaluate(() => JSON.parse(localStorage.getItem('chess-civilizations.profile.v1')));
+  const mode = async (m) => { await page.click(`.w-toggle [data-mode="${m}"]`); await page.waitForSelector(`.pf-main[data-mode="${m}"]`); };
+  const saveNow = async () => { await page.click('[data-act="save"]'); await page.waitForSelector('.toast'); };
+
+  // ── First-time player: name (photo optional) → ready. No civilization step; the first match is classic ──
   await page.goto(URL);
-  await page.waitForSelector('.setup-flow');
-  check('first launch opens the two-step setup', (await page.locator('.sf-stepper li:not(.sf-sep)').count()) === 2);
-  check('step 1 lists exactly 4 equal civilization cards', await page.evaluate(() => {
-    const cards = [...document.querySelectorAll('.civ-choice')];
-    const sizes = new Set(cards.map((c) => `${c.offsetWidth}x${c.offsetHeight}`));
-    const inside = cards.every((c) => c.getBoundingClientRect().right <= innerWidth && c.getBoundingClientRect().left >= 0);
-    return cards.length === 4 && sizes.size === 1 && inside;
-  }));
-  await page.click('[data-civ-pick="japanese"]');
-  const civStep = await page.evaluate(() => ({
-    checked: document.querySelector('.civ-choice[aria-checked="true"]')?.dataset.civPick,
-    row: [...document.querySelectorAll('.piece-row img')].map((i) => i.getAttribute('src')),
-    board: [...document.querySelectorAll('.sf-detail .match-preview .piece img, .sf-detail .match-preview img')].map((i) => i.getAttribute('src')).filter((x) => /pieces\//.test(x)).length,
-    portraits: document.querySelectorAll('.setup-flow .portrait').length,
-  }));
-  check('civ detail shows the real Japanese game pieces (both colours) and a mini board', civStep.checked === 'japanese' && civStep.row.length === 12 && civStep.row.every((x) => /pieces\/japanese\/(white|black)\//.test(x)) && civStep.board >= 20 && civStep.portraits === 0, JSON.stringify({ ...civStep, row: civStep.row.length }));
-  await page.waitForTimeout(400);
-  await page.screenshot({ path: `${OUT}/00-setup-civ.png` });
-  await page.click('[data-act="next"]');
-  await page.waitForSelector('#profile-username');
+  await page.waitForSelector('.setup-flow #profile-username');
+  check('first launch asks only for a name (no civilization step, no stepper)', (await page.locator('.sf-stepper li').count()) === 0 && (await page.locator('[data-civ-pick]').count()) === 0 && (await page.locator('.setup-flow [data-act="next"]').count()) === 0);
   await page.click('[data-act="create"]');
   check('username is required', /2–18 characters/.test(await page.locator('#username-msg').textContent()) && (await page.locator('#username-msg.is-error').count()) === 1);
   // Turkish characters must survive typing, display and the stored profile exactly.
@@ -68,23 +54,11 @@ try {
   });
   check('player-name font covers all Turkish letters', glyphs.ok, JSON.stringify(glyphs));
   check('setup does not show level/XP/locked rewards', (await page.locator('.setup-flow .xpbar, .setup-flow .locked, .setup-flow .pcard-rank').count()) === 0);
-  const jp = await page.evaluate(() => [...document.querySelectorAll('.avatar-choice[data-avatar]')].map((b) => b.dataset.avatar).filter(Boolean));
-  check('Japan offers its 4 profile photos (+ emblem)', JSON.stringify(jp) === '["japanese-1","japanese-2","japanese-3","japanese-4"]' && (await page.locator('.avatar-choice[data-avatar=""]').count()) === 1, JSON.stringify(jp));
-  await page.click('.avatar-choice[data-avatar="japanese-4"]');
-  check('chosen photo appears in the live preview', /avatars\/japanese\/avatar-4\.webp$/.test(await page.locator('.sf-preview .pframe img').getAttribute('src')));
-  // Back keeps name and avatar; switching civ replaces an incompatible avatar and says so.
+  await page.click('.avatar-choice[data-avatar="turkish-4"]');
+  check('an optional photo appears in the live preview', /avatars\/turkish\/avatar-4\.webp$/.test(await page.locator('.sf-preview .pframe img').getAttribute('src')));
   await page.fill('#profile-username', 'Commander Ada');
-  await page.click('[data-act="back"]');
-  await page.click('[data-civ-pick="roman"]');
-  await page.click('[data-act="next"]');
-  const swapped = await page.evaluate(() => ({ name: document.querySelector('#profile-username').value, sel: document.querySelector('.avatar-choice.selected')?.dataset.avatar, notice: document.querySelector('.sf-notice')?.textContent ?? '' }));
-  check('back keeps the name; civ change switches to a Roman avatar with a visible notice', swapped.name === 'Commander Ada' && swapped.sel === 'roman-1' && /Rome/.test(swapped.notice), JSON.stringify(swapped));
   check('nothing is stored before "Create profile"', await page.evaluate(() => !JSON.parse(localStorage.getItem('chess-civilizations.profile.v1') || '{}').onboarded));
-  await page.click('.sf-stepper [data-goto="0"]');
-  await page.click('[data-civ-pick="japanese"]');
-  await page.click('[data-act="next"]');
-  await page.click('.avatar-choice[data-avatar="japanese-4"]');
-  await page.waitForTimeout(400);
+  await page.waitForTimeout(300);
   await page.screenshot({ path: `${OUT}/00-setup-identity.png` });
   // Double click must save exactly once.
   let saves = 0;
@@ -94,187 +68,215 @@ try {
   await page.waitForSelector('.sf-ready');
   await page.waitForTimeout(100);
   check('"Create profile" saves once even on double click', saves === 1, `saves=${saves}`);
-  check('ready screen offers Start a match and Customize appearance', (await page.locator('.sf-ready [data-act="play"]').count()) === 1 && (await page.locator('.sf-ready [data-act="customize"]').count()) === 1);
+  const fresh = await prof();
+  check('a new profile starts with the classic board, hall and pieces, no points and no MMR', JSON.stringify(fresh.look) === '{"board":"classic","hall":"classic","pieces":"classic"}' && fresh.progress.rating === null && fresh.progress.points.tutorial + fresh.progress.points.single + fresh.progress.points.vs === 0, JSON.stringify({ look: fresh.look, rating: fresh.progress.rating }));
+  check('ready screen offers the first lesson (castling), a Single game and Customize', (await page.locator('.sf-ready [data-act="lesson"]').count()) === 1 && (await page.locator('.sf-ready [data-act="play"]').count()) === 1 && (await page.locator('.sf-ready [data-act="customize"]').count()) === 1 && /castling/i.test(await page.locator('.sf-ready [data-act="lesson"]').textContent()));
   await page.waitForTimeout(300);
   await page.screenshot({ path: `${OUT}/00-setup-ready.png` });
-  await page.click('[data-act="menu"]');
+
+  // ── Tutorial: the castling lesson, a refused move, completion reward once, replay without reward ──
+  await page.click('.sf-ready [data-act="lesson"]');
+  await page.waitForSelector('.screen-game .piece');
+  const lessonLook = await page.evaluate(() => { const s = document.querySelector('.screen-game'); return { mode: s.dataset.mode, hall: s.dataset.hall, board: s.dataset.board, pieces: s.dataset.pieces, theme: s.dataset.mtheme, classic: document.querySelectorAll('.board .piece.classic').length, civImgs: [...document.querySelectorAll('.board .piece img')].filter((i) => /pieces\/(turkish|japanese|roman|egyptian)\//.test(i.getAttribute('src'))).length, status: document.querySelector('[data-role="status"]').textContent }; });
+  check('the first lesson opens on the classic board, hall and pieces', lessonLook.mode === 'lesson' && lessonLook.hall === 'classic' && lessonLook.board === 'classic' && lessonLook.pieces === 'classic' && lessonLook.theme === 'classic' && lessonLook.classic > 0 && lessonLook.civImgs === 0, JSON.stringify(lessonLook));
+  check('the lesson task is shown (castle short)', /castl/i.test(lessonLook.status), lessonLook.status);
+  await page.click('.square[data-square="e1"]');
+  await page.click('.square[data-square="f1"]');
+  await page.waitForTimeout(250);
+  const refused = await page.evaluate(() => ({ king: !!document.querySelector('.board .piece[data-square="e1"]'), moves: window.__chess.game.engine.history().length, caption: document.querySelector('.caption, [data-role="caption"]')?.textContent ?? '' }));
+  check('a legal but wrong move is refused with a hint', refused.king && refused.moves === 0 && /Not this move/.test(refused.caption), JSON.stringify(refused));
+  await page.click('.square[data-square="e1"]');
+  await page.click('.square[data-square="g1"]');
+  await page.waitForSelector('.modal .lesson-result', { timeout: 10000 });
+  const lessonRw = await page.evaluate(() => [...document.querySelectorAll('.modal .reward-list li')].map((l) => l.textContent.replace(/\s+/g, ' ').trim()));
+  check('lesson complete: "+20 game points" for the lesson and "+10 achievement points" for First Castle', lessonRw.some((l) => /Lesson complete.*\+20 game points/.test(l)) && lessonRw.some((l) => /First Castle achievement.*\+10 achievement points/.test(l)), JSON.stringify(lessonRw));
+  await page.waitForTimeout(700);
+  await page.screenshot({ path: `${OUT}/10-lesson-reward.png` });
+  const afterLesson = (await prof()).progress;
+  await page.click('.modal [data-act="replay"]');
+  await page.waitForSelector('.screen-game .piece');
+  await page.waitForFunction(() => !document.querySelector('.modal'));
+  await page.click('.square[data-square="e1"]');
+  await page.click('.square[data-square="g1"]');
+  await page.waitForSelector('.modal .lesson-result', { timeout: 10000 });
+  const replayRw = await page.evaluate(() => [...document.querySelectorAll('.modal .reward-list li')].map((l) => l.textContent.trim()));
+  const afterReplay = (await prof()).progress;
+  check('replaying the lesson gives no game points again', afterReplay.points.tutorial === 20 && afterLesson.points.tutorial === 20 && !replayRw.some((l) => /game points/.test(l) && /\+/.test(l)) && replayRw.some((l) => /Replay/.test(l)), JSON.stringify(replayRw));
+  check('First Castle is awarded once only', afterReplay.awards.filter((a) => a.achievementId === 'tut.first-castle').length === 1 && afterReplay.achievementPoints === afterLesson.achievementPoints + afterReplay.awards.filter((a) => !afterLesson.awards.some((b) => b.achievementId === a.achievementId && b.tier === a.tier)).reduce((s, a) => s + a.points, 0), JSON.stringify(afterReplay.awards));
+  await page.click('.modal [data-act="menu"]');
   await page.waitForSelector('.screen-menu');
 
   // ── Main menu ──
   const menu = await page.evaluate(() => ({
     nav: [...document.querySelectorAll('.mm-band .mm-btn')].map((b) => b.querySelector('span').textContent.trim()),
+    modes: [...document.querySelectorAll('.mm-mode')].map((b) => b.dataset.mode),
     card: document.querySelector('.mm-player')?.textContent.replace(/\s+/g, ' ').trim(),
-    civ: document.querySelector('.mm-civ-name')?.textContent,
-    banners: document.querySelectorAll('.mm-civ .mm-emblem img.mm-banner[src*="japanese/banner"]').length,
+    hall: document.querySelector('.hall')?.dataset.hallBg,
     portraits: document.querySelectorAll('.screen-menu .portrait').length,
-    carousel: document.querySelectorAll('.crest-item, .civ-gallery').length,
   }));
-  check('menu profile card shows the Japanese photo', /avatar-4\.webp$/.test(await page.locator('.mm-player .pframe img').getAttribute('src')));
-  check('main menu: PLAY, PROFILE, SETTINGS', JSON.stringify(menu.nav) === '["Play","Profile","Settings"]', JSON.stringify(menu.nav));
+  check('menu profile card shows the chosen photo', /avatar-4\.webp$/.test(await page.locator('.mm-player .pframe img').getAttribute('src')));
+  check('main menu: PLAY, PROFILE, SETTINGS; modes Tutorial, Single, VS, Position', JSON.stringify(menu.nav) === '["Play","Profile","Settings"]' && menu.modes.join() === 'lesson,local,vs,training', JSON.stringify(menu));
   check('profile card shows name, level and title', /Commander Ada/.test(menu.card) && /Level 1/.test(menu.card) && /Recruit/.test(menu.card), menu.card);
-  check('active civilization panel shows only the chosen civ (its banner, no carousel/portraits)', menu.civ === 'Japan' && menu.banners === 1 && menu.carousel === 0 && menu.portraits === 0, JSON.stringify(menu));
   await page.waitForTimeout(1400);
   await page.screenshot({ path: `${OUT}/01-menu.png` });
 
-  // ── Player Profile window: PROFILE / APPEARANCE toggle, save, cancel, persistence ──
-  const prof = () => page.evaluate(() => JSON.parse(localStorage.getItem('chess-civilizations.profile.v1')));
-  const mode = async (m) => { await page.click(`.w-toggle [data-mode="${m}"]`); await page.waitForSelector(`.pf-main[data-mode="${m}"]`); };
-  const saveNow = async () => { await page.click('[data-act="save"]'); await page.waitForSelector('.toast'); };
-  const leaveProfile = async () => { await page.click('[data-act="cancel"]'); const c = page.locator('.modal [data-v="1"]'); if (await c.count()) await c.click(); await page.waitForSelector('.screen-menu'); };
+  // ── Player Profile window: points, achievements, collection with locked previews ──
   await page.click('.mm-player');
   await page.waitForSelector('.screen-profile .pf-window');
   const win = await page.evaluate(() => ({
-    bar: !!document.querySelector('.w-appbar'), title: document.querySelector('.w-appbar .w-section-title b')?.textContent, kicker: document.querySelector('.w-appbar .w-section-title small')?.textContent,
-    headCiv: document.querySelector('.pf-head .w-title')?.textContent, headTag: document.querySelector('.pf-head .pf-head-tag')?.textContent, headBanner: !!document.querySelector('.pf-head .pf-banner img'), toggle: [...document.querySelectorAll('.w-toggle [data-mode]')].map((b) => `${b.dataset.mode}${b.classList.contains('gold') ? '*' : ''}`),
+    title: document.querySelector('.w-appbar .w-section-title b')?.textContent,
+    toggle: [...document.querySelectorAll('.w-toggle [data-mode]')].map((b) => `${b.dataset.mode}${b.classList.contains('gold') ? '*' : ''}`),
     name: document.querySelector('.pf-id #profile-username')?.value, rank: !!document.querySelector('.pf-rank .pf-xp'), foot: !!document.querySelector('.w-foot [data-act="save"]'),
-    tagline: document.querySelector('.w-tagline')?.textContent,
   }));
-  check('profile window: title in the app bar, civilization + banner in the head, PROFILE/APPEARANCE/YOUR ARMY tabs, name field under the avatar, rank card, foot bar', win.bar && /Player Profile/i.test(win.title) && /Your identity/i.test(win.kicker) && win.headCiv === 'Japan' && win.headTag === 'Way of the Blade' && win.headBanner && win.toggle.join() === 'profile*,appearance,army' && win.name === 'Commander Ada' && win.rank && win.foot && /One identity/.test(win.tagline), JSON.stringify(win));
+  check('profile window: PROFILE / COLLECTION / ACHIEVEMENTS / YOUR ARMY tabs, name under the avatar, rank card, foot bar', /Player Profile/i.test(win.title) && win.toggle.join() === 'profile*,appearance,achievements,army' && win.name === 'Commander Ada' && win.rank && win.foot, JSON.stringify(win));
   check('Save Changes is disabled while nothing changed', await page.locator('[data-role="save"]').isDisabled());
+  const pts = await page.evaluate(() => document.querySelector('.pts-grid')?.textContent.replace(/\s+/g, ' ').trim() ?? '');
+  check('points panel: game points with mode shares (Tutorial 20), achievement points, MMR and the next cosmetic with its MMR', /Game points 20/.test(pts) && /Tutorial ?20 ?100%/.test(pts) && /Achievement points \d+/.test(pts) && /No ranked game yet/.test(pts) && /Civilization boards at 1060 MMR/.test(pts), pts);
   const tiles = await page.locator('.pf-stat').count();
-  check('profile mode shows username, titles, frames, 8 stat tiles and the history', tiles === 8 && (await page.locator('#profile-username').count()) === 1 && (await page.locator('[data-title-pick] img.rank-insignia').count()) === 6 && (await page.locator('[data-frame-pick] .pframe').count()) === 4 && (await page.locator('[data-frame-pick]').count()) >= 4 && (await page.locator('.pf-empty, .history-table').count()) === 1, `tiles=${tiles}`);
-  const lockedChips = await page.evaluate(() => [...document.querySelectorAll('.pf-opt:disabled')].every((b) => /Lv \d+/.test(b.textContent) && b.querySelector('.icon')) && document.querySelectorAll('.pf-opt:disabled').length > 0);
-  check('locked titles and frames are disabled and say the level that unlocks them', lockedChips);
-  const aligned = await page.evaluate(() => { const [a, b] = [...document.querySelectorAll('.pf-grid .pf-card > .w-label')].map((e) => e.getBoundingClientRect().top); return Math.abs(a - b) < 1; });
-  check('"Profile frame" and "Title" labels sit on the same line', aligned);
-  const nextXp = await page.evaluate(() => { const b = document.querySelector('.pf-next b'); const s = getComputedStyle(b); return { text: b.parentElement.textContent.trim(), nums: s.fontVariantNumeric }; });
-  check('"N XP to next level": the number is set in lining, tabular figures', /^\d+ XP to next level$/.test(nextXp.text) && /lining-nums/.test(nextXp.nums) && /tabular-nums/.test(nextXp.nums), JSON.stringify(nextXp));
-  // the player's army as a collector's showcase (no board) – its own tab
-  await mode('army');
-  const show1 = await page.evaluate(() => ({ board: document.querySelectorAll('.pf-main .board').length, slots: [...document.querySelectorAll('.ss-slot img')].map((i) => i.getAttribute('src').replace(/.*pieces\//, '')), feat: document.querySelector('.ss-piece')?.getAttribute('src').replace(/.*pieces\//, ''), name: document.querySelector('.ss-name')?.textContent }));
-  await page.click('[data-show-color="b"]');
-  await page.click('[data-show-role="n"]');
-  const show2 = await page.evaluate(() => ({ feat: document.querySelector('.ss-piece').getAttribute('src').replace(/.*pieces\//, ''), name: document.querySelector('.ss-name').textContent, on: document.querySelector('.ss-slot.on').dataset.showRole, slots: [...document.querySelectorAll('.ss-slot img')].every((i) => /\/black\//.test(i.getAttribute('src'))) }));
-  check('"Your army" shows the set on a shelf (no board) and features a piece', show1.board === 0 && show1.slots.length === 6 && show1.slots.every((x) => x.startsWith('japanese/white/')) && show1.feat === 'japanese/white/king.webp' && show1.name === 'Shogun', JSON.stringify(show1));
-  check('showcase switches to the obsidian set and features the chosen piece', show2.feat === 'japanese/black/knight.webp' && show2.name === 'Samurai Cavalry' && show2.on === 'n' && show2.slots, JSON.stringify(show2));
+  check('profile mode shows stat tiles, titles, frames and the history', tiles === 7 && (await page.locator('[data-title-pick] img.rank-insignia').count()) === 6 && (await page.locator('[data-frame-pick] .pframe').count()) === 4 && (await page.locator('.pf-empty, .history-table').count()) === 1, `tiles=${tiles}`);
+  const nextPts = await page.evaluate(() => { const b = document.querySelector('.pf-next b'); const s = getComputedStyle(b); return { text: b.parentElement.textContent.trim(), nums: s.fontVariantNumeric }; });
+  check('"N points to next level" in lining, tabular figures', /^\d+ points to next level$/.test(nextPts.text) && /lining-nums/.test(nextPts.nums) && /tabular-nums/.test(nextPts.nums), JSON.stringify(nextPts));
   await page.waitForTimeout(400);
   await page.screenshot({ path: `${OUT}/08-profile.png` });
-
-  // ── Appearance studio: civ plates, live preview, avatar / board / hall organised per civilization ──
+  await mode('achievements');
+  const ach = await page.evaluate(() => ({ n: document.querySelectorAll('.ach').length, done: [...document.querySelectorAll('.ach.complete')].map((e) => e.dataset.ach), castle: document.querySelector('.ach[data-ach="tut.first-castle"]')?.textContent.replace(/\s+/g, ' ').trim() }));
+  check('achievements tab lists all 48, First Castle completed with its points', ach.n === 48 && ach.done.includes('tut.first-castle') && /10/.test(ach.castle), JSON.stringify(ach));
+  await page.screenshot({ path: `${OUT}/08a-achievements.png` });
+  await mode('army');
+  const show1 = await page.evaluate(() => ({ board: document.querySelectorAll('.pf-main .board').length, slots: document.querySelectorAll('.ss-slot').length }));
+  check('"Your army" shows the set on a shelf (no board)', show1.board === 0 && show1.slots === 6, JSON.stringify(show1));
+  // Collection: three independent selections; locked items preview without changing the selection
   await mode('appearance');
-  const openAv = async () => { if (!(await page.locator('.pf-avpop').count())) await page.click('.pf-avatar-btn'); await page.waitForSelector('.pf-avpop .pf-av'); };
-  const editUi = await page.evaluate(() => ({
-    avatarEdit: !!document.querySelector('.pf-avatar .pf-edit-avatar .icon'),
-    nameEdit: !!document.querySelector('.pf-name-row .pf-edit-name .icon'),
-    noAvatarList: !document.querySelector('.pf-main .pf-av') && !document.querySelector('.pf-avpop'),
-    firstPick: document.querySelector('.pf-pickers .pf-pick-title')?.textContent.trim(),
-  }));
-  await page.click('.pf-edit-name');
-  const nameFocus = await page.evaluate(() => document.activeElement?.id);
-  check('profile photo and name carry small edit buttons; the avatar list left the studio and Board took its place', editUi.avatarEdit && editUi.nameEdit && editUi.noAvatarList && editUi.firstPick === 'Board' && nameFocus === 'profile-username', JSON.stringify({ ...editUi, nameFocus }));
-  await openAv();
-  check('clicking the profile photo opens the avatar picker under it', (await page.locator('.pf-id .pf-avpop .pf-av').count()) === 5);
-  await page.keyboard.press('Escape');
-  check('Escape closes the avatar picker and stays on the profile', (await page.locator('.pf-avpop').count()) === 0 && (await page.locator('.profile-screen').count()) === 1);
-  await openAv();
-  const studio = await page.evaluate(() => ({
-    civs: [...document.querySelectorAll('.pf-civ')].map((b) => `${b.dataset.civPick}${b.classList.contains('gold') ? '*' : ''}`),
-    stage: !!document.querySelector('.pf-stage [data-role="preview-board"] .board'),
-    pieces: [...document.querySelectorAll('.pf-stage img')].filter((i) => /pieces\/japanese\//.test(i.getAttribute('src'))).length,
-    avatars: [...document.querySelectorAll('.pf-av[data-avatar]')].map((b) => b.dataset.avatar),
-    boards: [...document.querySelectorAll('.pf-board[data-board]')].map((b) => b.dataset.board),
-    halls: [...document.querySelectorAll('.pf-hall[data-bg]')].map((b) => b.dataset.bg),
-  }));
-  check('studio: 4 civilization plates (Japan gold) and a live preview with the Japanese pieces', studio.civs.join() === 'turkish,japanese*,egyptian,roman' && studio.stage && studio.pieces >= 20, JSON.stringify({ ...studio, avatars: 0, boards: 0, halls: 0 }));
-  check('Japan is offered its 4 photos + emblem, its own board (cut from its match art) and the shared one', JSON.stringify(studio.avatars) === '["japanese-1","japanese-2","japanese-3","japanese-4",""]' && JSON.stringify(studio.boards) === '["japanese-navy","marble-walnut"]', JSON.stringify([studio.avatars, studio.boards]));
-  check('Japan is offered its own 2 halls first, then the 5 shared ones (no other civilization\'s halls)', JSON.stringify(studio.halls) === '["sakura-garden","castle-rain","celestial-hall","knights-gambit","window-of-dawn","clockwork-board","storm-of-kings"]', JSON.stringify(studio.halls));
-  const studioLayout = await page.evaluate(() => {
-    const stage = document.querySelector('.pf-stage').getBoundingClientRect();
-    const boards = document.querySelector('.pf-pickers > .pf-pick:last-child .pf-boards').getBoundingClientRect();
-    const rows = [...document.querySelectorAll('.pf-hall-row')].map((r) => ({ label: r.querySelector('.pf-hall-label').textContent, tops: new Set([...r.querySelectorAll('.pf-hall')].map((h) => Math.round(h.getBoundingClientRect().top))).size, below: r.getBoundingClientRect().top >= stage.bottom }));
-    const titles = [...document.querySelectorAll('.pf-studio .pf-pick-title')].map((t) => t.getBoundingClientRect());
-    return { endGap: Math.round(Math.abs(boards.bottom - stage.bottom)), topGap: Math.round(Math.abs(boards.top - stage.top)), titleGap: Math.round(Math.abs(titles[0].top - titles[1].top)), rows };
+  const col = await page.evaluate(() => {
+    const items = (cat) => [...document.querySelectorAll(`.col-item[data-cat="${cat}"]`)].map((e) => `${e.dataset.choice}${e.classList.contains('selected') ? '*' : ''}${e.classList.contains('locked') ? '!' : ''}`);
+    return { board: items('board'), hall: items('hall'), pieces: items('pieces'), cond: document.querySelector('.col-item.locked[data-cat="pieces"]')?.textContent.replace(/\s+/g, ' ').trim() };
   });
-  check('studio: the live preview shares its title line, top and bottom edges with the board list', studioLayout.topGap <= 1 && studioLayout.titleGap <= 1, JSON.stringify(studioLayout));
-  check('studio: the board list ends with the preview; halls sit under it in two single rows (Hall, Shared)', studioLayout.endGap <= 1 && studioLayout.rows.map((r) => r.label).join() === 'Hall,Shared' && studioLayout.rows.every((r) => r.tops === 1 && r.below), JSON.stringify(studioLayout));
-  check('a new Japanese profile starts in its own hall (Sakura Garden)', (await prof()).backgroundId === 'sakura-garden');
-  check('a new Japanese profile starts on its own board (Navy & Ivory)', (await prof()).boardId === 'japanese-navy', (await prof()).boardId);
-  await page.click('.pf-board[data-board="marble-walnut"]');
-  check('picking another board flags unsaved changes', /Unsaved/i.test(await page.locator('[data-role="dirty"]').textContent()));
-  await page.click('.pf-board[data-board="japanese-navy"]');
-  const boardArt = await page.evaluate(() => { const f = document.querySelector('.pf-stage .board-frame'); return { art: f.classList.contains('has-art'), img: getComputedStyle(f, '::before').borderImageSource, sq: getComputedStyle(document.querySelector('.pf-stage .square.dark')).backgroundImage }; });
-  check('choosing Navy & Ivory draws the painted board (frame + squares from the image)', boardArt.art && /japanese-navy\.webp/.test(boardArt.img) && boardArt.sq === 'none', JSON.stringify(boardArt));
-  await page.click('.pf-hall[data-bg="castle-rain"]');
-  check('choosing a hall flags unsaved changes and Save Changes enables', /Unsaved/i.test(await page.locator('[data-role="dirty"]').textContent()) && !(await page.locator('[data-role="save"]').isDisabled()));
-  check('choosing Castle in the Rain previews it behind the board', /castle-rain/.test(await page.evaluate(() => document.querySelector('.pf-stage').style.getPropertyValue('--hall'))));
+  check('collection: board, hall and pieces each start on Classic; civilization items are locked', col.board[0] === 'classic*' && col.hall[0] === 'classic*' && col.pieces[0] === 'classic*' && col.board.filter((x) => x.endsWith('!')).length === 4 && col.hall.filter((x) => x.endsWith('!')).length === 8 && col.pieces.filter((x) => x.endsWith('!')).length === 4 && col.board.includes('marble-walnut'), JSON.stringify(col));
+  check('a locked item names its condition and the player\'s progress', /1200 MMR/.test(col.cond) && /yours: —/.test(col.cond), col.cond);
+  check('locked items cannot be selected', (await page.locator('.col-item.locked [data-act="select"]').count()) === 0);
+  await page.click('.col-card[data-cat="pieces"][data-choice="japanese"]');
+  await page.waitForTimeout(250);
+  const prev = await page.evaluate(() => ({ note: !!document.querySelector('.col-preview-note'), stage: document.querySelector('.pf-stage')?.classList.contains('is-preview'), imgs: [...document.querySelectorAll('.pf-stage img')].filter((i) => /pieces\/japanese\//.test(i.getAttribute('src'))).length, dirty: document.querySelector('[data-role="dirty"]')?.textContent }));
+  check('previewing a locked piece set shows it on the stage, not as a change', prev.note && prev.stage && prev.imgs >= 20 && !/Unsaved/i.test(prev.dirty) && (await page.locator('[data-role="save"]').isDisabled()), JSON.stringify(prev));
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: `${OUT}/08h-collection-preview.png` });
+  await page.click('[data-act="end-preview"]');
+  check('the stored look stays classic after previewing', JSON.stringify((await prof()).look) === '{"board":"classic","hall":"classic","pieces":"classic"}');
+  // the free shared board is selectable; Save stores it
+  await page.click('.col-item[data-cat="board"][data-choice="marble-walnut"] [data-act="select"]');
+  check('selecting an open board flags unsaved changes', /Unsaved/i.test(await page.locator('[data-role="dirty"]').textContent()) && !(await page.locator('[data-role="save"]').isDisabled()));
   await saveNow();
-  check('Save Changes stores hall (board kept), then disables again', (await prof()).boardId === 'japanese-navy' && (await prof()).backgroundId === 'castle-rain' && (await page.locator('[data-role="save"]').isDisabled()));
-  await page.waitForTimeout(400);
-  await page.screenshot({ path: `${OUT}/08h-appearance.png` });
-  // switching to Rome swaps the Japanese hall/board/photo for Roman ones, with a notice
-  await page.click('.pf-civ[data-civ-pick="roman"]');
-  const swapNote = await page.locator('.toast').last().textContent();
-  const toastType = await page.evaluate(() => { const c = getComputedStyle(document.querySelector('.toast')); return { tt: c.textTransform, font: c.fontFamily, bg: c.backgroundImage }; });
-  check('notices use the game\'s own type (no grey bar, no capitals)', toastType.tt === 'none' && !/#3d434b|61, 67, 75/.test(toastType.bg) && /Cormorant/.test(toastType.font.split(',')[0]), JSON.stringify(toastType));
-  const romeList = await page.evaluate(() => [...document.querySelectorAll('.pf-hall[data-bg]')].map((b) => b.dataset.bg));
-  await openAv();
-  const romeAv = await page.evaluate(() => [...document.querySelectorAll('.pf-av[data-avatar]')].map((b) => b.dataset.avatar).filter(Boolean));
-  await saveNow();
-  const rp = await prof();
-  check('changing civilization replaces its own hall and board with the new civilization\'s and says so', rp.backgroundId === 'forum-night' && rp.boardId === 'roman-silver' && /Forum by Moonlight/.test(swapNote) && /Marble & Silver/.test(swapNote), `${rp.backgroundId} ${rp.boardId} "${swapNote}"`);
-  check('Rome sees only Roman and shared halls, and its 4 photos', romeList.slice(0, 2).join() === 'forum-night,colosseum' && !romeList.some((x) => ['sakura-garden', 'castle-rain', 'steppe-dawn', 'khagan-court', 'nile-moon', 'giza-dusk'].includes(x)) && JSON.stringify(romeAv) === '["roman-1","roman-2","roman-3","roman-4"]', romeList.join() + ' ' + romeAv);
-  await page.click('.pf-civ[data-civ-pick="turkish"]');
-  await openAv();
-  const trAv = await page.evaluate(() => [...document.querySelectorAll('.pf-av[data-avatar]')].map((b) => b.dataset.avatar).filter(Boolean));
-  check('Türks offer their 4 profile photos', JSON.stringify(trAv) === '["turkish-1","turkish-2","turkish-3","turkish-4"]', JSON.stringify(trAv));
-  await page.click('.pf-av[data-avatar="turkish-4"]');
-  check('choosing a photo closes the picker and shows it on the portrait', (await page.locator('.pf-avpop').count()) === 0 && /turkish\/avatar-4\.webp$/.test(await page.locator('.pf-avatar .pframe img').getAttribute('src')));
-  await page.waitForTimeout(400);
-  await page.screenshot({ path: `${OUT}/08d-turks-appearance.png` });
-  // back to Japan, then cancel keeps the last saved hall
+  check('Save stores only the board (hall and pieces stay classic)', JSON.stringify((await prof()).look) === '{"board":"marble-walnut","hall":"classic","pieces":"classic"}', JSON.stringify((await prof()).look));
+  // identity: the civilization plate changes the avatar/banner, not the look
   await page.click('.pf-civ[data-civ-pick="japanese"]');
   await saveNow();
-  await page.click('.pf-hall[data-bg="storm-of-kings"]');
-  await leaveProfile();
-  check('cancel keeps the last saved hall', (await prof()).backgroundId !== 'storm-of-kings');
-  await page.click('[data-act="change-civ"]');
+  const idp = await prof();
+  check('changing the civilization identity does not change board, hall or pieces', idp.civ === 'japanese' && JSON.stringify(idp.look) === '{"board":"marble-walnut","hall":"classic","pieces":"classic"}', JSON.stringify({ civ: idp.civ, look: idp.look }));
+  await page.click('[data-act="close"]');
+  await page.waitForSelector('.screen-menu');
+
+  // ── MMR unlocks: below the tier the board stays locked; at the tier it opens with a notice ──
+  const setRating = (mmr) => page.evaluate((m) => { const p = JSON.parse(localStorage.getItem('chess-civilizations.profile.v1')); p.progress.rating = { mmr: m, peak: m, games: 3 }; localStorage.setItem('chess-civilizations.profile.v1', JSON.stringify(p)); }, mmr);
+  await setRating(1059);
+  await page.reload();
+  await page.waitForSelector('.screen-menu');
+  await page.waitForTimeout(600);
+  check('1059 MMR: no unlock notice', (await page.locator('.unlock-notice').count()) === 0);
+  await page.click('[data-act="profile"]');
+  await mode('appearance');
+  check('1059 MMR: civilization boards still locked (1 MMR to go)', (await page.locator('.col-item.locked[data-cat="board"]').count()) === 4);
+  await page.click('[data-act="close"]');
+  await page.waitForSelector('.screen-menu');
+  await setRating(1060);
+  await page.reload();
+  await page.waitForSelector('.unlock-notice', { timeout: 5000 }).catch(() => {});
+  const notice = await page.evaluate(() => document.querySelector('.unlock-notice')?.textContent.replace(/\s+/g, ' ').trim() ?? '');
+  check('1060 MMR: the unlock notice names the civilization boards and the next tier', /Civilization boards/.test(notice) && /1120/.test(notice), notice);
+  await page.waitForTimeout(500);
+  await page.screenshot({ path: `${OUT}/11-unlock.png` });
+  await page.click('.modal [data-act="collection"]');
   await page.waitForSelector('.pf-main[data-mode="appearance"]');
-  check('"Change" on the menu opens the window on APPEARANCE', true);
-  await page.click('.pf-hall[data-bg="storm-of-kings"]');
+  check('1060 MMR: the 4 civilization boards are open, halls and pieces still locked', (await page.locator('.col-item.locked[data-cat="board"]').count()) === 0 && (await page.locator('.col-item.locked[data-cat="hall"]').count()) === 8 && (await page.locator('.col-item.locked[data-cat="pieces"]').count()) === 4);
+  await page.click('.col-item[data-cat="board"][data-choice="roman-silver"] [data-act="select"]');
   await saveNow();
   await page.click('[data-act="close"]');
   await page.waitForSelector('.screen-menu');
-  const hall1 = await page.evaluate(() => ({ bg: document.querySelector('.hall').dataset.hallBg, img: document.querySelector('.hall-img').getAttribute('src'), fx: !!document.querySelector('.hall-fx') }));
-  check('chosen background is applied to the hall (no celestial-only effects)', hall1.bg === 'storm-of-kings' && /storm-of-kings\.webp$/.test(hall1.img) && !hall1.fx, JSON.stringify(hall1));
   await page.reload();
   await page.waitForSelector('.screen-menu');
-  check('appearance persists after reload', await page.evaluate(() => document.querySelector('.hall').dataset.hallBg === 'storm-of-kings'));
-  // Background back to default; civ change discarded by cancel
-  await page.click('[data-act="profile"]');
-  await mode('appearance');
-  await page.click('.pf-hall[data-bg="celestial-hall"]');
-  await saveNow();
-  await page.click('.pf-civ[data-civ-pick="egyptian"]');
-  await page.click('[data-act="cancel"]');
-  await page.waitForSelector('.modal .confirm');
-  await page.click('.modal [data-v="1"]');
-  await page.waitForSelector('.screen-menu');
-  check('cancel discards the change', (await page.locator('.mm-civ-name').textContent()) === 'Japan');
-  // Egypt + new name, saved together
-  await page.click('[data-act="profile"]');
-  await mode('appearance');
-  await page.click('.pf-civ[data-civ-pick="egyptian"]');
-  await openAv();
-  const eg = await page.evaluate(() => [...document.querySelectorAll('.pf-av[data-avatar]')].map((b) => b.dataset.avatar).filter(Boolean));
-  check('Egypt offers its 4 profile photos (and no Japanese ones)', JSON.stringify(eg) === '["egyptian-1","egyptian-2","egyptian-3","egyptian-4"]', JSON.stringify(eg));
-  await mode('profile');
-  await page.fill('#profile-username', 'Ada of Thebes');
-  check('the name is edited right under the avatar', (await page.locator('.pf-id #profile-username').inputValue()) === 'Ada of Thebes' && (await page.locator('.pf-main #profile-username').count()) === 0);
-  await saveNow();
-  await page.reload();
-  await page.waitForSelector('.screen-menu');
-  check('switching to Egypt replaces the Japanese photo with an Egyptian one', /avatars\/egyptian\/avatar-1\.webp$/.test(await page.locator('.mm-player .pframe img').getAttribute('src')));
-  await page.click('[data-act="profile"]');
-  await mode('appearance');
-  await openAv();
-  await page.click('.pf-av[data-avatar="egyptian-3"]');
-  await saveNow();
   await page.waitForTimeout(400);
-  await page.screenshot({ path: `${OUT}/08b-egypt-appearance.png` });
-  await page.click('[data-act="close"]');
+  check('the notice is shown once (not again after reload)', (await page.locator('.unlock-notice').count()) === 0);
+  // a later loss below the tier keeps it open (highest MMR counts)
+  await page.evaluate(() => { const p = JSON.parse(localStorage.getItem('chess-civilizations.profile.v1')); p.progress.rating = { mmr: 1030, peak: 1060, games: 5 }; localStorage.setItem('chess-civilizations.profile.v1', JSON.stringify(p)); });
+  await page.reload();
   await page.waitForSelector('.screen-menu');
-  check('chosen Egyptian photo is saved and shown on the menu card', /avatars\/egyptian\/avatar-3\.webp$/.test(await page.locator('.mm-player .pframe img').getAttribute('src')));
-  check('saved profile reloads automatically (no onboarding again)', (await page.locator('.mm-civ-name').textContent()) === 'Egypt' && /Ada of Thebes/.test(await page.locator('.mm-player').textContent()));
+  check('selection persists after reload and stays open after the MMR falls below the tier', (await prof()).look.board === 'roman-silver');
+
+  // ── Single: a real win gives game points (by difficulty) and achievement points, once ──
+  const W = ['a2a3', 'b2b3', 'h2h3', 'b1c3', 'a1b1', 'e2e4', 'f1c4', 'd1h5', 'b1a1'];
+  const B = ['a7a6', 'h7h6', 'a6a5', 'a8a7', 'a7a8', 'e7e5', 'b8c6', 'g8f6', 'a8a7'];
+  const scripted = () => page.evaluate(({ W, B }) => {
+    const g = window.__chess.game;
+    for (let i = 0; i < W.length; i++) { g.engine.moveUci(W[i]); g.engine.moveUci(B[i]); }
+    g.emit({ type: 'reset' });
+    g.emit({ type: 'turn', turn: 'w', aiThinking: false });
+  }, { W, B });
+  await page.click('.mm-mode[data-mode="local"]');
+  await page.click('.mm-band [data-act="play"]');
+  await page.waitForSelector('.screen-setup');
+  await page.click('[data-seg="color"][data-value="w"]');
+  await page.click('[data-seg="difficulty"][data-value="easy"]');
+  await page.click('[data-act="start"]');
+  await page.waitForSelector('.screen-game .piece');
+  const matchLook = await page.evaluate(() => { const s = document.querySelector('.screen-game'); return { board: s.dataset.board, hall: s.dataset.hall, pieces: s.dataset.pieces, frame: getComputedStyle(document.querySelector('.board-frame')).borderImageSource + getComputedStyle(document.querySelector('.board-frame'), '::before').borderImageSource }; });
+  check('the next match uses the saved board (Marble & Silver) with the classic hall and pieces', matchLook.board === 'roman-silver' && matchLook.hall === 'classic' && matchLook.pieces === 'classic' && /roman-silver/.test(matchLook.frame), JSON.stringify(matchLook));
+  const before = (await prof()).progress;
+  await scripted();
+  await page.click('.square[data-square="h5"]');
+  await page.click('.square[data-square="f7"]');
+  await page.waitForSelector('.modal .result', { timeout: 15000 });
+  const singleRw = await page.evaluate(() => [...document.querySelectorAll('.modal .reward-list li')].map((l) => l.textContent.replace(/\s+/g, ' ').trim()));
+  const afterWin = (await prof()).progress;
+  check('Single win on Easy: "+10 game points" and the checkmate bonus, named as game points', singleRw.some((l) => /Single victory.*\+10 game points/.test(l)) && singleRw.some((l) => /Checkmate bonus.*\+5 game points/.test(l)) && afterWin.points.single === before.points.single + 15, JSON.stringify(singleRw));
+  check('the first Single win completes First Victory (+10 achievement points)', singleRw.some((l) => /(First Victory achievement|more achievements).*achievement points/.test(l)) && afterWin.awards.some((a) => a.achievementId === 'single.first-win'), JSON.stringify(singleRw));
+  await page.waitForTimeout(800);
+  await page.screenshot({ path: `${OUT}/12-single-reward.png` });
+  await page.reload();
+  await page.waitForSelector('.screen-menu');
+  const reloaded = (await prof()).progress;
+  check('a reload does not give the reward again (points and stats unchanged)', reloaded.points.single === afterWin.points.single && reloaded.achievementPoints === afterWin.achievementPoints && (await prof()).stats.matches === 1);
+
+  // ── VS on one device: profile side and guest side, rewards for the profile only, no MMR ──
+  await page.click('.mm-mode[data-mode="vs"]');
+  await page.click('.mm-band [data-act="play"]');
+  await page.waitForSelector('.modal [data-vs="hotseat"]');
+  check('VS offers same device and ranked online', (await page.locator('.modal [data-vs="hotseat"]').count()) === 1 && (await page.locator('.modal [data-vs="ranked"]').count()) === 1);
+  await page.click('.modal [data-vs="hotseat"]');
+  await page.waitForSelector('.screen-setup');
+  check('same-device setup offers a clock instead of a difficulty', (await page.locator('[data-seg="clock"]').count()) === 3 && (await page.locator('[data-seg="difficulty"]').count()) === 0);
+  await page.click('[data-seg="color"][data-value="w"]');
+  await page.click('[data-act="start"]');
+  await page.waitForSelector('.screen-game .piece');
+  const hs = await page.evaluate(() => ({ mode: document.querySelector('.screen-game').dataset.mode, ai: document.querySelector('.strip-ai')?.textContent.replace(/\s+/g, ' '), me: document.querySelector('.strip-player')?.textContent.replace(/\s+/g, ' '), hint: !!document.querySelector('[data-act="hint"]:not([hidden])') }));
+  check('same-device match shows the Profile side and the Guest side', hs.mode === 'hotseat' && /Guest/.test(hs.ai) && /Commander Ada/.test(hs.me) && /Profile/.test(hs.me), JSON.stringify(hs));
+  await page.click('.square[data-square="e2"]');
+  await page.click('.square[data-square="e4"]');
+  await page.click('.square[data-square="e7"]');
+  await page.click('.square[data-square="e5"]');
+  check('both sides move on the same device', (await page.evaluate(() => window.__chess.game.engine.history().length)) === 2);
+  await page.evaluate(() => { const g = window.__chess.game; g.engine.reset(); });
+  await scripted();
+  const beforeVs = (await prof()).progress;
+  await page.click('.square[data-square="h5"]');
+  await page.click('.square[data-square="f7"]');
+  await page.waitForSelector('.modal .result', { timeout: 15000 });
+  const vsRw = await page.evaluate(() => ({ lines: [...document.querySelectorAll('.modal .reward-list li')].map((l) => l.textContent.replace(/\s+/g, ' ').trim()), note: document.querySelector('.modal .reward-note')?.textContent ?? '' }));
+  const afterVs = (await prof()).progress;
+  check('VS win for the profile side: "+6 game points" in VS, no MMR', vsRw.lines.some((l) => /VS victory.*\+6 game points/.test(l)) && afterVs.points.vs === beforeVs.points.vs + 6 && !vsRw.lines.some((l) => /MMR/.test(l)) && JSON.stringify(afterVs.rating) === JSON.stringify(beforeVs.rating) && /profile's side/.test(vsRw.note), JSON.stringify(vsRw));
+  await page.waitForTimeout(600);
+  await page.screenshot({ path: `${OUT}/13-vs-reward.png` });
+  await page.click('.modal [data-act="menu"]').catch(async () => { await page.keyboard.press('Escape'); });
+  await page.waitForSelector('.screen-menu');
+  await page.click('.mm-mode[data-mode="local"]');
 
   // Settings round trip.
   await page.click('[data-act="settings"]');
@@ -350,13 +352,13 @@ try {
       ranks: [ai.querySelector('.mb-rank-name').textContent, me.querySelector('.mb-rank-name').textContent],
       insignia: [ai, me].every((b) => loaded(b.querySelector('.mb-insignia'))),
       dockBelow: dock.top >= frame.bottom - 1,
-      theme: (() => { const sc = document.querySelector('.screen-game'), civ = me.dataset.civ, bg = getComputedStyle(document.querySelector('.mbd-cloak-l')).backgroundImage; return sc.dataset.mtheme === civ && new RegExp(`cloak-left-${{ japanese: 'navy', roman: 'charcoal', turkish: 'crimson', egyptian: 'teal' }[civ]}\\.webp`).test(bg) ? true : { m: sc.dataset.mtheme, civ, bg }; })(),
+      theme: (() => { const sc = document.querySelector('.screen-game'), bg = getComputedStyle(document.querySelector('.mbd-cloak-l')).backgroundImage; return sc.dataset.mtheme === 'classic' && sc.dataset.hall === 'classic' && !/cloak-left/.test(bg) ? true : { m: sc.dataset.mtheme, hall: sc.dataset.hall, bg }; })(),
       tools: [...document.querySelectorAll('.mp-tools .tool-btn:not([hidden]) .tool-label')].map((e) => e.textContent.trim()).join('|'),
       titles: [...document.querySelectorAll('.match-panel .mp-title')].map((e) => e.firstChild.textContent.trim()).join('|'),
     };
   });
   check('match banners: own civilization banner and symbol in the match colours, laurel portrait, rank insignia (AI by difficulty, player = Recruit), mirrored, flags on the same rod', banner.flags && banner.emblems && banner.insignia && banner.mirror === true && ['Tactician', 'Regent', 'Sovereign'].includes(banner.ranks[0]) && banner.ranks[1] === 'Recruit', JSON.stringify(banner));
-  check('the hall around the match follows the player\'s civilization (cloaks, dock and metal theme)', banner.theme === true, JSON.stringify(banner.theme));
+  check('the classic hall around the match: classic theme, no civilization cloaks', banner.theme === true, JSON.stringify(banner.theme));
   check('dock under the board: Move history | Captured | Undo, Redo, Hint, Flip board', banner.dockBelow && banner.tools === 'Undo|Redo|Hint|Flip board' && /^Move history/.test(banner.titles) && /Captured/.test(banner.titles), JSON.stringify(banner));
 
   // Player (white) e2 → e4.
@@ -476,7 +478,8 @@ try {
   const resultText = await page.locator('.modal .result h2').textContent();
   check('promotion to queen delivers mate → Victory screen', resultText === 'Victory', resultText);
   check('result shows reason + move count', /Checkmate/.test(await page.locator('.result-reason').textContent()) && /Total moves/.test(await page.locator('.result-moves').textContent()));
-  check('result shows the XP earned', /\+\d+ XP/.test(await page.locator('.result-xp').textContent()), await page.locator('.result-xp').textContent());
+  const shortRw = await page.locator('.modal .reward-list').textContent();
+  check('a one-move win gives no game points (too short), and says so', /Too short for game points/.test(shortRw), shortRw);
   await page.waitForTimeout(1200);
   await page.screenshot({ path: `${OUT}/06-result.png` });
   await page.click('[data-act="again"]');
@@ -504,11 +507,11 @@ try {
     const loaded = (img) => img.complete && img.naturalWidth > 0;
     return {
       pieces: pieces.length,
-      classic: pieces.filter((i) => /\/pieces\/(turkish|japanese|egyptian|roman)\/(white|black)\/(king|queen|bishop|knight|rook|pawn)\.webp$/.test(i.getAttribute('src')) && loaded(i)).length,
+      classic: pieces.filter((i) => i.closest('.piece').classList.contains('classic') && !/\/pieces\/(turkish|japanese|egyptian|roman)\//.test(i.getAttribute('src')) && loaded(i)).length,
       portraits: [...document.querySelectorAll('.strip-avatar img')].filter((i) => /\/(pieces\/\w+\/(white|black)\/bust|avatars)\//.test(i.getAttribute('src')) && loaded(i)).length,
     };
   });
-  check('board uses the civilization character pieces (per civ & side); player strips show the avatar or a bust from the set', art.pieces === 32 && art.classic === 32 && art.portraits === 2, JSON.stringify(art));
+  check('board uses the classic pieces (the profile\'s selected set); player strips show the avatar or a bust', art.pieces === 32 && art.classic === 32 && art.portraits === 2, JSON.stringify(art));
   // Statistics come from the real result above (abandoned games are not counted).
   await page.evaluate(() => window.__chess.game.abandon());
   await page.click('[data-act="match-menu"]');
@@ -520,10 +523,12 @@ try {
   await page.waitForSelector('.pf-stats');
   const stats = await page.evaluate(() => Object.fromEntries([...document.querySelectorAll('[data-stat]')].map((e) => [e.dataset.stat, e.querySelector('b').textContent])));
   const rows = await page.locator('.history-table tbody tr').count();
-  const ranksNow = await page.evaluate(() => { const p = JSON.parse(localStorage.getItem('chess-civilizations.profile.v1')); return { played: p.history[0].civ, active: p.civ, ranks: Object.fromEntries(Object.entries(p.ranks).map(([c, r]) => [c, r.xp])) }; });
-  const others = Object.entries(ranksNow.ranks).filter(([c]) => c !== ranksNow.played).every(([, x]) => x === 0);
-  check('statistics record exactly the completed match', stats['stats.matches'] === '1' && stats['stats.victories'] === '1' && stats['stats.checkmates'] === '1' && stats['stats.winRate'] === '100%' && rows === 1, JSON.stringify(stats) + ` rows=${rows}`);
-  check('XP goes only to the civilization that was played (each civilization ranks up on its own)', ranksNow.ranks[ranksNow.played] > 0 && others && (ranksNow.played === ranksNow.active ? +stats['stats.xp'] > 0 : stats['stats.xp'] === '0'), JSON.stringify({ ...ranksNow, shown: stats['stats.xp'] }));
+  const pNow = await page.evaluate(() => JSON.parse(localStorage.getItem('chess-civilizations.profile.v1')));
+  check('statistics record the completed matches (Single win, VS win, one-move win); abandoned games are not counted', stats['stats.matches'] === '3' && stats['stats.victories'] === '3' && stats['stats.checkmates'] === '3' && stats['stats.winRate'] === '100%' && rows === 3, JSON.stringify(stats) + ` rows=${rows}`);
+  const modesCol = await page.evaluate(() => [...document.querySelectorAll('.history-table tbody tr')].map((r) => r.textContent.replace(/\s+/g, ' ').trim()));
+  check('history names the mode and the game points of each match', modesCol.some((r) => /Single/.test(r) && /\+15/.test(r)) && modesCol.some((r) => /VS/.test(r) && /\+6/.test(r)), JSON.stringify(modesCol));
+  const total = pNow.progress.points.tutorial + pNow.progress.points.single + pNow.progress.points.vs;
+  check('game points are kept per mode; the level comes from their total', pNow.progress.points.tutorial === 20 && pNow.progress.points.single === 15 && pNow.progress.points.vs === 6 && pNow.xp === total, JSON.stringify(pNow.progress.points));
   await page.waitForTimeout(400);
   await page.screenshot({ path: `${OUT}/09-statistics.png` });
   await page.click('[data-act="close"]');
@@ -551,7 +556,6 @@ try {
   await page.click('.modal [data-v="1"]');
   await page.waitForSelector('.setup-flow');
   check('reset returns to profile creation', true);
-  await page.click('[data-act="next"]');
   await page.fill('#profile-username', 'Tester');
   await page.click('[data-act="create"]');
   await page.click('[data-act="menu"]');
@@ -567,9 +571,8 @@ try {
       await page.click('[data-act="start"]');
       await page.waitForSelector('.screen-game .piece');
       const n = await page.evaluate(([p, a]) => {
-        const ws = [...document.querySelectorAll('.piece[data-piece^="w"]')].filter((e) => e.dataset.civ === p).length;
-        const bs = [...document.querySelectorAll('.piece[data-piece^="b"]')].filter((e) => e.dataset.civ === a).length;
-        return ws + bs;
+        const pieces = document.querySelectorAll('.board .piece').length;
+        return pieces === 32 && document.querySelector('.strip-player').dataset.civ === p && document.querySelector('.strip-ai').dataset.civ === a ? 32 : pieces;
       }, [pc, ac]);
       if (n === 32) combos++;
       await page.evaluate(() => window.__chess.game.abandon());
@@ -580,7 +583,7 @@ try {
       await page.waitForSelector('.screen-menu');
     }
   }
-  check('all 16 civilization combinations render correctly', combos === 16, `${combos}/16`);
+  check('all 16 army combinations start with 32 pieces and the right banners', combos === 16, `${combos}/16`);
 
   check('no uncaught page errors', errors.length === 0, errors.join(' | '));
 } catch (err) {

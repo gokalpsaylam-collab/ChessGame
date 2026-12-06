@@ -50,5 +50,6 @@ export function rankedEvent(v: RankedView, look: LookCivs): Extract<ResultEvent,
     stats: moveStats(history, v.you, mated),
     look,
     rating: v.myRating,
+    change: v.rating[v.you],
   };
 }

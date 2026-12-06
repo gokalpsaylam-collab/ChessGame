@@ -6,6 +6,7 @@
 import { spawn } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
+import { onboard } from './lib.mjs';
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 const pg = require('pg');
@@ -62,11 +63,8 @@ async function player(name, civ) {
   page.on('pageerror', (e) => errors.push(`${name}: ${e}`));
   page.on('console', (m) => m.type() === 'error' && !/Failed to load resource|WebSocket connection/.test(m.text()) && errors.push(`${name}: ${m.text()}`));
   await page.goto(URL);
-  await page.waitForSelector('.setup-flow');
-  await page.click(`[data-civ-pick="${civ}"]`);
-  await page.click('[data-act="next"]');
-  await page.fill('#profile-username', name);
-  await page.click('[data-act="create"]');
+  await onboard(page, name);
+  await page.evaluate((civ) => { const p = JSON.parse(localStorage.getItem('chess-civilizations.profile.v1')); p.civ = civ; localStorage.setItem('chess-civilizations.profile.v1', JSON.stringify(p)); }, civ);
   await page.goto(URL);
   await page.waitForSelector('.screen-menu');
   return { ctx, page, name };
@@ -74,9 +72,12 @@ async function player(name, civ) {
 const mode = async (p, m) => {
   await p.page.goto(URL);
   await p.page.waitForSelector('.screen-menu');
-  await p.page.click(`.mm-mode[data-mode="${m}"]`);
+  // friend games and ranked games both live under VS
+  await p.page.click('.mm-mode[data-mode="vs"]');
   await p.page.click('.mm-band [data-act="play"]');
+  await p.page.click(`.modal [data-vs="${m === 'online' ? 'ranked' : 'friend'}"]`);
 };
+const prof = (p) => p.page.evaluate(() => JSON.parse(localStorage.getItem('chess-civilizations.profile.v1')));
 const square = (p, sq) => p.page.click(`.square[data-square="${sq}"]`);
 async function move(p, from, to) {
   await p.page.waitForFunction(() => document.querySelector('.board')?.classList.contains('interactive') !== false, null, { timeout: 5000 }).catch(() => undefined);
@@ -238,7 +239,10 @@ try {
   await A.page.click('.modal [data-act="menu"]');
   await B.page.click('.modal [data-act="menu"]');
 
-  // ── Online Games: search, cancel, pairing ──
+  const fa = (await prof(A)).progress;
+  check('friend games are unrated and give no rewards (no MMR, no VS points)', (fa.rating?.games ?? 0) === 0 && fa.points.vs === 0, JSON.stringify({ rating: fa.rating, vs: fa.points.vs }));
+
+  // ── Ranked online: search, cancel, pairing ──
   await mode(A, 'online');
   await A.page.waitForSelector('[data-act="search"]:not([disabled])', { timeout: 10000 });
   await A.page.click('[data-tc="10+0"]');
@@ -269,6 +273,44 @@ try {
   const sbk = await state(black);
   check('clocks agree on both sides (±1 s)', Math.abs(secs(sw.theirs) - secs(sbk.mine)) <= 1 && Math.abs(secs(sw.mine) - secs(sbk.theirs)) <= 1, `${sw.mine}/${sbk.theirs} ${sw.theirs}/${sbk.mine}`);
   await black.page.screenshot({ path: `${OUT}/online-queue-game.png` });
+
+  // ── the ranked game to its end: the server rates it, both sides see their MMR change ──
+  await move(black, 'f7', 'f6');
+  await waitMoves(white, 2);
+  await move(white, 'f3', 'd4');
+  await waitMoves(black, 3);
+  await move(black, 'g7', 'g5');
+  await waitMoves(white, 4);
+  await move(white, 'e2', 'e3');
+  await waitMoves(black, 5);
+  await move(black, 'a7', 'a6');
+  await waitMoves(white, 6);
+  await move(white, 'd1', 'h5');
+  await Promise.all([white.page.waitForSelector('.modal .result', { timeout: 10000 }), black.page.waitForSelector('.modal .result', { timeout: 10000 })]);
+  await Promise.all([white, black].map((p) => p.page.waitForFunction(() => /MMR/.test(document.querySelector('.modal .reward-list')?.textContent ?? ''), null, { timeout: 10000 }).catch(() => undefined)));
+  const rw = await white.page.evaluate(() => [...document.querySelectorAll('.modal .reward-list li')].map((l) => l.textContent.replace(/\s+/g, ' ').trim()));
+  const rbk = await black.page.evaluate(() => [...document.querySelectorAll('.modal .reward-list li')].map((l) => l.textContent.replace(/\s+/g, ' ').trim()));
+  check('ranked win: "+30 game points" (VS) and MMR 1000 → 1020 on the winner\'s screen', rw.some((l) => /VS victory.*\+30 game points/.test(l)) && rw.some((l) => /MMR.*1020 \(\+20\)/.test(l)), JSON.stringify(rw));
+  check('ranked loss: "+8 game points" and MMR 1000 → 980 on the loser\'s screen', rbk.some((l) => /VS game played.*\+8 game points/.test(l)) && rbk.some((l) => /MMR.*980 \(-20\)/.test(l)), JSON.stringify(rbk));
+  await white.page.screenshot({ path: `${OUT}/online-ranked-result.png` });
+  const pw = (await prof(white)).progress, pb = (await prof(black)).progress;
+  check('both profiles store the server\'s rating (current, peak, games)', pw.rating.mmr === 1020 && pw.rating.peak === 1020 && pw.rating.games === 1 && pb.rating.mmr === 980 && pb.rating.peak === 1000 && pb.rating.games === 1, JSON.stringify([pw.rating, pb.rating]));
+  const db = new pg.Client({ connectionString: DB });
+  await db.connect();
+  const rows = (await db.query('SELECT name, mmr, peak_mmr, rated_games FROM players WHERE rated_games > 0 ORDER BY mmr DESC')).rows;
+  await db.end();
+  check('the server database holds the same ratings for both players', rows.length === 2 && rows[0].mmr === 1020 && rows[1].mmr === 980 && rows[0].peak_mmr === 1020 && rows[1].peak_mmr === 1000, JSON.stringify(rows));
+  // a refresh replays the finished match from the server: the reward is not given twice
+  await white.page.reload();
+  await white.page.waitForTimeout(2500);
+  const pw2 = (await prof(white)).progress;
+  check('a refresh after the ranked game gives no second reward', pw2.points.vs === pw.points.vs && pw2.achievementPoints === pw.achievementPoints && pw2.rating.mmr === 1020, JSON.stringify({ before: pw.points.vs, after: pw2.points.vs }));
+  await white.page.goto(URL);
+  await white.page.waitForSelector('.screen-menu');
+  await white.page.click('[data-act="profile"]');
+  await white.page.waitForSelector('.pts-grid');
+  const ptsW = (await white.page.locator('.pts-grid').textContent()).replace(/\s+/g, ' ');
+  check('the profile shows MMR 1020 (peak, ranked games) and the next cosmetic (boards at 1060, 40 to go)', /1020/.test(ptsW) && /1060/.test(ptsW) && /40 MMR to go/.test(ptsW), ptsW);
 
   const leaked = logs.join('').match(new RegExp(code.replace('-', ''), 'g'));
   check('server log never contains the invite code', !leaked);

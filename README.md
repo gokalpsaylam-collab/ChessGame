@@ -124,11 +124,18 @@ Derlemeyi yerelde önizlemek için:
 npm run preview
 ```
 
-## Oyun modları ve çevrimiçi sunucu (v3.0)
+## Oyun modları ve ilerleme (v4.0 – ChessGame v2)
 
-Ana menüde dört mod vardır: **Online Games** (puansız otomatik eşleştirme), **Play a Friend** (özel oda, paylaşım bağlantısı ve katılım kodu), **Training Game** (bilgisayara karşı, FEN/PGN'den başlama, ipucu ve geri alma) ve **Local Match** (klasik yapay zekâ maçı). Çevrimiçi modlar `server/` klasöründeki Node + PostgreSQL sunucusunu kullanır.
+Yeni profil yalnızca ad ister ve klasik tahta, salon ve taşlarla başlar. Ana menüde dört mod vardır:
 
-Kurulum, PostgreSQL göçü, ortam değişkenleri, HTTPS/WSS yapılandırması, testler ve açık kabul maddeleri için: **[docs/online.md](docs/online.md)**.
+- **Tutorial:** altı ders (kısa rok ilk sırada, sonra uzun rok, geçerken alma, terfi, arka sıra matı, at çatalı). İlk tamamlama bir kez oyun puanı verir; dersler tekrar oynanabilir.
+- **Single:** bilgisayara karşı üç zorluk.
+- **VS:** aynı cihazda iki kişi (profil tarafı ve misafir tarafı, isteğe bağlı saat; ödül yalnızca profil tarafına, MMR yok), **sıralı çevrimiçi** (sunucu doğrular, MMR değişir) veya puansız arkadaş maçı (davet bağlantısı ve kodu).
+- **Position:** FEN/PGN'den başlayan eğitim oyunu (ödül yok).
+
+Oyun puanı (mod başına), başarım puanı (48 başarım) ve MMR (yalnızca sıralı maç); MMR ile açılan medeniyet tahtaları, salonları ve taş setleri; sonuç kuralları, denge değerleri ve gerekçeleri, ilk başarımı ve ilk kozmetiği yerelde deneme adımları: **[docs/progression.md](docs/progression.md)**.
+
+Çevrimiçi modlar `server/` klasöründeki Node + PostgreSQL sunucusunu kullanır. Kurulum, PostgreSQL göçü, ortam değişkenleri, HTTPS/WSS yapılandırması, testler ve açık kabul maddeleri için: **[docs/online.md](docs/online.md)**.
 
 ```bash
 DATABASE_URL=postgres://chess:chess-dev@localhost:5432/chess_dev npm run server
@@ -152,20 +159,16 @@ npm run test:e2e
 
 Ekran görüntüleri `test-results/` klasörüne kaydedilir.
 
-### Son test sonuçları
+### Son test sonuçları (v4.0)
 
-- **Birim testleri: 50/50 başarılı** (profil, XP ve seviye testleri dahil)
-  - Kurallar: başlangıç dizilişi, geçersiz hamlelerin reddedilmesi, sıra sistemi, taş alma, açmazdaki taş, şah tehdidi, kısa/uzun rok (şahtan, şahın içinden veya şaha rok yasağı; şah oynadıktan sonra hakkın kaybı), geçerken alma (yalnızca hemen ardından), dört taşa terfi, şah mat, pat, yetersiz materyal (K-K, K+F-K, K+A-K), üç konum tekrarı ve 50 hamle kuralı (yalnızca talep ile), beş konum tekrarı ve 75 hamle kuralı (otomatik), şah matın 75 hamle kuralına önceliği, 25 rastgele tam oyunda kararlılık.
-  - Yapay zekâ: üç zorluk seviyesinde açılış, orta oyun, oyun sonu ve şah altındaki pozisyonlarda yalnızca geçerli hamle üretme; Zor ve Normal seviyede 1 hamlede matı bulma; Zor seviyede korumasız veziri alma; yedek yapay zekâ testleri.
-- **Maç özellikleri testi (`tests/e2e/features.mjs`): 21/21 başarılı.** Şah uyarısı dahil: yalnızca "Şah!" kelimesi, dört dilde tek kelime, bilgisayarın şahında bilgisayarın ordusunun kendi dilinde söylemesi, doğru dil sesi seçimi. Ses paketleri (seçim, örnek, kalıcılık, olay başına doğru ses, varyantlar) dahil. Büstler, rakip adı, sürükle-bırak, klavye, geri alma, ipucu, PGN, sonuç figürü, taraf değiştirerek rövanş.
-- **İnceleme, yineleme ve gerekçe testi (`tests/e2e/review.mjs`): 24/24 başarılı.** İpucu gerekçesi ve gerekçesiz hamle, ipucunun oyunu ilerletmemesi, konum değişince temizlenmesi, açmaz ve rok için ret gerekçesi, reddedilen hamlenin tahtayı değiştirmemesi ve ardından geçerli hamle, geçmişe tıklayarak inceleme, incelemede hamlenin engellenmesi, Next ve Escape, Undo/Redo, Türkçe'ye geçiş, yeniden yüklemede kalıcılık, Türkçe ret gerekçesi ve araçlar, İngilizce'ye dönüş. Birim testleri: `tests/unit/review.test.ts` (27 test, İngilizce ve Türkçe cümleler).
-- **Taş testi (`tests/e2e/pieces.mjs`): 20/20 başarılı.** Kapsananlar:
-  - 48 dosyanın şeffaflığı ve yüklenmesi.
-  - Motor konumuyla birebir eşleşme.
-  - Taş alma, rok, geçerken alma, terfi (Roma süvarisi), alınan taşlar paneli, tahta çevirme.
-  - Aynı medeniyet eşleşmesi ve dört medeniyetin iki renk seti.
-  - Kare içinde kalma, açıklama metinleri, 390 piksel ekran ve görsel yükleme hatası olmaması.
-- **Uçtan uca testler: 83/83 başarılı.** Medeniyet tahtaları dahil. Medeniyet salonları (listeleme, seçim, medeniyet değişince geçiş) dahil. Profildeki taş vitrini (tahta yok, raf, set ve taş seçimi) dahil. İki adımlı kurulum (gerçek taş satırı, mini tahta, geri dönüşte adın korunması, medeniyet değişince avatar bildirimi, kayıttan önce saklanmama, çift tıklamada tek kayıt), görünüm editörü (taslak, Cancel, Save, kilitli çerçevenin önizlenip kaydedilememesi, yeniden yüklemede kalıcılık), Koleksiyon taş assetlerinin medeniyete ve tarafa göre yüklenmesi, Düz ve kare 8×8 tahta, taşların karede kalması, şerit hizası, durum metni, hamle geçmişi, Flip board ve çevrilmiş tahtada hamle, Hazırlık ekranında alt alta medeniyet listesi ve tek panelde ayraçla ayrılmış Side/Difficulty grupları, profilde yatay veya iç içe kaydırma olmaması, değişiklik yokken Save Profile'ın pasif olması, Beş arka planın listelenmesi, uygulanması ve medeniyet değişince korunması, Türk profil fotoğrafları, Roma profil fotoğrafları, Mısır profil fotoğraflarının seçimi ve kaydı, Japon profil fotoğraflarının seçimi ve medeniyet değişince sıfırlanması, Türkçe kullanıcı adı, font kapsamı, sancak/portre çakışmaması, farklı rütbe nişanları, medeniyet ordu tablosu, İlk giriş akışı, yeni ana menü, beş profil sekmesi, kaydet/iptal/sıfırla, yeniden yüklemede kalıcılık, gerçek maç sonucundan istatistik ve XP, beş çözünürlükte taşma olmaması, Tahtadaki 32 taşın tamamının gerçek portre kullanması, isim plakalarında iki bayrak, menüde dört bayrağın birebir aynı boyutta olması, 16 medeniyet kombinasyonunun tamamı, Menü, ayarlar (4 seçenek), hazırlık ekranı, 32 taş, A–H/1–8 koordinatları, geçerli hamle göstergeleri, geçersiz hamlenin reddi, son hamle vurgusu, yapay zekânın cevap vermesi (Stockfish), siyah seçildiğinde tahtanın çevrilmesi, aynı medeniyette çerçeve ayrımı, yapay zekâ düşünürken arayüzün donmaması (en uzun kare aralığı 200 ms'nin altında), terfi penceresi, terfi ile mat sonrası zafer ekranı, Tekrar Oyna, mobil görünümde yatay taşma olmaması, İngilizce arayüz sayfa hatası olmaması.
+- **Tür denetimi:** istemci ve sunucu (`tsc --noEmit`) temiz. **Derleme:** `npm run build` başarılı.
+- **Birim testleri: 121/121** – kurallar, yapay zekâ, inceleme, profil (eski XP'nin taşınması, kilitli görünümün klasiğe dönmesi, yeniden girişte kalıcılık), dersler (her cevap yasal ve görevi yapıyor), ilerleme (denge değerleri, 48 başarım ve 12'lik ilk dilim, desteklenen koşullar, katalogla genişletme, aynı olayın tek uygulanması, mod başına puan, becerinin hamleyi yapana yazılması, en yüksek MMR ile açılış, sunucu görünümünden sıralı olay, 48 başarımın tamamının ulaşılabilirliği).
+- **Sunucu testleri: 27/27** – PostgreSQL ile; sıralı maçta iki tarafta ±20, yenilgide en yüksek değerin korunması, iptal (hamlesiz) maç, puansız arkadaş maçı, puanlı süre kaybı dahil.
+- **Uçtan uca:** smoke 91/91, pieces 21/21, features 21/21, layout 37/37, training 15/15, input 7/7, review 24/24.
+  - Yeni profil klasik başlar; kısa rok dersinde yanlış hamle reddi, "+20 game points" ve "First Castle +10 achievement points", tekrar oynamada ödül olmaması.
+  - Koleksiyon: üç bağımsız seçim, kilitli öğenin koşulu ve önizlemesi (seçimi değiştirmeden), 1059 MMR'de kilitli / 1060'ta açık ve tek seferlik bildirim, yeniden yüklemede ve MMR düşünce kalıcılık, sonraki maçta seçilen tahtanın kullanılması.
+  - Single galibiyetinde zorluk puanı + mat bonusu ve ilk galibiyet başarımı, yenilemede tekrar ödül olmaması; aynı cihazda VS'de profil/misafir tarafı ve yalnızca profile ödül, MMR yok.
+- **Çevrimiçi (`npm run test:e2e:online`): 37/37** – iki tarayıcı + gerçek sunucu + PostgreSQL: arkadaş maçı akışı (puansız), sıralı kuyrukta eşleşme ve maçın sonuna kadar oynanması, kazananda "+30 game points" ve MMR 1000 → 1020, kaybedende "+8" ve 1000 → 980, iki profilde ve veritabanında aynı değerler, yenilemede ikinci ödül olmaması, profilde MMR ve sonraki kozmetik (1060, 40 kaldı).
 
 ## Karakter görselleri ve medeniyet sanatı
 
@@ -234,10 +237,7 @@ public/assets/
     - Arkada medeniyetin amblemi soluk bir filigran olarak görünür. Görseller oyundaki taş dosyalarının aynısıdır.
 - **SAVE PROFILE / CANCEL / RESET:** düzenlemeler bir taslakta yapılır. Kaydedilmemiş değişiklik işaretlenir; iptal veya geri dönüşte onay istenir. Reset tüm profili siler ve ilk kurulumu yeniden başlatır.
 - **Kalıcılık** (`src/profile/ProfileStore.ts`): localStorage (`chess-civilizations.profile.v1`), sürümlü ve doğrulanarak yüklenir. Kullanıcı adı, medeniyet, avatar, taş seti, tahta, arka plan, çerçeve, unvan, XP, istatistikler ve son 50 maç saklanır. Ayarlar ayrı anahtarda saklanmaya devam eder.
-- **İstatistikler ve XP** (`src/profile/progression.ts`): yalnızca tamamlanan maçlardan hesaplanır; yarıda bırakılan maçlar sayılmaz. ELO'dan bağımsızdır.
-  - XP: zafer 100, beraberlik 50, yenilgi 25; şah matla kazanınca +25.
-  - Zorluk çarpanı: Kolay ×1, Normal ×1,25, Zor ×1,5.
-  - Seviye eşikleri: 100, 300, 600, 1000… XP.
+- **İstatistikler ve puanlar:** yalnızca tamamlanan maçlardan hesaplanır; yarıda bırakılan maçlar sayılmaz. XP yerine üç puan türü vardır (oyun puanı, başarım puanı, MMR); ayrıntılar [docs/progression.md](docs/progression.md).
 - **Kullanıcı adları:** Cormorant yazı tipiyle yazıldığı gibi gösterilir (büyük harfe çevrilmez), böylece İ/i ve I/ı doğru kalır.
 - **Rütbe nişanları** (`src/ui/ranks.ts`): her unvanın kendine özgü SVG nişanı vardır: biçim (yuvarlak, kalkan, altıgen, yıldız), metal (demir, bronz, gümüş, titanyum, altın), satranç amblemi (piyon → taç), rütbe noktaları ve üst rütbelerde defne.
 - **Kozmetik katalog** (`src/profile/catalog.ts`): avatarlar (medeniyet başına 3), taş setleri, tahtalar, arka planlar, profil çerçeveleri ve unvanlar tek yerde tanımlıdır. Çerçeve ve unvanlar seviyeyle açılır. Yeni bir öğe eklemek için bir kayıt (ve görseli/CSS sınıfı) eklemek yeterlidir.

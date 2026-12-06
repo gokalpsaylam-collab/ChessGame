@@ -4,6 +4,7 @@
 // Run `npm run build` first.
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
+import { onboard } from './lib.mjs';
 const { chromium } = createRequire(import.meta.url)('playwright');
 
 const PORT = 4191;
@@ -27,11 +28,7 @@ try {
   page.on('pageerror', (e) => errors.push(String(e)));
   page.on('console', (m) => m.type() === 'error' && !/Failed to load resource/.test(m.text()) && errors.push(m.text()));
   await page.goto(URL);
-  await page.waitForSelector('.setup-flow');
-  await page.click('[data-civ-pick="roman"]');
-  await page.click('[data-act="next"]');
-  await page.fill('#profile-username', 'Input');
-  await page.click('[data-act="create"]');
+  await onboard(page, 'Input');
   await page.goto(URL);
   await page.waitForSelector('.screen-menu .mm-modes');
 

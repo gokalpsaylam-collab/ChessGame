@@ -3093,7 +3093,7 @@ body:not([data-screen="menu"]):not([data-screen="game"]) { background-color: var
 .mode-state .icon { width: 14px; height: 14px; }
 
 /* rewards: every line names its point type */
-.reward-list { list-style: none; margin: 14px auto 6px; padding: 0; max-width: 420px; display: grid; gap: 6px; text-align: left; }
+.reward-list { list-style: none; margin: 14px auto 6px; padding: 0 2px; max-width: 420px; max-height: min(30vh, 250px); overflow-y: auto; overscroll-behavior: contain; display: grid; gap: 6px; text-align: left; }
 .reward-list li { display: flex; justify-content: space-between; gap: 12px; padding: 7px 12px; border-radius: 4px; background: rgba(0, 0, 0, 0.28); border: 1px solid rgba(201, 164, 102, 0.18); font: 500 15px/1.25 var(--f-body); color: #eadfca; }
 .reward-list li b { white-space: nowrap; font-weight: 700; }
 .reward-list .rw-game b { color: #f0d08a; }
@@ -3176,7 +3176,8 @@ body:not([data-screen="menu"]):not([data-screen="game"]) { background-color: var
 .ach-tiers i { width: 8px; height: 8px; border-radius: 50%; border: 1px solid #a27b35; }
 .ach-tiers i.on { background: #e2c27e; }
 .pf-studio.col-studio { grid-template-columns: minmax(240px, 0.85fr) minmax(0, 1.5fr); grid-template-areas: "stage areas"; align-items: start; }
-.col-studio > .pf-stage-col { grid-area: stage; }
+.col-studio > .pf-stage-col { grid-area: stage; position: sticky; top: 0; align-self: start; z-index: 1; }
+@media (max-width: 900px) { .col-studio > .pf-stage-col { position: static; } }
 .col-studio > .col-areas { grid-area: areas; }
 .col-studio .pf-stage { min-height: 360px; }
 @media (max-width: 900px) { .pf-studio.col-studio { grid-template-columns: minmax(0, 1fr); grid-template-areas: "stage" "areas"; } }

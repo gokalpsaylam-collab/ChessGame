@@ -83,7 +83,13 @@ export type ResultEvent =
   | { kind: 'lesson'; id: string; lessonId: string; mistakes: number }
   | (MatchBase & { kind: 'single'; difficulty: Difficulty })
   | (MatchBase & { kind: 'vsLocal' })
-  | (MatchBase & { kind: 'ranked'; rating?: RatingMirror });
+  | (MatchBase & {
+      kind: 'ranked';
+      /** The player's rating after the game, as the server reports it. */
+      rating?: RatingMirror;
+      /** The change the server wrote for this match (its own before/after, independent of local sync order). */
+      change?: { before: number; after: number };
+    });
 
 export interface PointsLine {
   mode: Mode;
@@ -357,7 +363,9 @@ export function applyResult(prev: Progress, ev: ResultEvent, now = new Date().to
       const R = G.vs.ranked;
       earn(p, lines, 'vs', won ? R.win : ev.outcome === 'draw' ? R.draw : R.loss, won ? 'win' : ev.outcome === 'draw' ? 'draw' : 'loss');
       if (ev.rating) {
-        base.rating = { before: p.rating ? { ...p.rating } : null, after: ev.rating };
+        // the match's own before/after from the server; the local mirror may already hold the new rating
+        const before = ev.change ? { ...ev.rating, mmr: ev.change.before } : p.rating ? { ...p.rating } : null;
+        base.rating = { before, after: ev.change ? { ...ev.rating, mmr: ev.change.after } : ev.rating };
         applyRatingTo(p, ev.rating);
       }
     }

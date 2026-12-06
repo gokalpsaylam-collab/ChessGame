@@ -204,6 +204,14 @@ describe('ranked results come only from the server record', () => {
     expect(r.report.rating?.after.mmr).toBe(1020);
     expect(apply(r.progress, rankedEvent(view(), noLook)!).report.duplicate).toBe(true);
   });
+  it('the shown MMR change is the match’s own, even when the new rating was synced first', () => {
+    const synced = emptyProgress();
+    synced.rating = { mmr: 1020, peak: 1020, games: 1 };
+    const r = apply(synced, rankedEvent(view(), noLook)!);
+    expect(r.report.rating?.before?.mmr).toBe(1000);
+    expect(r.report.rating?.after.mmr).toBe(1020);
+    expect(r.progress.rating).toEqual({ mmr: 1020, peak: 1020, games: 1 });
+  });
   it('no rewards for unrated, unfinished or aborted matches', () => {
     expect(rankedEvent(view({ rated: false, rating: null }), noLook)).toBeNull();
     expect(rankedEvent(view({ status: 'active', result: null }), noLook)).toBeNull();

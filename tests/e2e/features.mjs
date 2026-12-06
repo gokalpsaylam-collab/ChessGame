@@ -4,6 +4,7 @@
 import { spawn } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
+import { civLook, onboard, unlockLook } from './lib.mjs';
 const { chromium } = createRequire(import.meta.url)('playwright');
 
 const PORT = 4187;
@@ -32,12 +33,9 @@ try {
   page.on('console', (m) => m.type() === 'error' && !/Failed to load resource/.test(m.text()) && errors.push(m.text()));
   await page.addInitScript(() => localStorage.getItem('chess-civilizations.settings.v1') || localStorage.setItem('chess-civilizations.settings.v1', JSON.stringify({ language: 'en' })));
   await page.goto(URL);
-  await page.waitForSelector('.setup-flow');
-  await page.click('[data-civ-pick="turkish"]');
-  await page.click('[data-act="next"]');
-  await page.fill('#profile-username', 'Tester');
-  await page.click('[data-act="create"]');
-  await page.click('[data-act="play"]');
+  await onboard(page, 'Tester');
+  await unlockLook(page, civLook('turkish'), URL);
+  await page.click('.mm-band [data-act="play"]');
   await page.waitForSelector('.screen-setup');
   const busts = await page.evaluate(() => ({ list: [...document.querySelectorAll('.screen-setup .civ-portrait img')].map((i) => i.getAttribute('src')), kings: [...document.querySelectorAll('.faceoff img')].map((i) => i.getAttribute('src')) }));
   check('match setup: emblems in the lists, the two kings face off above (no old portraits)', busts.list.length === 8 && busts.list.every((s) => /civilizations\/\w+\/emblem\.webp$/.test(s)) && busts.kings.length === 2 && busts.kings.every((s) => /\/pieces\/\w+\/(white|black)\/king\.webp$/.test(s)), JSON.stringify(busts).slice(0, 160));

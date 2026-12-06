@@ -12,8 +12,8 @@ export const tr: Record<string, string> = {
   'pw.player': 'Oyuncu',
   'pw.currentRank': 'Mevcut rütbe',
   'pw.level': 'Seviye',
-  'pw.toNextShort': 'Sonraki seviyeye {n} XP',
-  'pw.toNextXp': 'XP sonraki seviyeye',
+  'pw.toNextShort': 'Sonraki seviyeye {n} puan',
+  'pw.toNextXp': 'puan sonraki seviyeye',
   'pw.studio': 'Görünüm stüdyosu',
   'pw.chooseLegacy': 'Mirasını seç',
   'pw.sameRules': 'Farklı medeniyetler. Aynı kurallar.',
@@ -290,7 +290,7 @@ export const tr: Record<string, string> = {
   'game.vs': '{a} - {b}',
   'game.over': 'Savaş sona erdi',
   'result.rematchSwap': '{side} olarak rövanş',
-  'result.xp': '+{n} XP',
+  'result.xp': '+{n} oyun puanı',
   'result.levelUp': 'Seviye atladın! Artık {n}. seviyedesin.',
 
   // ── computer opponents ──
@@ -372,7 +372,7 @@ export const tr: Record<string, string> = {
   'menu.activeCiv': 'Etkin Medeniyet',
   'menu.change': 'Değiştir',
   'menu.level': 'Seviye {n}',
-  'menu.xp': '{a} / {b} XP',
+  'menu.xp': '{a} / {b} puan',
   'menu.version': 'v1.0 · Yapay zekâ: Stockfish 19',
   'civ.turkish.symbol': 'Bozkurt ve Eski Türk damgaları',
   'civ.japanese.symbol': 'Doğan Güneş ve Büyük Dalga',
@@ -432,7 +432,7 @@ export const tr: Record<string, string> = {
   'profile.resetHint': 'Adı, ilerlemeyi ve istatistikleri sil',
   'profile.nothingToSave': 'Kaydedilecek değişiklik yok',
   'profile.progress': 'İlerleme',
-  'profile.toNext': '{l}. seviyeye {n} XP',
+  'profile.toNext': '{l}. seviyeye {n} puan',
   'profile.boardSwitched': 'Tahtan artık {board}.',
   'profile.hallSwitched': 'Salonun artık {hall}: medeniyet salonları kendi medeniyetine ({civ}) aittir.',
   'stats.matches': 'Toplam Maç',
@@ -451,7 +451,7 @@ export const tr: Record<string, string> = {
   'stats.side': 'Taraf',
   'stats.moves': 'Hamle',
   'stats.reason': 'Bitiş',
-  'stats.xpEarned': 'XP',
+  'stats.xpEarned': 'Oyun puanı',
 
   // ── first-run setup ──
   'onboard.title': 'Profilini oluştur',
@@ -712,4 +712,5 @@ export const tr: Record<string, string> = {
   "hist.vsLocal": "VS · aynı cihaz",
   "hist.ranked": "VS · sıralı",
   "setup.firstLesson": "İlk ders: rok",
+  "reward.more": "{n} başarım daha",
 };

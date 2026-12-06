@@ -4,6 +4,7 @@
 import { spawn } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
+import { onboard } from './lib.mjs';
 const { chromium } = createRequire(import.meta.url)('playwright');
 
 const PORT = 4192;
@@ -31,15 +32,11 @@ try {
   const workers = [];
   page.on('worker', (w) => workers.push(w.url()));
   await page.goto(URL);
-  await page.waitForSelector('.setup-flow');
-  await page.click('[data-civ-pick="egyptian"]');
-  await page.click('[data-act="next"]');
-  await page.fill('#profile-username', 'Trainee');
-  await page.click('[data-act="create"]');
+  await onboard(page, 'Trainee');
   await page.goto(URL);
   await page.waitForSelector('.screen-menu .mm-modes');
   const modes = await page.locator('.mm-mode b').allTextContents();
-  check('main menu offers the four modes', modes.join('|') === 'Online Games|Play a Friend|Training Game|Local Match', modes.join('|'));
+  check('main menu offers the four modes (Tutorial, Single, VS, Position)', modes.join('|') === 'Tutorial|Single|VS|Position', modes.join('|'));
   check('Stockfish is not loaded on the main menu', !workers.some((u) => /stockfish/.test(u)), workers.join(' '));
   await page.click('.mm-mode[data-mode="training"]');
   check('the chosen mode is marked', (await page.locator('.mm-mode[data-mode="training"]').getAttribute('aria-checked')) === 'true');

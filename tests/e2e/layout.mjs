@@ -5,6 +5,7 @@
 import { spawn } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
+import { civLook, onboard, unlockLook } from './lib.mjs';
 const { chromium } = createRequire(import.meta.url)('playwright');
 
 const PORT = 4191;
@@ -35,12 +36,10 @@ async function match(civ, ai, name = 'Tester', viewport = { width: 1672, height:
   page.on('pageerror', (e) => errors.push(String(e)));
   await page.addInitScript(() => localStorage.getItem('chess-civilizations.settings.v1') || localStorage.setItem('chess-civilizations.settings.v1', JSON.stringify({ language: 'en' })));
   await page.goto(URL);
-  await page.waitForSelector('.setup-flow');
-  await page.click(`[data-civ-pick="${civ}"]`);
-  await page.click('[data-act="next"]');
-  await page.fill('#profile-username', name);
-  await page.click('[data-act="create"]');
-  await page.click('[data-act="play"]');
+  await onboard(page, name);
+  await unlockLook(page, civLook(civ), URL);
+  await page.click('.mm-band [data-act="play"]');
+  await page.click(`.civ-card[data-group="playerCiv"][data-civ="${civ}"]`);
   await page.waitForSelector('.screen-setup');
   await page.click(`.civ-card[data-group="aiCiv"][data-civ="${ai}"]`);
   await page.click('[data-seg="color"][data-value="w"]');
