@@ -140,10 +140,12 @@ export class SetupView {
         ${profileCard(p, { showRank: true })}
         <p class="sf-ready-text">${esc(t('setup.readyText'))}</p>
         <div class="sf-ready-actions">
-          ${this.deps.lesson ? plate(t('setup.firstLesson'), { act: 'lesson', icon: 'bulb', gold: true }) : ''}
-          ${plate(t('setup.startMatch'), { act: 'play', icon: 'swords', gold: !this.deps.lesson })}
-          ${plate(t('setup.customize'), { act: 'customize', icon: 'sparkle' })}
-          <button class="link-quiet" data-act="menu">${esc(t('game.menu'))}</button>
+          <div class="sf-ready-buttons">
+            ${this.deps.lesson ? plate(t('setup.firstLesson'), { act: 'lesson', icon: 'bulb', gold: true }) : ''}
+            ${plate(t('setup.startMatch'), { act: 'play', icon: 'swords', gold: !this.deps.lesson })}
+            ${plate(t('setup.customize'), { act: 'customize', icon: 'sparkle' })}
+          </div>
+          <button class="link-quiet sf-ready-menu" data-act="menu">${esc(t('game.menu'))}</button>
         </div>
       </div>`;
   }
