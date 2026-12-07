@@ -195,7 +195,7 @@ try {
   const colTab = async (cat) => { await page.click(`.col-tab[data-col-cat="${cat}"]`); await page.waitForSelector(`.col-area[data-area="${cat}"]`); };
   const colItems = (cat) => page.evaluate((cat) => [...document.querySelectorAll(`.col-item[data-cat="${cat}"]`)].map((e) => `${e.dataset.choice}${e.classList.contains('selected') ? '*' : ''}${e.classList.contains('locked') ? '!' : ''}`), cat);
   const tabs = await page.evaluate(() => [...document.querySelectorAll('.col-tabs [role="tab"]')].map((b) => `${b.dataset.colCat}:${b.getAttribute('aria-selected')}`));
-  check('collection: three category tabs (Board selected first), one panel at a time', tabs.join() === 'board:true,hall:false,pieces:false' && (await page.locator('.col-area').count()) === 1, JSON.stringify(tabs));
+  check('collection: four tabs – board, hall, pieces, menu theme (Board selected first), one panel at a time', tabs.join() === 'board:true,hall:false,pieces:false,theme:false' && (await page.locator('.col-area').count()) === 1, JSON.stringify(tabs));
   const col = { board: await colItems('board') };
   await colTab('hall');
   col.hall = await colItems('hall');
@@ -344,7 +344,7 @@ try {
   // Settings round trip.
   await page.click('[data-act="settings"]');
   await page.waitForSelector('.screen-settings');
-  check('settings screen has 7 options (incl. sound pack, battle cries and language)', (await page.locator('.setting').count()) === 7);
+  check('settings screen has 8 options (incl. sound pack, battle cries, background motion and language)', (await page.locator('.setting').count()) === 8 && (await page.locator('input[data-key="backgroundMotion"]').count()) === 1);
   await page.waitForTimeout(900);
   await page.screenshot({ path: `${OUT}/01b-settings.png` });
   await page.click('[data-act="back"]');

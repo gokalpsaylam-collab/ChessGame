@@ -1,7 +1,7 @@
 /**
  * Throne hall backdrop.
  *
- * Primary: the painted hall (assets/backgrounds/throne-hall.webp) placed on a
+ * Primary: the painted hall (the active main-menu theme – assets/wallpapers/main-menu-background-N.png, see profile/menuThemes.ts) placed on a
  * "stage" that covers the viewport while keeping the picture's aspect ratio,
  * so the animated details below stay pinned to the right spots:
  *   orbiting gold rings + pulsing glow around the floating king, a light beam
@@ -11,7 +11,8 @@
  * A slow "camera" drift (CSS) plus pointer parallax give depth. On screens
  * other than the main menu a pre-blurred, darkened copy is shown so the UI leads.
  */
-import { BACKGROUNDS, findById, type BackgroundDef } from '../profile/catalog';
+import { DEFAULT_THEME, findTheme, themeImage, type MenuTheme } from '../profile/menuThemes';
+import { showWallpaper } from './wallpaper';
 
 /** Painted hall size – all detail coordinates below are in these pixels. */
 const W = 1672;
@@ -44,15 +45,14 @@ function glow(x: number, y: number, r: number, cls: string, delay = 0): string {
   return `<circle class="${cls}" cx="${x}" cy="${y}" r="${r}" fill="url(#fx-fire)" style="animation-delay:${delay}s"/>`;
 }
 
-function photoScene(bg: BackgroundDef): string {
-  const image = bg.preview;
+function photoScene(bg: MenuTheme): string {
   const kx = 846;
   const ky = 196;
   return `
     <div class="hall-cam">
       <div class="hall-layer" data-depth="0.35">
         <div class="hall-stage">
-          <img class="hall-img" src="${image}" alt="" draggable="false">
+          <img class="hall-img" alt="" draggable="false">
           ${bg.fx === 'celestial' ? `<svg class="hall-fx" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">
             <defs>
               <radialGradient id="fx-fire"><stop offset="0" stop-color="#ffc27a" stop-opacity=".75"/><stop offset=".35" stop-color="#ff9a45" stop-opacity=".3"/><stop offset="1" stop-color="#ff7a20" stop-opacity="0"/></radialGradient>
@@ -87,7 +87,7 @@ function photoScene(bg: BackgroundDef): string {
       </div>
       <div class="hall-layer hall-fog" data-depth="0.9"><i class="fog f1"></i><i class="fog f2"></i></div>
     </div>
-    <div class="hall-soft" style="background-image:url('${bg.soft}')"></div>
+    <div class="hall-soft ${bg.soft ? '' : 'is-blurred'}" style="background-image:url('${bg.soft ?? themeImage(bg)}')"></div>
     <div class="hall-haze"></div>`;
 }
 
@@ -105,7 +105,7 @@ export class ThroneHall {
     this.el.className = 'hall';
     this.el.setAttribute('aria-hidden', 'true');
     document.body.prepend(this.el);
-    this.setBackground('celestial-hall');
+    this.setTheme(DEFAULT_THEME);
     window.addEventListener('pointermove', (e) => {
       this.targetX = e.clientX / window.innerWidth - 0.5;
       this.targetY = e.clientY / window.innerHeight - 0.5;
@@ -115,13 +115,14 @@ export class ThroneHall {
 
   private current: string | null = null;
 
-  /** Switches the hall to a background from the catalog. */
-  setBackground(id: string): void {
-    const bg = findById(BACKGROUNDS, id) ?? BACKGROUNDS[0];
+  /** Switches the hall to a main-menu theme (menuThemes.ts). */
+  setTheme(id: string): void {
+    const bg = findTheme(id) ?? findTheme(DEFAULT_THEME)!;
     if (bg.id === this.current) return;
     this.current = bg.id;
     this.el.innerHTML = photoScene(bg);
     this.el.dataset.hallBg = bg.id;
+    this.refreshMotion();
     // If the painting cannot load, keep a calm gradient instead of a broken image.
     this.el.querySelector<HTMLImageElement>('.hall-img')?.addEventListener('error', () => this.el.classList.add('no-image'), { once: true });
   }
@@ -129,6 +130,13 @@ export class ThroneHall {
   /** 'menu' shows the hall in full; 'dim' pushes it back behind gameplay screens. */
   setMode(mode: 'menu' | 'dim'): void {
     this.el.classList.toggle('dim', mode === 'dim');
+  }
+
+  /** Animated wallpapers play or hold their first frame (see wallpaper.ts). */
+  refreshMotion(): void {
+    const img = this.el.querySelector<HTMLImageElement>('.hall-img');
+    const bg = findTheme(this.current);
+    if (img && bg) void showWallpaper(img, themeImage(bg));
   }
 
   setEnabled(on: boolean): void {

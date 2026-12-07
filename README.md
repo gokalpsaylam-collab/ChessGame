@@ -82,14 +82,12 @@ Stockfish GPL-3.0 olduğu için proje de **GPL-3.0-or-later** ile lisanslanmış
     - Alınan taşlar: taraflara göre.
   - **Üst bar:** solda logo; sağda ayarlar ve Restart / Main Menu içeren maç menüsü (devam eden maçta onay ister).
 - **Animasyonlar:** ekran geçişleri, sıralı giriş, buton parlaması, taş zıplaması, alınan taşın çözülmesi, terfi parlaması, sinematik sonuç ekranı (letterbox + ışık huzmeleri) ve arka planda kıvılcımlar. Ayarlardaki "Animations" anahtarı ve `prefers-reduced-motion` hepsini kapatır.
-- **Taht salonu:** arka plan, verilen sahne görselinden (`art/backgrounds/celestial-hall.webp`) üretilmiş `public/assets/backgrounds/throne-hall.webp` resmidir. Resim ekranı her oranda kaplayan bir "sahne" üzerine yerleşir; böylece animasyonlu detaylar resimdeki konumlarına sabit kalır (`src/ui/hall.ts`):
-  - süzülen şahın çevresinde dönen altın halkalar, şahta nabız gibi atan ışıltı ve kaidesine inen ışık sütunu ile kıvılcımlar,
-  - parıldayan yıldızlar ve ay halesi,
-  - titreyen mangal ışıkları,
-  - akan şelale,
-  - cilalı mermer zeminde gezinen yansıma,
-  - önde farklı hızlarda süzülen iki sis katmanı.
-  Fare ile hafif paralaks ve yavaş bir kamera kayması vardır. Oyun ekranlarında önceden bulanıklaştırılmış, karartılmış sürüm (`throne-hall-soft.webp`) kullanılır ve animasyonlar durur. Resim yüklenemezse SVG ile çizilmiş salon yedek olarak devreye girer.
+- **Ana menü temaları** (`src/profile/menuThemes.ts`, veri tabanlı):
+  - *Başlangıç Temaları* – `public/assets/wallpapers/main-menu-background-1…5.png`: 1 Sonsuz Rasathane, 2 Tahtanın Kalbi, 3 Fırtına Öncesi, 4 Hamlenin Yankısı, 5 Son Savunma. Yeni oyuncu Sonsuz Rasathane ile başlar; diğerleri oyuncu seviyesi 5, 10, 15 ve 20'de açılır. Her dosyanın yanında diğer ekranların arkasında kullanılan bulanık bir kopyası (`-soft.webp`) vardır.
+  - *Medeniyet Temaları* – her medeniyetin kendi menü sahnesi (sancaklarıyla); o medeniyetle seviye 5'te açılır. Medeniyet seviyesi yalnızca o medeniyetle oynarken kazanılan oyun puanlarından hesaplanır (`progress.civPoints`).
+  - Galeri: Profil → Koleksiyon → Menü Teması. Kilitli kartlar koşulu ve oyuncunun ilerlemesini gösterir; tema açıldığında etkin tema değişmez, oyuncu kendisi seçer. Seçim profilde (`menuThemeId`) saklanır; eski kayıtlardaki menü arka planı aynı sahnenin yeni temasına taşınır, kaldırılmış ya da koşulu karşılanmayan tema Sonsuz Rasathane'ye döner.
+  - Hareketli WebP / APNG duvar kağıtları oynar; menüdeki duraklat düğmesi, Ayarlar'daki "Arka plan hareketi", "Animations" anahtarı ve `prefers-reduced-motion` ilk kareyi sabit gösterir (`src/ui/wallpaper.ts`). Yeni tema: dosyayı ekleyip `menuThemes.ts` listesine bir satır eklemek yeter.
+  - Sonsuz Rasathane'nin üstünde resme sabitlenmiş animasyonlu detaylar (dönen halkalar, yıldızlar, mangallar, şelale, sis; `src/ui/hall.ts`) çalışır; diğer ekranlarda bulanık kopya gösterilir.
 - **Sancaklar:** dört medeniyetin elle hazırlanmış sancak görselleri `art/banners/<civ>.webp` içindedir (şeffaf arka plan, çubuk dahil). `python3 -I scripts/build-banners.py` bunlardan aynı tuvale (600×960) oturan `banner-cloth.webp`, küçük `banner.webp` ve sembolden kırpılan `emblem.webp` dosyalarını üretir. Sancaklar hafifçe salınır, kıvrım gölgeleri ve duvara düşen gölgeleri vardır. Referans sayfadan kesilen eski sancaklar artık kullanılmıyor.
 - **Logo:** kabartmalı, cilalı çelik yüz, kademeli derinlik gölgesi, ince kenar yansıması ve yavaş bir parlama geçişi.
 - **Butonlar:** tüm butonlar mat, kabartmalı metal plakalardır: `primary` eskitilmiş altın, `secondary` gunmetal, `ghost` koyu gunmetal; ikon butonları da gunmetal. Oyma yazı, kalın bevel, parlama yok; üzerine gelince hafifçe yükselir, basınca çöker.

@@ -12,6 +12,8 @@ export interface Settings {
   soundPack: SoundPackId;
   /** Spoken call in the civilization's language when the player gives check. */
   voiceLines: boolean;
+  /** Moving menu backgrounds (animated wallpapers and their effects) play; off shows a still frame. */
+  backgroundMotion: boolean;
 }
 
 const KEY = 'chess-civilizations.settings.v1';
@@ -24,6 +26,7 @@ export const DEFAULT_SETTINGS: Settings = {
   language: 'en',
   soundPack: 'wood',
   voiceLines: true,
+  backgroundMotion: true,
 };
 
 type Listener = (s: Settings) => void;

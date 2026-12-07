@@ -25,9 +25,10 @@ async function boot(): Promise<void> {
   };
   syncMotion();
   settings.onChange(syncMotion);
-  // The hall follows the background chosen in the profile.
-  hall.setBackground(profiles.get().backgroundId);
-  profiles.onChange((p) => hall.setBackground(p.backgroundId));
+  // The hall follows the main-menu theme chosen in the profile.
+  hall.setTheme(profiles.get().menuThemeId);
+  profiles.onChange((p) => hall.setTheme(p.menuThemeId));
+  settings.onChange(() => hall.refreshMotion());
 
   const game = new GameManager();
   // Stockfish loads in its Web Worker when a computer-opponent mode (training / local match) is opened.

@@ -230,7 +230,7 @@ describe('ProfileStore', () => {
     expect(p.progress.points.single).toBe(350);
     expect(levelFromXp(p.xp)).toBe(levelFromXp(350));
     expect(p.look).toEqual(CLASSIC_LOOK);
-    expect(p.backgroundId).toBe('celestial-hall'); // the menu hall is a shared painting
+    expect(p.menuThemeId).toBe('endless-observatory'); // the old menu hall moves to the first starter theme
     expect(p.titleId).toBe('recruit'); // level 3 (350 pts) – tactician needs level 6
   });
 
@@ -306,24 +306,19 @@ describe('ProfileStore', () => {
 
 describe('civilization halls', () => {
   const civs = ['turkish', 'japanese', 'roman', 'egyptian'] as const;
-  it('each civilization has two own halls; five halls are shared', () => {
+  it('each civilization has two own halls (the shared paintings are menu themes now)', () => {
     for (const c of civs) expect(BACKGROUNDS.filter((b) => b.civ === c)).toHaveLength(2);
-    expect(BACKGROUNDS.filter((b) => !b.civ)).toHaveLength(5);
+    expect(BACKGROUNDS.filter((b) => !b.civ)).toHaveLength(0);
   });
-  it("a civilization is offered only its own halls and the shared ones", () => {
+  it('a civilization is offered only its own halls', () => {
     for (const c of civs) {
       const ids = backgroundsFor(c);
-      expect(ids).toHaveLength(7);
-      expect(ids.every((b) => !b.civ || b.civ === c)).toBe(true);
+      expect(ids).toHaveLength(2);
+      expect(ids.every((b) => b.civ === c)).toBe(true);
     }
   });
-  it('the menu hall is always a shared painting (civilization halls are match halls in the collection)', () => {
-    const p = { ...defaultProfile(), civ: 'roman' as const, backgroundId: 'colosseum' };
-    expect(normalize(p).backgroundId).toBe('celestial-hall');
-    expect(normalize({ ...p, backgroundId: 'storm-of-kings' }).backgroundId).toBe('storm-of-kings');
-  });
-  it('switching civilization keeps a shared hall and swaps an own hall', () => {
-    expect(backgroundForCiv('turkish', 'celestial-hall')).toEqual({ backgroundId: 'celestial-hall', changed: false });
+  it('switching civilization swaps an own hall', () => {
+    expect(backgroundForCiv('turkish', 'steppe-dawn')).toEqual({ backgroundId: 'steppe-dawn', changed: false });
     expect(backgroundForCiv('japanese', 'steppe-dawn')).toEqual({ backgroundId: 'sakura-garden', changed: true });
   });
 });

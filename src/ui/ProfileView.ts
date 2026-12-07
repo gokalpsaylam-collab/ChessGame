@@ -28,6 +28,7 @@ import { appBar, toggle, plate, footBar, sectionHead } from './window';
 import { avatarForCiv } from './civPicker';
 import { pieceAsset, type PieceStyle } from '../board/pieceArt';
 import { MatchPreview } from './preview';
+import { CIV_THEMES, STARTER_THEMES, findTheme, themeImage, themeState, type MenuTheme } from '../profile/menuThemes';
 
 export type ProfileTab = 'profile' | 'stats' | 'appearance' | 'achievements';
 
@@ -44,8 +45,11 @@ export interface ProfileViewDeps {
 }
 
 /** Fields a draft edits (stats/xp/history are owned by the store). */
-const EDITABLE: (keyof Profile)[] = ['username', 'civ', 'avatarId', 'pieceSetId', 'boardId', 'backgroundId', 'frameId', 'titleId'];
+const EDITABLE: (keyof Profile)[] = ['username', 'civ', 'avatarId', 'pieceSetId', 'boardId', 'menuThemeId', 'frameId', 'titleId'];
 const CATEGORIES: CosmeticCategory[] = ['board', 'hall', 'pieces'];
+/** Collection tabs: the three match looks, then the main-menu theme gallery. */
+type ColTab = CosmeticCategory | 'theme';
+const COL_TABS: ColTab[] = [...CATEGORIES, 'theme'];
 /** The white king of a piece set, as its swatch. */
 const pieceAssetFor = (id: string) => pieceAsset(id as PieceStyle, 'k', 'w', true);
 
@@ -60,10 +64,12 @@ export class ProfileView {
   private avatarOpen = false;
   /** The look on the preview stage (the draft's, or one being previewed – never saved by itself). */
   private previewLook: Look | null = null;
-  /** The collection category on show (board, hall or pieces). */
-  private colCat: CosmeticCategory = 'board';
+  /** The collection category on show (board, hall, pieces or the menu theme). */
+  private colCat: ColTab = 'board';
+  /** A locked menu theme shown on the stage (never saved by itself). */
+  private previewTheme: string | null = null;
 
-  constructor(private deps: ProfileViewDeps, initial: ProfileTab = 'profile', colCat?: CosmeticCategory) {
+  constructor(private deps: ProfileViewDeps, initial: ProfileTab = 'profile', colCat?: ColTab) {
     this.store = deps.store ?? profiles;
     if (colCat) this.colCat = colCat;
     this.draft = this.store.draft();
@@ -170,7 +176,7 @@ export class ProfileView {
     box.dataset.mode = this.mode;
     if (this.mode === 'appearance') {
       box.innerHTML = this.appearanceHTML();
-      box.querySelector('[data-role="preview-board"]')!.replaceChildren(this.preview.el);
+      box.querySelector('[data-role="preview-board"]')?.replaceChildren(this.preview.el);
       const look = this.previewLook ?? this.draft.look;
       const set = pieceStyle(look);
       this.preview.update({ white: set, black: set, boardId: look.board, backgroundId: look.hall === CLASSIC ? undefined : look.hall });
@@ -236,21 +242,22 @@ export class ProfileView {
         .join('')}</div>
       <div class="pf-studio col-studio">
         <section class="pf-pick pf-stage-col">
-        <figure class="pf-stage ${previewing ? 'is-preview' : ''}" ${hallImg ? `style="--hall:url('${new URL(hallImg, document.baseURI).href}')"` : ''} data-role="stage">
+        ${this.colCat === 'theme' ? this.themeStageHTML() : `<figure class="pf-stage ${previewing ? 'is-preview' : ''}" ${hallImg ? `style="--hall:url('${new URL(hallImg, document.baseURI).href}')"` : ''} data-role="stage">
           <figcaption class="pf-stage-head"><small class="w-kicker">${esc(t(previewing ? 'col.previewing' : 'pw.livePreview'))}</small><b>${esc(hallName)}</b></figcaption>
           <div class="pf-stage-board" data-role="preview-board"></div>
           <div class="pf-stage-foot"><span>${esc(this.choiceName('pieces', look.pieces))}</span><span>◇ ${esc(this.choiceName('board', look.board))}</span></div>
         </figure>
-        ${previewing ? `<p class="col-preview-note">${esc(t('col.previewNote'))} ${plate(t('col.backToSelection'), { act: 'end-preview', icon: 'back' })}</p>` : ''}
+        ${previewing ? `<p class="col-preview-note">${esc(t('col.previewNote'))} ${plate(t('col.backToSelection'), { act: 'end-preview', icon: 'back' })}</p>` : ''}`}
         </section>
         <section class="col-panel" aria-label="${esc(t('col.title'))}">
-          <div class="col-tabs" role="tablist" aria-label="${esc(t('col.title'))}">${CATEGORIES.map((c) => {
+          <div class="col-tabs" role="tablist" aria-label="${esc(t('col.title'))}">${COL_TABS.map((c) => {
             const on = c === this.colCat;
+            const current = c === 'theme' ? t(findTheme(d.menuThemeId)?.nameKey ?? '') : this.choiceName(c, d.look[c]);
             return `<button class="col-tab ${on ? 'is-on' : ''}" role="tab" id="col-tab-${c}" aria-selected="${on}" aria-controls="col-tabpanel" tabindex="${on ? 0 : -1}" data-col-cat="${c}">
-                <span>${esc(t(`col.${c}`))}</span><small>${esc(this.choiceName(c, d.look[c]))}</small>
+                <span>${esc(t(`col.${c}`))}</span><small>${esc(current)}</small>
               </button>`;
           }).join('')}</div>
-          <div class="col-tabpanel" id="col-tabpanel" role="tabpanel" aria-labelledby="col-tab-${this.colCat}">${this.categoryHTML(this.colCat)}</div>
+          <div class="col-tabpanel" id="col-tabpanel" role="tabpanel" aria-labelledby="col-tab-${this.colCat}">${this.colCat === 'theme' ? this.themesHTML() : this.categoryHTML(this.colCat)}</div>
         </section>
       </div>`;
   }
@@ -301,6 +308,54 @@ export class ProfileView {
         <h4 class="col-group-title">${esc(t('col.civGroup', { civ: civName }))}${cond}</h4>
         ${bar}
         <div class="col-grid" data-group="civ">${own.map(card).join('')}</div>
+      </section>`;
+  }
+
+  /** The stage of the theme tab: the chosen (or previewed) main-menu theme. */
+  private themeStageHTML(): string {
+    const theme = findTheme(this.previewTheme ?? this.draft.menuThemeId) ?? STARTER_THEMES[0];
+    const previewing = !!this.previewTheme && this.previewTheme !== this.draft.menuThemeId;
+    return `<figure class="pf-stage pf-theme-stage ${previewing ? 'is-preview' : ''}" data-role="stage" data-theme="${theme.id}">
+        <img class="pf-theme-img" src="${themeImage(theme)}" alt="">
+        <figcaption class="pf-stage-head"><small class="w-kicker">${esc(t(previewing ? 'col.previewing' : 'pw.livePreview'))}</small><b>${esc(t(theme.nameKey))}</b></figcaption>
+      </figure>
+      ${previewing ? `<p class="col-preview-note">${esc(t('col.previewNote'))} ${plate(t('col.backToSelection'), { act: 'end-preview', icon: 'back' })}</p>` : ''}`;
+  }
+
+  /**
+   * The main-menu theme gallery: the five starter themes (in order), then the civilization themes.
+   * A locked card names its condition and the player's progress towards it (for a civilization theme:
+   * the level made with that civilization only); clicking it only previews it on the stage.
+   */
+  private themesHTML(): string {
+    const progress = this.store.get().progress;
+    const card = (th: MenuTheme) => {
+      const st = themeState(th, progress);
+      const sel = th.id === this.draft.menuThemeId;
+      const name = t(th.nameKey);
+      const u = th.unlock;
+      let cond = '';
+      if (!st.open && u.kind !== 'free') {
+        const civName = u.kind === 'civLevel' ? t(civilizations.get(u.civ).nameKey) : '';
+        const need = u.kind === 'civLevel' ? t('theme.needsCivLevel', { n: u.level, civ: civName }) : t('theme.needsLevel', { n: u.level });
+        const prog = u.kind === 'civLevel' ? t('theme.civProgress', { civ: civName, cur: st.level!, n: u.level, pts: st.points, need: st.pointsNeeded }) : t('theme.levelProgress', { cur: st.level!, n: u.level });
+        const pct = Math.min(100, (st.points / Math.max(1, st.pointsNeeded)) * 100).toFixed(1);
+        cond = `<small class="col-card-cond">${icon('lock')}${esc(need)}</small>
+          <span class="col-progress" role="progressbar" aria-label="${esc(prog)}" aria-valuemin="0" aria-valuemax="${st.pointsNeeded}" aria-valuenow="${Math.min(st.points, st.pointsNeeded)}"><i style="width:${pct}%"></i></span>
+          <small class="col-card-prog">${esc(prog)}</small>`;
+      }
+      const badge = sel ? `<span class="col-badge is-sel" aria-hidden="true">${icon('check')}</span>` : st.open ? '' : `<span class="col-badge is-locked" aria-hidden="true">${icon('lock')}</span>`;
+      const label = sel ? t('col.selectedItem', { name }) : st.open ? t('col.selectItem', { name }) : t('col.previewItem', { name });
+      return `<button class="col-item col-card col-theme ${sel ? 'selected' : ''} ${st.open ? '' : 'locked'} ${this.previewTheme === th.id ? 'previewed' : ''}" data-act="${st.open ? 'select-theme' : 'preview-theme'}" data-theme="${th.id}" aria-pressed="${sel || this.previewTheme === th.id}" aria-label="${esc(label)}">
+          <span class="col-thumb"><img src="${themeImage(th)}" alt="" loading="lazy"></span><span class="col-name">${esc(name)}</span>${cond}${badge}
+        </button>`;
+    };
+    return `<section class="col-area" data-area="theme">
+        <h4 class="col-group-title">${esc(t('col.starterThemes'))}</h4>
+        <div class="col-grid col-theme-grid" data-group="starter">${STARTER_THEMES.map(card).join('')}</div>
+        <h4 class="col-group-title">${esc(t('col.civThemes'))}</h4>
+        <p class="col-cond">${esc(t('col.civThemesNote'))}</p>
+        <div class="col-grid col-theme-grid" data-group="civ">${CIV_THEMES.map(card).join('')}</div>
       </section>`;
   }
 
@@ -525,7 +580,7 @@ export class ProfileView {
       return;
     }
     if (ds.colCat) {
-      this.colCat = ds.colCat as CosmeticCategory;
+      this.colCat = ds.colCat as ColTab;
       this.paintMain();
       this.el.querySelector<HTMLElement>(`[data-col-cat="${this.colCat}"]`)?.focus({ preventScroll: true });
       return;
@@ -558,7 +613,21 @@ export class ProfileView {
         this.el.querySelector<HTMLElement>(`.col-card[data-cat="${cat}"][data-choice="${c.id}"]`)?.focus({ preventScroll: true });
         return;
       }
+      case 'preview-theme':
+        this.previewTheme = ds.theme!;
+        this.paintMain();
+        this.el.querySelector<HTMLElement>(`.col-theme[data-theme="${ds.theme}"]`)?.focus({ preventScroll: true });
+        return;
+      case 'select-theme': {
+        const th = findTheme(ds.theme);
+        if (!th || !themeState(th, this.store.get().progress).open) return;
+        this.previewTheme = null;
+        this.setDraft({ menuThemeId: th.id });
+        this.el.querySelector<HTMLElement>(`.col-theme[data-theme="${th.id}"]`)?.focus({ preventScroll: true });
+        return;
+      }
       case 'end-preview':
+        this.previewTheme = null;
         this.previewLook = null;
         this.paintMain();
         return;

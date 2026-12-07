@@ -49,11 +49,14 @@ const setProfile = (page, patch) =>
     const p = JSON.parse(localStorage.getItem(key));
     if (patch.civ) p.civ = patch.civ;
     if ('rating' in patch) p.progress.rating = patch.rating;
+    if (patch.theme) p.menuThemeId = patch.theme;
+    if (patch.civPoints) p.progress.civPoints = patch.civPoints;
     localStorage.setItem(key, JSON.stringify(p));
   }, { key: PROFILE_KEY, patch });
 const openMenu = async (page) => {
   await page.goto(URL);
   await page.waitForSelector('.screen-menu .mm-panel');
+  await page.waitForFunction(() => !!document.querySelector('.mm-scene-img')?.getAttribute('src'));
   await page.evaluate(async () => { await document.fonts.ready; await Promise.all([...document.querySelectorAll('.screen-menu img')].map((i) => i.decode().catch(() => null))); });
 };
 const tab = async (page, id) => {
@@ -96,7 +99,8 @@ try {
     const shape = `${w}×${h}`;
     const frames = [];
     for (const civ of CIVS) {
-      await setProfile(page, { civ, rating: RECORD });
+      // the civilization's own menu theme (a reward opened at level 5 with that civilization)
+      await setProfile(page, { civ, rating: RECORD, theme: `civ-${civ}`, civPoints: { [civ]: 500 } });
       await openMenu(page);
       await tab(page, 'play');
       const play = await state(page);
@@ -161,8 +165,9 @@ try {
     await setProfile(page, { civ: 'turkish', rating: RECORD });
     await page.route('**/api/session', (route) => route.abort());
     await openMenu(page);
+    const first = await state(page);
+    check('a new profile shows the first starter theme (Endless Observatory), without civilization flags', first.scene?.endsWith('wallpapers/main-menu-background-1.png') && first.flags === 0 && first.pennants === 0 && (await page.getAttribute('.screen-menu', 'data-theme')) === 'endless-observatory', JSON.stringify(first.scene));
     await tab(page, 'ranked');
-    const before = await state(page);
     // the menu is built from the settings window: same window, head, plates, well and foot bar
     const look = (pairs) => page.evaluate((pairs) => pairs.map(([k, sel]) => { const e = document.querySelector(sel); if (!e) return [k, null]; const c = getComputedStyle(e); return [k, [c.fontFamily, c.fontWeight, (parseFloat(c.letterSpacing) / parseFloat(c.fontSize) || 0).toFixed(2), c.textTransform, c.color, c.borderImageSource, c.backgroundImage.replace(/url\([^)]*\/([^/)]+)\)/g, '$1')].join(' | ')]; }), pairs);
     const menuPairs = [['window', '.mm-panel.w-window'], ['kicker', '.mm-panel .w-kicker'], ['title', '.mm-panel .w-title'], ['gold', '.mm-main'], ['stone', '.mm-settings'], ['foot', '.mm-band.w-foot']];
@@ -190,9 +195,9 @@ try {
     await page.waitForFunction(() => document.querySelector('.mm-rk')?.getAttribute('aria-busy') === 'false', null, { timeout: 15000 });
     const after = await state(page);
     check('after the change: still on the Ranked tab', after.tab === 'ranked' && after.act === 'find-match');
-    check('after the change: scene, flag, pennant, emblem and name are all Egypt',
-      after.civ === 'egyptian' && after.scene.includes('/egyptian/') && after.flag.includes('/egyptian/') && after.pennant.includes('/egyptian/') && after.icon.includes('/egyptian/') && after.civName === 'Egypt');
-    check('after the change: no Turkish flag or pennant left anywhere', before.flag.includes('/turkish/') && !after.imgs.some((s) => s.includes('/turkish/')) && after.flags === 1 && after.pennants === 1, JSON.stringify(after.imgs));
+    check('after the change: emblem and name are Egypt; the menu theme stays the player\'s choice',
+      after.civ === 'egyptian' && after.icon.includes('/egyptian/') && after.civName === 'Egypt' && after.scene?.endsWith('wallpapers/main-menu-background-1.png'));
+    check('after the change: nothing Turkish left on screen', !after.imgs.some((s) => s.includes('/turkish/')), JSON.stringify(after.imgs));
     check('after the change: the ranked record is unchanged', after.rating === '1042' && same(after.values, ['4', '2', '57.1%']));
     // keyboard: arrows move between the tabs
     await page.focus('.mm-tab[data-tab="ranked"]');

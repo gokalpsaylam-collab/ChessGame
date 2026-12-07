@@ -9,11 +9,12 @@
 import type { CivilizationId } from '../civ/CivilizationManager';
 import type { Color, GameOverReason } from '../core/ChessEngine';
 import type { Difficulty } from '../ai/AIController';
-import { AVATARS, BACKGROUNDS, BOARDS, FRAMES, LEGACY_TITLES, PIECE_SETS, TITLES, findById, pieceSetsFor } from './catalog';
+import { AVATARS, BOARDS, FRAMES, LEGACY_TITLES, PIECE_SETS, TITLES, findById, pieceSetsFor } from './catalog';
 import { levelFromXp, type Outcome } from './progression';
 import { applyResult, emptyProgress, normalizeProgress, syncRating, totalPoints, type Mode, type Progress, type RatingMirror, type Report, type ResultEvent } from '../progress/progress';
 import type { CosmeticCategory } from '../core/balance';
 import { CLASSIC_LOOK, validLook, type Look } from './looks';
+import { DEFAULT_THEME, effectiveThemeId } from './menuThemes';
 
 export interface MatchRecord {
   /** ISO timestamp of completion. */
@@ -55,7 +56,8 @@ export interface Profile {
   avatarId: string | null;
   pieceSetId: string;
   boardId: string;
-  backgroundId: string;
+  /** Main-menu theme (see menuThemes.ts); always one the player has opened. */
+  menuThemeId: string;
   /** Frame and title of the active civilization (a view of `ranks[civ]`). */
   frameId: string;
   titleId: string;
@@ -100,7 +102,7 @@ export function defaultProfile(): Profile {
     avatarId: null,
     pieceSetId: 'turkish-classic',
     boardId: BOARDS[0].id,
-    backgroundId: BACKGROUNDS[0].id,
+    menuThemeId: DEFAULT_THEME,
     frameId: FRAMES[0].id,
     titleId: TITLES[0].id,
     xp: 0,
@@ -131,9 +133,6 @@ export function normalize(p: Profile): Profile {
   const set = findById(PIECE_SETS, out.pieceSetId);
   if (!set || set.civ !== out.civ) out.pieceSetId = pieceSetsFor(out.civ)[0].id;
   if (!findById(BOARDS, out.boardId)) out.boardId = BOARDS[0].id;
-  // the menu's throne hall is one of the shared paintings (the civilization halls are match halls, see `look`)
-  const menuHall = findById(BACKGROUNDS, out.backgroundId);
-  if (!menuHall || menuHall.civ) out.backgroundId = BACKGROUNDS[0].id;
   // Progress. Saves from before game points carried XP per civilization: it becomes Single game points
   // at half its value, which keeps every level exactly (levels cost half as many points as they cost XP).
   const legacyXp = !p.progress ? Object.values((p.ranks ?? {}) as Record<string, Partial<CivRank>>).reduce((s, r) => s + Math.max(0, Math.floor(Number(r?.xp) || 0)), 0) || Math.max(0, Math.floor(Number(p.xp) || 0)) : 0;
@@ -145,6 +144,11 @@ export function normalize(p: Profile): Profile {
   // Looks: anything unknown, not (yet) open, or belonging to another civilization falls back to
   // classic (pieces: Ivory & Ebony). Old saves start classic.
   out.look = validLook(p.look, out.progress, out.civ);
+  // Menu theme: the saved one (an older save's menu background moves to the same scene's new theme);
+  // a theme that no longer exists or whose condition is not met falls back to the first starter theme.
+  const legacy = p as Profile & { backgroundId?: string };
+  out.menuThemeId = effectiveThemeId(legacy.menuThemeId ?? legacy.backgroundId, out.progress);
+  delete (out as { backgroundId?: string }).backgroundId;
   const points = totalPoints(out.progress);
   // Per-civilization title/frame choices.
   const hadRanks = !!p.ranks && typeof p.ranks === 'object';
@@ -243,7 +247,8 @@ export class ProfileStore {
    * statistics and history once, together with its result.
    */
   applyResult(ev: ResultEvent, record?: Omit<MatchRecord, 'at' | 'points'>): Report {
-    const { progress, report } = applyResult(this.saved.progress, ev);
+    // points count towards the civilization being played (its own rewards)
+    const { progress, report } = applyResult(this.saved.progress, { ...ev, civ: ev.civ ?? this.saved.civ });
     if (report.duplicate) return report;
     let { stats, history } = this.saved;
     if (record) {

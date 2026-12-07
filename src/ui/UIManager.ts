@@ -21,6 +21,8 @@ import { assets } from '../assets/AssetManager';
 import { audio, SOUND_PACKS, type SoundPackId } from '../audio/AudioManager';
 import { voice, CIV_VOICES } from '../audio/voice';
 import { settings } from '../settings/SettingsManager';
+import { DEFAULT_THEME, findTheme, themeImage } from '../profile/menuThemes';
+import { prefersReducedMotion, showWallpaper, wallpaperMotion } from './wallpaper';
 import { applyLanguage, getLanguage, LANGUAGE_NAMES, t, type Lang } from '../i18n/i18n';
 import { icon, type IconName } from './icons';
 import { h, esc, btn, iconBtn, sceneVar, bannerImg, heading, isDesktopShell, identity, civStyle } from './kit';
@@ -625,22 +627,28 @@ export class UIManager {
     const art = (f: string) => `url('${new URL(`${base}assets/ui/menu/${f}`, document.baseURI).href}')`;
     const slot = (cls: string, url: string | null, s: { x: number; y: number; w: number }) =>
       url ? `<img class="${cls}" src="${url}" alt="" draggable="false" style="left:${s.x}%;top:${s.y}%;width:${s.w}%">` : '';
-    const scene = assets.civImage(p.civ, 'menu');
+    // the stage shows the profile's main-menu theme: a wallpaper, or a civilization's scene with its flags
+    const theme = findTheme(p.menuThemeId) ?? findTheme(DEFAULT_THEME)!;
+    const sceneCiv = theme.civ ? civilizations.get(theme.civ) : null;
+    const scene = sceneCiv ? assets.civImage(sceneCiv.id, 'menu') : themeImage(theme);
     const emblem = assets.civImage(p.civ, 'emblem');
-    const pennant = assets.civImage(p.civ, 'banner');
+    const pennant = sceneCiv ? assets.civImage(sceneCiv.id, 'banner') : null;
+    const size = sceneCiv ? sceneCiv.menu : { width: 1672, height: 941 };
     el.dataset.civ = p.civ;
+    el.dataset.theme = theme.id;
     el.dataset.tab = this.menuTab;
-    el.setAttribute('style', `--mm-stone:${art('stone.webp')};--sw:${civ.menu.width};--sh:${civ.menu.height};${civStyle(p.civ)}`);
+    el.setAttribute('style', `--mm-stone:${art('stone.webp')};--sw:${size.width};--sh:${size.height};${civStyle(p.civ)}`);
     el.innerHTML = `
       <div class="mm-stage" aria-hidden="true">
         <div class="mm-scene">
-          ${scene ? `<img class="mm-scene-img" src="${scene}" alt="" draggable="false">` : ''}
-          ${slot('mm-flag', assets.civImage(p.civ, 'cloth'), civ.menu.flag)}
-          ${pennant ? `<span class="mm-stand" style="left:${civ.menu.pennant.x + civ.menu.pennant.w / 2}%;top:${civ.menu.pennant.y + 1}%;height:${civ.menu.pennant.stand - civ.menu.pennant.y - 1}%"></span>` : ''}
-          ${slot('mm-pennant', pennant, civ.menu.pennant)}
+          ${scene ? `<img class="mm-scene-img" alt="" draggable="false">` : ''}
+          ${sceneCiv ? slot('mm-flag', assets.civImage(sceneCiv.id, 'cloth'), sceneCiv.menu.flag) : ''}
+          ${sceneCiv && pennant ? `<span class="mm-stand" style="left:${sceneCiv.menu.pennant.x + sceneCiv.menu.pennant.w / 2}%;top:${sceneCiv.menu.pennant.y + 1}%;height:${sceneCiv.menu.pennant.stand - sceneCiv.menu.pennant.y - 1}%"></span>` : ''}
+          ${sceneCiv ? slot('mm-pennant', pennant, sceneCiv.menu.pennant) : ''}
         </div>
         <div class="mm-shade"></div>
       </div>
+      <button class="mm-motion" data-act="toggle-motion" hidden></button>
       <header class="mm-top">
         <h1 class="mm-logo w-brand" lang="en">${icon('crown')}<span>Chess Civilizations</span></h1>
         <div class="mm-tabs" role="tablist" aria-label="${esc(t('menu.title'))}">
@@ -672,6 +680,25 @@ export class UIManager {
       </button>`;
     this.menuEl = el;
     this.paintMenuTab();
+
+    // the wallpaper plays, or holds its first frame (paused by the player / animations off / reduced motion)
+    const sceneImg = el.querySelector<HTMLImageElement>('.mm-scene-img');
+    const motionBtn = el.querySelector<HTMLButtonElement>('.mm-motion')!;
+    const paintMotion = async () => {
+      if (!sceneImg || !scene) return;
+      const animated = await showWallpaper(sceneImg, scene);
+      const on = wallpaperMotion();
+      motionBtn.hidden = !animated || prefersReducedMotion() || !settings.get().animations;
+      const label = t(on ? 'menu.motionPause' : 'menu.motionPlay');
+      motionBtn.setAttribute('aria-pressed', String(!on));
+      motionBtn.title = label;
+      motionBtn.innerHTML = `${icon(on ? 'pause' : 'play')}<span class="sr-only">${esc(label)}</span>`;
+    };
+    void paintMotion();
+    const offMotion = settings.onChange(() => void paintMotion());
+    const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)');
+    const onReduce = () => void paintMotion();
+    reduce?.addEventListener?.('change', onReduce);
 
     const tabs = [...el.querySelectorAll<HTMLElement>('.mm-tab')];
     const selectTab = (id: MenuTab, focus = false) => {
@@ -718,8 +745,11 @@ export class UIManager {
       if (act === 'change-civ') this.openProfile('appearance');
       if (act === 'settings') this.show('settings');
       if (act === 'exit') window.close();
+      if (act === 'toggle-motion') settings.update({ backgroundMotion: !settings.get().backgroundMotion });
     });
     this.screenCleanup = () => {
+      offMotion();
+      reduce?.removeEventListener?.('change', onReduce);
       this.menuEl = null;
       this.rankedOff?.();
       this.rankedOff = null;
@@ -1011,7 +1041,7 @@ export class UIManager {
       return `<label class="setting">${icon(ic)}<span class="setting-text"><span class="setting-label">${esc(label)}</span><span class="setting-hint">${esc(hint)}</span></span>
         <span class="slider-wrap"><input type="range" class="slider" min="0" max="100" value="${v}" data-key="${key}" style="--val:${v}%"><output>${v}</output></span></label>`;
     };
-    const toggle = (key: 'showLegalMoves' | 'animations' | 'voiceLines', ic: IconName, label: string, hint: string) =>
+    const toggle = (key: 'showLegalMoves' | 'animations' | 'voiceLines' | 'backgroundMotion', ic: IconName, label: string, hint: string) =>
       `<label class="setting">${icon(ic)}<span class="setting-text"><span class="setting-label">${esc(label)}</span><span class="setting-hint">${esc(hint)}</span></span>
         <input type="checkbox" class="toggle" ${s[key] ? 'checked' : ''} data-key="${key}"></label>`;
     el.classList.add('w-screen', 'w-fit', 'settings-screen');
@@ -1037,6 +1067,7 @@ export class UIManager {
             ${sectionHead('', t('settings.gameplay'), t('win.settings.playNote'))}
             ${toggle('showLegalMoves', 'eye', t('settings.legalMoves'), t('settings.legalHint'))}
             ${toggle('animations', 'sparkle', t('settings.animations'), t('settings.animHint'))}
+            ${toggle('backgroundMotion', 'image', t('settings.bgMotion'), t('settings.bgMotionHint'))}
             <div class="setting setting-packs setting-lang" role="group" aria-labelledby="lang-label">${icon('globe')}<span class="setting-text"><span class="setting-label" id="lang-label">${esc(t('settings.language'))}</span><span class="setting-hint">${esc(t('settings.languageHint'))}</span></span>
               <div class="pack-options w-well" role="radiogroup" aria-labelledby="lang-label">${(['en', 'tr'] as const).map(
                 (l) => `<button class="plate pack-opt lang-opt ${s.language === l ? 'selected gold' : ''}" role="radio" aria-checked="${s.language === l}" data-lang="${l}" lang="${l}">
@@ -1060,7 +1091,7 @@ export class UIManager {
     el.addEventListener('change', (e) => {
       const input = e.target as HTMLInputElement;
       const key = input.dataset.key;
-      if (key === 'showLegalMoves' || key === 'animations' || key === 'voiceLines') settings.update({ [key]: input.checked });
+      if (key === 'showLegalMoves' || key === 'animations' || key === 'voiceLines' || key === 'backgroundMotion') settings.update({ [key]: input.checked });
       if (key === 'sfxVolume') audio.play('move');
     });
     el.addEventListener('click', (e) => {
