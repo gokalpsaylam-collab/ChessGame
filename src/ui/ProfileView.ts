@@ -27,10 +27,9 @@ import { h, esc, icon, hangingBanner, bannerImg, identity, civStyle } from './ki
 import { appBar, toggle, plate, footBar, sectionHead } from './window';
 import { avatarForCiv } from './civPicker';
 import { pieceAsset, type PieceStyle } from '../board/pieceArt';
-import { CivShowcase, type ShowcaseState } from './civShowcase';
 import { MatchPreview } from './preview';
 
-export type ProfileTab = 'profile' | 'appearance' | 'achievements' | 'army';
+export type ProfileTab = 'profile' | 'stats' | 'appearance' | 'achievements';
 
 export interface ProfileViewDeps {
   confirm(message: string): Promise<boolean>;
@@ -54,7 +53,6 @@ export class ProfileView {
   private store: ProfileStore;
   private draft: Profile;
   private mode: ProfileTab;
-  private showcase: ShowcaseState = { color: 'w', role: 'k' };
   private el!: HTMLElement;
   private error = '';
   private preview = new MatchPreview('lg');
@@ -115,7 +113,7 @@ export class ProfileView {
       <div class="w-window pf-window">
         <header class="w-head pf-head">
           <div class="pf-head-civ" data-role="head-civ"></div>
-          ${toggle('mode', [{ value: 'profile', label: t('pw.profile') }, { value: 'appearance', label: t('pw.appearance') }, { value: 'achievements', label: t('ach.tab') }, { value: 'army', label: t('pw.army') }], this.mode, t('profile.title'))}
+          ${toggle('mode', [{ value: 'profile', label: t('pw.profile') }, { value: 'stats', label: t('pw.stats') }, { value: 'appearance', label: t('pw.appearance') }, { value: 'achievements', label: t('ach.tab') }], this.mode, t('profile.title'))}
         </header>
         <div class="pf-body">
           <aside class="pf-id" data-role="identity"></aside>
@@ -178,11 +176,8 @@ export class ProfileView {
       this.preview.update({ white: set, black: set, boardId: look.board, backgroundId: look.hall === CLASSIC ? undefined : look.hall });
     } else if (this.mode === 'achievements') {
       box.innerHTML = this.achievementsHTML();
-    } else if (this.mode === 'army') {
-      const civ = civilizations.get(this.draft.civ);
-      box.innerHTML = `${sectionHead(t(civ.nameKey), t('pw.army'), t(`${civ.nameKey}.tag`))}<div data-role="showcase"></div>`;
-      const show = new CivShowcase(this.draft.civ, this.showcase, (st) => (this.showcase = st));
-      box.querySelector('[data-role="showcase"]')!.replaceWith(show.el);
+    } else if (this.mode === 'stats') {
+      box.innerHTML = this.statsHTML();
     } else {
       box.innerHTML = this.profileHTML();
     }
@@ -328,19 +323,9 @@ export class ProfileView {
 
   // ───────────────────────── profile ─────────────────────────
 
+  /** Profile: the frame and the title shown with the player's name. */
   private profileHTML(): string {
-    const p = this.store.get();
-    const s = p.stats;
     const lvl = levelProgress(this.draft.xp).level;
-    const tiles: [string, string][] = [
-      ['stats.matches', String(s.matches)],
-      ['stats.victories', String(s.victories)],
-      ['stats.defeats', String(s.defeats)],
-      ['stats.draws', String(s.draws)],
-      ['stats.winRate', `${winRate(s)}%`],
-      ['stats.checkmates', String(s.checkmates)],
-      ['stats.level', String(levelProgress(p.xp).level)],
-    ];
     const option = (kind: 'title' | 'frame', item: { id: string; name: string; unlockLevel: number }, selected: boolean, art: string) => {
       const locked = item.unlockLevel > lvl;
       return `<button class="pf-opt pf-opt-${kind} ${selected ? 'selected' : ''} ${locked ? 'locked' : ''}" role="radio" aria-checked="${selected}" data-${kind}-pick="${item.id}" ${locked ? `disabled title="${esc(t('profile.locked', { n: item.unlockLevel }))}"` : ''}>
@@ -350,7 +335,7 @@ export class ProfileView {
         </button>`;
     };
     return `
-      ${sectionHead(t('pw.record'), t('pw.yourProfile'), t('pw.recordNote'))}
+      ${sectionHead(t('pw.identity'), t('pw.yourProfile'), t('pw.identityNote'))}
       <div class="pf-grid">
         <section class="pf-card">
           <span class="w-label">${esc(t('profile.frame'))}</span>
@@ -360,7 +345,24 @@ export class ProfileView {
           <span class="w-label">${esc(t('profile.title.label'))}</span>
           <div class="pf-opts pf-titles" role="radiogroup" aria-label="${esc(t('profile.title.label'))}">${TITLES.map((ti) => option('title', ti, ti.id === this.draft.titleId, rankInsignia(ti.id, 44))).join('')}</div>
         </section>
-      </div>
+      </div>`;
+  }
+
+  /** Statistics: the three kinds of points, the match record and the match history. */
+  private statsHTML(): string {
+    const p = this.store.get();
+    const s = p.stats;
+    const tiles: [string, string][] = [
+      ['stats.matches', String(s.matches)],
+      ['stats.victories', String(s.victories)],
+      ['stats.defeats', String(s.defeats)],
+      ['stats.draws', String(s.draws)],
+      ['stats.winRate', `${winRate(s)}%`],
+      ['stats.checkmates', String(s.checkmates)],
+      ['stats.level', String(levelProgress(p.xp).level)],
+    ];
+    return `
+      ${sectionHead(t('pw.record'), t('pw.stats'), t('pw.recordNote'))}
       ${this.pointsHTML()}
       <div class="pf-stats">${tiles.map(([k, v]) => `<div class="w-well pf-stat" data-stat="${k}"><b>${esc(v)}</b><span>${esc(t(k))}</span></div>`).join('')}</div>
       <h4 class="pf-pick-title">${esc(t('stats.history'))}</h4>

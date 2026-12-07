@@ -170,23 +170,25 @@ try {
     toggle: [...document.querySelectorAll('.w-toggle [data-mode]')].map((b) => `${b.dataset.mode}${b.classList.contains('gold') ? '*' : ''}`),
     name: document.querySelector('.pf-id #profile-username')?.value, rank: !!document.querySelector('.pf-rank .pf-xp'), foot: !!document.querySelector('.w-foot [data-act="save"]'),
   }));
-  check('profile window: PROFILE / COLLECTION / ACHIEVEMENTS / YOUR ARMY tabs, name under the avatar, rank card, foot bar', /Player Profile/i.test(win.title) && win.toggle.join() === 'profile*,appearance,achievements,army' && win.name === 'Commander Ada' && win.rank && win.foot, JSON.stringify(win));
+  check('profile window: PROFILE / STATISTICS / COLLECTION / ACHIEVEMENTS tabs (no Your army), name under the avatar, rank card, foot bar', /Player Profile/i.test(win.title) && win.toggle.join() === 'profile*,stats,appearance,achievements' && win.name === 'Commander Ada' && win.rank && win.foot, JSON.stringify(win));
   check('Save Changes is disabled while nothing changed', await page.locator('[data-role="save"]').isDisabled());
+  const profOnly = await page.evaluate(() => ({ frames: document.querySelectorAll('[data-frame-pick] .pframe').length, titles: document.querySelectorAll('[data-title-pick] img.rank-insignia').length, stats: document.querySelectorAll('.pf-stat, .pts-grid, .history-table, .pf-empty').length }));
+  check('Profile tab holds the frame and title choices only (statistics moved out)', profOnly.frames === 4 && profOnly.titles === 6 && profOnly.stats === 0, JSON.stringify(profOnly));
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: `${OUT}/08-profile.png` });
+  await mode('stats');
   const pts = await page.evaluate(() => document.querySelector('.pts-grid')?.textContent.replace(/\s+/g, ' ').trim() ?? '');
   check('points panel: game points with mode shares (Tutorial 20), achievement points, MMR and the next cosmetic with its MMR', /Game points 20/.test(pts) && /Tutorial ?20 ?100%/.test(pts) && /Achievement points \d+/.test(pts) && /No ranked game yet/.test(pts) && /Civilization boards at 1060 MMR/.test(pts), pts);
   const tiles = await page.locator('.pf-stat').count();
-  check('profile mode shows stat tiles, titles, frames and the history', tiles === 7 && (await page.locator('[data-title-pick] img.rank-insignia').count()) === 6 && (await page.locator('[data-frame-pick] .pframe').count()) === 4 && (await page.locator('.pf-empty, .history-table').count()) === 1, `tiles=${tiles}`);
+  check('Statistics tab shows the points, stat tiles and the history', tiles === 7 && (await page.locator('.pf-empty, .history-table').count()) === 1, `tiles=${tiles}`);
   const nextPts = await page.evaluate(() => { const b = document.querySelector('.pf-next b'); const s = getComputedStyle(b); return { text: b.parentElement.textContent.trim(), nums: s.fontVariantNumeric }; });
   check('"N points to next level" in lining, tabular figures', /^\d+ points to next level$/.test(nextPts.text) && /lining-nums/.test(nextPts.nums) && /tabular-nums/.test(nextPts.nums), JSON.stringify(nextPts));
   await page.waitForTimeout(400);
-  await page.screenshot({ path: `${OUT}/08-profile.png` });
+  await page.screenshot({ path: `${OUT}/08s-statistics.png` });
   await mode('achievements');
   const ach = await page.evaluate(() => ({ n: document.querySelectorAll('.ach').length, done: [...document.querySelectorAll('.ach.complete')].map((e) => e.dataset.ach), castle: document.querySelector('.ach[data-ach="tut.first-castle"]')?.textContent.replace(/\s+/g, ' ').trim() }));
   check('achievements tab lists all 48, First Castle completed with its points', ach.n === 48 && ach.done.includes('tut.first-castle') && /10/.test(ach.castle), JSON.stringify(ach));
   await page.screenshot({ path: `${OUT}/08a-achievements.png` });
-  await mode('army');
-  const show1 = await page.evaluate(() => ({ board: document.querySelectorAll('.pf-main .board').length, slots: document.querySelectorAll('.ss-slot').length }));
-  check('"Your army" shows the set on a shelf (no board)', show1.board === 0 && show1.slots === 6, JSON.stringify(show1));
   // Collection: one category at a time (Board / Hall / Pieces tabs); free items plus the player's
   // civilization's own; other civilizations' items are not shown; locked items preview only
   await mode('appearance');
@@ -601,6 +603,7 @@ try {
   if (await leave.count()) await leave.click();
   await page.waitForSelector('.screen-menu');
   await page.click('[data-act="profile"]');
+  await mode('stats');
   await page.waitForSelector('.pf-stats');
   const stats = await page.evaluate(() => Object.fromEntries([...document.querySelectorAll('[data-stat]')].map((e) => [e.dataset.stat, e.querySelector('b').textContent])));
   const rows = await page.locator('.history-table tbody tr').count();

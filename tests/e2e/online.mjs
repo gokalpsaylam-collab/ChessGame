@@ -308,6 +308,7 @@ try {
   await white.page.goto(URL);
   await white.page.waitForSelector('.screen-menu');
   await white.page.click('[data-act="profile"]');
+  await white.page.click('.w-toggle [data-mode="stats"]');
   await white.page.waitForSelector('.pts-grid');
   const ptsW = (await white.page.locator('.pts-grid').textContent()).replace(/\s+/g, ' ');
   check('the profile shows MMR 1020 (peak, ranked games) and the next cosmetic (boards at 1060, 40 to go)', /1020/.test(ptsW) && /1060/.test(ptsW) && /40 MMR to go/.test(ptsW), ptsW);

@@ -231,7 +231,7 @@ public/assets/
   - Tek seçenekli kategoriler (şu an tek taş seti ve tek tahta) katalog gibi değil, kompakt gösterilir.
   - Kilitli çerçeve ve unvanlar "Rewards to earn" bölümündedir ve açılma koşulunu gösterir. Önizlenebilir (*Previewing*) ama kaydedilemez.
 - **Profil ekranı** (`src/ui/ProfileView.ts`): Overview, Civilizations, Avatars ve Statistics sekmeleri. Başlıktaki "Customize appearance" görünüm editörünü açar.
-  - Civilizations sekmesinde seçili medeniyetin taşları tahtada değil, bir koleksiyon vitrininde gösterilir (`src/ui/civShowcase.ts`).
+  - Profil penceresi sekmeleri: Profile (çerçeve ve unvan), Statistics (puanlar, maç kaydı, geçmiş), Collection, Achievements.
     - Solda öne çıkan taş büyük ve medeniyetin rengiyle aydınlatılmış olarak durur; altında rolü, karakter adı ve kısa bir açıklaması vardır.
     - Sağda altı taş bir rafta durur. Taşa tıklamak veya ok tuşları onu öne çıkarır. Fildişi ve obsidyen setler arasında geçiş yapılabilir.
     - Arkada medeniyetin amblemi soluk bir filigran olarak görünür. Görseller oyundaki taş dosyalarının aynısıdır.

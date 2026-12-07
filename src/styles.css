@@ -1612,87 +1612,6 @@ body[data-screen="onboarding"] .ambient-canvas, body[data-screen="appearance"] .
 .promotion-char { font: 400 var(--fs-sm)/1.3 var(--f-body); color: var(--text-dim); text-align: center; }
 @media (max-width: 600px) { .promotion-art { width: 64px; } .promotion-char { font-size: var(--fs-xs); } }
 
-/* ════════════════════════════════════════════════════════════════════
-   v6.1 – civilization set showcase (profile → Civilizations)
-   A lit stage with the featured piece, the civilization's scene as horizon,
-   and a display shelf holding the whole set.
-   ════════════════════════════════════════════════════════════════════ */
-.set-showcase { --stage-light: #9aa6b3; position: relative; isolation: isolate; display: grid; grid-template-columns: minmax(260px, 0.95fr) minmax(0, 1.05fr); gap: var(--s-5); margin-top: var(--s-4); padding: var(--s-5); border-radius: 10px; overflow: hidden;
-  background: radial-gradient(ellipse 60% 70% at 22% 55%, color-mix(in srgb, var(--stage-light) 16%, transparent), transparent 70%), linear-gradient(180deg, #17191d, #0f1013);
-  box-shadow: inset 0 0 0 1px var(--line), 0 10px 30px rgba(0, 0, 0, 0.35); }
-/* the civilization's emblem as a faint watermark behind the set */
-.set-showcase::before { content: ''; position: absolute; z-index: -1; right: -40px; top: 50%; width: min(420px, 55%); aspect-ratio: 1; transform: translateY(-50%); background: var(--stage-emblem) center / contain no-repeat; opacity: 0.07; filter: grayscale(0.3); }
-.set-showcase::after { content: ''; position: absolute; inset: 0 0 auto; height: 3px; z-index: -1; background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--stage-light) 70%, transparent), transparent); }
-
-/* stage: the featured piece, lit from above and standing on a pool of light */
-.ss-stage { position: relative; display: grid; place-items: end center; min-height: 420px; padding-bottom: var(--s-2); }
-.ss-light { position: absolute; inset: 0; pointer-events: none;
-  background: radial-gradient(ellipse 42% 38% at 50% 42%, color-mix(in srgb, var(--stage-light) 32%, transparent), transparent 72%),
-    radial-gradient(ellipse 34% 6% at 50% 66%, rgba(0, 0, 0, 0.65), transparent 72%); }
-.set-showcase[data-color="b"] .ss-light { background: radial-gradient(ellipse 44% 40% at 50% 42%, color-mix(in srgb, var(--stage-light) 42%, rgba(214, 206, 190, 0.18)), transparent 74%), radial-gradient(ellipse 34% 6% at 50% 66%, rgba(0, 0, 0, 0.65), transparent 72%); }
-.ss-figure { position: relative; margin: 0; display: flex; flex-direction: column; align-items: center; gap: var(--s-3); text-align: center; }
-.ss-piece { display: block; height: clamp(250px, 26vw, 320px); width: auto; max-width: 100%; object-fit: contain; filter: drop-shadow(0 16px 14px rgba(0, 0, 0, 0.6)); }
-.set-showcase[data-color="b"] .ss-piece { filter: drop-shadow(0 0 1px rgba(255, 240, 220, 0.6)) drop-shadow(0 16px 14px rgba(0, 0, 0, 0.6)); }
-.ss-caption { display: flex; flex-direction: column; align-items: center; gap: 4px; max-width: 34ch; }
-.ss-role { font: 600 var(--fs-xs)/1 var(--f-ui); letter-spacing: 0.14em; text-transform: uppercase; color: var(--text-dim); }
-.ss-name { font: 700 24px/1.15 var(--f-display); letter-spacing: 0.03em; color: var(--white); }
-.ss-story { font: 400 var(--fs-sm)/1.45 var(--f-body); color: var(--silver-200); }
-.ss-stage.swap .ss-piece { animation: ss-rise 360ms var(--ease-out); }
-.ss-stage.swap .ss-caption { animation: ss-fade 360ms var(--ease-out); }
-@keyframes ss-rise { from { opacity: 0; transform: translateY(10px) scale(0.98); } to { opacity: 1; transform: none; } }
-@keyframes ss-fade { from { opacity: 0; } to { opacity: 1; } }
-
-/* side: set name, ivory / obsidian toggle, the shelf, facts */
-.ss-side { display: flex; flex-direction: column; gap: var(--s-4); min-width: 0; }
-.ss-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: var(--s-3); }
-.ss-eyebrow { margin: 0 0 4px; font: 600 var(--fs-xs)/1 var(--f-ui); letter-spacing: 0.14em; text-transform: uppercase; color: var(--text-dim); }
-.ss-title { margin: 0; font: 700 28px/1.1 var(--f-display); letter-spacing: 0.03em; color: var(--white); }
-.ss-tag { margin: 4px 0 0; font: 400 var(--fs-md)/1.3 var(--f-body); color: var(--silver-200); }
-.ss-sets { display: inline-flex; padding: 3px; border-radius: 999px; background: rgba(0, 0, 0, 0.35); box-shadow: inset 0 0 0 1px var(--line); }
-.ss-set { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 14px 0 8px; border: 0; border-radius: 999px; cursor: pointer; background: none; font: 500 var(--fs-sm)/1 var(--f-body); color: var(--text-dim); transition: background-color var(--t-ui), color var(--t-ui); }
-.ss-set:hover { color: var(--white); }
-.ss-set.on { color: var(--white); font-weight: 600; background: rgba(198, 203, 210, 0.14); box-shadow: inset 0 0 0 1px var(--line-strong); }
-.ss-swatch { width: 18px; height: 18px; border-radius: 50%; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.4); }
-.ss-swatch.ivory { background: radial-gradient(circle at 35% 30%, #fffaf0, #e6d9bd 55%, #b8a57f); }
-.ss-swatch.obsidian { background: radial-gradient(circle at 35% 30%, #5a5e66, #23252a 55%, #0b0c0e); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.25); }
-
-.ss-shelf { --slot-h: 124px; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); padding: var(--s-2) 0 0; }
-.ss-slot { position: relative; display: flex; flex-direction: column; align-items: center; gap: 22px; min-width: 0; padding: 6px 2px 8px; border: 0; border-radius: 6px 6px 0 0; cursor: pointer; background: none; color: var(--text-dim); }
-.ss-slot img { height: var(--slot-h); width: auto; max-width: 128%; align-self: center; object-fit: contain; object-position: 50% 100%; filter: drop-shadow(0 6px 5px rgba(0, 0, 0, 0.55)); transition: transform var(--t-ui) var(--ease-out), filter var(--t-ui); }
-.set-showcase[data-color="b"] .ss-slot img { filter: drop-shadow(0 0 0.8px rgba(255, 240, 220, 0.6)) drop-shadow(0 6px 5px rgba(0, 0, 0, 0.55)); }
-/* the shelf ledge under each slot joins into one continuous plank */
-.ss-slot::after { content: ''; position: absolute; left: 0; right: 0; top: calc(6px + var(--slot-h)); height: 12px; z-index: -1;
-  background: linear-gradient(180deg, #5b4a37 0, #3e3124 2px, #2a2119 60%, #17120d); box-shadow: 0 6px 10px rgba(0, 0, 0, 0.45); }
-.ss-slot:first-child::after { border-radius: 3px 0 0 3px; }
-.ss-slot:last-child::after { border-radius: 0 3px 3px 0; }
-.ss-slot-name { font: 500 var(--fs-sm)/1.2 var(--f-body); }
-.ss-slot:hover img { transform: translateY(-4px); }
-.ss-slot:hover .ss-slot-name { color: var(--white); }
-.ss-slot.on { background: linear-gradient(180deg, transparent 20%, color-mix(in srgb, var(--stage-light) 18%, transparent)); }
-.ss-slot.on .ss-slot-name { color: var(--white); font-weight: 600; }
-.ss-slot.on .ss-slot-name::before { content: ''; display: block; width: 18px; height: 2px; margin: 0 auto 6px; background: var(--sel); border-radius: 2px; }
-.ss-slot:focus-visible, .ss-set:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
-.ss-hint { display: flex; gap: var(--s-2); margin: 0; font: 400 var(--fs-sm)/1.4 var(--f-body); color: var(--text-dim); }
-.ss-hint .icon { flex-shrink: 0; margin-top: 1px; color: var(--titanium-300); }
-.ss-side .civ-more { margin-top: 0; }
-
-@media (max-width: 900px) {
-  .set-showcase { grid-template-columns: minmax(0, 1fr); }
-  .ss-stage { min-height: 0; padding-top: var(--s-4); }
-  .ss-piece { height: clamp(220px, 56vw, 300px); }
-}
-@media (max-width: 600px) {
-  .set-showcase { padding: var(--s-4) var(--s-3); }
-  .ss-shelf { --slot-h: 92px; grid-template-columns: repeat(3, minmax(0, 1fr)); row-gap: var(--s-3); }
-  .ss-slot:nth-child(3n + 1)::after { border-radius: 3px 0 0 3px; }
-  .ss-slot:nth-child(3n)::after { border-radius: 0 3px 3px 0; }
-  .ss-title { font-size: 24px; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .ss-stage.swap .ss-piece, .ss-stage.swap .ss-caption { animation: none; }
-  .ss-slot:hover img { transform: none; }
-}
-
 /* v7 – medallions show the head and shoulders of the set's own figures (no portrait badges) */
 .portrait.bust img, .strip-avatar img.strip-bust { object-fit: cover; object-position: 50% 0;
   background: radial-gradient(circle at 50% 38%, color-mix(in srgb, var(--civ-primary, #555) 55%, #3a3e45), #15171b 78%); }
@@ -1854,7 +1773,7 @@ body[data-screen="game"] .hall-img { filter: blur(4px) saturate(0.85); transform
 .screen-game, .match-preview { --sq-ivory: #e6e0d2; --sq-ivory-2: #ddd6c6; }
 .board-frame.has-art::after { background-size: auto calc(var(--frame-pad) * 0.5); background-position: center 52%; }
 .board-frame.has-art .coords-files span:nth-child(4), .board-frame.has-art .coords-files span:nth-child(5) { text-align: center; padding: 0; }
-.set-showcase[data-color="b"] .ss-piece, .set-showcase[data-color="b"] .ss-slot img, .promotion-art.side-black img, .fo-side.side-black img, .result-figure.side-black img { filter: drop-shadow(0 0 1px rgba(214, 206, 190, 0.42)) drop-shadow(0 10px 10px rgba(0, 0, 0, 0.5)); }
+.promotion-art.side-black img, .fo-side.side-black img, .result-figure.side-black img { filter: drop-shadow(0 0 1px rgba(214, 206, 190, 0.42)) drop-shadow(0 10px 10px rgba(0, 0, 0, 0.5)); }
 
 /* v12 – review follow-up */
 /* match setup: emblem medallions, one VS (the face-off), compact rows so 768 px fits */
@@ -1918,11 +1837,6 @@ body[data-screen="menu"] .hall::after { opacity: 1; background: linear-gradient(
 .civ-panel { width: min(560px, 100%); grid-template-columns: 92px minmax(0, 1fr) auto; }
 .civ-panel-info .field-label { white-space: nowrap; }
 .civ-panel-king { height: 132px; }
-/* profile showcase: larger shelf, clearer chosen piece */
-.ss-shelf { --slot-h: 140px; }
-.ss-slot.on { background: linear-gradient(180deg, transparent 10%, color-mix(in srgb, var(--stage-light) 26%, transparent)); box-shadow: inset 0 -2px 0 var(--sel); }
-.ss-slot.on img { transform: translateY(-4px) scale(1.04); }
-.ss-side { justify-content: center; }
 /* motion: the checked king flinches once; the winning king is revealed by a light sweep */
 .piece.in-check .piece-art { animation: king-flinch 420ms var(--ease-out); }
 @keyframes king-flinch { 20% { transform: translateX(-5%) rotate(-3deg); } 45% { transform: translateX(4%) rotate(2deg); } 70% { transform: translateX(-2%); } }
@@ -2203,7 +2117,6 @@ body:not([data-screen="menu"]):not([data-screen="game"]) { background-color: var
 .pf-stat b { font: 500 26px/1 var(--f-display); color: var(--w-ivory); }
 .pf-stat span { font: 600 10px/1.2 var(--f-display); letter-spacing: 0.16em; text-transform: uppercase; color: var(--w-muted); }
 .pf-main[data-mode="profile"] .pf-pick-title { margin-top: 6px; }
-.pf-main[data-mode="profile"] .set-showcase { margin-bottom: 24px; }
 .pf-empty { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 26px; text-align: center; color: var(--w-text); font: 500 16px/1.3 var(--f-name); }
 .pf-empty > span .icon { width: 28px; height: 28px; color: var(--w-gold); }
 .pf-empty p { margin: 0; }
@@ -3297,3 +3210,9 @@ body:not([data-screen="menu"]):not([data-screen="game"]) { background-color: var
 .sf-set-lock { color: #e2c27e; font-weight: 600; }
 .col-card-cond { display: inline-flex; align-items: center; gap: 4px; padding: 0 2px; font: 600 11.5px/1 var(--f-ui); color: #d0a48a; }
 .col-card-cond .icon { width: 11px; height: 11px; }
+
+/* profile window tabs (Profile / Statistics / Collection / Achievements): 2×2 on phones so the labels never overlap */
+@media (max-width: 600px) {
+  .pf-head .w-toggle { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+  .pf-head .w-toggle .plate { min-height: 44px; padding-inline: 6px; letter-spacing: 0.08em; }
+}
