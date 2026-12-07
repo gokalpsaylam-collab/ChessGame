@@ -40,8 +40,8 @@ import { moveStats, nextUnlock, recordOf, type Report, type ResultEvent } from '
 import { rankedEvent } from '../progress/matchEvents';
 import { GAME_POINTS, STARTER_SET_LEVELS, tierFor as tierMmr, type CosmeticCategory } from '../core/balance';
 
-/** The approved game icon (public/assets/brand/piyon.png, sized by scripts/build-brand-icons.py). */
-const BRAND_MARK = `${import.meta.env?.BASE_URL ?? './'}assets/brand/piyon-168.png`;
+/** The approved game icon cut out of its ground (public/assets/brand/piyon.png → piyon-mark.png, see scripts/build-brand-icons.py). */
+const BRAND_MARK = `${import.meta.env?.BASE_URL ?? './'}assets/brand/piyon-mark.png`;
 
 type ScreenId = 'menu' | 'setup' | 'game' | 'settings' | 'profile' | 'onboarding' | 'lobby';
 /**
@@ -614,11 +614,13 @@ export class UIManager {
   }
 
   /**
-   * Main menu, one shared layout for every civilization:
-   *   scene layer   – the profile's main-menu theme (a wallpaper, see profile/menuThemes.ts)
-   *   top bar       – logo, PLAY / RANKED tabs, the player (opens the profile)
-   *   left panel    – the open tab; the main button and Profile / Settings sit at the same place on both tabs
-   *   civ selector  – bottom right: emblem, civ name, "Change civilization" (opens the civilization choice)
+   * Main menu, one shared panoramic layout for every civilization:
+   *   scene layer – the profile's main-menu theme (a wallpaper, see profile/menuThemes.ts) across the
+   *                 whole width; the floating king stays in view on every screen shape
+   *   top bar     – the pawn mark + game name, PLAY / RANKED tabs, the player (opens the profile), exit
+   *   dock        – full-width stone panel along the bottom (the open tab): the five mode cards (Play) or
+   *                 the ranked record (Ranked); below them Profile (left), the main button (centre),
+   *                 the civilization selector over Settings (right). The main button never moves.
    */
   private menuScreen(): HTMLElement {
     const el = h('section', 'mm3');
@@ -635,7 +637,7 @@ export class UIManager {
     el.dataset.civ = p.civ;
     el.dataset.theme = theme.id;
     el.dataset.tab = this.menuTab;
-    el.setAttribute('style', `--mm-stone:${art('stone.webp')};--sw:${size.width};--sh:${size.height};${civStyle(p.civ)}`);
+    el.setAttribute('style', `--mm-stone:${art('stone-tile.webp')};--sw:${size.width};--sh:${size.height};${civStyle(p.civ)}`);
     el.innerHTML = `
       <div class="mm-stage" aria-hidden="true">
         <div class="mm-scene">
@@ -645,34 +647,32 @@ export class UIManager {
       </div>
       <button class="mm-motion" data-act="toggle-motion" hidden></button>
       <header class="mm-top">
-        <h1 class="mm-logo w-brand" lang="en"><img class="mm-logo-mark" src="${BRAND_MARK}" width="56" height="56" alt="" draggable="false"><span>Chess Civilizations</span></h1>
+        <h1 class="mm-logo w-brand" lang="en"><img class="mm-logo-mark" src="${BRAND_MARK}" width="44" height="44" alt="" draggable="false"><span>Chess Civilizations</span></h1>
         <div class="mm-tabs" role="tablist" aria-label="${esc(t('menu.title'))}">
           ${(['play', 'ranked'] as const)
             .map((id) => `<button class="mm-tab" role="tab" id="mm-tab-${id}" data-tab="${id}" aria-controls="mm-panel" aria-selected="${this.menuTab === id}" tabindex="${this.menuTab === id ? 0 : -1}">${esc(t(`menu.tab.${id}`))}</button>`)
             .join('')}
         </div>
         <button class="mm-player" data-act="profile" aria-label="${esc(t('menu.profile'))}: ${esc(name)}">
-          ${identity(p, 'sm')}<span class="mm-rule" aria-hidden="true"></span><b class="uname">${esc(name)}</b>
+          ${identity(p, 'sm')}<b class="uname">${esc(name)}</b>
         </button>
-        ${isDesktopShell() ? `<button class="mm-exit" data-act="exit" aria-label="${esc(t('menu.exitGame'))}" title="${esc(t('menu.exitGame'))}">${icon('exit')}</button>` : ''}
+        <button class="mm-exit" data-act="exit" aria-label="${esc(t('menu.exitGame'))}" title="${esc(t('menu.exitGame'))}">${icon('exit')}</button>
       </header>
-      <aside class="mm-panel w-window" id="mm-panel" role="tabpanel" aria-labelledby="mm-tab-${this.menuTab}">
-        <header class="w-head mm-panel-head"><div class="w-head-text"><span class="w-kicker mm-kicker"></span><h2 class="w-title mm-panel-title"></h2></div></header>
-        <div class="w-body mm-panel-body"></div>
-        <nav class="w-foot mm-band" aria-label="${esc(t('menu.title'))}">
-          <i class="w-gem" aria-hidden="true"></i>
+      <section class="mm-panel mm-dock" id="mm-panel" role="tabpanel" aria-labelledby="mm-tab-${this.menuTab}">
+        <span class="mm-crest" aria-hidden="true"><img src="${base}assets/ui/menu/crown.webp" alt="" draggable="false"></span>
+        <h2 class="mm-panel-title sr-only"></h2>
+        <div class="mm-panel-body"></div>
+        <nav class="mm-band" aria-label="${esc(t('menu.title'))}">
+          <button class="mm-btn mm-link mm-profile" data-act="profile" aria-label="${esc(t('menu.profile'))}">${icon('user')}<span>${esc(t('menu.profile'))}</span></button>
           <button class="plate gold mm-btn mm-main" data-act="play"></button>
-          <div class="mm-sub">
-            <button class="plate mm-btn mm-profile" data-act="profile">${icon('user')}<span>${esc(t('menu.profile'))}</span></button>
-            <button class="plate mm-btn mm-settings" data-act="settings">${icon('settings')}<span>${esc(t('menu.settings'))}</span></button>
-          </div>
+          <button class="mm-civsel" data-act="change-civ" aria-label="${esc(`${t(civ.nameKey)} – ${t('menu.changeCiv')}`)}">
+            <span class="mm-civsel-icon">${emblem ? `<img src="${emblem}" alt="" draggable="false">` : ''}</span>
+            <span class="mm-civsel-text"><b>${esc(t(civ.nameKey))}</b><small>${esc(t('menu.changeCiv'))}</small></span>
+            ${icon('next')}
+          </button>
+          <button class="mm-btn mm-link mm-settings" data-act="settings" aria-label="${esc(t('menu.settings'))}">${icon('settings')}<span>${esc(t('menu.settings'))}</span></button>
         </nav>
-      </aside>
-      <button class="mm-civsel" data-act="change-civ" aria-label="${esc(`${t(civ.nameKey)} – ${t('menu.changeCiv')}`)}">
-        <span class="mm-civsel-icon">${emblem ? `<img src="${emblem}" alt="" draggable="false">` : ''}</span>
-        <span class="mm-civsel-text"><b>${esc(t(civ.nameKey))}</b><small>${esc(t('menu.changeCiv'))}</small></span>
-        ${icon('next')}
-      </button>`;
+      </section>`;
     this.menuEl = el;
     this.paintMenuTab();
 
@@ -739,7 +739,11 @@ export class UIManager {
       if (act === 'profile') this.openProfile('profile');
       if (act === 'change-civ') this.openProfile('appearance');
       if (act === 'settings') this.show('settings');
-      if (act === 'exit') window.close();
+      if (act === 'exit') {
+        window.close();
+        // a browser tab that the page did not open itself stays open: say how to leave
+        if (!isDesktopShell()) window.setTimeout(() => !window.closed && this.toast(t('menu.exitWeb')), 150);
+      }
       if (act === 'toggle-motion') settings.update({ backgroundMotion: !settings.get().backgroundMotion });
     });
     this.screenCleanup = () => {
@@ -765,16 +769,15 @@ export class UIManager {
     });
     el.querySelector('.mm-panel')!.setAttribute('aria-labelledby', `mm-tab-${tab}`);
     el.querySelector('.mm-panel-title')!.textContent = t(`menu.tab.${tab}`);
-    el.querySelector('.mm-kicker')!.textContent = t(`menu.kicker.${tab}`);
     const main = el.querySelector<HTMLElement>('.mm-main')!;
     const body = el.querySelector<HTMLElement>('.mm-panel-body')!;
     if (tab === 'play') {
       main.dataset.act = 'play';
       main.innerHTML = `${icon('play')}<span>${esc(t('menu.play'))}</span><span class="sr-only" id="mm-play-mode">${esc(t(`mode.${this.playMode}`))}</span>`;
       main.setAttribute('aria-describedby', 'mm-play-mode');
-      body.innerHTML = `${sectionHead('', t('mode.label'), t('menu.modesNote'))}<div class="mm-modes pack-options w-well" role="radiogroup" aria-label="${esc(t('mode.label'))}">${PLAY_MODES.map(
-        (m) => `<button class="plate pack-opt mm-mode ${this.playMode === m.id ? 'selected gold' : ''}" role="radio" aria-checked="${this.playMode === m.id}" tabindex="${this.playMode === m.id ? 0 : -1}" data-mode="${m.id}">
-            <span class="mm-mode-icon">${icon(m.icon)}</span><span class="mm-mode-text"><b class="pack-name">${esc(t(`mode.${m.id}`))}</b><small class="pack-desc">${esc(t(`mode.${m.id}.desc`))}</small></span></button>`,
+      body.innerHTML = `<div class="mm-modes" role="radiogroup" aria-label="${esc(t('mode.label'))}">${PLAY_MODES.map(
+        (m) => `<button class="mm-mode ${this.playMode === m.id ? 'selected gold' : ''}" role="radio" aria-checked="${this.playMode === m.id}" tabindex="${this.playMode === m.id ? 0 : -1}" data-mode="${m.id}">
+            <span class="mm-mode-icon">${icon(m.icon)}</span><span class="mm-mode-text"><b class="mm-mode-name">${esc(t(`mode.${m.id}`))}</b><small class="mm-mode-desc">${esc(t(`mode.${m.id}.desc`))}</small></span></button>`,
       ).join('')}</div>`;
       this.rankedOff?.();
       this.rankedOff = null;

@@ -1,5 +1,7 @@
-// Browser test for the main menu: one shared layout for all four civilizations. The stage shows the
-// profile's menu theme (a wallpaper); each civ shows its emblem in the selector; Play and Ranked share the left panel (edge and main button never move); Ranked shows
+// Browser test for the main menu: one shared panoramic layout for all four civilizations. The hall (the
+// profile's menu theme) spans the width; a stone dock along the bottom holds five mode cards (or the ranked
+// record), Profile · Play · civilization over Settings; each civ shows its emblem in the selector; Play and
+// Ranked share the dock (the main button never moves); Ranked shows
 // rating + Wins / Losses / Win Rate from the profile's ranked record (loading / no games / offline told
 // apart); changing the civilization swaps every civ layer at once and keeps the open tab. Checked on
 // several screen shapes for clipping and overlap. Run `npm run build` first. Screenshots: test-results/menu-*.png
@@ -77,7 +79,7 @@ const state = (page) =>
       flags: document.querySelectorAll('.mm-flag').length, pennants: document.querySelectorAll('.mm-pennant').length,
       imgs: [...document.querySelectorAll('.screen-menu img')].map((i) => i.getAttribute('src')),
       civName: document.querySelector('.mm-civsel-text b')?.textContent, civSub: document.querySelector('.mm-civsel-text small')?.textContent,
-      panel: r('.mm-panel'), main: r('.mm-main'), sub: r('.mm-sub'), civsel: r('.mm-civsel'), stats: r('.mm-rk-stats'), body: r('.mm-panel-body'),
+      panel: r('.mm-panel'), main: r('.mm-main'), sub: r('.mm-band'), civsel: r('.mm-civsel'), stats: r('.mm-rk-stats'), body: r('.mm-panel-body'),
       cols: [...document.querySelectorAll('.mm-rk-stats > div')].map((d) => Math.round(d.getBoundingClientRect().width)),
       act: document.querySelector('.mm-main')?.dataset.act, mainText: document.querySelector('.mm-main span')?.textContent,
       rating: document.querySelector('.mm-rk-rating b')?.textContent.trim(), labels: [...document.querySelectorAll('.mm-rk-stats dt')].map((d) => d.textContent),
@@ -113,19 +115,73 @@ try {
         JSON.stringify({ scene: play.scene, icon: play.icon, flags: play.flags }));
       check(`${tag}: nothing of another civilization on screen`, ![...play.imgs, ...ranked.imgs].some((s) => others.some((o) => s?.includes(`/${o}/`))), JSON.stringify(ranked.imgs));
       check(`${tag}: selector reads "${NAMES[civ]}" / "Change civilization"`, play.civName === NAMES[civ] && play.civSub === 'Change civilization', `${play.civName} / ${play.civSub}`);
-      check(`${tag}: Play → Ranked → Play keeps the panel edge and the main button in place`, same(play.panel, ranked.panel) && same(play.main, ranked.main) && same(play.sub, ranked.sub) && same(play.panel, back.panel) && same(play.main, back.main),
+      // phones in portrait list the cards, so there the dock is taller on Play; the actions never move
+      const list = w <= 900 && h > 620;
+      check(`${tag}: Play → Ranked → Play keeps ${list ? '' : 'the dock edge and '}the main button in place`, (list || (same(play.panel, ranked.panel) && same(play.panel, back.panel))) && same(play.main, ranked.main) && same(play.sub, ranked.sub) && same(play.main, back.main),
         JSON.stringify({ p: play.panel, r: ranked.panel, pm: play.main, rm: ranked.main }));
       check(`${tag}: Play runs the modes (Play), Ranked the matchmaking (Find Match)`, play.act === 'play' && play.mainText === 'Play' && ranked.act === 'find-match' && ranked.mainText === 'Find Match');
       check(`${tag}: Ranked – rating, Wins / Losses / Win Rate (draws count), no Level or MMR`,
         ranked.rating === '1042' && same(ranked.labels, ['Wins', 'Losses', 'Win Rate']) && same(ranked.values, ['4', '2', '57.1%']) && ranked.name === 'Gökalp' && !/Level|MMR/i.test(ranked.panelText),
         JSON.stringify({ r: ranked.rating, l: ranked.labels, v: ranked.values, n: ranked.name }));
       check(`${tag}: three equal stat columns inside the panel`, ranked.cols.length === 3 && Math.max(...ranked.cols) - Math.min(...ranked.cols) <= 1 && inside(ranked.stats, ranked.panel), JSON.stringify(ranked.cols));
-      check(`${tag}: no clipped text, no horizontal scroll, selector clear of the panel`,
-        !play.clipped.length && !ranked.clipped.length && play.docW <= w && ranked.docW <= w && ranked.docH <= h && !overlap(ranked.civsel, ranked.panel) && ranked.civsel.r <= w && ranked.civsel.b <= h && inside(ranked.main, ranked.panel) && inside(ranked.sub, ranked.panel),
+      check(`${tag}: no clipped text, no horizontal scroll, selector in the dock clear of the main button`,
+        !play.clipped.length && !ranked.clipped.length && play.docW <= w && ranked.docW <= w && ranked.docH <= h && inside(ranked.civsel, ranked.panel) && !overlap(ranked.civsel, ranked.main) && !overlap(ranked.civsel, ranked.stats) && ranked.civsel.r <= w && ranked.civsel.b <= h && inside(ranked.main, ranked.panel) && inside(ranked.sub, ranked.panel),
         JSON.stringify({ clipped: [...play.clipped, ...ranked.clipped], docW: ranked.docW, docH: ranked.docH, civsel: ranked.civsel, panel: ranked.panel }));
       frames.push({ panel: play.panel, main: play.main });
     }
     check(`${shape}: the panel and main button sit at the same place for every civilization`, frames.every((f) => same(f, frames[0])), JSON.stringify(frames));
+    await ctx.close();
+  }
+
+  // ── the panoramic layout at 16:9 (the reference): bar, hall, dock, cards, Play in the middle ──
+  {
+    const { ctx, page } = await fresh({ width: 1672, height: 941 });
+    await openMenu(page);
+    await tab(page, 'play');
+    const L = await page.evaluate(() => {
+      const r = (s) => { const b = document.querySelector(s).getBoundingClientRect(); return { l: b.left, t: b.top, r: b.right, b: b.bottom, w: b.width, h: b.height }; };
+      const mark = document.querySelector('.mm-logo-mark'), mc = getComputedStyle(mark);
+      return { top: r('.mm-top'), dock: r('.mm-dock'), main: r('.mm-main'), profile: r('.mm-profile'), settings: r('.mm-settings'), civsel: r('.mm-civsel'), crest: r('.mm-crest'), scene: r('.mm-scene'),
+        cards: [...document.querySelectorAll('.mm-mode')].map((c) => { const b = c.getBoundingClientRect(); return { l: b.left, t: b.top, w: b.width, h: b.height }; }),
+        modes: [...document.querySelectorAll('.mm-mode')].map((c) => c.dataset.mode), names: [...document.querySelectorAll('.mm-mode-name')].map((c) => c.textContent),
+        icons: [...document.querySelectorAll('.mm-mode')].map((c) => !!c.querySelector('.mm-mode-icon .icon') && !!c.querySelector('.mm-mode-desc')?.textContent),
+        mark: { src: mark.getAttribute('src'), alt: mark.getAttribute('alt'), w: mark.getBoundingClientRect().width, bg: mc.backgroundColor, shadow: mc.boxShadow, border: mc.borderTopWidth, radius: mc.borderTopLeftRadius, fit: mc.objectFit, next: mark.nextElementSibling?.textContent },
+        sel: [...document.querySelectorAll('.mm-mode')].map((c) => c.getAttribute('aria-checked')), selColor: getComputedStyle(document.querySelector('.mm-mode.selected .mm-mode-name')).color,
+        otherColor: getComputedStyle(document.querySelector('.mm-mode:not(.selected) .mm-mode-name')).color, player: document.querySelector('.mm-player .uname')?.textContent, exit: !!document.querySelector('.mm-top .mm-exit') };
+    });
+    const mid = (b) => (b.l + b.r) / 2;
+    check('16:9: dark top bar about 6% of the height', Math.abs(L.top.h / 941 - 0.06) < 0.012, String(L.top.h));
+    check('16:9: the hall between the bar and the dock takes about two thirds of the height', Math.abs((L.dock.t - L.top.b) / 941 - 2 / 3) < 0.05, String(L.dock.t - L.top.b));
+    check('16:9: the hall spans the full width, no left menu', L.scene.l <= 0 && L.scene.r >= 1672 && L.dock.l === 0 && L.dock.r === 1672);
+    check('pawn mark: transparent PNG straight on the bar (no frame, ground or shadow), empty alt, the name next to it',
+      L.mark.src.endsWith('assets/brand/piyon-mark.png') && L.mark.alt === '' && L.mark.bg === 'rgba(0, 0, 0, 0)' && L.mark.shadow === 'none' && L.mark.border === '0px' && L.mark.radius === '0px' && L.mark.fit === 'contain' && L.mark.next === 'Chess Civilizations', JSON.stringify(L.mark));
+    check('top bar: the player name from the profile and an exit button', L.player === 'Gökalp' && L.exit);
+    check('five cards in order: Computer, Local, Friend, Lessons, Custom position', L.modes.join() === 'local,hotseat,friend,lesson,training' && L.names.join() === 'Play vs Computer,Local Match,Play a Friend,Lessons,Custom Position', L.names.join());
+    check('five cards: one row, equal widths, aligned, each with an icon, name and description',
+      L.cards.every((c) => Math.abs(c.t - L.cards[0].t) < 1 && Math.abs(c.w - L.cards[0].w) < 1 && Math.abs(c.h - L.cards[0].h) < 1) && L.cards.every((c, i) => !i || c.l > L.cards[i - 1].l + L.cards[i - 1].w) && L.icons.every(Boolean), JSON.stringify(L.cards));
+    check('the cards fill the dock width evenly', Math.abs(L.cards[0].l - (1672 - (L.cards[4].l + L.cards[4].w))) < 2);
+    check('the selected card: dark text on gold; the others ivory', L.sel.filter((x) => x === 'true').length === 1 && L.selColor !== L.otherColor, `${L.selColor} / ${L.otherColor}`);
+    check('Play is centred on the screen, below the cards', Math.abs(mid(L.main) - 836) <= 1 && L.main.t > L.cards[0].t + L.cards[0].h, String(mid(L.main)));
+    check('crown cap centred on the dock edge', Math.abs(mid(L.crest) - 836) <= 1 && L.crest.t < L.dock.t && L.crest.b > L.dock.t);
+    check('Profile bottom left; Settings bottom right with the civilization selector right above it',
+      L.profile.l < 80 && L.profile.b > L.main.t && L.settings.r > 1672 - 80 && L.civsel.b <= L.settings.t + 1 && L.civsel.r > 1672 - 80 && L.civsel.l > L.main.r, JSON.stringify({ p: L.profile, s: L.settings, c: L.civsel }));
+    // the king of the painting (21% down, centred) is in the visible part of the hall
+    const king = { x: L.scene.l + 0.5 * L.scene.w, y: L.scene.t + 0.21 * L.scene.h };
+    check('the floating king sits in the middle of the hall, in view', Math.abs(king.x - 836) < 30 && king.y > L.top.b + 40 && king.y < L.dock.t - 200, JSON.stringify(king));
+    // clicking a card selects it; keyboard: arrows move the selection, the focus ring shows, Enter starts it
+    await page.click('.mm-mode[data-mode="friend"]');
+    check('clicking a card selects it', (await page.getAttribute('.mm-mode[data-mode="friend"]', 'aria-checked')) === 'true' && (await page.locator('.mm-mode.selected').count()) === 1);
+    await page.focus('.mm-mode[data-mode="friend"]');
+    await page.keyboard.press('ArrowRight');
+    const kb = await page.evaluate(() => ({ focus: document.activeElement?.dataset.mode, checked: document.querySelector('.mm-mode[aria-checked="true"]')?.dataset.mode, ring: getComputedStyle(document.activeElement).outlineStyle }));
+    check('arrow keys move the selection and the focus ring is visible', kb.focus === 'lesson' && kb.checked === 'lesson' && kb.ring !== 'none', JSON.stringify(kb));
+    await page.keyboard.press('ArrowLeft');
+    await page.keyboard.press('ArrowLeft');
+    await page.keyboard.press('ArrowLeft');
+    await page.click('.mm-main');
+    await page.waitForSelector('.screen-setup');
+    check('Play opens the selected mode (Play vs Computer → match setup)', (await page.locator('.screen-setup').count()) === 1);
+    await page.screenshot({ path: `${OUT}/menu-setup-from-play.png` });
     await ctx.close();
   }
 
@@ -165,17 +221,10 @@ try {
     const first = await state(page);
     check('a new profile shows the first starter theme (Endless Observatory), without civilization flags', first.scene?.endsWith('wallpapers/main-menu-background-1.png') && first.flags === 0 && first.pennants === 0 && (await page.getAttribute('.screen-menu', 'data-theme')) === 'endless-observatory', JSON.stringify(first.scene));
     await tab(page, 'ranked');
-    // the menu is built from the settings window: same window, head, plates, well and foot bar
-    const look = (pairs) => page.evaluate((pairs) => pairs.map(([k, sel]) => { const e = document.querySelector(sel); if (!e) return [k, null]; const c = getComputedStyle(e); return [k, [c.fontFamily, c.fontWeight, (parseFloat(c.letterSpacing) / parseFloat(c.fontSize) || 0).toFixed(2), c.textTransform, c.color, c.borderImageSource, c.backgroundImage.replace(/url\([^)]*\/([^/)]+)\)/g, '$1')].join(' | ')]; }), pairs);
-    const menuPairs = [['window', '.mm-panel.w-window'], ['kicker', '.mm-panel .w-kicker'], ['title', '.mm-panel .w-title'], ['gold', '.mm-main'], ['stone', '.mm-settings'], ['foot', '.mm-band.w-foot']];
-    const menuLook = await look(menuPairs);
     const civsel = await page.evaluate(() => { const c = getComputedStyle(document.querySelector('.mm-civsel')); return { shadow: c.boxShadow, blur: c.backdropFilter || c.webkitBackdropFilter }; });
     check('civilization selector is set into the scene (inset shadow, blurred backdrop)', /inset/.test(civsel.shadow) && /blur/.test(civsel.blur), JSON.stringify(civsel));
     await page.click('.mm-settings');
     await page.waitForSelector('.st-window');
-    const setLook = await look([['window', '.st-window'], ['kicker', '.st-window .w-head .w-kicker'], ['title', '.st-window .w-head .w-title'], ['gold', '.w-foot .plate.gold'], ['stone', '.pack-opt.plate:not(.gold)'], ['foot', '.st-window .w-foot']]);
-    const diff = menuLook.filter(([k, v], i) => (k === 'stone' ? v?.split(' | ').slice(5).join() !== setLook[i][1]?.split(' | ').slice(5).join() : v !== setLook[i][1])).map(([k, v], i) => `${k}: ${v} ≠ ${setLook[i][1]}`);
-    check('menu and settings: same window, kicker, title, gold + stone plates and foot bar', !diff.length, diff.join(' ; '));
     const setBg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
     await page.click('[data-act="back"]');
     await page.waitForSelector('.screen-menu .mm-panel');

@@ -3109,174 +3109,211 @@ body:not([data-screen="menu"]):not([data-screen="game"]) { background-color: var
   .pf-head .w-toggle .plate { min-height: 44px; padding-inline: 6px; letter-spacing: 0.08em; }
 }
 
-/* ═════════ v19 · Main menu: one layout for every civilization ═════════
-   Layers: scene (the civ's clean menu scene + official flag / pennant slots) · top bar · left panel
-   (Play / Ranked share it; the action block is pinned to its bottom) · civilization selector (bottom right).
-   Look = the Player Profile's window design (v5): same page colour, brown panel texture, stone toggle with a
-   gold plate for the open tab, gold kickers, display-font titles, pf-opt rows, stone stat wells, stone / gold
-   plates and the stone foot bar with its gold line + gem. */
-.screen.screen-menu.mm3 { --mm-top-h: clamp(64px, 8.4vh, 84px); --mm-panel-w: clamp(330px, 30vw, 580px);
-  display: grid; grid-template-columns: var(--mm-panel-w) minmax(0, 1fr); grid-template-rows: var(--mm-top-h) minmax(0, 1fr);
+/* ═════════ v20 · Main menu: panoramic hall + bottom dock ═════════
+   Layers: the hall (profile's menu theme) across the whole screen · dark top bar (~6% of the height:
+   pawn mark + name, PLAY / RANKED, the player, exit) · full-width stone dock along the bottom (crown cap,
+   five equal mode cards or the ranked record, Profile · Play · civilization over Settings). Between the
+   bar and the dock about two thirds of the height shows the hall, the floating king in view. */
+.screen.screen-menu.mm3 { --mm-top-h: clamp(48px, 6vh, 64px); --mm-pad: clamp(16px, 3vw, 56px); --mm-card-h: clamp(92px, 12.2vh, 132px);
+  display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: var(--mm-top-h) minmax(0, 1fr) auto;
   align-items: stretch; justify-content: stretch; gap: 0; padding: 0; width: 100%; height: 100dvh; min-height: 0; overflow: hidden; background: var(--w-page); }
 body[data-screen="menu"]::after { content: none; }
 body[data-screen="menu"] { background-color: var(--w-page); }
 
-/* scene: covers its area; the focal point (board + pieces) stays in view on tall screens */
-.mm3 .mm-stage { grid-area: 2 / 2 / 3 / 3; position: relative; overflow: hidden; container-type: size; background: var(--w-page); }
+/* the hall: covers the screen; the king (21% down the picture, centred) sits about a quarter of the way down */
+.mm3 .mm-stage { grid-area: 1 / 1 / -1 / -1; position: relative; overflow: hidden; container-type: size; background: var(--w-page); }
 .mm3 .mm-scene { --w: max(100cqw, calc(100cqh * var(--sw) / var(--sh))); --h: calc(var(--w) * var(--sh) / var(--sw)); position: absolute; width: var(--w); height: var(--h);
-  left: clamp(calc(100cqw - var(--w)), calc(50cqw - 0.62 * var(--w)), 0px); top: clamp(calc(100cqh - var(--h)), calc(50cqh - 0.36 * var(--h)), 0px); }
+  left: clamp(calc(100cqw - var(--w)), calc(50cqw - 0.5 * var(--w)), 0px); top: clamp(calc(100cqh - var(--h)), calc(25cqh - 0.21 * var(--h)), 0px); }
 .mm3 .mm-scene-img { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .mm3 .mm-shade { position: absolute; inset: 0; pointer-events: none;
-  background: linear-gradient(90deg, rgba(23, 17, 13, 0.6), transparent 7%), linear-gradient(0deg, rgba(23, 17, 13, 0.5), transparent 22%), linear-gradient(180deg, rgba(23, 17, 13, 0.45), transparent 10%); }
+  background: linear-gradient(180deg, rgba(8, 7, 6, 0.55), transparent 14%), linear-gradient(0deg, rgba(8, 7, 6, 0.7), transparent 42%), radial-gradient(ellipse 80% 70% at 50% 34%, transparent 55%, rgba(8, 7, 6, 0.35)); }
 
-/* The menu is built from the shared window design (settings / profile): the app bar type, a framed
-   brown window with kicker + title, a stone well of plates for the modes, the stone foot bar with the
-   gold edge and gem, gold plate for Play, stone plates for Profile / Settings. */
-.mm3 .mm-top { grid-area: 1 / 1 / 2 / 3; position: relative; z-index: 3; display: flex; align-items: center; gap: clamp(16px, 3vw, 56px); padding: 0 clamp(14px, 2.4vw, 44px);
-  background: var(--w-page); box-shadow: inset 0 -1px 0 var(--w-line), 0 8px 20px rgba(0, 0, 0, 0.45); }
-.mm3 .mm-logo { margin: 0; cursor: default; white-space: nowrap; min-width: 0; }
-.mm3 .mm-logo:hover { color: var(--w-gold-hi); }
-/* the game icon: 56 px on desktop, never taller than the top bar; square, whole, never cropped */
-.mm3 .mm-logo-mark { --mark: min(56px, calc(var(--mm-top-h) - 10px)); width: var(--mark); height: var(--mark); flex: none; aspect-ratio: 1; object-fit: contain; display: block; border-radius: 8px; box-shadow: 0 0 0 1px var(--w-line), 0 4px 12px rgba(0, 0, 0, 0.45); }
-.mm3 .mm-tabs { display: flex; align-self: stretch; gap: clamp(4px, 1.2vw, 24px); }
-.mm3 .mm-tab { position: relative; padding: 0 clamp(8px, 1vw, 16px); border: 0; background: none; cursor: pointer; font: 500 clamp(12px, 0.95vw, 15px)/1 var(--f-display); letter-spacing: 0.2em; text-transform: uppercase; color: var(--w-muted); transition: color 160ms; }
-.mm3 .mm-tab::after { content: ''; position: absolute; left: 10%; right: 10%; bottom: 0; height: 2px; background: linear-gradient(90deg, transparent, #7c5d26 12%, #d8b46c 50%, #7c5d26 88%, transparent); opacity: 0; transition: opacity 160ms; }
+/* ── top bar ── */
+.mm3 .mm-top { grid-area: 1 / 1 / 2 / 2; position: relative; z-index: 3; display: flex; align-items: center; gap: clamp(16px, 3.4vw, 64px); padding: 0 clamp(14px, 2.8vw, 48px);
+  background: linear-gradient(180deg, rgba(20, 16, 13, 0.97), rgba(13, 11, 9, 0.97)), var(--mm-stone) 0 0 / 256px; box-shadow: 0 1px 0 rgba(201, 154, 78, 0.35), 0 8px 22px rgba(0, 0, 0, 0.5); }
+.mm3 .mm-logo { margin: 0; gap: clamp(10px, 1vw, 16px); cursor: default; white-space: nowrap; min-width: 0; padding: 0; font-size: clamp(15px, 1.35vw, 24px); letter-spacing: 0.14em; color: #ead7ad; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8); }
+.mm3 .mm-logo:hover { color: #ead7ad; }
+/* the pawn: transparent around it, straight on the bar – no frame, badge, ground or shadow */
+.mm3 .mm-logo-mark { --mark: calc(var(--mm-top-h) - 12px); width: var(--mark); height: var(--mark); flex: none; aspect-ratio: 1; object-fit: contain; display: block; background: none; border: 0; border-radius: 0; box-shadow: none; }
+.mm3 .mm-tabs { display: flex; align-self: stretch; gap: clamp(4px, 2vw, 40px); }
+.mm3 .mm-tab { position: relative; padding: 0 clamp(8px, 1vw, 16px); border: 0; background: none; cursor: pointer; font: 500 clamp(12px, 0.95vw, 16px)/1 var(--f-display); letter-spacing: 0.2em; text-transform: uppercase; color: var(--w-muted); transition: color 160ms; }
+.mm3 .mm-tab::after { content: ''; position: absolute; left: 12%; right: 12%; bottom: 0; height: 2px; background: linear-gradient(90deg, transparent, #9c7634 15%, #e3c287 50%, #9c7634 85%, transparent); opacity: 0; transition: opacity 160ms; }
 .mm3 .mm-tab[aria-selected="true"] { color: var(--w-gold-hi); }
 .mm3 .mm-tab[aria-selected="true"]::after { opacity: 1; }
 .mm3 .mm-tab:hover { color: var(--w-ivory); }
-.mm3 .mm-tab:focus-visible { outline: 2px solid var(--w-gold); outline-offset: -6px; border-radius: 4px; }
-.mm3 .mm-player { margin-left: auto; display: flex; align-items: center; gap: 12px; padding: 4px; border: 0; background: none; cursor: pointer; color: var(--w-muted); min-width: 0; border-radius: 4px; }
-.mm3 .mm-player .pframe { width: calc(var(--mm-top-h) - 26px); height: auto; aspect-ratio: 1; flex: none; }
-.mm3 .mm-rule { align-self: center; width: 1px; height: 40%; background: var(--w-line); flex: none; }
-.mm3 .mm-player b { font: 500 clamp(12px, 0.95vw, 15px)/1 var(--f-display); letter-spacing: 0.2em; text-transform: uppercase; color: inherit; max-width: 22ch; overflow: hidden; overflow: clip visible; text-overflow: ellipsis; white-space: nowrap; }
-.mm3 .mm-player:hover { color: var(--w-ivory); }
-.mm3 .mm-player:focus-visible { outline: 2px solid var(--w-gold); outline-offset: 2px; }
-.mm3 .mm-exit { flex: none; width: 36px; height: 36px; display: grid; place-items: center; border: 0; border-radius: 50%; background: none; color: var(--w-muted); cursor: pointer; }
+.mm3 .mm-tab:focus-visible { outline: 2px solid var(--w-gold-hi); outline-offset: -8px; border-radius: 4px; }
+.mm3 .mm-player { margin-left: auto; display: flex; align-items: center; gap: clamp(8px, 0.9vw, 14px); padding: 4px 6px 4px 4px; border: 0; background: none; cursor: pointer; color: var(--w-ivory); min-width: 0; border-radius: 999px; }
+.mm3 .mm-player .pframe { width: calc(var(--mm-top-h) - 14px); height: auto; aspect-ratio: 1; flex: none; }
+.mm3 .mm-player b { font: 500 clamp(14px, 1.05vw, 18px)/1.2 var(--f-name); color: inherit; max-width: 18ch; overflow: hidden; overflow: clip visible; text-overflow: ellipsis; white-space: nowrap; }
+.mm3 .mm-player:hover { color: var(--w-gold-hi); }
+.mm3 .mm-player:focus-visible, .mm3 .mm-exit:focus-visible { outline: 2px solid var(--w-gold-hi); outline-offset: 2px; }
+.mm3 .mm-exit { flex: none; width: 38px; height: 38px; margin-right: -8px; display: grid; place-items: center; border: 0; border-radius: 50%; background: none; color: var(--w-muted); cursor: pointer; }
 .mm3 .mm-exit:hover { color: var(--w-ivory); }
 .mm3 .mm-exit .icon { width: 18px; height: 18px; }
 
-/* the panel is a window: framed brown body, w-head, scrolling w-body, w-foot */
-.mm3 .mm-panel.w-window { grid-area: 2 / 1 / 3 / 2; z-index: 2; width: auto; min-height: 0; margin: 0; border-width: 0 1px 0 0; border-radius: 0; display: grid; grid-template-rows: auto minmax(0, 1fr) auto;
-  box-shadow: 14px 0 30px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 225, 180, 0.06); }
-.mm3 .mm-panel-head { padding: clamp(16px, 2.6vh, 30px) clamp(18px, 2vw, 34px); }
-.mm3 .mm-panel-body { padding: clamp(14px, 2.4vh, 26px) clamp(18px, 2vw, 34px); }
-.mm3 .w-sec-head { display: flex; align-items: baseline; justify-content: space-between; gap: 14px; flex-wrap: wrap; margin-bottom: 10px; }
-.mm3 .w-sec-head .w-note { font-size: clamp(14px, 1vw, 16px); }
+/* ── the dock: stone, worn gold hairlines, a crown cap on the top edge ── */
+.mm3 .mm-dock { grid-area: 3 / 1 / 4 / 2; position: relative; z-index: 2; display: grid; grid-template-rows: var(--mm-card-h) auto; row-gap: clamp(14px, 2.6vh, 30px);
+  padding: clamp(26px, 3.6vh, 40px) var(--mm-pad) clamp(12px, 2.2vh, 24px);
+  background: linear-gradient(180deg, rgba(22, 19, 16, 0.9), rgba(12, 10, 9, 0.97) 40%), var(--mm-stone) 0 0 / 256px;
+  box-shadow: 0 -1px 0 rgba(201, 154, 78, 0.7), 0 -5px 0 rgba(10, 8, 7, 0.85), 0 -6px 0 rgba(201, 154, 78, 0.28), 0 -24px 40px rgba(0, 0, 0, 0.55); }
+.mm3 .mm-dock::before { content: ''; position: absolute; left: var(--mm-pad); right: var(--mm-pad); top: 10px; height: 1px; pointer-events: none;
+  background: linear-gradient(90deg, transparent, rgba(201, 154, 78, 0.35) 18%, rgba(201, 154, 78, 0.35) 42%, transparent 46%, transparent 54%, rgba(201, 154, 78, 0.35) 58%, rgba(201, 154, 78, 0.35) 82%, transparent); }
+.mm3 .mm-crest { position: absolute; left: 50%; top: 0; translate: -50% -62%; width: clamp(96px, 8vw, 136px); height: clamp(34px, 4.2vh, 46px); display: flex; align-items: center; justify-content: center; pointer-events: none;
+  background: linear-gradient(180deg, #2a231c, #14110e); clip-path: polygon(14% 0, 86% 0, 100% 100%, 0 100%); }
+.mm3 .mm-crest::before { content: ''; position: absolute; inset: 0; clip-path: polygon(14% 0, 86% 0, 100% 100%, 0 100%, 1.6% calc(100% - 1px), 98.4% calc(100% - 1px), 85% 1px, 15% 1px, 1.6% calc(100% - 1px), 0 100%);
+  background: linear-gradient(90deg, #7c5d26, #e3c287 50%, #7c5d26); }
+.mm3 .mm-crest img { position: relative; height: 74%; width: auto; margin-top: 3px; filter: drop-shadow(0 0 6px rgba(227, 194, 135, 0.45)); }
+.mm3 .mm-panel-body { min-width: 0; min-height: 0; }
 
-/* modes: the stone well of plates from Settings (sound packs / language), with a gold icon */
-.mm3 .mm-modes { display: grid; }
-.mm3 .mm-mode.pack-opt.plate { grid-template-columns: clamp(26px, 2.2vw, 34px) minmax(0, 1fr); grid-template-rows: auto; column-gap: clamp(10px, 1vw, 16px); min-height: clamp(54px, 7vh, 66px); }
-.mm3 .mm-mode-icon { display: grid; place-items: center; color: var(--w-gold); }
-.mm3 .mm-mode.gold .mm-mode-icon { color: #2f1f0b; }
-.mm3 .mm-mode-icon .icon { width: clamp(20px, 1.7vw, 26px); height: auto; aspect-ratio: 1; }
-.mm3 .mm-mode-text { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
-.mm3 .mm-mode-text b { white-space: nowrap; overflow: hidden; overflow: clip visible; text-overflow: ellipsis; }
+/* ── five mode cards, equal widths, one row ── */
+.mm3 .mm-modes { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: clamp(10px, 1.2vw, 22px); height: 100%; }
+.mm3 .mm-mode { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: clamp(6px, 1.1vh, 12px); min-width: 0; height: 100%; margin: 0;
+  padding: 4px clamp(2px, 0.4vw, 8px); cursor: pointer; text-align: center; color: var(--w-ivory);
+  border-style: solid; border-width: 10px; border-image: var(--ui-plate) 16 fill / 10px stretch; background: none; box-shadow: 0 0 0 1px rgba(201, 154, 78, 0.5), 0 8px 18px rgba(0, 0, 0, 0.45);
+  transition: filter 160ms, transform 160ms, box-shadow 160ms; }
+.mm3 .mm-mode-icon { display: grid; place-items: center; color: var(--w-gold-hi); }
+.mm3 .mm-mode-icon .icon { width: clamp(22px, 2vw, 34px); height: auto; aspect-ratio: 1; }
+.mm3 .mm-mode-text { display: flex; flex-direction: column; align-items: center; gap: clamp(4px, 0.7vh, 8px); min-width: 0; max-width: 100%; }
+.mm3 .mm-mode-name { max-width: 100%; font: 600 clamp(11px, 1.08vw, 18px)/1.15 var(--f-display); letter-spacing: 0.14em; text-transform: uppercase; color: var(--w-ivory);
+  white-space: nowrap; overflow: hidden; overflow: clip visible; text-overflow: ellipsis; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8); }
+.mm3 .mm-mode-desc { max-width: 100%; font: 500 clamp(12px, 0.84vw, 15px)/1.25 var(--f-name); color: #d9cbb2; white-space: nowrap; overflow: hidden; overflow: clip visible; text-overflow: ellipsis; }
+.mm3 .mm-mode:hover { filter: brightness(1.15); }
+.mm3 .mm-mode:active { transform: translateY(1px); }
+.mm3 .mm-mode:focus-visible { outline: 2px solid var(--w-gold-hi); outline-offset: 4px; }
+.mm3 .mm-mode.selected { border-image-source: var(--ui-plate-gold); color: #2a1a08; box-shadow: 0 0 0 1px #f0d08e, 0 0 22px rgba(232, 180, 90, 0.4), 0 8px 18px rgba(0, 0, 0, 0.45); }
+.mm3 .mm-mode.selected .mm-mode-icon { color: #3a250c; }
+.mm3 .mm-mode.selected .mm-mode-name { color: #2a1a08; text-shadow: 0 1px 0 rgba(255, 230, 176, 0.5); }
+.mm3 .mm-mode.selected .mm-mode-desc { color: #3a2810; }
 
-/* ranked: the same type – w-label, display numbers, stats in a stone well */
-.mm3 .mm-rk { display: flex; flex-direction: column; text-align: center; }
+/* ── ranked record: same height as the cards ── */
+.mm3 .mm-rk { height: 100%; display: grid; grid-template-columns: auto minmax(0, max-content) minmax(0, 560px); grid-template-rows: minmax(0, 1fr) auto; column-gap: clamp(16px, 2.4vw, 44px); align-items: center; justify-content: center; }
 .mm3 .mm-rk-card { display: contents; }
-.mm3 .mm-rk-crest { flex: none; height: clamp(64px, 12vh, 140px); display: flex; justify-content: center; overflow: hidden; }
-.mm3 .mm-rk-crest img { height: 100%; width: auto; max-width: 70%; object-fit: contain; filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.7)); }
-.mm3 .mm-rk-name { margin: 10px 0 0; font: 600 14px/1.15 var(--f-display); letter-spacing: 0.14em; text-transform: uppercase; color: var(--w-ivory); overflow: hidden; overflow: clip visible; text-overflow: ellipsis; white-space: nowrap; }
-.mm3 .mm-rk-rating { display: flex; flex-direction: column; align-items: center; gap: 6px; margin-top: clamp(10px, 1.8vh, 18px); }
-.mm3 .mm-rk-rating b { display: flex; align-items: center; justify-content: center; gap: 0.45em; width: 100%; min-height: 1.05em; font: 500 clamp(40px, 3.6vw, 64px)/1.05 var(--f-display); letter-spacing: 0.04em; font-variant-numeric: tabular-nums; color: var(--w-gold-hi); text-shadow: 0 2px 2px rgba(0, 0, 0, 0.5); }
-.mm3 .mm-rk-rating b::before, .mm3 .mm-rk-rating b::after { content: ''; width: clamp(26px, 3vw, 56px); height: 2px; background: linear-gradient(90deg, transparent, #d8b46c); flex: none; }
+.mm3 .mm-rk-crest { grid-area: 1 / 1 / 3 / 2; height: 100%; display: flex; align-items: center; justify-content: center; }
+.mm3 .mm-rk-crest img { height: 92%; width: auto; object-fit: contain; filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.7)); }
+.mm3 .mm-rk-name { display: none; }
+.mm3 .mm-rk-rating { grid-area: 1 / 2 / 2 / 3; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.mm3 .mm-rk-rating .w-label { font: 600 11px/1.2 var(--f-display); letter-spacing: 0.18em; text-transform: uppercase; color: var(--w-muted); }
+.mm3 .mm-rk-rating b { display: flex; align-items: center; justify-content: center; gap: 0.4em; min-height: 1.05em; font: 500 clamp(32px, 3vw, 54px)/1.05 var(--f-display); letter-spacing: 0.04em; font-variant-numeric: tabular-nums; color: var(--w-gold-hi); text-shadow: 0 2px 2px rgba(0, 0, 0, 0.5); }
+.mm3 .mm-rk-rating b::before, .mm3 .mm-rk-rating b::after { content: ''; width: clamp(20px, 2.2vw, 44px); height: 2px; background: linear-gradient(90deg, transparent, #d8b46c); flex: none; }
 .mm3 .mm-rk-rating b::after { transform: scaleX(-1); }
 .mm3 .mm-rk-wait { display: inline-block; width: 2.2em; height: 0.5em; border-radius: 4px; background: linear-gradient(90deg, rgba(201, 154, 78, 0.15), rgba(227, 194, 135, 0.45), rgba(201, 154, 78, 0.15)) 0 0 / 200% 100%; animation: mm-wait 1.2s linear infinite; }
 @keyframes mm-wait { to { background-position: -200% 0; } }
-.mm3 .mm-rk-stats.w-well { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: clamp(12px, 2vh, 20px) 0 0; padding: 12px 4px; }
+.mm3 .mm-rk-stats.w-well { grid-area: 1 / 3 / 2 / 4; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 0; padding: 12px 4px; }
 .mm3 .mm-rk-stats > div { display: flex; flex-direction: column; align-items: center; gap: 8px; min-width: 0; padding: 0 6px; }
 .mm3 .mm-rk-stats > div + div { border-left: 1px solid var(--w-line-soft); }
 .mm3 .mm-rk-stats dt { font: 600 11px/1.2 var(--f-display); letter-spacing: 0.18em; text-transform: uppercase; color: var(--w-muted); max-width: 100%; overflow: hidden; overflow: clip visible; text-overflow: ellipsis; white-space: nowrap; }
 .mm3 .mm-rk-stats dd { margin: 0; font: 600 clamp(20px, 1.7vw, 28px)/1 var(--f-display); font-variant-numeric: tabular-nums; color: var(--w-ivory); }
-.mm3 .mm-rk-note { margin: 12px 0 0; min-height: 1.3em; font-size: 14px; color: var(--w-muted); }
-.mm3 .mm-link { border: 0; background: none; padding: 0; cursor: pointer; font: inherit; color: var(--w-gold-hi); text-decoration: underline; text-underline-offset: 3px; }
-.mm3 .mm-link:focus-visible { outline: 2px solid var(--w-gold-hi); outline-offset: 2px; border-radius: 2px; }
+.mm3 .mm-rk-note { grid-area: 2 / 2 / 3 / 4; margin: 6px 0 0; min-height: 1.3em; text-align: center; font-size: 14px; color: var(--w-muted); }
+.mm3 .mm-rk-note:empty { display: none; }
+.mm3 .mm-rk-note .mm-link { display: inline; min-height: 0; padding: 0; color: var(--w-gold-hi); font: inherit; letter-spacing: 0; text-transform: none; text-decoration: underline; text-underline-offset: 3px; }
 
-/* actions in the stone foot bar: gold plate Play, stone plates Profile / Settings */
-.mm3 .mm-band.w-foot { display: flex; flex-direction: column; align-items: stretch; gap: clamp(8px, 1.2vh, 12px); flex-wrap: nowrap; padding: clamp(16px, 2.4vh, 24px) clamp(18px, 2vw, 34px); border-radius: 0; }
-.mm3 .mm-sub { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: clamp(8px, 0.8vw, 14px); }
-.mm3 .mm-btn.plate { width: 100%; min-width: 0; min-height: 54px; }
+/* ── actions: Profile · Play · civilization over Settings ── */
+.mm3 .mm-band { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); grid-template-rows: auto auto; column-gap: clamp(12px, 2vw, 40px); align-items: center; }
+.mm3 .mm-main.plate { grid-area: 1 / 2 / 3 / 3; justify-self: center; width: clamp(240px, 23vw, 400px); min-height: clamp(54px, 7.2vh, 72px); font-size: clamp(16px, 1.5vw, 26px); letter-spacing: 0.2em; gap: 14px; }
+.mm3 .mm-main .icon { width: 0.7em; height: 0.7em; }
 .mm3 .mm-btn > span { min-width: 0; overflow: hidden; overflow: clip visible; text-overflow: ellipsis; white-space: nowrap; }
-.mm3 .mm-band.w-foot { container-type: inline-size; }
-@container (max-width: 400px) {
-  .mm3 .mm-sub .plate { padding-inline: 4px; gap: 6px; letter-spacing: 0.12em; }
-  .mm3 .mm-sub .plate .icon { display: none; }
-}
-.mm3 .mm-main.plate { min-height: clamp(58px, 7.6vh, 70px); font-size: clamp(14px, 1.05vw, 17px); }
-.mm3 .mm-main .icon { width: 14px; height: 14px; }
-
-/* civilization selector: set into the scene – a stone recess with the window's border and the foot bar's gold edge */
-.mm3 .mm-motion { grid-area: 2 / 2 / 3 / 3; z-index: 2; align-self: start; justify-self: end; margin: 14px clamp(14px, 2.4vw, 44px) 0 0; width: 42px; height: 42px; display: grid; place-items: center; cursor: pointer;
-  border: 1px solid #55432f; border-radius: 50%; color: var(--w-gold-hi); background: var(--ui-stone) 0 0 / 256px 256px, rgba(44, 36, 30, 0.86); box-shadow: inset 0 3px 8px rgba(0, 0, 0, 0.65), 0 0 0 3px rgba(17, 12, 9, 0.4); }
-.mm3 .mm-motion[hidden] { display: none; }
-.mm3 .mm-motion .icon { width: 16px; height: 16px; }
-.mm3 .mm-motion:hover { border-color: rgba(201, 154, 78, 0.7); }
-.mm3 .mm-motion:focus-visible { outline: 2px solid var(--w-gold-hi); outline-offset: 3px; }
-.mm3 .mm-civsel { grid-area: 2 / 2 / 3 / 3; z-index: 2; align-self: end; justify-self: end; margin: 0 clamp(14px, 2.4vw, 44px) clamp(14px, 3.2vh, 40px) 16px;
-  width: min(clamp(300px, 27vw, 460px), calc(100% - 32px)); min-height: clamp(74px, 10vh, 96px); padding: 10px clamp(16px, 1.6vw, 24px) 10px 12px; cursor: pointer; text-align: left; color: var(--w-ivory);
-  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: clamp(12px, 1.2vw, 18px); border: 1px solid #55432f; border-radius: 8px;
-  background: linear-gradient(180deg, rgba(0, 0, 0, 0.35), rgba(255, 240, 210, 0.03)), var(--ui-stone) 0 0 / 256px 256px, rgba(44, 36, 30, 0.86);
-  -webkit-backdrop-filter: blur(5px); backdrop-filter: blur(5px);
-  box-shadow: inset 0 4px 12px rgba(0, 0, 0, 0.7), inset 0 0 0 1px rgba(0, 0, 0, 0.45), 0 1px 0 rgba(255, 228, 180, 0.08), 0 0 0 4px rgba(17, 12, 9, 0.4);
-  transition: border-color 160ms, translate 90ms, filter 160ms; }
-.mm3 .mm-civsel::after { content: ''; position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; pointer-events: none; background: linear-gradient(90deg, transparent, #7c5d26 12%, #d8b46c 50%, #7c5d26 88%, transparent); border-radius: 0 0 8px 8px; }
-.mm3 .mm-civsel:hover { border-color: rgba(201, 154, 78, 0.7); filter: brightness(1.08); }
+.mm3 .mm-link { display: inline-flex; align-items: center; gap: 12px; min-height: 40px; padding: 4px 8px; border: 0; background: none; cursor: pointer; border-radius: 4px; min-width: 0;
+  font: 600 clamp(12px, 0.9vw, 15px)/1 var(--f-display); letter-spacing: 0.2em; text-transform: uppercase; color: var(--w-ivory); }
+.mm3 .mm-link .icon { width: 18px; height: 18px; flex: none; color: var(--w-gold); }
+.mm3 .mm-link:hover { color: var(--w-gold-hi); }
+.mm3 .mm-link:focus-visible { outline: 2px solid var(--w-gold-hi); outline-offset: 2px; }
+.mm3 .mm-profile { grid-area: 2 / 1 / 3 / 2; justify-self: start; margin-left: -8px; }
+.mm3 .mm-settings { grid-area: 2 / 3 / 3 / 4; justify-self: end; margin-right: -8px; }
+.mm3 .mm-civsel { grid-area: 1 / 3 / 2 / 4; justify-self: end; position: relative; display: flex; align-items: center; gap: 14px; width: min(100%, clamp(240px, 18vw, 320px)); min-width: 0; padding: 6px 16px 6px 6px; cursor: pointer; text-align: left;
+  border: 1px solid rgba(201, 154, 78, 0.45); border-radius: 999px; color: var(--w-ivory); background: linear-gradient(180deg, rgba(34, 28, 23, 0.92), rgba(16, 13, 11, 0.95));
+  box-shadow: inset 0 1px 0 rgba(255, 230, 180, 0.08), inset 0 -8px 16px rgba(0, 0, 0, 0.35), 0 6px 16px rgba(0, 0, 0, 0.45); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); transition: border-color 160ms, filter 160ms; }
+.mm3 .mm-civsel:hover { border-color: rgba(227, 194, 135, 0.8); filter: brightness(1.08); }
 .mm3 .mm-civsel:hover > .icon { translate: 3px 0; }
 .mm3 .mm-civsel:active { translate: 0 1px; }
 .mm3 .mm-civsel:focus-visible { outline: 2px solid var(--w-gold-hi); outline-offset: 3px; }
-.mm3 .mm-civsel-icon { width: clamp(48px, 4vw, 64px); aspect-ratio: 1; border-radius: 50%; overflow: hidden; display: block; background: #1b1511; box-shadow: 0 0 0 2px var(--w-gold), 0 0 0 4px rgba(17, 12, 9, 0.9), 0 3px 8px rgba(0, 0, 0, 0.6); }
+.mm3 .mm-civsel-icon { width: clamp(40px, 3vw, 52px); aspect-ratio: 1; flex: none; border-radius: 50%; overflow: hidden; display: block; background: #1b1511; box-shadow: 0 0 0 2px var(--w-gold), 0 0 0 3px rgba(17, 12, 9, 0.9), 0 3px 8px rgba(0, 0, 0, 0.6); }
 .mm3 .mm-civsel-icon img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.mm3 .mm-civsel-text { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; min-width: 0; }
+.mm3 .mm-civsel-text { flex: 1; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-width: 0; }
 .mm3 .mm-civsel-text b, .mm3 .mm-civsel-text small { max-width: 100%; overflow: hidden; overflow: clip visible; text-overflow: ellipsis; white-space: nowrap; }
-.mm3 .mm-civsel-text b { font: 600 clamp(15px, 1.3vw, 20px)/1.1 var(--f-display); letter-spacing: 0.14em; text-transform: uppercase; color: var(--w-ivory); }
-.mm3 .mm-civsel-text small { font: 500 clamp(14px, 1vw, 16px)/1.2 var(--f-name); color: var(--w-muted); }
-.mm3 .mm-civsel > .icon { width: 18px; height: auto; color: var(--w-gold); transition: translate 160ms; }
+.mm3 .mm-civsel-text b { font: 600 clamp(13px, 1vw, 17px)/1.1 var(--f-display); letter-spacing: 0.16em; text-transform: uppercase; color: var(--w-ivory); }
+.mm3 .mm-civsel-text small { font: 500 clamp(12px, 0.85vw, 14.5px)/1.2 var(--f-name); color: var(--w-muted); }
+.mm3 .mm-civsel > .icon { width: 16px; height: auto; flex: none; color: var(--w-gold); transition: translate 160ms; }
 
-.screen.enter.mm3 .mm-panel { animation: rise-in 600ms var(--ease-out) both; }
-.screen.enter.mm3 .mm-civsel { animation: rise-in 600ms 160ms var(--ease-out) both; }
+/* wallpaper motion toggle: top right of the hall */
+.mm3 .mm-motion { grid-area: 2 / 1 / 3 / 2; z-index: 2; align-self: start; justify-self: end; margin: 14px var(--mm-pad) 0 0; width: 40px; height: 40px; display: grid; place-items: center; cursor: pointer;
+  border: 1px solid rgba(201, 154, 78, 0.4); border-radius: 50%; background: rgba(12, 10, 8, 0.6); color: var(--w-gold-hi); }
+.mm3 .mm-motion[hidden] { display: none; }
+.mm3 .mm-motion .icon { width: 15px; height: 15px; }
+.mm3 .mm-motion:hover { border-color: rgba(201, 154, 78, 0.7); }
+.mm3 .mm-motion:focus-visible { outline: 2px solid var(--w-gold-hi); outline-offset: 3px; }
 
-/* phones / narrow windows: scene on top, the same window below it */
-@media (max-width: 760px) {
-  .screen.screen-menu.mm3 { --mm-top-h: 58px; grid-template-columns: minmax(0, 1fr); grid-template-rows: var(--mm-top-h) minmax(150px, 1fr) auto; }
-  .mm3 .mm-stage, .mm3 .mm-civsel, .mm3 .mm-motion { grid-area: 2 / 1 / 3 / 2; }
-  .mm3 .mm-panel.w-window { grid-area: 3 / 1 / 4 / 2; height: min(68dvh, 580px); border-width: 1px 0 0; box-shadow: 0 -10px 24px rgba(0, 0, 0, 0.55); }
-  /* the name stays for screen readers; only the icon shows */
-  .mm3 .mm-logo > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-  .mm3 .mm-top { gap: 10px; padding: 0 12px; }
-  .mm3 .mm-tab { padding: 0 8px; }
-  .mm3 .mm-player .mm-rule, .mm3 .mm-player b { display: none; }
-  .mm3 .mm-panel-head { padding: 12px 16px; }
-  .mm3 .w-head { flex-direction: row; }
-  .mm3 .mm-panel-head .w-title { font-size: 24px; margin-top: 6px; }
-  .mm3 .mm-panel-body { padding: 12px 14px; }
-  .mm3 .w-sec-head { display: none; }
-  .mm3 .mm-mode.pack-opt.plate { min-height: 52px; }
-  .mm3 .mm-rk-crest { height: 54px; }
-  .mm3 .mm-rk-rating b { font-size: 38px; }
-  .mm3 .mm-band.w-foot { padding: 12px 14px max(12px, env(safe-area-inset-bottom)); }
-  .mm3 .mm-main.plate { min-height: 54px; }
-  .mm3 .mm-btn.plate { min-height: 48px; }
-  .mm3 .mm-civsel { width: min(320px, calc(100% - 24px)); min-height: 60px; margin: 0 12px 12px; padding: 8px 12px 8px 8px; }
-  .mm3 .mm-civsel-icon { width: 42px; }
+.screen.enter.mm3 .mm-dock { animation: rise-in 600ms var(--ease-out) both; }
+
+/* mid widths: cards keep one row, the descriptions get smaller */
+@media (max-width: 1180px) and (min-width: 901px) {
+  .mm3 .mm-mode-name { letter-spacing: 0.1em; }
+  /* one line does not fit here: up to two */
+  .mm3 .mm-mode-desc { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; text-wrap: balance; }
+  .mm3 .mm-rk { grid-template-columns: auto minmax(0, max-content) minmax(0, 1fr); }
 }
-/* short landscape windows (phones turned sideways): keep the side window, tighten it */
-@media (min-width: 761px) and (max-height: 560px) {
-  .screen.screen-menu.mm3 { --mm-top-h: 50px; --mm-panel-w: clamp(300px, 40vw, 420px); }
-  .mm3 .mm-panel-head { padding: 8px 16px; }
-  .mm3 .mm-panel-head .w-kicker { display: none; }
-  .mm3 .mm-panel-head .w-title { font-size: 22px; margin-top: 0; }
-  .mm3 .mm-panel-body { padding: 8px 14px; }
-  .mm3 .w-sec-head { display: none; }
-  .mm3 .mm-mode.pack-opt.plate { min-height: 42px; } .mm3 .mm-mode .pack-desc { display: none; }
-  .mm3 .mm-rk-crest, .mm3 .mm-rk-name { display: none; }
-  .mm3 .mm-rk-rating { margin-top: 0; }
-  .mm3 .mm-rk-rating b { font-size: 30px; }
-  .mm3 .mm-rk-stats.w-well { margin-top: 6px; padding: 6px 4px; }
-  .mm3 .mm-band.w-foot { padding: 8px 14px; gap: 6px; }
-  .mm3 .mm-main.plate { min-height: 46px; } .mm3 .mm-btn.plate { min-height: 40px; }
-  .mm3 .mm-civsel { min-height: 54px; width: min(290px, calc(100% - 24px)); margin: 0 12px 12px; padding: 6px 12px 6px 6px; }
+
+/* narrow screens / portrait: the hall on top, the dock below; the cards become a list */
+@media (max-width: 900px) and (min-height: 621px) {
+  .screen.screen-menu.mm3 { --mm-top-h: 58px; --mm-pad: 14px; }
+  .mm3 .mm-top { gap: 10px; padding: 0 12px 0 8px; }
+  .mm3 .mm-logo > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .mm3 .mm-tabs { gap: 4px; }
+  .mm3 .mm-tab { padding: 0 10px; }
+  .mm3 .mm-player b { display: none; }
+  .mm3 .mm-player .pframe { width: 40px; }
+  .mm3 .mm-dock { grid-template-rows: auto auto; row-gap: 12px; padding: 24px 14px max(12px, env(safe-area-inset-bottom)); }
+  .mm3 .mm-modes { grid-template-columns: minmax(0, 1fr); gap: 6px; height: auto; }
+  .mm3 .mm-mode { flex-direction: row; justify-content: flex-start; gap: 14px; min-height: 54px; padding: 2px 8px; text-align: left; }
+  .mm3 .mm-mode-icon .icon { width: 22px; }
+  .mm3 .mm-mode-text { align-items: flex-start; gap: 3px; }
+  .mm3 .mm-mode-name { font-size: 12.5px; letter-spacing: 0.12em; }
+  .mm3 .mm-mode-desc { font-size: 13.5px; }
+  .mm3 .mm-rk { grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto auto auto; row-gap: 10px; column-gap: 14px; height: auto; }
+  .mm3 .mm-rk-crest { grid-area: 1 / 1 / 2 / 2; height: 56px; }
+  .mm3 .mm-rk-rating { grid-area: 1 / 2 / 2 / 3; align-items: flex-start; }
+  .mm3 .mm-rk-rating b { font-size: 36px; justify-content: flex-start; }
+  .mm3 .mm-rk-rating b::before, .mm3 .mm-rk-rating b::after { display: none; }
+  .mm3 .mm-rk-stats.w-well { grid-area: 2 / 1 / 3 / 3; }
+  .mm3 .mm-rk-note { grid-area: 3 / 1 / 4 / 3; }
+  .mm3 .mm-rk-stats dt { font-size: 10px; letter-spacing: 0.08em; }
+  .mm3 .mm-band { grid-template-columns: auto minmax(0, 1fr) auto; grid-template-rows: auto auto; row-gap: 10px; column-gap: 8px; }
+  .mm3 .mm-main.plate { grid-area: 1 / 1 / 2 / 4; width: 100%; min-height: 54px; font-size: 17px; }
+  .mm3 .mm-profile { grid-area: 2 / 1 / 3 / 2; margin: 0; }
+  .mm3 .mm-civsel { grid-area: 2 / 2 / 3 / 3; justify-self: center; width: min(100%, 300px); padding: 4px 12px 4px 4px; gap: 10px; }
   .mm3 .mm-civsel-icon { width: 38px; }
+  .mm3 .mm-settings { grid-area: 2 / 3 / 3 / 4; margin: 0; }
+}
+/* short portrait phones: the list without the descriptions, so the hall keeps some height */
+@media (max-width: 900px) and (min-height: 621px) and (max-height: 720px) {
+  .mm3 .mm-mode { min-height: 44px; }
+  .mm3 .mm-mode-desc { display: none; }
+  .mm3 .mm-dock { padding-top: 20px; row-gap: 10px; }
+}
+@media (max-width: 480px) {
+  .mm3 .mm-link { justify-content: center; min-width: 44px; padding: 4px 6px; }
+  .mm3 .mm-rk-stats dt { white-space: normal; text-align: center; overflow-wrap: anywhere; }
+  .mm3 .mm-link > span { display: none; }
+  .mm3 .mm-link .icon { width: 20px; height: 20px; }
+}
+/* short landscape windows (and phones on their side): compact dock, cards without the description */
+@media (max-height: 620px) {
+  .screen.screen-menu.mm3 { --mm-top-h: 46px; --mm-card-h: 60px; }
+  .mm3 .mm-dock { row-gap: 10px; padding-top: 22px; padding-bottom: 8px; }
+  .mm3 .mm-mode { gap: 5px; }
+  .mm3 .mm-mode-desc { display: none; }
+  .mm3 .mm-mode-icon .icon { width: 18px; }
+  .mm3 .mm-mode-name { font-size: clamp(10.5px, 1.05vw, 14px); letter-spacing: 0.08em; }
+  .mm3 .mm-main.plate { min-height: 48px; }
+  .mm3 .mm-civsel { padding-block: 3px; }
+  .mm3 .mm-civsel-icon { width: 34px; }
+  .mm3 .mm-link { min-height: 30px; }
+  .mm3 .mm-rk-crest, .mm3 .mm-rk-name { display: none; }
+  .mm3 .mm-rk { grid-template-columns: minmax(0, max-content) minmax(0, 520px); }
+  .mm3 .mm-rk-rating { grid-area: 1 / 1 / 3 / 2; }
+  .mm3 .mm-rk-stats.w-well { grid-area: 1 / 2 / 2 / 3; padding: 6px 4px; }
+  .mm3 .mm-rk-stats > div { gap: 4px; }
+  .mm3 .mm-rk-note { grid-area: 2 / 2 / 3 / 3; margin: 2px 0 0; font-size: 12px; }
+  .mm3 .mm-rk-rating b { font-size: 30px; }
 }
 
 /* ═════════ Main-menu theme gallery (collection → Menu Theme) ═════════ */

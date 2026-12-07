@@ -157,7 +157,7 @@ try {
     portraits: document.querySelectorAll('.screen-menu .portrait').length,
   }));
   check('menu profile card shows the chosen photo', /avatar-4\.webp$/.test(await page.locator('.mm-player .pframe img').getAttribute('src')));
-  check('main menu: PLAY, PROFILE, SETTINGS; modes Computer, Local, Friend, Lessons, Custom position', JSON.stringify(menu.nav) === '["Play","Profile","Settings"]' && menu.modes.join() === 'local,hotseat,friend,lesson,training', JSON.stringify(menu));
+  check('main menu: PROFILE (left), PLAY (centre), SETTINGS (right); modes Computer, Local, Friend, Lessons, Custom position', JSON.stringify(menu.nav) === '["Profile","Play","Settings"]' && menu.modes.join() === 'local,hotseat,friend,lesson,training', JSON.stringify(menu));
   check('top bar shows the player name (no level or MMR on the menu)', /Commander Ada/.test(menu.card) && !/Level|MMR/.test(menu.card), menu.card);
   await page.waitForTimeout(1400);
   await page.screenshot({ path: `${OUT}/01-menu.png` });
