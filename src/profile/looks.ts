@@ -6,8 +6,8 @@
  * Nothing here affects chess rules.
  */
 import type { CivilizationId } from '../civ/CivilizationManager';
-import { tierFor, type CosmeticCategory } from '../core/balance';
-import { isCategoryUnlocked, type Progress } from '../progress/progress';
+import { STARTER_SET_LEVELS, tierFor, type CosmeticCategory } from '../core/balance';
+import { isCategoryUnlocked, levelFromPoints, totalPoints, type Progress } from '../progress/progress';
 import { BACKGROUNDS, BOARDS, findById } from './catalog';
 import { DEFAULT_PIECE_SET, isCivSet, STARTER_SETS, type PieceStyle } from '../board/pieceArt';
 import { civilizations } from '../civ/CivilizationManager';
@@ -30,8 +30,10 @@ export interface LookChoice {
   category: CosmeticCategory;
   /** Civilization the choice belongs to (null = classic / shared). */
   civ: CivilizationId | null;
-  /** Free choices are always open; the others open with their category's MMR tier. */
+  /** Free choices need no MMR; the others open with their category's MMR tier. */
   free: boolean;
+  /** Player level a choice needs (from total game points), if any. */
+  level?: number;
   /** Preview image (thumbnail), if any. */
   thumb?: string;
 }
@@ -50,7 +52,7 @@ export const HALL_CHOICES: LookChoice[] = [
 
 /** Piece sets: the three free starter sets and each civilization's characters. */
 export const PIECE_CHOICES: LookChoice[] = [
-  ...STARTER_SETS.map((id) => ({ id, category: 'pieces' as const, civ: null, free: true })),
+  ...STARTER_SETS.map((id) => ({ id, category: 'pieces' as const, civ: null, free: true, level: STARTER_SET_LEVELS[id] })),
   ...CIVS.map((civ) => ({ id: civ, category: 'pieces' as const, civ, free: false })),
 ];
 
@@ -61,7 +63,12 @@ export function choiceOf(category: CosmeticCategory, id: string): LookChoice | u
   return CHOICES[category].find((c) => c.id === id);
 }
 
-export function isChoiceOpen(choice: LookChoice, p: Pick<Progress, 'rating'>): boolean {
+/** The player's level (from total game points). */
+export const playerLevel = (p: Pick<Progress, 'points'>): number => levelFromPoints(totalPoints(p));
+
+/** Open: the player's level reaches the choice's level (if any), and it is free or its MMR tier is open. */
+export function isChoiceOpen(choice: LookChoice, p: Pick<Progress, 'rating' | 'points'>): boolean {
+  if (choice.level && playerLevel(p) < choice.level) return false;
   return choice.free || isCategoryUnlocked(p, choice.category);
 }
 
@@ -88,7 +95,7 @@ export function visibleChoices(category: CosmeticCategory, civ: CivilizationId):
  * A stored look made valid: unknown or locked choices, and (when `civ` is given) another
  * civilization's items, fall back to classic (pieces: the default starter set).
  */
-export function validLook(raw: Partial<Look> | undefined, p: Pick<Progress, 'rating'>, civ?: CivilizationId): Look {
+export function validLook(raw: Partial<Look> | undefined, p: Pick<Progress, 'rating' | 'points'>, civ?: CivilizationId): Look {
   const out = { ...CLASSIC_LOOK };
   for (const cat of Object.keys(CHOICES) as CosmeticCategory[]) {
     const id = raw?.[KEY[cat]];

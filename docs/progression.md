@@ -6,16 +6,16 @@ Bu belge oyunun ilerleme sistemini anlatır. Tüm sayılar tek yerde, `src/core/
 
 - Yeni profil yalnızca ad (ve isteğe bağlı fotoğraf) ister; medeniyet seçimi yoktur.
 - İlk maç klasik tahta ve klasik salonda, oyuncunun seçtiği başlangıç taş setiyle oynanır. Hazır ekranı ilk dersi (kısa rok), tekli oyunu ve özelleştirmeyi önerir.
-- **Başlangıç taş setleri** (üçü de ilk günden ücretsiz, `STARTER_SETS` / `src/board/pieceArt.ts`):
+- **Başlangıç taş setleri** (`STARTER_SETS` / `src/board/pieceArt.ts`; MMR istemez). Fildişi ve Abanoz ile Kesme Taş ilk günden seçilebilir; Saray Mührü **5. oyuncu seviyesinde** (500 oyun puanı) açılır (`STARTER_SET_LEVELS`, `src/core/balance.ts`):
   - **Fildişi ve Abanoz** (`ivory-ebony`, varsayılan): yuvarlak klasik hatlar, sade yüzeyler, belirgin dış çizgi, boyunda tek altın halka.
-  - **Saray Mührü** (`palace-seal`): gravür çizgileri, belirgin at yelesi, kalede taş örgüsü, koyu taşlarda altın kontur.
+  - **Saray Mührü** (`palace-seal`, 5. seviye): gravür çizgileri, belirgin at yelesi, kalede taş örgüsü, koyu taşlarda altın kontur.
   - **Kesme Taş** (`cut-stone`): köşeli gövdeler, basamaklı kaideler, pirinç renkli geometrik kakmalar.
-  - Seçici, hazır ekranında profil kartının altındadır (radyo grubu, ok tuşlarıyla gezilir). Dokunulan set hemen profile kaydedilir; sonra Görünümü Özelleştir → "Başlangıç taş setleri" grubundan değiştirilebilir. Taş değişimi tahta ve salona dokunmaz.
+  - Seçici, hazır ekranında profil kartının altındadır (radyo grubu, ok tuşlarıyla gezilir; kilitli Saray Mührü atlanır, dokunulursa neden seçilemediği yazılır). 5. seviyeye ulaşılan maç/ders sonucunda "Palace Seal pieces unlocked" satırı görünür; Koleksiyon'da kart "Level 5" koşuluyla kilitlidir ve yalnızca önizlenir. Dokunulan set hemen profile kaydedilir; sonra Görünümü Özelleştir → "Başlangıç taş setleri" grubundan değiştirilebilir. Taş değişimi tahta ve salona dokunmaz.
   - Görseller `art/starter-sets/*.webp` referans panolarından `scripts/build-starter-pieces.py` ile kesilir: 6 rol × 2 renk × 3 set = 36 saydam görsel (384 px tuval, ortak taban çizgisi 355 px, rol başına sabit yükseklik), ayrıca 96 px mini ve 256 px büst sürümleri.
   - Eski profillerde geçerli bir set korunur; seti olmayan (veya eski "classic") profiller Fildişi ve Abanoz alır. Çevrimiçi VS'de her oyuncu kendi setini görür.
 - **Koleksiyon** sekmesinde üç bağımsız seçim vardır: tahta, salon, taşlar (`src/profile/looks.ts`). Ekran bir kerede tek kategori gösterir (Board / Hall / Pieces sekmeleri); açık bir karta tek tıklama onu seçer, kilitli karta tıklama yalnızca önizler.
   - **Medeniyet öğeleri medeniyetine aittir:** oyuncu ücretsiz öğeleri ve yalnızca oynadığı medeniyetin tahta/salon/taş setini görür (`visibleChoices`). Rome oynayan biri Egypt'in salonlarını veya tahtasını göremez ve kaydedemez; Egypt'i seçince Egypt koleksiyonu görünür. Medeniyet değişince önceki medeniyetin seçili öğeleri klasiğe (taşlarda başlangıç setine) döner, ücretsiz seçimler korunur.
-  - Klasik tahta/salon ve üç başlangıç taş seti her zaman açıktır. Paylaşılan "Stone & Walnut" tahtası da ücretsizdir.
+  - Klasik tahta/salon, Fildişi ve Abanoz ile Kesme Taş her zaman açıktır; Saray Mührü 5. seviyede açılır. Paylaşılan "Stone & Walnut" tahtası da ücretsizdir.
   - Kilitli öğe önizlenebilir; kart koşulu (gereken en yüksek MMR), oyuncunun değerini ve ilerleme çubuğunu gösterir. Önizleme seçimi veya sonraki maçı değiştirmez ("Back to my selection" ile çıkılır).
   - Seçilen taş seti iki tarafa da giydirilir; beyaz ve siyah görseller ayrıdır, altı taş türü küçük ekranda da ayırt edilir (390 px testi).
   - Görünüm kuralları asla değiştirmez. Saklanan görünüm her yüklemede doğrulanır: kilitli, bilinmeyen veya başka medeniyete ait öğe klasiğe (taşlarda Fildişi ve Abanoz'a) döner.

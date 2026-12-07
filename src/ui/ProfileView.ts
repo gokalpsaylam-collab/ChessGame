@@ -286,7 +286,7 @@ export class ProfileView {
       const badge = sel ? `<span class="col-badge is-sel" aria-hidden="true">${icon('check')}</span>` : open ? '' : `<span class="col-badge is-locked" aria-hidden="true">${icon('lock')}</span>`;
       const label = sel ? t('col.selectedItem', { name }) : open ? t('col.selectItem', { name }) : t('col.previewItem', { name });
       return `<button class="col-item col-card ${sel ? 'selected' : ''} ${open ? '' : 'locked'} ${previewed === c.id ? 'previewed' : ''}" data-act="${open ? 'select' : 'preview'}" data-cat="${cat}" data-choice="${c.id}" aria-pressed="${sel || previewed === c.id}" aria-label="${esc(label)}">
-          <span class="col-thumb">${thumb}</span><span class="col-name">${esc(name)}</span>${badge}
+          <span class="col-thumb">${thumb}</span><span class="col-name">${esc(name)}</span>${!open && c.level ? `<small class="col-card-cond">${icon('lock')}${esc(t('col.needsLevel', { n: c.level }))}</small>` : ''}${badge}
         </button>`;
     };
     const free = choices.filter((c) => !c.civ);

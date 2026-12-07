@@ -142,17 +142,34 @@ describe('ProfileStore', () => {
     expect(s.get().look.board).toBe('roman-silver');
   });
 
-  it('starter piece sets: Ivory & Ebony by default, all three free, kept across reloads; old or missing sets fall back', () => {
+  it('starter piece sets: Ivory & Ebony by default, Cut Stone open, Palace Seal at level 5; kept across reloads; old or missing sets fall back', () => {
     const mem = new MemoryStorage();
-    const s = new ProfileStore(mem);
+    let s = new ProfileStore(mem);
     expect(s.get().look.pieces).toBe('ivory-ebony');
-    for (const id of ['palace-seal', 'cut-stone', 'ivory-ebony']) {
+    for (const id of ['cut-stone', 'ivory-ebony']) {
       const d = s.draft();
       d.look = { ...d.look, pieces: id };
       s.save(d);
-      expect(s.get().look.pieces).toBe(id); // no MMR needed
+      expect(s.get().look.pieces).toBe(id); // no MMR or level needed
       expect(new ProfileStore(mem).get().look.pieces).toBe(id);
     }
+    // Palace Seal: refused at level 1 and at level 4 (499 game points), open at level 5 (500)
+    const withPoints = (n: number) => {
+      const raw = JSON.parse(mem.getItem('chess-civilizations.profile.v1')!);
+      raw.progress.points = { tutorial: 0, single: n, vs: 0 };
+      raw.look.pieces = 'palace-seal';
+      mem.setItem('chess-civilizations.profile.v1', JSON.stringify(raw));
+      return new ProfileStore(mem);
+    };
+    const d0 = s.draft();
+    d0.look = { ...d0.look, pieces: 'palace-seal' };
+    s.save(d0);
+    expect(s.get().look.pieces).toBe('ivory-ebony');
+    expect(withPoints(xpForLevel(5) - 1).get().look.pieces).toBe('ivory-ebony');
+    s = withPoints(xpForLevel(5));
+    expect(levelFromXp(xpForLevel(5))).toBe(5);
+    expect(s.get().look.pieces).toBe('palace-seal');
+    expect(new ProfileStore(mem).get().look.pieces).toBe('palace-seal');
     // changing pieces leaves board and hall alone
     s.syncRating({ mmr: 1130, peak: 1130, games: 8 });
     const d = s.draft();
@@ -195,12 +212,12 @@ describe('ProfileStore', () => {
     expect(s.get().look).toEqual(CLASSIC_LOOK);
     // switching civilization drops the old one's items, keeps the free ones
     const d2 = s.draft();
-    d2.look = { board: 'roman-silver', hall: 'colosseum', pieces: 'palace-seal' };
+    d2.look = { board: 'roman-silver', hall: 'colosseum', pieces: 'cut-stone' };
     s.save(d2);
     const d3 = s.draft();
     d3.civ = 'egyptian';
     s.save(d3);
-    expect(s.get().look).toEqual({ board: 'classic', hall: 'classic', pieces: 'palace-seal' });
+    expect(s.get().look).toEqual({ board: 'classic', hall: 'classic', pieces: 'cut-stone' });
   });
 
   it('older saves: XP becomes Single game points at half (same level), looks start classic', () => {

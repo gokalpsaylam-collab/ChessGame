@@ -219,7 +219,7 @@ try {
   // ── every selectable set, as white and as black (selection persists through a reload) ──
   for (const set of ['japanese', 'egyptian', 'turkish', 'palace-seal', 'cut-stone', 'ivory-ebony']) {
     await page.evaluate(() => window.__chess.game.abandon());
-    await page.evaluate(({ key, set }) => { const p = JSON.parse(localStorage.getItem(key)); p.look.pieces = set; if (!set.includes('-')) p.civ = set; localStorage.setItem(key, JSON.stringify(p)); }, { key: PROFILE_KEY, set });
+    await page.evaluate(({ key, set }) => { const p = JSON.parse(localStorage.getItem(key)); p.look.pieces = set; if (!set.includes('-')) p.civ = set; if (set === 'palace-seal') p.progress.points.single = Math.max(p.progress.points.single, 500); /* Palace Seal: level 5 */ localStorage.setItem(key, JSON.stringify(p)); }, { key: PROFILE_KEY, set });
     await page.goto(URL);
     await page.waitForSelector('.screen-menu .mm-modes');
     await page.click('.mm-band [data-act="play"]');

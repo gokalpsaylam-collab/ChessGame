@@ -33,6 +33,13 @@ export const GAME_POINTS = {
 export const LEVEL_STEP = 25;
 
 /**
+ * Starter piece sets that ask for a player level (total game points, see LEVEL_STEP): Palace Seal
+ * opens at level 5 (500 game points – a few lessons and Single wins); Ivory & Ebony and Cut Stone
+ * are open from the start.
+ */
+export const STARTER_SET_LEVELS: Record<string, number> = { 'palace-seal': 5 };
+
+/**
  * Rating: Elo on the server, for ranked online games only.
  * - Everyone starts at `start`; the first `provisionalGames` games move faster (kProvisional).
  * - A game that ends before both players have moved (`abortPlies`) is aborted: no rating change.

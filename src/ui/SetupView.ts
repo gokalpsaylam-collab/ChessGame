@@ -17,7 +17,7 @@ import { appBar, windowHead, footBar, plate } from './window';
 import { civCardsHTML, civFactsHTML, pieceRowHTML, avatarGridHTML, avatarForCiv, defaultAvatar } from './civPicker';
 import { MatchPreview, profileCard } from './preview';
 import { DEFAULT_PIECE_SET, isStarterSet, pieceAsset, STARTER_SETS, type StarterSetId } from '../board/pieceArt';
-import { pieceSetName } from '../profile/looks';
+import { choiceOf, isChoiceOpen, pieceSetName } from '../profile/looks';
 
 /** Sample pieces on a starter-set card: the same three roles, same order and scale on every card. */
 const SET_SAMPLES = ['k', 'n', 'p'] as const;
@@ -169,12 +169,13 @@ export class SetupView {
     const focusId = current ?? DEFAULT_PIECE_SET;
     const card = (id: StarterSetId) => {
       const on = id === current;
+      const need = this.setLevel(id);
       const row = (c: 'w' | 'b') => `<span class="sf-set-row side-${c === 'w' ? 'white' : 'black'}">${SET_SAMPLES.map((r) => `<img src="${pieceAsset(id, r, c)}" alt="" draggable="false">`).join('')}</span>`;
-      return `<button type="button" class="sf-set ${on ? 'selected' : ''}" role="radio" aria-checked="${on}" tabindex="${id === focusId ? 0 : -1}" data-piece-set="${id}" aria-describedby="sf-set-${id}-desc">
-          <span class="sf-set-check" aria-hidden="true">${icon('check')}</span>
+      return `<button type="button" class="sf-set ${on ? 'selected' : ''} ${need ? 'locked' : ''}" role="radio" aria-checked="${on}" ${need ? 'aria-disabled="true"' : ''} tabindex="${id === focusId ? 0 : -1}" data-piece-set="${id}" aria-describedby="sf-set-${id}-desc">
+          <span class="sf-set-check" aria-hidden="true">${icon(need ? 'lock' : 'check')}</span>
           <span class="sf-set-art" aria-hidden="true">${row('w')}${row('b')}</span>
           <span class="sf-set-name">${esc(pieceSetName(id))}</span>
-          <small class="sf-set-desc" id="sf-set-${id}-desc">${esc(t(`pieceSet.${id}.desc`))}</small>
+          <small class="sf-set-desc" id="sf-set-${id}-desc">${need ? `<b class="sf-set-lock">${esc(t('setup.setLocked', { n: need }))}</b> ` : ''}${esc(t(`pieceSet.${id}.desc`))}</small>
         </button>`;
     };
     return `<section class="sf-sets" aria-labelledby="sf-sets-title">
@@ -184,8 +185,21 @@ export class SetupView {
       </section>`;
   }
 
+  /** The player level a starter set still needs (0 when it is open). */
+  private setLevel(id: StarterSetId): number {
+    const c = choiceOf('pieces', id);
+    return c && !isChoiceOpen(c, this.store.get().progress) ? (c.level ?? 0) : 0;
+  }
+
   /** Save the chosen starter set in the profile's look and update the cards in place (focus stays). */
   private setPieceSet(id: StarterSetId): void {
+    const need = this.setLevel(id);
+    if (need) {
+      // a level-locked set is shown but cannot be chosen yet
+      const note = this.el.querySelector('.sf-sets-note');
+      if (note) note.textContent = t('setup.setLockedNote', { set: pieceSetName(id), n: need });
+      return;
+    }
     const p = this.store.get();
     if (p.look.pieces !== id) this.store.save({ ...p, look: { ...p.look, pieces: id } } as Profile);
     this.el.querySelectorAll<HTMLElement>('[data-piece-set]').forEach((b) => {
@@ -238,8 +252,12 @@ export class SetupView {
     const card = (e.target as HTMLElement).closest<HTMLElement>('[role="radio"]');
     if (!card || !['ArrowRight', 'ArrowLeft', 'ArrowDown', 'ArrowUp'].includes(e.key)) return;
     const group = [...card.parentElement!.querySelectorAll<HTMLElement>('[role="radio"]')];
-    const i = group.indexOf(card) + (e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : -1);
-    const next = group[(i + group.length) % group.length];
+    const step = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : -1;
+    // locked (aria-disabled) choices are skipped, as in a native radio group
+    let i = group.indexOf(card);
+    do i = (i + step + group.length) % group.length;
+    while (group[i].getAttribute('aria-disabled') === 'true' && group[i] !== card);
+    const next = group[i];
     e.preventDefault();
     next.click();
     // the civilization step repaints, so look the card up again

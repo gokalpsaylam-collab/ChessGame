@@ -37,7 +37,7 @@ import { hallBackdrop, lookCivs, pieceSetName, pieceStyle } from '../profile/loo
 import { LESSONS, lessonById, type Lesson } from '../progress/lessons';
 import { moveStats, nextUnlock, type Report, type ResultEvent } from '../progress/progress';
 import { rankedEvent } from '../progress/matchEvents';
-import { GAME_POINTS, tierFor as tierMmr, type CosmeticCategory } from '../core/balance';
+import { GAME_POINTS, STARTER_SET_LEVELS, tierFor as tierMmr, type CosmeticCategory } from '../core/balance';
 
 type ScreenId = 'menu' | 'setup' | 'game' | 'settings' | 'profile' | 'onboarding' | 'lobby';
 /**
@@ -502,6 +502,12 @@ export class UIManager {
       else lines.push(`<li class="rw-game"><span>${esc(t(`reward.src.${p.source}`, { mode: t(`pmode.${p.mode}`) }))}</span><b>${esc(t('reward.game', { n: p.amount }))}</b></li>`);
     }
     if (!r.duplicate && !r.points.length && mode === 'tutorial') lines.push(`<li class="rw-none">${esc(t('reward.lessonRepeat'))}</li>`);
+    // milestones right under the game points (the list scrolls; these must not hide below achievements)
+    if (r.levelAfter > r.levelBefore) lines.push(`<li class="rw-level"><b>${esc(t('result.levelUp', { n: r.levelAfter }))}</b></li>`);
+    // starter piece sets that open at the level just reached
+    for (const [set, lvl] of Object.entries(STARTER_SET_LEVELS)) {
+      if (r.levelBefore < lvl && r.levelAfter >= lvl) lines.push(`<li class="rw-level rw-unlock"><b>${esc(t('reward.setUnlocked', { set: pieceSetName(set as PieceStyle) }))}</b></li>`);
+    }
     // a game can complete many goals at once: the biggest few by name, the rest as one line (all in the Achievements tab)
     const awards = [...r.awards].sort((a, b) => b.points - a.points);
     const shown = awards.length > 3 ? awards.slice(0, 2) : awards;
@@ -519,7 +525,6 @@ export class UIManager {
       const d = before === undefined ? 0 : r.rating.after.mmr - before;
       lines.push(`<li class="rw-mmr"><span>${esc(t('reward.mmr'))}</span><b>${esc(`${r.rating.after.mmr}${before === undefined ? '' : ` (${d >= 0 ? '+' : ''}${d})`}`)}</b></li>`);
     }
-    if (r.levelAfter > r.levelBefore) lines.push(`<li class="rw-level"><b>${esc(t('result.levelUp', { n: r.levelAfter }))}</b></li>`);
     return `<ul class="reward-list" aria-label="${esc(t('reward.title'))}">${lines.join('')}</ul>${note ? `<p class="reward-note">${esc(note)}</p>` : ''}`;
   }
 
