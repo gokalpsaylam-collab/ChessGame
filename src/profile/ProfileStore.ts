@@ -326,7 +326,35 @@ function safeStorage(): Storage | null {
 
 /** Derived numbers for display. */
 export function winRate(s: ProfileStats): number {
-  return s.matches ? Math.round((s.victories / s.matches) * 1000) / 10 : 0;
+  return winRatio(s.victories, s.matches);
+}
+
+/** The game's win-rate rule: wins over ALL games played (draws count as games), one decimal. */
+export function winRatio(victories: number, matches: number): number {
+  return matches ? Math.round((victories / matches) * 1000) / 10 : 0;
+}
+
+/** What the ranked menu shows: the server's rating and rated record (or, from an older server, the local counters). */
+export interface RankedSummary {
+  rating: number;
+  games: number;
+  wins: number;
+  losses: number;
+  draws: number;
+  winRate: number;
+}
+
+export function rankedSummary(p: Progress): RankedSummary | null {
+  const r = p.rating;
+  if (!r) return null;
+  const c = p.counters;
+  const rec = r.record ?? (() => {
+    const wins = c['ranked.wins'] ?? 0;
+    const draws = c['ranked.draws'] ?? 0;
+    return { wins, draws, losses: Math.max(0, r.games - wins - draws) };
+  })();
+  const games = Math.max(r.games, rec.wins + rec.losses + rec.draws);
+  return { rating: r.mmr, games, wins: rec.wins, losses: rec.losses, draws: rec.draws, winRate: winRatio(rec.wins, games) };
 }
 
 export const profiles = new ProfileStore();

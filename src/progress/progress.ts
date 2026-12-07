@@ -28,6 +28,14 @@ export interface RatingMirror {
   mmr: number;
   peak: number;
   games: number;
+  /** The server's rated record (wins + losses + draws = games); absent until the server sent it. */
+  record?: { wins: number; losses: number; draws: number };
+}
+
+/** The record part of a server rating message, when it carries one. */
+export function recordOf(r: { wins?: unknown; losses?: unknown; draws?: unknown } | null | undefined): RatingMirror['record'] {
+  if (!r || r.wins === undefined || r.losses === undefined || r.draws === undefined) return undefined;
+  return { wins: nat(r.wins), losses: nat(r.losses), draws: nat(r.draws) };
 }
 
 export interface Progress {
@@ -132,7 +140,11 @@ export function normalizeProgress(raw: unknown): Progress {
   for (const [k, v] of Object.entries(r.sets ?? {})) if (Array.isArray(v)) p.sets[k as SetId] = [...new Set(v.map(String))];
   for (const [k, v] of Object.entries(r.lessons ?? {})) p.lessons[k] = nat(v);
   p.processed = Array.isArray(r.processed) ? r.processed.map(String).slice(-PROCESSED_LIMIT) : [];
-  if (r.rating && typeof r.rating === 'object') p.rating = { mmr: nat(r.rating.mmr), peak: Math.max(nat(r.rating.peak), nat(r.rating.mmr)), games: nat(r.rating.games) };
+  if (r.rating && typeof r.rating === 'object') {
+    p.rating = { mmr: nat(r.rating.mmr), peak: Math.max(nat(r.rating.peak), nat(r.rating.mmr)), games: nat(r.rating.games) };
+    const rec = recordOf(r.rating.record);
+    if (rec) p.rating.record = rec;
+  }
   p.unlocksSeen = Array.isArray(r.unlocksSeen) ? r.unlocksSeen.filter((c) => COSMETIC_TIERS.some((t) => t.category === c)) : [];
   return p;
 }
@@ -307,7 +319,9 @@ function settleAwards(p: Progress, now: string): Report['awards'] {
 
 function applyRatingTo(p: Progress, r: RatingMirror): void {
   const peak = Math.max(r.peak, r.mmr, p.rating?.peak ?? 0);
+  const record = r.record ?? p.rating?.record;
   p.rating = { mmr: r.mmr, peak, games: Math.max(r.games, p.rating?.games ?? 0) };
+  if (record) p.rating.record = { ...record };
 }
 
 /**

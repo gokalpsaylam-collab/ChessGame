@@ -402,7 +402,7 @@ describe('ranked rating (MMR)', () => {
   it('new players start at 1000; a decisive ranked game moves both ratings once, in opposite directions', async () => {
     const a = await client('A');
     const b = await client('B');
-    expect((await a.send({ type: 'session.sync' })).rating).toEqual({ mmr: 1000, peak: 1000, games: 0 });
+    expect((await a.send({ type: 'session.sync' })).rating).toEqual({ mmr: 1000, peak: 1000, games: 0, wins: 0, losses: 0, draws: 0 });
     const { id, white, black, version } = await rankedMatch(a, b);
     let v = version;
     for (const [c, uci] of [[white, 'f2f3'], [black, 'e7e5'], [white, 'g2g4'], [black, 'd8h4']] as [Client, string][]) {
@@ -415,11 +415,11 @@ describe('ranked rating (MMR)', () => {
     expect(fb.result).toBe('0-1');
     // equal ratings, provisional K = 40: +20 / −20
     expect(fb.rating).toEqual({ w: { before: 1000, after: 980 }, b: { before: 1000, after: 1020 } });
-    expect(fb.myRating).toEqual({ mmr: 1020, peak: 1020, games: 1 });
-    expect(fw.myRating).toEqual({ mmr: 980, peak: 1000, games: 1 });
+    expect(fb.myRating).toEqual({ mmr: 1020, peak: 1020, games: 1, wins: 1, losses: 0, draws: 0 });
+    expect(fw.myRating).toEqual({ mmr: 980, peak: 1000, games: 1, wins: 0, losses: 1, draws: 0 });
     // the same final state asked again (refresh / reconnect) changes nothing
     await white.send({ type: 'match.sync', matchId: id });
-    expect((await black.send({ type: 'session.sync' })).rating).toEqual({ mmr: 1020, peak: 1020, games: 1 });
+    expect((await black.send({ type: 'session.sync' })).rating).toEqual({ mmr: 1020, peak: 1020, games: 1, wins: 1, losses: 0, draws: 0 });
     const rows = await db.query('SELECT mmr, peak_mmr, rated_games FROM players ORDER BY mmr');
     expect(rows.rows).toEqual([{ mmr: 980, peak_mmr: 1000, rated_games: 1 }, { mmr: 1020, peak_mmr: 1020, rated_games: 1 }]);
   });
@@ -446,6 +446,8 @@ describe('ranked rating (MMR)', () => {
     expect(after.mmr).toBeLessThan(1020);
     expect(after.peak).toBe(1020); // cosmetics follow the peak, so they stay open
     expect(after.games).toBe(2);
+    // the record behind the ranked menu: one win, one loss (win rate counts draws too)
+    expect([after.wins, after.losses, after.draws]).toEqual([1, 1, 0]);
   });
 
   it('a game resigned before both sides moved is aborted: no rating change', async () => {
@@ -455,7 +457,7 @@ describe('ranked rating (MMR)', () => {
     await m.black.send({ type: 'match.resign', matchId: m.id, version: m.version });
     const f = await m.white.state(m.id, (x) => x.status === 'finished');
     expect(f.rating).toEqual({ aborted: true });
-    expect((await a.send({ type: 'session.sync' })).rating).toEqual({ mmr: 1000, peak: 1000, games: 0 });
+    expect((await a.send({ type: 'session.sync' })).rating).toEqual({ mmr: 1000, peak: 1000, games: 0, wins: 0, losses: 0, draws: 0 });
   });
 
   it('friend (invite) games are not rated', async () => {

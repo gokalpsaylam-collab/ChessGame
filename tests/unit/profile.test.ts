@@ -1,9 +1,10 @@
 import { describe, it, expect } from 'vitest';
-import { ProfileStore, defaultProfile, normalize, winRate, cleanUsername } from '../../src/profile/ProfileStore';
+import { ProfileStore, defaultProfile, normalize, winRate, cleanUsername, rankedSummary } from '../../src/profile/ProfileStore';
 import { levelFromXp, levelProgress, xpForLevel } from '../../src/profile/progression';
 import { avatarsFor, AVATARS, BACKGROUNDS, BOARDS, backgroundsFor, backgroundForCiv, boardsFor, boardForCiv } from '../../src/profile/catalog';
 import { visibleChoices, CLASSIC_LOOK } from '../../src/profile/looks';
-import { moveStats, type ResultEvent } from '../../src/progress/progress';
+import { moveStats, recordOf, type ResultEvent } from '../../src/progress/progress';
+import { civilizations } from '../../src/civ/CivilizationManager';
 import { BOARD_ART } from '../../src/profile/boardArt';
 
 class MemoryStorage implements Storage {
@@ -344,5 +345,57 @@ describe('civilization boards', () => {
     expect(boardForCiv('egyptian', 'marble-walnut')).toEqual({ boardId: 'marble-walnut', changed: false });
     expect(boardForCiv('egyptian', 'turkish-velvet')).toEqual({ boardId: 'egyptian-teal', changed: true });
     expect(normalize({ ...defaultProfile(), boardId: 'roman-mosaic' }).boardId).toBe('marble-walnut');
+  });
+});
+
+describe('ranked menu summary', () => {
+  it('no rating yet → null (the menu shows "loading" or "offline", never zeros)', () => {
+    expect(rankedSummary(defaultProfile().progress)).toBeNull();
+  });
+
+  it('uses the server record; the win rate counts draws as games (same rule as the profile)', () => {
+    const s = new ProfileStore(new MemoryStorage());
+    s.syncRating({ mmr: 1042, peak: 1050, games: 7, record: { wins: 4, losses: 2, draws: 1 } });
+    expect(rankedSummary(s.get().progress)).toEqual({ rating: 1042, games: 7, wins: 4, losses: 2, draws: 1, winRate: 57.1 });
+    expect(winRate({ ...defaultProfile().stats, matches: 7, victories: 4 })).toBe(57.1);
+  });
+
+  it('a later rating without a record keeps the last record; the record survives a reload', () => {
+    const storage = new MemoryStorage();
+    const s = new ProfileStore(storage);
+    s.syncRating({ mmr: 1020, peak: 1020, games: 1, record: { wins: 1, losses: 0, draws: 0 } });
+    s.syncRating({ mmr: 1020, peak: 1020, games: 1 });
+    expect(new ProfileStore(storage).get().progress.rating?.record).toEqual({ wins: 1, losses: 0, draws: 0 });
+  });
+
+  it('an older server without a record: wins / draws from the local ranked counters', () => {
+    const p = defaultProfile().progress;
+    p.rating = { mmr: 990, peak: 1010, games: 3 };
+    p.counters['ranked.wins'] = 1;
+    p.counters['ranked.draws'] = 1;
+    expect(rankedSummary(p)).toMatchObject({ wins: 1, draws: 1, losses: 1, winRate: 33.3 });
+  });
+
+  it('reads the record from a server rating message only when it is complete', () => {
+    expect(recordOf({ wins: 2, losses: 1, draws: 0 })).toEqual({ wins: 2, losses: 1, draws: 0 });
+    expect(recordOf({ wins: 2 })).toBeUndefined();
+    expect(recordOf(undefined)).toBeUndefined();
+  });
+});
+
+describe('main menu scene slots', () => {
+  it('every civilization has a scene with a wall flag and a pennant slot inside the picture', () => {
+    for (const c of civilizations.all()) {
+      const m = c.menu;
+      expect(m.width).toBeGreaterThan(m.height);
+      for (const s of [m.flag, m.pennant]) {
+        expect(s.x).toBeGreaterThanOrEqual(0);
+        expect(s.y).toBeGreaterThanOrEqual(0);
+        expect(s.x + s.w).toBeLessThanOrEqual(100.1);
+      }
+      // the wall flag is the big one, the pennant stands on the board below its own top
+      expect(m.flag.w).toBeGreaterThan(m.pennant.w);
+      expect(m.pennant.stand).toBeGreaterThan(m.pennant.y);
+    }
   });
 });

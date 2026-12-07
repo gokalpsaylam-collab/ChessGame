@@ -7,7 +7,7 @@
 import type { Color, GameOverReason, MoveResult, PieceType, PromotionPiece, Square } from '../core/ChessEngine';
 import { GameManager, type GameConfig, type GameEvent, type GameResult } from '../game/GameManager';
 import type { MatchController } from '../game/MatchController';
-import { online, type MatchView } from '../online/OnlineClient';
+import { online, type MatchView, type Rating } from '../online/OnlineClient';
 import { OnlineMatch, type OnlineNotice } from '../online/OnlineMatch';
 import { LobbyView, type LobbyKind } from './LobbyView';
 import { parsePosition } from '../core/positionInput';
@@ -27,15 +27,14 @@ import { h, esc, btn, iconBtn, sceneVar, bannerImg, heading, isDesktopShell, ide
 import { ProfileView, type ProfileTab } from './ProfileView';
 import { SetupView } from './SetupView';
 import { installUiArt, appBar, windowHead, sectionHead, footBar, plate, toolButton } from './window';
-import { profiles, cleanUsername, civRank } from '../profile/ProfileStore';
+import { profiles, cleanUsername, civRank, rankedSummary } from '../profile/ProfileStore';
 import { rankInsignia } from './ranks';
 import { AVATARS, TITLES, findById } from '../profile/catalog';
 import { boardLook } from '../profile/boardLook';
-import { levelProgress } from '../profile/progression';
 import { isCivSet, pieceAsset, pieceBust, preloadPieceSets, ROLE, type PieceStyle } from '../board/pieceArt';
 import { hallBackdrop, lookCivs, pieceSetName, pieceStyle } from '../profile/looks';
 import { LESSONS, lessonById, type Lesson } from '../progress/lessons';
-import { moveStats, nextUnlock, type Report, type ResultEvent } from '../progress/progress';
+import { moveStats, nextUnlock, recordOf, type Report, type ResultEvent } from '../progress/progress';
 import { rankedEvent } from '../progress/matchEvents';
 import { GAME_POINTS, STARTER_SET_LEVELS, tierFor as tierMmr, type CosmeticCategory } from '../core/balance';
 
@@ -54,6 +53,8 @@ const PLAY_MODES: { id: PlayMode; icon: IconName }[] = [
 /** Same-device clock choices (minutes + increment seconds); null = no clock. */
 const HOTSEAT_CLOCKS: ({ minutes: number; increment: number } | null)[] = [null, { minutes: 5, increment: 0 }, { minutes: 10, increment: 5 }];
 const MODE_KEY = 'cc.playMode';
+type MenuTab = 'play' | 'ranked';
+type RankedState = 'loading' | 'ready' | 'offline';
 /** Set once this browser has a guest session on the game server (so a refresh can reconnect). */
 const ONLINE_KEY = 'cc.online';
 
@@ -91,6 +92,11 @@ export class UIManager {
   private game: MatchController;
   /** Mode chosen on the main menu (PLAY starts it). */
   private playMode: PlayMode = 'local';
+  /** Open main-menu tab (kept while the player visits the profile / settings and comes back). */
+  private menuTab: MenuTab = 'play';
+  private menuEl: HTMLElement | null = null;
+  private rankedState: RankedState = 'loading';
+  private rankedOff: (() => void) | null = null;
   /** What the match screen is running right now. */
   private matchMode: 'local' | 'training' | 'online' | 'lesson' | 'hotseat' = 'local';
   /** Same-device game: clock choice (index into HOTSEAT_CLOCKS). */
@@ -106,6 +112,7 @@ export class UIManager {
   private lastReportFor = '';
   private onlineMatch: OnlineMatch | null = null;
   private lobbyKind: LobbyKind = 'friend';
+  private lobbyAutoSearch = false;
   private joinCode: string | undefined;
   /** Training start position (FEN or PGN text as typed) and its parse error, if any. */
   private trainingText = '';
@@ -236,9 +243,10 @@ export class UIManager {
     this.show('setup');
   }
 
-  private openLobby(kind: LobbyKind): void {
+  private openLobby(kind: LobbyKind, autoSearch = false): void {
     if (this.onlineMatch && !this.onlineMatch.gameResult) return this.enterOnline(this.onlineMatch.view);
     this.lobbyKind = kind;
+    this.lobbyAutoSearch = autoSearch && kind === 'queue';
     this.show('lobby');
   }
 
@@ -255,11 +263,13 @@ export class UIManager {
       name: cleanUsername(p.username) || t('game.you'),
       civ: p.civ,
       joinCode: this.joinCode,
+      autoSearch: this.lobbyAutoSearch,
       play: (v) => this.enterOnline(v),
       menu: () => this.show(profiles.isOnboarded() ? 'menu' : 'onboarding'),
       toast: (m) => this.toast(m),
     });
     this.joinCode = undefined;
+    this.lobbyAutoSearch = false;
     this.screenCleanup = () => view.dispose();
     return view.render();
   }
@@ -570,8 +580,10 @@ export class UIManager {
     }
   }
 
-  private syncRating(r: { mmr: number; peak: number; games: number }): void {
-    const res = profiles.syncRating(r);
+  private syncRating(r: Rating): void {
+    const res = profiles.syncRating({ mmr: r.mmr, peak: r.peak, games: r.games, record: recordOf(r) });
+    this.rankedState = 'ready';
+    this.paintRanked();
     if (res.unlocked.length && this.screen !== 'game') this.unlockNotice(res.unlocked);
   }
 
@@ -629,91 +641,242 @@ export class UIManager {
     return view.render();
   }
 
+  /**
+   * Main menu, one shared layout for every civilization:
+   *   scene layer   – the civ's clean menu scene, with the official wall flag (banner-cloth) and the
+   *                   pennant beside the board (banner) in their own slots (civ definition → `menu`)
+   *   top bar       – logo, PLAY / RANKED tabs, the player (opens the profile)
+   *   left panel    – the open tab; the main button and Profile / Settings sit at the same place on both tabs
+   *   civ selector  – bottom right: emblem, civ name, "Change civilization" (opens the civilization choice)
+   */
   private menuScreen(): HTMLElement {
-    const el = h('section');
+    const el = h('section', 'mm3');
     const p = profiles.get();
     const civ = civilizations.get(p.civ);
-    const lp = levelProgress(p.xp);
-    const title = findById(TITLES, p.titleId) ?? TITLES[0];
     const name = cleanUsername(p.username);
     const base = import.meta.env?.BASE_URL ?? './';
     const art = (f: string) => `url('${new URL(`${base}assets/ui/menu/${f}`, document.baseURI).href}')`;
-    el.setAttribute('style', `--mm-band:${art('band.webp')};--mm-stone:${art('stone.webp')};--mm-plate:${art('plate-dark.webp')};--mm-plate-gold:${art('plate-gold.webp')}`);
+    const slot = (cls: string, url: string | null, s: { x: number; y: number; w: number }) =>
+      url ? `<img class="${cls}" src="${url}" alt="" draggable="false" style="left:${s.x}%;top:${s.y}%;width:${s.w}%">` : '';
+    const scene = assets.civImage(p.civ, 'menu');
+    const emblem = assets.civImage(p.civ, 'emblem');
+    const pennant = assets.civImage(p.civ, 'banner');
+    el.dataset.civ = p.civ;
+    el.dataset.tab = this.menuTab;
+    el.setAttribute('style', `--mm-stone:${art('stone.webp')};--sw:${civ.menu.width};--sh:${civ.menu.height};${civStyle(p.civ)}`);
     el.innerHTML = `
+      <div class="mm-stage" aria-hidden="true">
+        <div class="mm-scene">
+          ${scene ? `<img class="mm-scene-img" src="${scene}" alt="" draggable="false">` : ''}
+          ${slot('mm-flag', assets.civImage(p.civ, 'cloth'), civ.menu.flag)}
+          ${pennant ? `<span class="mm-stand" style="left:${civ.menu.pennant.x + civ.menu.pennant.w / 2}%;top:${civ.menu.pennant.y + 1}%;height:${civ.menu.pennant.stand - civ.menu.pennant.y - 1}%"></span>` : ''}
+          ${slot('mm-pennant', pennant, civ.menu.pennant)}
+        </div>
+        <div class="mm-shade"></div>
+      </div>
       <header class="mm-top">
-        <div class="mm-civ" aria-label="${esc(t('menu.activeCiv'))}">
-          <span class="mm-emblem">${bannerImg(p.civ, 'mm-banner')}</span>
-          <span class="mm-rule" aria-hidden="true"></span>
-          <span class="mm-civ-text">
-            <span class="mm-kicker">${esc(t('menu.activeCiv'))}</span>
-            <span class="mm-civ-name">${esc(t(civ.nameKey))}</span>
-            <span class="mm-civ-tag">${esc(t(`${civ.nameKey}.born`))}</span>
-          </span>
-          <span class="mm-rule mm-rule-short" aria-hidden="true"></span>
-          <button class="mm-change" data-act="change-civ">${icon('swap')}<span>${esc(t('menu.change'))}</span></button>
+        <div class="mm-logo"><img src="${base}assets/ui/menu/crown.webp" alt="" draggable="false"><h1 lang="en"><span>Chess</span><span>Civilizations</span></h1></div>
+        <div class="mm-tabs" role="tablist" aria-label="${esc(t('menu.title'))}">
+          ${(['play', 'ranked'] as const)
+            .map((id) => `<button class="mm-tab" role="tab" id="mm-tab-${id}" data-tab="${id}" aria-controls="mm-panel" aria-selected="${this.menuTab === id}" tabindex="${this.menuTab === id ? 0 : -1}">${esc(t(`menu.tab.${id}`))}</button>`)
+            .join('')}
         </div>
         <button class="mm-player" data-act="profile" aria-label="${esc(t('menu.profile'))}: ${esc(name)}">
-          ${identity(p, 'sm')}
-          <span class="mm-rule" aria-hidden="true"></span>
-          <span class="mm-player-text">
-            <b class="uname">${esc(name)}</b>
-            <small>${esc(t('menu.level', { n: lp.level }))} · ${esc(title.name)}</small>
-            <span class="mm-xp"><i style="width:${(lp.ratio * 100).toFixed(1)}%"></i></span>
-          </span>
+          ${identity(p, 'sm')}<span class="mm-rule" aria-hidden="true"></span><b class="uname">${esc(name)}</b>
         </button>
-      </header>
-      <div class="mm-title">
-        <img class="mm-crown" src="${base}assets/ui/menu/crown.webp" alt="" draggable="false">
-        <h1 class="mm-heading" lang="en"><span class="mm-heading-top">Chess</span><span class="mm-heading-main">Civilizations</span></h1>
-        <p class="mm-motto"><span aria-hidden="true"></span>${esc(t('menu.motto'))}<span aria-hidden="true"></span></p>
-      </div>
-      <div class="mm-modes" role="radiogroup" aria-label="${esc(t('mode.label'))}">${PLAY_MODES.map(
-        (m) => `<button class="mm-mode ${this.playMode === m.id ? 'selected' : ''}" role="radio" aria-checked="${this.playMode === m.id}" data-mode="${m.id}">
-            ${icon(m.icon)}<span class="mm-mode-text"><b>${esc(t(`mode.${m.id}`))}</b><small>${esc(t(`mode.${m.id}.desc`))}</small></span></button>`,
-      ).join('')}</div>
-      <nav class="mm-band" aria-label="${esc(t('menu.title'))}">
-        <button class="mm-btn mm-play" data-act="play" aria-describedby="mm-play-mode">${icon('play')}<span>${esc(t('menu.play'))}</span><span class="sr-only" id="mm-play-mode">${esc(t(`mode.${this.playMode}`))}</span></button>
-        <button class="mm-btn mm-profile" data-act="profile">${icon('user')}<span>${esc(t('menu.profile'))}</span></button>
-        <button class="mm-btn mm-settings" data-act="settings">${icon('settings')}<span>${esc(t('menu.settings'))}</span></button>
         ${isDesktopShell() ? `<button class="mm-exit" data-act="exit" aria-label="${esc(t('menu.exitGame'))}" title="${esc(t('menu.exitGame'))}">${icon('exit')}</button>` : ''}
-      </nav>`;
-    const modes = el.querySelector<HTMLElement>('.mm-modes')!;
-    const pick = (b: HTMLElement, focus = false) => {
-      this.setPlayMode(b.dataset.mode as PlayMode);
-      modes.querySelectorAll<HTMLElement>('.mm-mode').forEach((o) => {
-        o.classList.toggle('selected', o === b);
-        o.setAttribute('aria-checked', String(o === b));
-        o.tabIndex = o === b ? 0 : -1;
-      });
-      el.querySelector('#mm-play-mode')!.textContent = t(`mode.${this.playMode}`);
-      if (focus) b.focus();
+      </header>
+      <aside class="mm-panel" id="mm-panel" role="tabpanel" aria-labelledby="mm-tab-${this.menuTab}">
+        <h2 class="mm-panel-title"></h2>
+        <div class="mm-panel-body"></div>
+        <nav class="mm-band" aria-label="${esc(t('menu.title'))}">
+          <button class="mm-btn mm-main" data-act="play"></button>
+          <div class="mm-sub">
+            <button class="mm-btn mm-profile" data-act="profile">${icon('user')}<span>${esc(t('menu.profile'))}</span></button>
+            <button class="mm-btn mm-settings" data-act="settings">${icon('settings')}<span>${esc(t('menu.settings'))}</span></button>
+          </div>
+        </nav>
+      </aside>
+      <button class="mm-btn mm-civsel" data-act="change-civ" aria-label="${esc(`${t(civ.nameKey)} – ${t('menu.changeCiv')}`)}">
+        <span class="mm-civsel-icon">${emblem ? `<img src="${emblem}" alt="" draggable="false">` : ''}</span>
+        <span class="mm-civsel-text"><b>${esc(t(civ.nameKey))}</b><small>${esc(t('menu.changeCiv'))}</small></span>
+        ${icon('next')}
+      </button>`;
+    this.menuEl = el;
+    this.paintMenuTab();
+
+    const tabs = [...el.querySelectorAll<HTMLElement>('.mm-tab')];
+    const selectTab = (id: MenuTab, focus = false) => {
+      if (id === this.menuTab) return;
+      this.menuTab = id;
+      this.paintMenuTab();
+      if (focus) el.querySelector<HTMLElement>(`#mm-tab-${id}`)?.focus();
     };
-    modes.querySelectorAll<HTMLElement>('.mm-mode').forEach((o) => (o.tabIndex = o.classList.contains('selected') ? 0 : -1));
-    modes.addEventListener('keydown', (e) => {
+    el.querySelector('.mm-tabs')!.addEventListener('keydown', (e) => {
+      const ke = e as KeyboardEvent;
+      const d = ke.key === 'ArrowRight' ? 1 : ke.key === 'ArrowLeft' ? -1 : 0;
+      if (!d) return;
+      ke.preventDefault();
+      const i = tabs.findIndex((x) => x.dataset.tab === this.menuTab);
+      selectTab(tabs[(i + d + tabs.length) % tabs.length].dataset.tab as MenuTab, true);
+    });
+    el.addEventListener('keydown', (e) => {
+      const modes = (e.target as HTMLElement).closest<HTMLElement>('.mm-modes');
+      if (!modes) return;
       const all = [...modes.querySelectorAll<HTMLElement>('.mm-mode')];
       const i = all.indexOf(document.activeElement as HTMLElement);
       const d = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0;
       if (d && i >= 0) {
         e.preventDefault();
-        pick(all[(i + d + all.length) % all.length], true);
+        this.pickMode(all[(i + d + all.length) % all.length], true);
       }
       if (e.key === 'Enter' && i >= 0) this.startMode(this.playMode);
     });
     // a double click / double tap on a mode starts it straight away
-    modes.addEventListener('dblclick', (e) => {
+    el.addEventListener('dblclick', (e) => {
       if ((e.target as HTMLElement).closest('.mm-mode')) this.startMode(this.playMode);
     });
     el.addEventListener('click', (e) => {
-      const mode = (e.target as HTMLElement).closest<HTMLElement>('.mm-mode');
-      if (mode) return pick(mode);
-      const act = (e.target as HTMLElement).closest<HTMLElement>('[data-act]')?.dataset.act;
+      const target = e.target as HTMLElement;
+      const tab = target.closest<HTMLElement>('.mm-tab');
+      if (tab) return selectTab(tab.dataset.tab as MenuTab);
+      const mode = target.closest<HTMLElement>('.mm-mode');
+      if (mode) return this.pickMode(mode);
+      const act = target.closest<HTMLElement>('[data-act]')?.dataset.act;
       if (act === 'play') this.startMode(this.playMode);
+      if (act === 'find-match') this.openLobby('queue', true);
+      if (act === 'ranked-retry') this.loadRanked(true);
       if (act === 'profile') this.openProfile('profile');
       if (act === 'change-civ') this.openProfile('appearance');
       if (act === 'settings') this.show('settings');
       if (act === 'exit') window.close();
     });
+    this.screenCleanup = () => {
+      this.menuEl = null;
+      this.rankedOff?.();
+      this.rankedOff = null;
+    };
     return el;
+  }
+
+  /** Fills the left panel for the open tab. The panel frame and the action block never move. */
+  private paintMenuTab(): void {
+    const el = this.menuEl;
+    if (!el) return;
+    const tab = this.menuTab;
+    el.dataset.tab = tab;
+    el.querySelectorAll<HTMLElement>('.mm-tab').forEach((b) => {
+      const on = b.dataset.tab === tab;
+      b.setAttribute('aria-selected', String(on));
+      b.tabIndex = on ? 0 : -1;
+    });
+    el.querySelector('.mm-panel')!.setAttribute('aria-labelledby', `mm-tab-${tab}`);
+    el.querySelector('.mm-panel-title')!.textContent = t(`menu.tab.${tab}`);
+    const main = el.querySelector<HTMLElement>('.mm-main')!;
+    const body = el.querySelector<HTMLElement>('.mm-panel-body')!;
+    if (tab === 'play') {
+      main.dataset.act = 'play';
+      main.innerHTML = `${icon('play')}<span>${esc(t('menu.play'))}</span><span class="sr-only" id="mm-play-mode">${esc(t(`mode.${this.playMode}`))}</span>`;
+      main.setAttribute('aria-describedby', 'mm-play-mode');
+      body.innerHTML = `<div class="mm-modes" role="radiogroup" aria-label="${esc(t('mode.label'))}">${PLAY_MODES.map(
+        (m) => `<button class="mm-mode ${this.playMode === m.id ? 'selected' : ''}" role="radio" aria-checked="${this.playMode === m.id}" tabindex="${this.playMode === m.id ? 0 : -1}" data-mode="${m.id}">
+            ${icon(m.icon)}<span class="mm-mode-text"><b>${esc(t(`mode.${m.id}`))}</b><small>${esc(t(`mode.${m.id}.desc`))}</small></span></button>`,
+      ).join('')}</div>`;
+      this.rankedOff?.();
+      this.rankedOff = null;
+    } else {
+      main.dataset.act = 'find-match';
+      main.innerHTML = `${icon('swords')}<span>${esc(t('menu.findMatch'))}</span>`;
+      main.removeAttribute('aria-describedby');
+      body.innerHTML = '<div class="mm-rk"></div>';
+      this.loadRanked();
+    }
+  }
+
+  private pickMode(b: HTMLElement, focus = false): void {
+    this.setPlayMode(b.dataset.mode as PlayMode);
+    b.parentElement!.querySelectorAll<HTMLElement>('.mm-mode').forEach((o) => {
+      o.classList.toggle('selected', o === b);
+      o.setAttribute('aria-checked', String(o === b));
+      o.tabIndex = o === b ? 0 : -1;
+    });
+    const label = this.menuEl?.querySelector('#mm-play-mode');
+    if (label) label.textContent = t(`mode.${this.playMode}`);
+    if (focus) b.focus();
+  }
+
+  /**
+   * Ranked tab: shows the stored record at once and asks the server for the current one.
+   * 'loading' until the server answers; 'offline' when it cannot be reached. A connection opened
+   * only for this is closed again once the rating arrived (matchmaking opens its own).
+   */
+  private loadRanked(retry = false): void {
+    if (this.rankedOff && !retry) return this.paintRanked();
+    this.rankedOff?.();
+    this.rankedOff = null;
+    this.rankedState = 'loading';
+    this.paintRanked();
+    const ours = online.status === 'idle' || online.status === 'unavailable';
+    const done = (state: RankedState) => {
+      this.rankedState = state;
+      this.paintRanked();
+    };
+    const ask = () =>
+      online
+        .send({ type: 'session.sync' }, 8000)
+        .then((ack) => (ack.rating ? this.syncRating(ack.rating) : done('ready')))
+        .catch(() => done('offline'));
+    if (online.status === 'online') {
+      void ask();
+      this.rankedOff = () => undefined;
+      return;
+    }
+    const off = online.on((e) => {
+      if (e.type === 'welcome') {
+        off();
+        if (e.rating) this.syncRating(e.rating);
+        else done('ready');
+        if (ours && !e.match && !e.queued) online.disconnect();
+      } else if (e.type === 'status' && e.status === 'unavailable') {
+        off();
+        if (ours) online.disconnect();
+        done('offline');
+      }
+    });
+    this.rankedOff = off;
+    const p = profiles.get();
+    void online.connect(cleanUsername(p.username) || t('game.you'), p.civ);
+  }
+
+  private paintRanked(): void {
+    const box = this.menuEl?.querySelector<HTMLElement>('.mm-rk');
+    if (!box || this.menuTab !== 'ranked') return;
+    const p = profiles.get();
+    const sum = rankedSummary(p.progress);
+    const state = this.rankedState;
+    const loading = state === 'loading' && !sum;
+    const symbol = assets.civImage(p.civ, 'symbol');
+    const dash = '–';
+    const num = (n: number | undefined) => (n === undefined ? dash : n.toLocaleString(getLanguage(), { useGrouping: false }));
+    const note =
+      loading ? t('menu.rankedLoading')
+      : state === 'offline' && !sum ? t('menu.rankedOffline')
+      : !sum || sum.games === 0 ? t('menu.rankedNone')
+      : state === 'offline' ? t('menu.rankedCached')
+      : '';
+    box.dataset.state = loading ? 'loading' : state === 'offline' && !sum ? 'offline' : !sum || sum.games === 0 ? 'empty' : 'ready';
+    box.setAttribute('aria-busy', String(state === 'loading'));
+    const has = !!sum && sum.games > 0;
+    box.innerHTML = `
+      <div class="mm-rk-crest">${symbol ? `<img src="${symbol}" alt="" draggable="false">` : ''}</div>
+      <p class="mm-rk-name">${esc(cleanUsername(p.username))}</p>
+      <div class="mm-rk-rating"><span>${esc(t('menu.rating'))}</span><b>${loading ? '<i class="mm-rk-wait"></i>' : esc(sum ? num(sum.rating) : dash)}</b></div>
+      <dl class="mm-rk-stats">
+        <div><dt>${esc(t('menu.wins'))}</dt><dd>${esc(has ? num(sum!.wins) : loading || !sum ? dash : '0')}</dd></div>
+        <div><dt>${esc(t('menu.loses'))}</dt><dd>${esc(has ? num(sum!.losses) : loading || !sum ? dash : '0')}</dd></div>
+        <div><dt>${esc(t('menu.winRate'))}</dt><dd>${esc(has ? `${sum!.winRate.toLocaleString(getLanguage())}%` : dash)}</dd></div>
+      </dl>
+      <p class="mm-rk-note" role="status">${esc(note)}${state === 'offline' ? ` <button class="mm-link" data-act="ranked-retry">${esc(t('menu.retry'))}</button>` : ''}</p>`;
   }
 
   /** Re-renders the setup screen and puts keyboard focus back on the chosen control. */

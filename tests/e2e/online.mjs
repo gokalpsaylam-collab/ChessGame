@@ -313,6 +313,18 @@ try {
   const ptsW = (await white.page.locator('.pts-grid').textContent()).replace(/\s+/g, ' ');
   check('the profile shows MMR 1020 (peak, ranked games) and the next cosmetic (boards at 1060, 40 to go)', /1020/.test(ptsW) && /1060/.test(ptsW) && /40 MMR to go/.test(ptsW), ptsW);
 
+  // the main menu's Ranked tab: rating and rated record straight from the server (local mirror wiped first)
+  for (const [who, rating, values] of [[white, '1020', ['1', '0', '100%']], [black, '980', ['0', '1', '0%']]]) {
+    await who.page.evaluate(() => { const k = 'chess-civilizations.profile.v1'; const p = JSON.parse(localStorage.getItem(k)); p.progress.rating = null; localStorage.setItem(k, JSON.stringify(p)); });
+    await who.page.goto(URL);
+    await who.page.waitForSelector('.screen-menu .mm-panel');
+    await who.page.click('.mm-tab[data-tab="ranked"]');
+    await who.page.waitForSelector('.mm-rk[aria-busy="false"][data-state="ready"]', { timeout: 15000 });
+    const rk = await who.page.evaluate(() => ({ rating: document.querySelector('.mm-rk-rating b')?.textContent.trim(), values: [...document.querySelectorAll('.mm-rk-stats dd')].map((d) => d.textContent) }));
+    check(`menu Ranked tab shows the server's rating ${rating} and record ${values.join(' / ')}`, rk.rating === rating && JSON.stringify(rk.values) === JSON.stringify(values), JSON.stringify(rk));
+  }
+  await white.page.screenshot({ path: `${OUT}/online-menu-ranked.png` });
+
   const leaked = logs.join('').match(new RegExp(code.replace('-', ''), 'g'));
   check('server log never contains the invite code', !leaked);
   check('no page errors', errors.length === 0, errors.slice(0, 3).join(' | '));

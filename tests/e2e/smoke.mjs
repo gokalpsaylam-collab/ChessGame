@@ -158,7 +158,7 @@ try {
   }));
   check('menu profile card shows the chosen photo', /avatar-4\.webp$/.test(await page.locator('.mm-player .pframe img').getAttribute('src')));
   check('main menu: PLAY, PROFILE, SETTINGS; modes Tutorial, Single, VS, Position', JSON.stringify(menu.nav) === '["Play","Profile","Settings"]' && menu.modes.join() === 'lesson,local,vs,training', JSON.stringify(menu));
-  check('profile card shows name, level and title', /Commander Ada/.test(menu.card) && /Level 1/.test(menu.card) && /Recruit/.test(menu.card), menu.card);
+  check('top bar shows the player name (no level or MMR on the menu)', /Commander Ada/.test(menu.card) && !/Level|MMR/.test(menu.card), menu.card);
   await page.waitForTimeout(1400);
   await page.screenshot({ path: `${OUT}/01-menu.png` });
 

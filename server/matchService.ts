@@ -63,6 +63,10 @@ export interface Rating {
   mmr: number;
   peak: number;
   games: number;
+  /** Rated results (aborted matches excluded); wins + losses + draws = games. */
+  wins: number;
+  losses: number;
+  draws: number;
 }
 
 /** What a rated match did to both ratings (or that it was aborted before both sides moved). */
@@ -813,9 +817,19 @@ export class MatchService {
 
   /** A player's current rating. */
   async ratingOf(playerId: string, q: Db | Tx = this.db): Promise<Rating> {
-    const r = await q.query<{ mmr: number; peak_mmr: number; rated_games: number }>('SELECT mmr, peak_mmr, rated_games FROM players WHERE id = $1', [playerId]);
+    const r = await q.query<{ mmr: number; peak_mmr: number; rated_games: number; wins: number; losses: number; draws: number }>(
+      `SELECT p.mmr, p.peak_mmr, p.rated_games, s.wins, s.losses, s.draws FROM players p,
+         (SELECT count(*) FILTER (WHERE (white_id = $1 AND result = '1-0') OR (black_id = $1 AND result = '0-1'))::int AS wins,
+                 count(*) FILTER (WHERE (white_id = $1 AND result = '0-1') OR (black_id = $1 AND result = '1-0'))::int AS losses,
+                 count(*) FILTER (WHERE result = '1/2-1/2')::int AS draws
+            FROM matches WHERE rated AND status = 'finished' AND rating ? 'w' AND (white_id = $1 OR black_id = $1)) s
+       WHERE p.id = $1`,
+      [playerId],
+    );
     const x = r.rows[0];
-    return x ? { mmr: x.mmr, peak: x.peak_mmr, games: x.rated_games } : { mmr: RATING.start, peak: RATING.start, games: 0 };
+    return x
+      ? { mmr: x.mmr, peak: x.peak_mmr, games: x.rated_games, wins: x.wins, losses: x.losses, draws: x.draws }
+      : { mmr: RATING.start, peak: RATING.start, games: 0, wins: 0, losses: 0, draws: 0 };
   }
 
   private async load(q: Db | Tx, id: string, forUpdate = false): Promise<MatchRow> {

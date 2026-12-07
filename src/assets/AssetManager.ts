@@ -60,8 +60,8 @@ export class AssetManager {
   async preloadCivArt(): Promise<void> {
     const jobs: Promise<void>[] = [];
     for (const civ of civilizations.all()) {
-      for (const kind of ['banner', 'scene', 'cloth', 'emblem'] as const) {
-        const file = kind === 'cloth' ? 'banner-cloth' : kind;
+      for (const kind of ['banner', 'scene', 'cloth', 'emblem', 'menu', 'symbol'] as const) {
+        const file = kind === 'cloth' ? 'banner-cloth' : kind === 'menu' ? 'menu-scene' : kind;
         jobs.push(
           firstExisting(`${BASE}civilizations/${civ.id}/${file}`, IMAGE_EXTS, probeImage).then((url) => {
             this.civArt.set(`${civ.id}/${kind}`, url);
@@ -73,7 +73,7 @@ export class AssetManager {
   }
 
   /** Banner (flag) or scene image URL for a civilization, or null. */
-  civImage(civId: CivilizationId, kind: 'banner' | 'scene' | 'cloth' | 'emblem'): string | null {
+  civImage(civId: CivilizationId, kind: 'banner' | 'scene' | 'cloth' | 'emblem' | 'menu' | 'symbol'): string | null {
     return this.civArt.get(`${civId}/${kind}`) ?? null;
   }
 

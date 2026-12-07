@@ -22,6 +22,8 @@ export interface LobbyDeps {
   civ: string;
   /** A code from a share link (#join=CODE) to join right away. */
   joinCode?: string;
+  /** Queue only: start searching (default time control) as soon as the server answers – "Find Match". */
+  autoSearch?: boolean;
   /** The match is active (or already finished): open the match screen. */
   play(view: MatchView): void;
   menu(): void;
@@ -96,6 +98,10 @@ export class LobbyView {
         this.deps.joinCode = undefined;
         void this.join();
       }
+      if (this.deps.autoSearch && this.deps.kind === 'queue' && this.phase.at === 'choose') {
+        this.deps.autoSearch = false;
+        void this.search();
+      }
       return this.paint();
     }
     if (e.type === 'state') this.onView(e.match);
@@ -157,6 +163,12 @@ export class LobbyView {
     this.deps.toast(t(known.includes(err) ? `lobby.err.${err}` : 'lobby.err.internal'));
   }
 
+  private async search(): Promise<void> {
+    const ack = await this.run({ type: 'queue.join', tc: this.tc });
+    if (ack?.ok) this.phase = { at: 'searching', tc: this.tc, since: Date.now() };
+    this.paint();
+  }
+
   private async join(): Promise<void> {
     const code = this.code.trim();
     if (!code) return;
@@ -190,11 +202,8 @@ export class LobbyView {
       case 'join':
         return this.join();
       case 'search':
-      case 'again': {
-        const ack = await this.run({ type: 'queue.join', tc: this.tc });
-        if (ack?.ok) this.phase = { at: 'searching', tc: this.tc, since: Date.now() };
-        return this.paint();
-      }
+      case 'again':
+        return this.search();
       case 'cancel-search':
         await this.run({ type: 'queue.leave' });
         this.phase = { at: 'choose' };

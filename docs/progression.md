@@ -61,6 +61,14 @@ Seviye: L. seviye 25·(L−1)·L toplam oyun puanı ister (50, 150, 300, 500 …
   - **FEN/PGN ile başlatılan konum oyunu:** ödül yok.
 - İstemci ödülü yalnızca sunucunun bitmiş maç görünümünden kurar (`src/progress/matchEvents.ts`). Olay kimliği maç kimliğidir; yenileme, yeniden bağlanma veya tekrar gelen mesaj ödülü ikinci kez vermez.
 
+### Ana menü · Ranked sekmesi
+
+- Sunucu `ratingOf` artık derecenin yanında puanlı karneyi de gönderir: `wins`, `losses`, `draws` (bitmiş, iptal edilmemiş puanlı maçlardan sayılır; toplam = `games`). İstemci bunu `progress.rating.record` olarak saklar.
+- Menüde **Rating** (güncel MMR değeri, "MMR" yazmadan), **Wins / Loses / Win Rate** gösterilir; Level ve MMR etiketi yoktur.
+- Win Rate, profildeki kuralla aynıdır (`winRatio`): galibiyet ÷ tüm oyunlar (beraberlikler paydadadır), tek ondalık.
+- Durumlar ayrıdır: sunucu yanıtı bekleniyor (yükleniyor), sunucuya ulaşılamıyor (kayıt yoksa "ulaşılamıyor" + Yeniden dene; varsa bilinen son kayıt), henüz sıralı maç yok.
+- Find Match sıralı kuyruğu açar ve aramayı varsayılan süreyle (5+3) hemen başlatır; sekmeyi açmak eşleştirme başlatmaz.
+
 ## MMR ile açılan kozmetikler (`COSMETIC_TIERS`)
 
 | Kademe | Kategori | En yüksek MMR | Öğeler |

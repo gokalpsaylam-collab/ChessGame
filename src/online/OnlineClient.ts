@@ -56,6 +56,10 @@ export interface Rating {
   mmr: number;
   peak: number;
   games: number;
+  /** Rated record (aborted games excluded); older servers may not send it. */
+  wins?: number;
+  losses?: number;
+  draws?: number;
 }
 
 export interface Ack {
