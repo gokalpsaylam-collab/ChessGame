@@ -40,6 +40,9 @@ import { moveStats, nextUnlock, recordOf, type Report, type ResultEvent } from '
 import { rankedEvent } from '../progress/matchEvents';
 import { GAME_POINTS, STARTER_SET_LEVELS, tierFor as tierMmr, type CosmeticCategory } from '../core/balance';
 
+/** The approved game icon (public/assets/brand/piyon.png, sized by scripts/build-brand-icons.py). */
+const BRAND_MARK = `${import.meta.env?.BASE_URL ?? './'}assets/brand/piyon-168.png`;
+
 type ScreenId = 'menu' | 'setup' | 'game' | 'settings' | 'profile' | 'onboarding' | 'lobby';
 /**
  * The ways to play: Tutorial (lessons), Single (against the computer), VS (same device, ranked
@@ -642,7 +645,7 @@ export class UIManager {
       </div>
       <button class="mm-motion" data-act="toggle-motion" hidden></button>
       <header class="mm-top">
-        <h1 class="mm-logo w-brand" lang="en">${icon('crown')}<span>Chess Civilizations</span></h1>
+        <h1 class="mm-logo w-brand" lang="en"><img class="mm-logo-mark" src="${BRAND_MARK}" width="56" height="56" alt="" draggable="false"><span>Chess Civilizations</span></h1>
         <div class="mm-tabs" role="tablist" aria-label="${esc(t('menu.title'))}">
           ${(['play', 'ranked'] as const)
             .map((id) => `<button class="mm-tab" role="tab" id="mm-tab-${id}" data-tab="${id}" aria-controls="mm-panel" aria-selected="${this.menuTab === id}" tabindex="${this.menuTab === id ? 0 : -1}">${esc(t(`menu.tab.${id}`))}</button>`)
