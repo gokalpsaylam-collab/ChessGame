@@ -163,20 +163,24 @@ try {
     await openMenu(page);
     await tab(page, 'ranked');
     const before = await state(page);
-    // one palette with the profile: the same page colour and display / serif faces; Play is the gilded foreground button, the selector is set into the scene
-    const look = await page.evaluate(() => {
-      const cs = (sel) => getComputedStyle(document.querySelector(sel));
-      const main = cs('.mm-main'), sub = cs('.mm-settings'), civ = cs('.mm-civsel'), title = cs('.mm-panel-title'), desc = cs('.mm-mode-text small, .mm-rk-rating span');
-      return { bg: getComputedStyle(document.querySelector('.screen-menu')).backgroundColor, title: title.fontFamily, desc: desc.fontFamily, descStyle: desc.fontStyle, mainBg: main.backgroundImage, mainColor: main.color, subShadow: sub.boxShadow, subTransform: sub.textTransform, civShadow: civ.boxShadow, civBlur: civ.backdropFilter || civ.webkitBackdropFilter };
-    });
-    const lum = (rgb) => { const [r, g, b] = rgb.match(/\d+/g).map(Number); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
-    check('Play / Find Match is the gilded foreground button (gold gradient, dark text); Profile / Settings are set in (inset, not uppercase)', /linear-gradient/.test(look.mainBg) && /246, 220, 156/.test(look.mainBg) && lum(look.mainColor) < 60 && /inset/.test(look.subShadow) && look.subTransform === 'none', JSON.stringify(look));
-    check('civilization selector is set into the scene (inset shadow, blurred backdrop)', /inset/.test(look.civShadow) && /blur/.test(look.civBlur), JSON.stringify(look));
-    check('descriptions are italic serif; the title uses the display face', look.descStyle === 'italic' && /Cinzel/.test(look.title) && !/Cinzel/.test(look.desc), JSON.stringify(look));
+    // the menu is built from the settings window: same window, head, plates, well and foot bar
+    const look = (pairs) => page.evaluate((pairs) => pairs.map(([k, sel]) => { const e = document.querySelector(sel); if (!e) return [k, null]; const c = getComputedStyle(e); return [k, [c.fontFamily, c.fontWeight, (parseFloat(c.letterSpacing) / parseFloat(c.fontSize) || 0).toFixed(2), c.textTransform, c.color, c.borderImageSource, c.backgroundImage.replace(/url\([^)]*\/([^/)]+)\)/g, '$1')].join(' | ')]; }), pairs);
+    const menuPairs = [['window', '.mm-panel.w-window'], ['kicker', '.mm-panel .w-kicker'], ['title', '.mm-panel .w-title'], ['gold', '.mm-main'], ['stone', '.mm-settings'], ['foot', '.mm-band.w-foot']];
+    const menuLook = await look(menuPairs);
+    const civsel = await page.evaluate(() => { const c = getComputedStyle(document.querySelector('.mm-civsel')); return { shadow: c.boxShadow, blur: c.backdropFilter || c.webkitBackdropFilter }; });
+    check('civilization selector is set into the scene (inset shadow, blurred backdrop)', /inset/.test(civsel.shadow) && /blur/.test(civsel.blur), JSON.stringify(civsel));
+    await page.click('.mm-settings');
+    await page.waitForSelector('.st-window');
+    const setLook = await look([['window', '.st-window'], ['kicker', '.st-window .w-head .w-kicker'], ['title', '.st-window .w-head .w-title'], ['gold', '.w-foot .plate.gold'], ['stone', '.pack-opt.plate:not(.gold)'], ['foot', '.st-window .w-foot']]);
+    const diff = menuLook.filter(([k, v], i) => (k === 'stone' ? v?.split(' | ').slice(5).join() !== setLook[i][1]?.split(' | ').slice(5).join() : v !== setLook[i][1])).map(([k, v], i) => `${k}: ${v} ≠ ${setLook[i][1]}`);
+    check('menu and settings: same window, kicker, title, gold + stone plates and foot bar', !diff.length, diff.join(' ; '));
+    const setBg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+    await page.click('[data-act="back"]');
+    await page.waitForSelector('.screen-menu .mm-panel');
     await page.click('.mm-civsel');
     await page.waitForSelector('.screen-profile .pf-civ[data-civ-pick]');
     const profBg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
-    check('menu and profile: same page colour', look.bg === profBg, `${look.bg} / ${profBg}`);
+    check('profile and settings: same page colour', setBg === profBg, `${setBg} / ${profBg}`);
     check('the selector opens the civilization choice', (await page.locator('.pf-civ[data-civ-pick]').count()) === 4);
     await page.click('.pf-civ[data-civ-pick="egyptian"]');
     await page.click('[data-act="save"]');

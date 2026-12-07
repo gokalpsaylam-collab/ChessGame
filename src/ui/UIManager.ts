@@ -642,8 +642,7 @@ export class UIManager {
         <div class="mm-shade"></div>
       </div>
       <header class="mm-top">
-        <h1 class="mm-logo" lang="en"><img src="${base}assets/ui/menu/crown.webp" alt="" draggable="false"><span><span>Chess</span><span>Civilizations</span></span></h1>
-        <span class="mm-rule mm-top-rule" aria-hidden="true"></span>
+        <h1 class="mm-logo w-brand" lang="en">${icon('crown')}<span>Chess Civilizations</span></h1>
         <div class="mm-tabs" role="tablist" aria-label="${esc(t('menu.title'))}">
           ${(['play', 'ranked'] as const)
             .map((id) => `<button class="mm-tab" role="tab" id="mm-tab-${id}" data-tab="${id}" aria-controls="mm-panel" aria-selected="${this.menuTab === id}" tabindex="${this.menuTab === id ? 0 : -1}">${esc(t(`menu.tab.${id}`))}</button>`)
@@ -654,14 +653,15 @@ export class UIManager {
         </button>
         ${isDesktopShell() ? `<button class="mm-exit" data-act="exit" aria-label="${esc(t('menu.exitGame'))}" title="${esc(t('menu.exitGame'))}">${icon('exit')}</button>` : ''}
       </header>
-      <aside class="mm-panel" id="mm-panel" role="tabpanel" aria-labelledby="mm-tab-${this.menuTab}">
-        <header class="mm-panel-head"><h2 class="mm-panel-title"></h2></header>
-        <div class="mm-panel-body"></div>
-        <nav class="mm-band" aria-label="${esc(t('menu.title'))}">
-          <button class="mm-btn mm-main" data-act="play"></button>
+      <aside class="mm-panel w-window" id="mm-panel" role="tabpanel" aria-labelledby="mm-tab-${this.menuTab}">
+        <header class="w-head mm-panel-head"><div class="w-head-text"><span class="w-kicker mm-kicker"></span><h2 class="w-title mm-panel-title"></h2></div></header>
+        <div class="w-body mm-panel-body"></div>
+        <nav class="w-foot mm-band" aria-label="${esc(t('menu.title'))}">
+          <i class="w-gem" aria-hidden="true"></i>
+          <button class="plate gold mm-btn mm-main" data-act="play"></button>
           <div class="mm-sub">
-            <button class="mm-btn mm-profile" data-act="profile">${icon('user')}<span>${esc(t('menu.profile'))}</span></button>
-            <button class="mm-btn mm-settings" data-act="settings">${icon('settings')}<span>${esc(t('menu.settings'))}</span></button>
+            <button class="plate mm-btn mm-profile" data-act="profile">${icon('user')}<span>${esc(t('menu.profile'))}</span></button>
+            <button class="plate mm-btn mm-settings" data-act="settings">${icon('settings')}<span>${esc(t('menu.settings'))}</span></button>
           </div>
         </nav>
       </aside>
@@ -740,15 +740,16 @@ export class UIManager {
     });
     el.querySelector('.mm-panel')!.setAttribute('aria-labelledby', `mm-tab-${tab}`);
     el.querySelector('.mm-panel-title')!.textContent = t(`menu.tab.${tab}`);
+    el.querySelector('.mm-kicker')!.textContent = t(`menu.kicker.${tab}`);
     const main = el.querySelector<HTMLElement>('.mm-main')!;
     const body = el.querySelector<HTMLElement>('.mm-panel-body')!;
     if (tab === 'play') {
       main.dataset.act = 'play';
       main.innerHTML = `${icon('play')}<span>${esc(t('menu.play'))}</span><span class="sr-only" id="mm-play-mode">${esc(t(`mode.${this.playMode}`))}</span>`;
       main.setAttribute('aria-describedby', 'mm-play-mode');
-      body.innerHTML = `<div class="mm-modes" role="radiogroup" aria-label="${esc(t('mode.label'))}">${PLAY_MODES.map(
-        (m) => `<button class="mm-mode ${this.playMode === m.id ? 'selected' : ''}" role="radio" aria-checked="${this.playMode === m.id}" tabindex="${this.playMode === m.id ? 0 : -1}" data-mode="${m.id}">
-            <span class="mm-mode-icon">${icon(m.icon)}</span><span class="mm-mode-text"><b>${esc(t(`mode.${m.id}`))}</b><small>${esc(t(`mode.${m.id}.desc`))}</small></span></button>`,
+      body.innerHTML = `${sectionHead('', t('mode.label'), t('menu.modesNote'))}<div class="mm-modes pack-options w-well" role="radiogroup" aria-label="${esc(t('mode.label'))}">${PLAY_MODES.map(
+        (m) => `<button class="plate pack-opt mm-mode ${this.playMode === m.id ? 'selected gold' : ''}" role="radio" aria-checked="${this.playMode === m.id}" tabindex="${this.playMode === m.id ? 0 : -1}" data-mode="${m.id}">
+            <span class="mm-mode-icon">${icon(m.icon)}</span><span class="mm-mode-text"><b class="pack-name">${esc(t(`mode.${m.id}`))}</b><small class="pack-desc">${esc(t(`mode.${m.id}.desc`))}</small></span></button>`,
       ).join('')}</div>`;
       this.rankedOff?.();
       this.rankedOff = null;
@@ -765,6 +766,7 @@ export class UIManager {
     this.setPlayMode(b.dataset.mode as PlayMode);
     b.parentElement!.querySelectorAll<HTMLElement>('.mm-mode').forEach((o) => {
       o.classList.toggle('selected', o === b);
+      o.classList.toggle('gold', o === b);
       o.setAttribute('aria-checked', String(o === b));
       o.tabIndex = o === b ? 0 : -1;
     });
@@ -839,14 +841,14 @@ export class UIManager {
       <div class="mm-rk-card">
         <div class="mm-rk-crest">${symbol ? `<img src="${symbol}" alt="" draggable="false">` : ''}</div>
         <p class="mm-rk-name">${esc(cleanUsername(p.username))}</p>
-        <div class="mm-rk-rating"><span>${esc(t('menu.rating'))}</span><b>${loading ? '<i class="mm-rk-wait"></i>' : esc(sum ? num(sum.rating) : dash)}</b></div>
+        <div class="mm-rk-rating"><span class="w-label">${esc(t('menu.rating'))}</span><b>${loading ? '<i class="mm-rk-wait"></i>' : esc(sum ? num(sum.rating) : dash)}</b></div>
       </div>
-      <dl class="mm-rk-stats">
+      <dl class="mm-rk-stats w-well">
         <div><dt>${esc(t('menu.wins'))}</dt><dd>${esc(has ? num(sum!.wins) : loading || !sum ? dash : '0')}</dd></div>
         <div><dt>${esc(t('menu.loses'))}</dt><dd>${esc(has ? num(sum!.losses) : loading || !sum ? dash : '0')}</dd></div>
         <div><dt>${esc(t('menu.winRate'))}</dt><dd>${esc(has ? `${sum!.winRate.toLocaleString(getLanguage())}%` : dash)}</dd></div>
       </dl>
-      <p class="mm-rk-note" role="status">${esc(note)}${state === 'offline' ? ` <button class="mm-link" data-act="ranked-retry">${esc(t('menu.retry'))}</button>` : ''}</p>`;
+      <p class="mm-rk-note w-note" role="status">${esc(note)}${state === 'offline' ? ` <button class="mm-link" data-act="ranked-retry">${esc(t('menu.retry'))}</button>` : ''}</p>`;
   }
 
   /** Re-renders the setup screen and puts keyboard focus back on the chosen control. */
@@ -1078,6 +1080,7 @@ export class UIManager {
       settings.update({ soundPack: pack });
       el.querySelectorAll<HTMLElement>('.pack-opt').forEach((o) => {
         o.classList.toggle('selected', o === b);
+      o.classList.toggle('gold', o === b);
         o.classList.toggle('gold', o === b);
         o.setAttribute('aria-checked', String(o === b));
       });
