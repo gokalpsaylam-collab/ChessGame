@@ -13,11 +13,12 @@ Bu belge oyunun ilerleme sistemini anlatır. Tüm sayılar tek yerde, `src/core/
   - Seçici, hazır ekranında profil kartının altındadır (radyo grubu, ok tuşlarıyla gezilir). Dokunulan set hemen profile kaydedilir; sonra Görünümü Özelleştir → "Başlangıç taş setleri" grubundan değiştirilebilir. Taş değişimi tahta ve salona dokunmaz.
   - Görseller `art/starter-sets/*.webp` referans panolarından `scripts/build-starter-pieces.py` ile kesilir: 6 rol × 2 renk × 3 set = 36 saydam görsel (384 px tuval, ortak taban çizgisi 355 px, rol başına sabit yükseklik), ayrıca 96 px mini ve 256 px büst sürümleri.
   - Eski profillerde geçerli bir set korunur; seti olmayan (veya eski "classic") profiller Fildişi ve Abanoz alır. Çevrimiçi VS'de her oyuncu kendi setini görür.
-- **Koleksiyon** sekmesinde üç bağımsız seçim vardır: tahta, salon, taşlar (`src/profile/looks.ts`).
+- **Koleksiyon** sekmesinde üç bağımsız seçim vardır: tahta, salon, taşlar (`src/profile/looks.ts`). Ekran bir kerede tek kategori gösterir (Board / Hall / Pieces sekmeleri); açık bir karta tek tıklama onu seçer, kilitli karta tıklama yalnızca önizler.
+  - **Medeniyet öğeleri medeniyetine aittir:** oyuncu ücretsiz öğeleri ve yalnızca oynadığı medeniyetin tahta/salon/taş setini görür (`visibleChoices`). Rome oynayan biri Egypt'in salonlarını veya tahtasını göremez ve kaydedemez; Egypt'i seçince Egypt koleksiyonu görünür. Medeniyet değişince önceki medeniyetin seçili öğeleri klasiğe (taşlarda başlangıç setine) döner, ücretsiz seçimler korunur.
   - Klasik tahta/salon ve üç başlangıç taş seti her zaman açıktır. Paylaşılan "Stone & Walnut" tahtası da ücretsizdir.
   - Kilitli öğe önizlenebilir; kart koşulu (gereken en yüksek MMR), oyuncunun değerini ve ilerleme çubuğunu gösterir. Önizleme seçimi veya sonraki maçı değiştirmez ("Back to my selection" ile çıkılır).
   - Seçilen taş seti iki tarafa da giydirilir; beyaz ve siyah görseller ayrıdır, altı taş türü küçük ekranda da ayırt edilir (390 px testi).
-  - Görünüm kuralları asla değiştirmez. Saklanan görünüm her yüklemede doğrulanır: kilitli veya bilinmeyen öğe klasiğe (taşlarda Fildişi ve Abanoz'a) döner.
+  - Görünüm kuralları asla değiştirmez. Saklanan görünüm her yüklemede doğrulanır: kilitli, bilinmeyen veya başka medeniyete ait öğe klasiğe (taşlarda Fildişi ve Abanoz'a) döner.
 - Medeniyet plakası artık yalnızca kimliği (sancak, avatar, savaş narası) değiştirir; tahta/salon/taşa dokunmaz.
 
 ## Üç puan türü
@@ -64,7 +65,7 @@ Seviye: L. seviye 25·(L−1)·L toplam oyun puanı ister (50, 150, 300, 500 …
 
 | Kademe | Kategori | En yüksek MMR | Öğeler |
 | --- | --- | --- | --- |
-| 1 | Tahtalar | 1060 | 4 medeniyet tahtası |
+| 1 | Tahtalar | 1060 | 4 medeniyet tahtası (oyuncu kendi medeniyetininkini görür) |
 | 2 | Salonlar | 1120 | 8 medeniyet salonu (medeniyet başına 2) |
 | 3 | Taş setleri | 1200 | 4 medeniyet seti |
 

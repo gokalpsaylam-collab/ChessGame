@@ -190,7 +190,7 @@ python3 -I scripts/extract-civ-assets.py
 
 - Daha yüksek çözünürlüklü özgün görseller eklenirse aynı adlarla `.png` veya `.webp` olarak bu klasörlere koymak yeterlidir; **kod değişikliği gerekmez** (`.png` önceliklidir). Bir dosya eksikse portre için medeniyet paletiyle çizilmiş yer tutucu, bayrak için renk bloğu kullanılır.
 - Kullanım yerleri: ana menüde dört eşit bayrak sütunu ve şah madalyonları; hazırlık kartlarında bayrak, sahne ve şah portresi; oyunda isim plakalarında bayrak ve sahne, tahtada portre madalyonlar.
-- Medeniyet adları referanstaki gibidir: **Türks, Japan, Egypt, Rome**.
+- Medeniyet adları referanstaki gibidir: **Turkish, Japan, Egypt, Rome**.
 
 ### Diğer isteğe bağlı dosyalar
 
@@ -242,7 +242,7 @@ public/assets/
 - **Rütbe nişanları** (`src/ui/ranks.ts`): her unvanın kendine özgü SVG nişanı vardır: biçim (yuvarlak, kalkan, altıgen, yıldız), metal (demir, bronz, gümüş, titanyum, altın), satranç amblemi (piyon → taç), rütbe noktaları ve üst rütbelerde defne.
 - **Kozmetik katalog** (`src/profile/catalog.ts`): avatarlar (medeniyet başına 3), taş setleri, tahtalar, arka planlar, profil çerçeveleri ve unvanlar tek yerde tanımlıdır. Çerçeve ve unvanlar seviyeyle açılır. Yeni bir öğe eklemek için bir kayıt (ve görseli/CSS sınıfı) eklemek yeterlidir.
 - **Medeniyet renkleri** (arayüz vurguları):
-  - Türks: koyu kırmızı ve beyaz.
+  - Turkish: koyu kırmızı ve beyaz.
   - Japan: fildişi, kırmızı ve lacivert.
   - Egypt: petrol mavisi ve altın.
   - Rome: mat siyah, metalik gri ve gümüş.
@@ -251,7 +251,7 @@ public/assets/
 ### Bekleyen görseller
 
 - **Avatarlar:** dört medeniyetin 4'er profil fotoğrafı eklendi (toplam 16):
-  - Türks: Master Bowyer, Rider of the Steppe, Keeper of the Yurt, Elder of the Clan.
+  - Turkish: Master Bowyer, Rider of the Steppe, Keeper of the Yurt, Elder of the Clan.
   - Japan: The Elder Lord, Harbor Merchant, Master Calligrapher, Woodblock Printer.
   - Egypt: Temple Healer, Master Builder, Royal Scribe, Daughter of the Nile.
   - Rome: Harbor Magistrate, Architect of the Forum, Mosaic Artisan, Aqueduct Engineer.

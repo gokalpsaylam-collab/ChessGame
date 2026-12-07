@@ -3,7 +3,7 @@
  * civilization, and only that: no taunts or extra words. Against the computer both sides
  * call it (the opponent's army when it checks the player).
  *
- *   Türks → Turkish "Şah!"        Japan → Japanese "王手！" (Ōte!)
+ *   Turkish → Turkish "Şah!"        Japan → Japanese "王手！" (Ōte!)
  *   Rome  → Italian "Scacco!"     Egypt → Arabic "كش ملك!" (Kish malik!)
  *   (no living voice speaks Latin, and Latin has no word for check: Rome uses Italian)
  *

@@ -20,7 +20,7 @@ export interface AvatarDef {
 
 const AVATAR_CIVS: CivilizationId[] = ['turkish', 'japanese', 'egyptian', 'roman'];
 const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI'];
-const CIV_LABEL: Record<CivilizationId, string> = { turkish: 'Türks', japanese: 'Japan', egyptian: 'Egypt', roman: 'Rome' };
+const CIV_LABEL: Record<CivilizationId, string> = { turkish: 'Turkish', japanese: 'Japan', egyptian: 'Egypt', roman: 'Rome' };
 
 /**
  * Avatar names per civilization; the list length is the number of avatars.

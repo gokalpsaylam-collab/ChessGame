@@ -142,8 +142,9 @@ export function normalize(p: Profile): Profile {
     out.progress.points.single = Math.floor(legacyXp / 2);
     out.progress.processed = ['legacy-xp'];
   }
-  // Looks: anything unknown or not (yet) open falls back to classic. Old saves start classic.
-  out.look = validLook(p.look, out.progress);
+  // Looks: anything unknown, not (yet) open, or belonging to another civilization falls back to
+  // classic (pieces: Ivory & Ebony). Old saves start classic.
+  out.look = validLook(p.look, out.progress, out.civ);
   const points = totalPoints(out.progress);
   // Per-civilization title/frame choices.
   const hadRanks = !!p.ranks && typeof p.ranks === 'object';

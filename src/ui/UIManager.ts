@@ -314,6 +314,8 @@ export class UIManager {
 
   private profileView: ProfileView | null = null;
   private profileTab: ProfileTab = 'profile';
+  /** Collection tab to open on (the category an unlock notice announced). */
+  private profileColCat: CosmeticCategory | undefined;
 
   /** Profile cosmetics → the next match (civilization) and the board material. */
   private applyProfile(): void {
@@ -326,8 +328,9 @@ export class UIManager {
     preloadPieceSets([pieceStyle(p.look)]);
   }
 
-  private openProfile(tab: ProfileTab = 'profile'): void {
+  private openProfile(tab: ProfileTab = 'profile', colCat?: CosmeticCategory): void {
     this.profileTab = tab;
+    this.profileColCat = colCat;
     this.show('profile');
   }
 
@@ -541,7 +544,7 @@ export class UIManager {
         const act = (e.target as HTMLElement).closest<HTMLElement>('[data-act]')?.dataset.act;
         if (!act) return;
         this.closeModal();
-        if (act === 'collection') this.openProfile('appearance');
+        if (act === 'collection') this.openProfile('appearance', open[0]);
       });
       this.openModal(content, () => this.closeModal());
     };
@@ -615,6 +618,7 @@ export class UIManager {
         play: () => this.startMode('local'),
       },
       this.profileTab,
+      this.profileColCat,
     );
     this.profileView = view;
     return view.render();

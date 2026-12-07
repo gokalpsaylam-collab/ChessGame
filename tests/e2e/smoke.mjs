@@ -180,35 +180,47 @@ try {
   await mode('army');
   const show1 = await page.evaluate(() => ({ board: document.querySelectorAll('.pf-main .board').length, slots: document.querySelectorAll('.ss-slot').length }));
   check('"Your army" shows the set on a shelf (no board)', show1.board === 0 && show1.slots === 6, JSON.stringify(show1));
-  // Collection: three independent selections; locked items preview without changing the selection
+  // Collection: one category at a time (Board / Hall / Pieces tabs); free items plus the player's
+  // civilization's own; other civilizations' items are not shown; locked items preview only
   await mode('appearance');
-  const col = await page.evaluate(() => {
-    const items = (cat) => [...document.querySelectorAll(`.col-item[data-cat="${cat}"]`)].map((e) => `${e.dataset.choice}${e.classList.contains('selected') ? '*' : ''}${e.classList.contains('locked') ? '!' : ''}`);
-    return { board: items('board'), hall: items('hall'), pieces: items('pieces'), cond: document.querySelector('.col-item.locked[data-cat="pieces"]')?.textContent.replace(/\s+/g, ' ').trim() };
-  });
-  check('collection: board and hall start on Classic, pieces on the chosen starter set (all three open); civilization items are locked', col.board[0] === 'classic*' && col.hall[0] === 'classic*' && col.pieces.slice(0, 3).join() === `ivory-ebony,${SET}*,cut-stone` && col.board.filter((x) => x.endsWith('!')).length === 4 && col.hall.filter((x) => x.endsWith('!')).length === 8 && col.pieces.filter((x) => x.endsWith('!')).length === 4 && col.board.includes('marble-walnut'), JSON.stringify(col));
-  check('a locked item names its condition and the player\'s progress', /1200 MMR/.test(col.cond) && /yours: —/.test(col.cond), col.cond);
-  check('locked items cannot be selected', (await page.locator('.col-item.locked [data-act="select"]').count()) === 0);
-  await page.click('.col-card[data-cat="pieces"][data-choice="japanese"]');
+  const colTab = async (cat) => { await page.click(`.col-tab[data-col-cat="${cat}"]`); await page.waitForSelector(`.col-area[data-area="${cat}"]`); };
+  const colItems = (cat) => page.evaluate((cat) => [...document.querySelectorAll(`.col-item[data-cat="${cat}"]`)].map((e) => `${e.dataset.choice}${e.classList.contains('selected') ? '*' : ''}${e.classList.contains('locked') ? '!' : ''}`), cat);
+  const tabs = await page.evaluate(() => [...document.querySelectorAll('.col-tabs [role="tab"]')].map((b) => `${b.dataset.colCat}:${b.getAttribute('aria-selected')}`));
+  check('collection: three category tabs (Board selected first), one panel at a time', tabs.join() === 'board:true,hall:false,pieces:false' && (await page.locator('.col-area').count()) === 1, JSON.stringify(tabs));
+  const col = { board: await colItems('board') };
+  await colTab('hall');
+  col.hall = await colItems('hall');
+  await colTab('pieces');
+  col.pieces = await colItems('pieces');
+  col.cond = await page.evaluate(() => document.querySelector('.col-cond')?.textContent.trim());
+  col.groups = await page.evaluate(() => [...document.querySelectorAll('.col-group-title')].map((h) => h.firstChild.textContent.trim()));
+  check('a Turkish player sees the free items and only the Turkish collection (locked below the MMR tier)', col.board.join() === 'classic*,marble-walnut,turkish-velvet!' && col.hall.join() === 'classic*,steppe-dawn!,khagan-court!' && col.pieces.join() === `ivory-ebony,${SET}*,cut-stone,turkish!`, JSON.stringify(col));
+  check('pieces are grouped as "Starter piece sets" and "Turkish collection"', col.groups.join('|') === 'Starter piece sets|Turkish collection', JSON.stringify(col.groups));
+  check('the civilization group names its condition and the player\'s progress once', /1200/.test(col.cond) && /yours: —/.test(col.cond), col.cond);
+  check('locked cards preview instead of selecting', (await page.locator('.col-item.locked[data-act="select"]').count()) === 0);
+  await page.click('.col-card[data-cat="pieces"][data-choice="turkish"]');
   await page.waitForTimeout(250);
-  const prev = await page.evaluate(() => ({ note: !!document.querySelector('.col-preview-note'), stage: document.querySelector('.pf-stage')?.classList.contains('is-preview'), imgs: [...document.querySelectorAll('.pf-stage img')].filter((i) => /pieces\/japanese\//.test(i.getAttribute('src'))).length, dirty: document.querySelector('[data-role="dirty"]')?.textContent }));
+  const prev = await page.evaluate(() => ({ note: !!document.querySelector('.col-preview-note'), stage: document.querySelector('.pf-stage')?.classList.contains('is-preview'), imgs: [...document.querySelectorAll('.pf-stage img')].filter((i) => /pieces\/turkish\//.test(i.getAttribute('src'))).length, dirty: document.querySelector('[data-role="dirty"]')?.textContent }));
   check('previewing a locked piece set shows it on the stage, not as a change', prev.note && prev.stage && prev.imgs >= 20 && !/Unsaved/i.test(prev.dirty) && (await page.locator('[data-role="save"]').isDisabled()), JSON.stringify(prev));
   await page.waitForTimeout(300);
   await page.screenshot({ path: `${OUT}/08h-collection-preview.png` });
   await page.click('[data-act="end-preview"]');
   check('the stored look stays unchanged after previewing', JSON.stringify((await prof()).look) === `{"board":"classic","hall":"classic","pieces":"${SET}"}`);
-  const groups = await page.evaluate(() => [...document.querySelectorAll('.col-area[data-area="pieces"] .pf-pick-title')].map((h) => h.firstChild.textContent.trim() + ':' + h.nextElementSibling.querySelectorAll('.col-item').length));
-  check('Customize: pieces are grouped as "Starter piece sets" (3) and civilization sets (4)', groups.join('|') === 'Starter piece sets:3|Civilization piece sets:4', JSON.stringify(groups));
-  // the free shared board is selectable; Save stores it
-  await page.click('.col-item[data-cat="board"][data-choice="marble-walnut"] [data-act="select"]');
-  check('selecting an open board flags unsaved changes', /Unsaved/i.test(await page.locator('[data-role="dirty"]').textContent()) && !(await page.locator('[data-role="save"]').isDisabled()));
+  // the free shared board is selectable with one click; Save stores it
+  await colTab('board');
+  await page.click('.col-item[data-cat="board"][data-choice="marble-walnut"]');
+  check('one click selects an open board and flags unsaved changes', (await page.locator('.col-item.selected[data-choice="marble-walnut"]').count()) === 1 && /Unsaved/i.test(await page.locator('[data-role="dirty"]').textContent()) && !(await page.locator('[data-role="save"]').isDisabled()));
   await saveNow();
   check('Save stores only the board (hall and pieces unchanged)', JSON.stringify((await prof()).look) === `{"board":"marble-walnut","hall":"classic","pieces":"${SET}"}`, JSON.stringify((await prof()).look));
-  // identity: the civilization plate changes the avatar/banner, not the look
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: `${OUT}/08g-collection.png` });
+  // identity: choosing Japan shows Japan's collection instead of the Turkish one; free items stay
   await page.click('.pf-civ[data-civ-pick="japanese"]');
+  const jp = await colItems('board');
+  check("choosing Japan shows Japan's board, not Turkey's or any other civilization's", jp.join() === 'classic,marble-walnut*,japanese-navy!', JSON.stringify(jp));
   await saveNow();
   const idp = await prof();
-  check('changing the civilization identity does not change board, hall or pieces', idp.civ === 'japanese' && JSON.stringify(idp.look) === `{"board":"marble-walnut","hall":"classic","pieces":"${SET}"}`, JSON.stringify({ civ: idp.civ, look: idp.look }));
+  check('changing the civilization keeps the free board, hall and pieces', idp.civ === 'japanese' && JSON.stringify(idp.look) === `{"board":"marble-walnut","hall":"classic","pieces":"${SET}"}`, JSON.stringify({ civ: idp.civ, look: idp.look }));
   await page.click('[data-act="close"]');
   await page.waitForSelector('.screen-menu');
 
@@ -221,7 +233,7 @@ try {
   check('1059 MMR: no unlock notice', (await page.locator('.unlock-notice').count()) === 0);
   await page.click('[data-act="profile"]');
   await mode('appearance');
-  check('1059 MMR: civilization boards still locked (1 MMR to go)', (await page.locator('.col-item.locked[data-cat="board"]').count()) === 4);
+  check('1059 MMR: the Japanese board still locked (1 MMR to go)', (await page.locator('.col-item.locked[data-cat="board"]').count()) === 1);
   await page.click('[data-act="close"]');
   await page.waitForSelector('.screen-menu');
   await setRating(1060);
@@ -233,8 +245,14 @@ try {
   await page.screenshot({ path: `${OUT}/11-unlock.png` });
   await page.click('.modal [data-act="collection"]');
   await page.waitForSelector('.pf-main[data-mode="appearance"]');
-  check('1060 MMR: the 4 civilization boards are open, halls and pieces still locked', (await page.locator('.col-item.locked[data-cat="board"]').count()) === 0 && (await page.locator('.col-item.locked[data-cat="hall"]').count()) === 8 && (await page.locator('.col-item.locked[data-cat="pieces"]').count()) === 4);
-  await page.click('.col-item[data-cat="board"][data-choice="roman-silver"] [data-act="select"]');
+  const board1060 = await colItems('board');
+  await colTab('hall');
+  const hall1060 = await colItems('hall');
+  await colTab('pieces');
+  const pieces1060 = await colItems('pieces');
+  check('1060 MMR: the Japanese board is open, halls and pieces still locked; no other civilization shown', board1060.join() === 'classic,marble-walnut*,japanese-navy' && hall1060.join() === 'classic*,sakura-garden!,castle-rain!' && pieces1060.filter((x) => x.endsWith('!')).join() === 'japanese!', JSON.stringify({ board1060, hall1060, pieces1060 }));
+  await colTab('board');
+  await page.click('.col-item[data-cat="board"][data-choice="japanese-navy"]');
   await saveNow();
   await page.click('[data-act="close"]');
   await page.waitForSelector('.screen-menu');
@@ -246,7 +264,7 @@ try {
   await page.evaluate(() => { const p = JSON.parse(localStorage.getItem('chess-civilizations.profile.v1')); p.progress.rating = { mmr: 1030, peak: 1060, games: 5 }; localStorage.setItem('chess-civilizations.profile.v1', JSON.stringify(p)); });
   await page.reload();
   await page.waitForSelector('.screen-menu');
-  check('selection persists after reload and stays open after the MMR falls below the tier', (await prof()).look.board === 'roman-silver');
+  check('selection persists after reload and stays open after the MMR falls below the tier', (await prof()).look.board === 'japanese-navy');
 
   // ── Single: a real win gives game points (by difficulty) and achievement points, once ──
   const W = ['a2a3', 'b2b3', 'h2h3', 'b1c3', 'a1b1', 'e2e4', 'f1c4', 'd1h5', 'b1a1'];
@@ -265,7 +283,7 @@ try {
   await page.click('[data-act="start"]');
   await page.waitForSelector('.screen-game .piece');
   const matchLook = await page.evaluate(() => { const s = document.querySelector('.screen-game'); return { board: s.dataset.board, hall: s.dataset.hall, pieces: s.dataset.pieces, frame: getComputedStyle(document.querySelector('.board-frame')).borderImageSource + getComputedStyle(document.querySelector('.board-frame'), '::before').borderImageSource }; });
-  check('the next match uses the saved board (Marble & Silver) with the classic hall and the chosen pieces', matchLook.board === 'roman-silver' && matchLook.hall === 'classic' && matchLook.pieces === SET && /roman-silver/.test(matchLook.frame), JSON.stringify(matchLook));
+  check('the next match uses the saved board (Navy & Ivory) with the classic hall and the chosen pieces', matchLook.board === 'japanese-navy' && matchLook.hall === 'classic' && matchLook.pieces === SET && /japanese-navy/.test(matchLook.frame), JSON.stringify(matchLook));
   const before = (await prof()).progress;
   await scripted();
   await page.click('.square[data-square="h5"]');

@@ -15,12 +15,15 @@ export async function onboard(page, name) {
  * `look` (board/hall/pieces ids), then reloads. Same as a player who reached that MMR online.
  */
 export async function unlockLook(page, look, url) {
-  await page.evaluate(({ key, look }) => {
+  // civilization items belong to their civilization: the player plays that civilization
+  const civ = civOfLook(look);
+  await page.evaluate(({ key, look, civ }) => {
     const p = JSON.parse(localStorage.getItem(key));
     p.progress.rating = { mmr: 1200, peak: 1200, games: 12 };
     p.look = { ...p.look, ...look };
+    if (civ) p.civ = civ;
     localStorage.setItem(key, JSON.stringify(p));
-  }, { key: PROFILE_KEY, look });
+  }, { key: PROFILE_KEY, look, civ });
   await page.goto(url);
   await page.waitForSelector('.screen-menu .mm-modes');
   // the menu announces the newly opened cosmetics once
@@ -38,3 +41,6 @@ export async function unlockLook(page, look, url) {
 const BOARD = { turkish: 'turkish-velvet', japanese: 'japanese-navy', roman: 'roman-silver', egyptian: 'egyptian-teal' };
 const HALL = { turkish: 'steppe-dawn', japanese: 'sakura-garden', roman: 'forum-night', egyptian: 'nile-moon' };
 export const civLook = (civ) => ({ board: BOARD[civ], hall: HALL[civ], pieces: civ });
+const CIVS = ['turkish', 'japanese', 'egyptian', 'roman'];
+/** The civilization a look's civilization items belong to (null for a look of free items). */
+export const civOfLook = (look) => (CIVS.includes(look.pieces) ? look.pieces : CIVS.find((c) => BOARD[c] === look.board || HALL[c] === look.hall) ?? null);

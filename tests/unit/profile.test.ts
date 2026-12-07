@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { ProfileStore, defaultProfile, normalize, winRate, cleanUsername } from '../../src/profile/ProfileStore';
 import { levelFromXp, levelProgress, xpForLevel } from '../../src/profile/progression';
 import { avatarsFor, AVATARS, BACKGROUNDS, BOARDS, backgroundsFor, backgroundForCiv, boardsFor, boardForCiv } from '../../src/profile/catalog';
-import { CLASSIC_LOOK } from '../../src/profile/looks';
+import { visibleChoices, CLASSIC_LOOK } from '../../src/profile/looks';
 import { moveStats, type ResultEvent } from '../../src/progress/progress';
 import { BOARD_ART } from '../../src/profile/boardArt';
 
@@ -116,6 +116,7 @@ describe('ProfileStore', () => {
     const s = new ProfileStore(storage);
     s.syncRating({ mmr: 1210, peak: 1210, games: 12 });
     const d = s.draft();
+    d.civ = 'japanese';
     d.look = { board: 'japanese-navy', hall: 'sakura-garden', pieces: 'japanese' };
     s.save(d);
     s.applyResult(...match('victory'));
@@ -128,6 +129,7 @@ describe('ProfileStore', () => {
   it('a locked look cannot be saved; an MMR loss keeps what the peak opened', () => {
     const s = new ProfileStore(new MemoryStorage());
     const d = s.draft();
+    d.civ = 'roman';
     d.look = { board: 'roman-silver', hall: 'colosseum', pieces: 'roman' };
     s.save(d);
     expect(s.get().look).toEqual(CLASSIC_LOOK);
@@ -154,6 +156,7 @@ describe('ProfileStore', () => {
     // changing pieces leaves board and hall alone
     s.syncRating({ mmr: 1130, peak: 1130, games: 8 });
     const d = s.draft();
+    d.civ = 'roman';
     d.look = { board: 'roman-silver', hall: 'colosseum', pieces: 'cut-stone' };
     s.save(d);
     const d2 = s.draft();
@@ -170,9 +173,34 @@ describe('ProfileStore', () => {
     expect(normalize(legacy).look.pieces).toBe('ivory-ebony');
     delete legacy.look.pieces;
     expect(normalize(legacy).look.pieces).toBe('ivory-ebony');
-    const civ = { ...defaultProfile(), onboarded: true, username: 'Civ', look: { board: 'classic', hall: 'classic', pieces: 'japanese' } } as any;
+    const civ = { ...defaultProfile(), civ: 'japanese', onboarded: true, username: 'Civ', look: { board: 'classic', hall: 'classic', pieces: 'japanese' } } as any;
     civ.progress = { ...civ.progress, rating: { mmr: 1210, peak: 1210, games: 12 } };
     expect(normalize(civ).look.pieces).toBe('japanese');
+  });
+
+  it("civilization items belong to their civilization: another civilization's board, hall and pieces are hidden and fall back", () => {
+    const s = new ProfileStore(new MemoryStorage());
+    s.syncRating({ mmr: 1210, peak: 1210, games: 12 });
+    // a Rome player sees the free items and Rome's only
+    const ids = (cat: 'board' | 'hall' | 'pieces', civ: 'roman' | 'egyptian') => visibleChoices(cat, civ).map((c) => c.id);
+    expect(ids('board', 'roman')).toEqual(['classic', 'marble-walnut', 'roman-silver']);
+    expect(ids('hall', 'roman')).toEqual(['classic', 'forum-night', 'colosseum']);
+    expect(ids('pieces', 'roman')).toEqual(['ivory-ebony', 'palace-seal', 'cut-stone', 'roman']);
+    expect(ids('hall', 'egyptian')).not.toContain('colosseum');
+    // Egypt's items cannot be saved by a Rome player
+    const d = s.draft();
+    d.civ = 'roman';
+    d.look = { board: 'egyptian-teal', hall: 'nile-moon', pieces: 'egyptian' };
+    s.save(d);
+    expect(s.get().look).toEqual(CLASSIC_LOOK);
+    // switching civilization drops the old one's items, keeps the free ones
+    const d2 = s.draft();
+    d2.look = { board: 'roman-silver', hall: 'colosseum', pieces: 'palace-seal' };
+    s.save(d2);
+    const d3 = s.draft();
+    d3.civ = 'egyptian';
+    s.save(d3);
+    expect(s.get().look).toEqual({ board: 'classic', hall: 'classic', pieces: 'palace-seal' });
   });
 
   it('older saves: XP becomes Single game points at half (same level), looks start classic', () => {

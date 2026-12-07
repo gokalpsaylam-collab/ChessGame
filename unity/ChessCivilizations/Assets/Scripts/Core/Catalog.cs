@@ -27,7 +27,7 @@ namespace ChessCiv.Core
     {
         public static readonly CivDef[] Civs =
         {
-            new CivDef { Id = Civ.Turkish, Key = "turkish", Name = "Türks", Tag = "Lords of the Steppe", Symbol = "Bozkurt & Old Turkic tamgas", Primary = "#7a161c", Secondary = "#e9e4da",
+            new CivDef { Id = Civ.Turkish, Key = "turkish", Name = "Turkish", Tag = "Lords of the Steppe", Symbol = "Bozkurt & Old Turkic tamgas", Primary = "#7a161c", Secondary = "#e9e4da",
                 Characters = new[] { "Khagan", "Khatun", "Shaman", "Steppe Horse Archer", "Wolf Shield Guard", "Steppe Spearman" },
                 AiNames = new[] { "Kutlu the Scout", "Tonyukuk the Wise", "Bumin Khagan" },
                 AvatarNames = new[] { "Master Bowyer", "Rider of the Steppe", "Keeper of the Yurt", "Elder of the Clan" },

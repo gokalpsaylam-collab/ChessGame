@@ -69,7 +69,7 @@ sentences, refused-move reasons, the match screen's test scenarios, the match re
   insignia and a seal in the V. Text colours follow the banner (navy on Japan's ivory cloth; Rome's
   laurel and insignia are tinted silver). The civilization's small flag (`banner-cloth`) hangs on its
   own rod outside it, clear of the long rod's ends. The cloaks, dock and metal follow the host (the profile's
-  player): `Ui/match-backdrop-navy` (Japan), `-charcoal` (Rome), `-crimson` (Türks), `-teal` (Egypt), each the
+  player): `Ui/match-backdrop-navy` (Japan), `-charcoal` (Rome), `-crimson` (Turkish), `-teal` (Egypt), each the
   smoky hall with the two worn warrior cloak pieces cut from the approved reference and dyed for the host; teal dock
   for Egypt, charcoal and silver for Rome. The web game's 1672 × 941 reference grid is not ported: the Unity
   match screen keeps its own 1920 × 1080 layout. Each civilization has one board cut from the same reference (Crimson Velvet,

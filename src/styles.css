@@ -2563,7 +2563,7 @@ body:not([data-screen="menu"]):not([data-screen="game"]) { background-color: var
 /* whose turn: a small mark on the portrait's foot (the same place on both banners) */
 .screen-game .mb-side .turn-flag { position: absolute; left: 50%; bottom: -2%; translate: -50% 0; display: inline-flex; visibility: hidden; margin: 0; white-space: nowrap; background: rgba(20, 12, 10, 0.82); color: var(--metal-hi); box-shadow: inset 0 0 0 1px var(--metal); }
 .screen-game .player-strip.mb-side.active .turn-flag { visibility: visible; }
-/* the seal in the V: the symbol in a ring (Türks, Japan), in a laurel wreath (Egypt) or on its own (Rome) */
+/* the seal in the V: the symbol in a ring (Turkish, Japan), in a laurel wreath (Egypt) or on its own (Rome) */
 .mb-seal { position: absolute; left: 50%; bottom: calc(158 * var(--s)); translate: -50% 0; width: calc(var(--side-w) * 0.27); height: calc(var(--side-w) * 0.27); display: grid; place-items: center; border-radius: 50%;
   background: var(--seal-bg); box-shadow: var(--seal-ring); }
 .mb-seal img { grid-area: 1 / 1; min-height: 0; object-fit: contain; }
@@ -3244,3 +3244,47 @@ body:not([data-screen="menu"]):not([data-screen="game"]) { background-color: var
 }
 /* collection: starter sets above the civilization sets */
 .col-area[data-area="pieces"] .col-group-starter { margin-bottom: var(--s-3); }
+
+/* ───────── Collection (simplified): civilization row, preview, one category at a time ───────── */
+.col-civs { margin-bottom: 18px; }
+
+.pf-studio.col-studio { grid-template-columns: minmax(240px, 0.8fr) minmax(0, 1.4fr); grid-template-areas: "stage areas"; gap: 22px; }
+.col-studio > .col-panel { grid-area: areas; min-width: 0; display: grid; gap: 14px; align-content: start; }
+.col-studio .pf-stage { min-height: 340px; }
+.pf-stage-head .w-kicker { display: block; margin-bottom: 4px; }
+@media (max-width: 900px) { .pf-studio.col-studio { grid-template-columns: minmax(0, 1fr); grid-template-areas: "stage" "areas"; } }
+
+.col-tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; padding: 4px; border-radius: 8px; background: rgba(0, 0, 0, 0.32); box-shadow: inset 0 0 0 1px rgba(201, 164, 102, 0.22); }
+.col-tab { display: grid; gap: 3px; justify-items: center; min-width: 0; padding: 9px 8px; border: 0; border-radius: 6px; background: transparent; color: #cdbb9c; cursor: pointer; font: inherit; transition: background .15s, color .15s; }
+.col-tab span { font: 600 13px/1 var(--f-display); letter-spacing: 0.14em; text-transform: uppercase; }
+.col-tab small { max-width: 100%; font: 500 12px/1.2 var(--f-ui); color: #9d8c70; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.col-tab:hover { color: #f0e2c4; background: rgba(255, 236, 200, 0.05); }
+.col-tab:focus-visible { outline: 2px solid var(--gold-300); outline-offset: 1px; }
+.col-tab.is-on { color: #1c140a; background: linear-gradient(180deg, #e6c47e, #b98d45); box-shadow: 0 2px 10px rgba(217, 180, 106, 0.25); }
+.col-tab.is-on small { color: #3c2a12; }
+
+.col-tabpanel .col-area { display: grid; gap: 10px; }
+.col-group-title { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 6px 0 0; padding-bottom: 6px; border-bottom: 1px solid rgba(201, 164, 102, 0.18); font: 600 12px/1.2 var(--f-display); letter-spacing: 0.16em; text-transform: uppercase; color: #d9bd85; }
+.col-group-state { display: inline-flex; align-items: center; gap: 5px; font: 600 12px/1 var(--f-ui); letter-spacing: 0.04em; text-transform: none; color: #d0a48a; }
+.col-group-state.is-open { color: #9fd08c; }
+.col-group-state .icon { width: 12px; height: 12px; }
+.col-cond-row { display: grid; gap: 5px; }
+.col-tabpanel .col-grid { grid-template-columns: repeat(auto-fill, minmax(124px, 1fr)); gap: 10px; }
+.col-tabpanel .col-card { position: relative; display: grid; gap: 7px; padding: 7px 7px 9px; border: 1px solid rgba(201, 164, 102, 0.22); border-radius: 8px; background: rgba(20, 16, 12, 0.7); color: #ece3d2; text-align: left; cursor: pointer; transition: border-color .15s, transform .15s, box-shadow .15s; }
+.col-tabpanel .col-card:hover { border-color: rgba(222, 186, 120, 0.7); transform: translateY(-1px); }
+.col-tabpanel .col-card:focus-visible { outline: 2px solid var(--gold-300); outline-offset: 2px; }
+.col-tabpanel .col-card.selected { border-color: #d9b46a; box-shadow: 0 0 0 1px #d9b46a, 0 0 16px rgba(217, 180, 106, 0.3); }
+.col-tabpanel .col-card.previewed { outline: 2px dashed rgba(169, 212, 255, 0.8); outline-offset: 2px; }
+.col-tabpanel .col-card.locked .col-thumb > * { filter: grayscale(0.8) brightness(0.55); }
+.col-tabpanel .col-card.locked .col-name { color: #a8987e; }
+.col-tabpanel .col-thumb { height: 74px; }
+.col-tabpanel .col-area[data-area="pieces"] .col-thumb img { object-fit: contain; padding: 6px; }
+.col-tabpanel .col-name { padding: 0 2px; font: 600 13.5px/1.2 var(--f-ui); }
+.col-badge { position: absolute; top: 12px; right: 12px; width: 22px; height: 22px; display: grid; place-items: center; border-radius: 50%; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.6); }
+.col-badge .icon { width: 13px; height: 13px; }
+.col-badge.is-sel { background: #e2bf77; color: #1c140a; }
+.col-badge.is-locked { background: rgba(18, 14, 10, 0.88); color: #d9bd85; box-shadow: inset 0 0 0 1px rgba(201, 164, 102, 0.45); }
+@media (max-width: 520px) {
+  .col-tabpanel .col-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .col-tab span { font-size: 12px; letter-spacing: 0.1em; }
+}

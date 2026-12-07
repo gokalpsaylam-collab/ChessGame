@@ -70,13 +70,30 @@ export function choiceMmr(choice: LookChoice): number {
   return choice.free ? 0 : tierFor(choice.category);
 }
 
-/** A stored look made valid: unknown or locked choices fall back to classic. */
-export function validLook(raw: Partial<Look> | undefined, p: Pick<Progress, 'rating'>): Look {
+/**
+ * Civilization items belong to their civilization: a player sees (and can use) only the free
+ * choices and those of the civilization they play. Another civilization's board, hall or piece set
+ * appears once the player picks that civilization.
+ */
+export function isChoiceVisible(choice: LookChoice, civ: CivilizationId): boolean {
+  return !choice.civ || choice.civ === civ;
+}
+
+/** The choices of a category a player of `civ` sees: free ones first, then that civilization's. */
+export function visibleChoices(category: CosmeticCategory, civ: CivilizationId): LookChoice[] {
+  return CHOICES[category].filter((c) => isChoiceVisible(c, civ));
+}
+
+/**
+ * A stored look made valid: unknown or locked choices, and (when `civ` is given) another
+ * civilization's items, fall back to classic (pieces: the default starter set).
+ */
+export function validLook(raw: Partial<Look> | undefined, p: Pick<Progress, 'rating'>, civ?: CivilizationId): Look {
   const out = { ...CLASSIC_LOOK };
   for (const cat of Object.keys(CHOICES) as CosmeticCategory[]) {
     const id = raw?.[KEY[cat]];
     const c = typeof id === 'string' ? choiceOf(cat, id) : undefined;
-    if (c && isChoiceOpen(c, p)) out[KEY[cat]] = c.id;
+    if (c && isChoiceOpen(c, p) && (!civ || isChoiceVisible(c, civ))) out[KEY[cat]] = c.id;
   }
   return out;
 }

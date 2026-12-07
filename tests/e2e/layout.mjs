@@ -125,7 +125,7 @@ try {
       const s = (w) => { const b = document.querySelector(`.strip-${w}`); return { civ: b.dataset.civ, sym: b.querySelector('.mb-symbol').getAttribute('src'), flag: b.querySelector('.mb-flag').getAttribute('src'), meta: b.querySelector('.strip-meta').textContent, art: b.style.getPropertyValue('--banner-art') }; };
       return { ai: s('ai'), me: s('player'), m: document.querySelector('.screen-game').dataset.mtheme, bg: getComputedStyle(document.querySelector('.mbd-cloak-l')).backgroundImage };
     });
-    check('Türks host vs Rome: each banner keeps its own civilization, the hall follows the host', id.me.civ === 'turkish' && /turkish\/symbol/.test(id.me.sym) && /turkish\/banner-cloth/.test(id.me.flag) && /turkish\/banner-plain/.test(id.me.art) && /^Türks/.test(id.me.meta)
+    check('Turkish host vs Rome: each banner keeps its own civilization, the hall follows the host', id.me.civ === 'turkish' && /turkish\/symbol/.test(id.me.sym) && /turkish\/banner-cloth/.test(id.me.flag) && /turkish\/banner-plain/.test(id.me.art) && /^Turkish/.test(id.me.meta)
       && id.ai.civ === 'roman' && /roman\/symbol/.test(id.ai.sym) && /roman\/banner-plain/.test(id.ai.art) && /^Rome/.test(id.ai.meta) && id.m === 'turkish' && /cloak-left-crimson/.test(id.bg), JSON.stringify(id));
     const before = await measure(page);
     check('a long player name steps down and stays on its banner (layout unchanged)', before.right.nameFits && before.right.column[2].x >= before.right.box.x && before.right.column[2].x + before.right.column[2].w <= before.right.box.x + before.right.box.w + 0.5 && before.right.column.every((p, i) => near(p.y, before.left.column[i].y, 1.5)), JSON.stringify(before.right.column[2]));
