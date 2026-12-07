@@ -235,6 +235,8 @@ export const en: Record<string, string> = {
   'menu.rankedCached': 'Offline – showing your last known record.',
   'menu.retry': 'Retry',
   'menu.changeCiv': 'Change civilization',
+  'menu.kicker.play': "Choose your battle",
+  'menu.kicker.ranked': "Commander's ladder",
   'menu.activeCiv': 'Active Civilization',
   'menu.change': 'Change',
   'menu.level': 'Level {n}',

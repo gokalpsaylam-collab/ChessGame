@@ -384,6 +384,8 @@ export const tr: Record<string, string> = {
   'menu.rankedCached': 'Çevrimdışı – bilinen son kaydın gösteriliyor.',
   'menu.retry': 'Yeniden dene',
   'menu.changeCiv': 'Medeniyeti değiştir',
+  'menu.kicker.play': "Savaşını seç",
+  'menu.kicker.ranked': "Komutan sıralaması",
   'menu.activeCiv': 'Etkin Medeniyet',
   'menu.change': 'Değiştir',
   'menu.level': 'Seviye {n}',

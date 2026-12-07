@@ -163,8 +163,17 @@ try {
     await openMenu(page);
     await tab(page, 'ranked');
     const before = await state(page);
+    // the menu and the profile share one look: page colour, title / kicker / tab / button / row type and colours
+    const look = (pairs) => page.evaluate((pairs) => pairs.map(([k, sel]) => { const e = document.querySelector(sel); if (!e) return [k, null]; const c = getComputedStyle(e); return [k, [c.fontFamily, c.letterSpacing === 'normal' ? '0' : (parseFloat(c.letterSpacing) / parseFloat(c.fontSize)).toFixed(2), c.textTransform, c.color, c.borderImageSource].join(' | ')]; }), pairs);
+    const menuLook = await look([['title', '.mm-panel-title'], ['kicker', '.mm-kicker'], ['tab', '.mm-tab:not(.gold)'], ['tabOn', '.mm-tab.gold'], ['gold', '.mm-main'], ['stone', '.mm-settings']]);
+    const menuBg = await page.evaluate(() => getComputedStyle(document.querySelector('.screen-menu')).backgroundColor);
     await page.click('.mm-civsel');
     await page.waitForSelector('.screen-profile .pf-civ[data-civ-pick]');
+    const profLook = await look([['title', '.w-head .w-title'], ['kicker', '.w-head .w-kicker'], ['tab', '.w-toggle .plate:not(.gold)'], ['tabOn', '.w-toggle .plate.gold'], ['gold', '.w-toggle .plate.gold'], ['stone', '.w-foot .plate:not(.gold)']]);
+    const profBg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+    const diff = menuLook.filter(([k, v], i) => v !== profLook[i][1]).map(([k, v]) => `${k}: ${v} ≠ ${profLook.find((x) => x[0] === k)[1]}`);
+    check('menu and profile: same fonts, letter spacing, colours and plate art (title, kicker, tabs, gold + stone buttons)', !diff.length, diff.join(' ; '));
+    check('menu and profile: same page colour', menuBg === profBg, `${menuBg} / ${profBg}`);
     check('the selector opens the civilization choice', (await page.locator('.pf-civ[data-civ-pick]').count()) === 4);
     await page.click('.pf-civ[data-civ-pick="egyptian"]');
     await page.click('[data-act="save"]');
