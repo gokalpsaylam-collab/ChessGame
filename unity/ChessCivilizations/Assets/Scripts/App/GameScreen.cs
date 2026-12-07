@@ -108,13 +108,14 @@ namespace ChessCiv.App
             NewGame();
         }
 
-        /// <summary>Centred title between gold rules; the match menu on the right.</summary>
+        /// <summary>Centred title (with the pawn mark) between gold rules; the match menu on the right.</summary>
         void TopBar()
         {
             var brand = Ui.Label(root, "Brand", "C H E S S   C I V I L I Z A T I O N S", Theme.Display, 30, Win.GoldHi, TextAnchor.MiddleCenter);
             brand.rectTransform.At(16, -38, 760, 44, 0.5f, 1);
-            var crown = Ui.Picture(root, "Crown", Theme.Art("Ui/crown"));
-            crown.rectTransform.At(-brand.preferredWidth / 2 - 14, -38, 26, 30, 0.5f, 1);
+            var mark = Ui.Picture(root, "Mark", Theme.Art("Ui/pawn-mark"));
+            mark.preserveAspect = true;
+            mark.rectTransform.At(-brand.preferredWidth / 2 - 18, -38, 40, 40, 0.5f, 1);
             for (int i = -1; i <= 1; i += 2)
             {
                 var line = Ui.Image(root, "Rule", Color.white, Theme.Gradient(false, 0, new Color(0.79f, 0.6f, 0.3f, 0), Theme.Hex("#c99a4e")));

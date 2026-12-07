@@ -1218,7 +1218,7 @@ export class UIManager {
     el.style.setProperty('--tool-grain', `url('${new URL(art('ui/match/tool-grain.webp'), document.baseURI).href}')`);
     el.innerHTML = `
       <header class="match-bar">
-        <div class="match-brand"><i class="mb-line" aria-hidden="true"></i>${icon('crown')}<span lang="en">Chess Civilizations</span><i class="mb-line" aria-hidden="true"></i></div>
+        <div class="match-brand"><i class="mb-line" aria-hidden="true"></i><img class="mb-mark" src="${BRAND_MARK}" width="36" height="36" alt="" draggable="false"><span lang="en">Chess Civilizations</span><i class="mb-line" aria-hidden="true"></i></div>
         <div class="match-actions">
           ${iconBtn('settings', t('menu.settings'), 'settings')}
           <div class="match-menu-wrap">
@@ -2073,6 +2073,6 @@ export class UIManager {
 
   /** Preload all portraits so swapping in real images needs no code change. */
   static async preloadAssets(): Promise<void> {
-    await Promise.all([assets.preloadPortraits(), assets.preloadCivArt(), assets.preloadAvatars(AVATARS)]);
+    await Promise.all([assets.preloadCivArt(), assets.preloadAvatars(AVATARS)]);
   }
 }

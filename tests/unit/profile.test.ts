@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { ProfileStore, defaultProfile, normalize, winRate, cleanUsername, rankedSummary } from '../../src/profile/ProfileStore';
 import { levelFromXp, levelProgress, xpForLevel } from '../../src/profile/progression';
-import { avatarsFor, AVATARS, BACKGROUNDS, BOARDS, backgroundsFor, backgroundForCiv, boardsFor, boardForCiv } from '../../src/profile/catalog';
+import { avatarsFor, AVATARS, BACKGROUNDS, BOARDS } from '../../src/profile/catalog';
 import { visibleChoices, CLASSIC_LOOK } from '../../src/profile/looks';
 import { STARTER_SETS } from '../../src/board/pieceArt';
 import { STARTER_SET_LEVELS } from '../../src/core/balance';
@@ -325,17 +325,6 @@ describe('civilization halls', () => {
     for (const c of civs) expect(BACKGROUNDS.filter((b) => b.civ === c)).toHaveLength(2);
     expect(BACKGROUNDS.filter((b) => !b.civ)).toHaveLength(0);
   });
-  it('a civilization is offered only its own halls', () => {
-    for (const c of civs) {
-      const ids = backgroundsFor(c);
-      expect(ids).toHaveLength(2);
-      expect(ids.every((b) => b.civ === c)).toBe(true);
-    }
-  });
-  it('switching civilization swaps an own hall', () => {
-    expect(backgroundForCiv('turkish', 'steppe-dawn')).toEqual({ backgroundId: 'steppe-dawn', changed: false });
-    expect(backgroundForCiv('japanese', 'steppe-dawn')).toEqual({ backgroundId: 'sakura-garden', changed: true });
-  });
 });
 
 describe('civilization boards', () => {
@@ -348,12 +337,7 @@ describe('civilization boards', () => {
     }
     expect(BOARDS.filter((b) => !b.civ).map((b) => b.id)).toEqual(['marble-walnut']);
   });
-  it('a civilization is offered only its own boards and the shared one', () => {
-    for (const c of civs) expect(boardsFor(c).every((b) => !b.civ || b.civ === c)).toBe(true);
-  });
-  it('civ helpers still map boards per civilization', () => {
-    expect(boardForCiv('egyptian', 'marble-walnut')).toEqual({ boardId: 'marble-walnut', changed: false });
-    expect(boardForCiv('egyptian', 'turkish-velvet')).toEqual({ boardId: 'egyptian-teal', changed: true });
+  it('a saved board of the old catalog falls back to the shared one', () => {
     expect(normalize({ ...defaultProfile(), boardId: 'roman-mosaic' }).boardId).toBe('marble-walnut');
   });
 });

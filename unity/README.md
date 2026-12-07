@@ -52,6 +52,14 @@ sentences, refused-move reasons, the match screen's test scenarios, the match re
 
 - Battle cries are shown as captions only (Unity has no built-in text-to-speech).
 - No music track, no ambient hall animation, no keyboard play on the board yet.
+- Main menu: the same panoramic layout as the web game: a thin top bar (pawn mark `Ui/pawn-mark`, the Play tab
+  with its gold underline, the player's avatar and name, exit), the hall painting across the upper part, and a stone
+  dock with a crown cap, the five mode cards (Play vs Computer selected), PLAY in the centre, Profile on the left and the
+  civilization chip above Settings. Only Play vs Computer is in this build; the other four cards show a lock and
+  "Coming soon". There is no Ranked tab, no keyboard focus ring and no narrow (phone) layout. In a WebGL build the exit
+  button shows a notice to close the tab. The match screen's title carries the same pawn mark.
+- Piece sets: the Unity build has the four civilization sets only; the web game's three starter sets (Ivory & Ebony,
+  Cut Stone from level 3, Palace Seal from level 5) and the menu themes are not ported.
 - Every menu uses the same window design as the web game (`App/Window.cs`: app bar, framed
   window, stone/gold plates, foot bar). The Player Profile window shows the active civilization's
   banner, name and tag in its head and has the PROFILE / APPEARANCE / YOUR ARMY toggle; the

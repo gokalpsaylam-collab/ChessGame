@@ -81,13 +81,13 @@ Stockfish GPL-3.0 olduğu için proje de **GPL-3.0-or-later** ile lisanslanmış
     - Hamle geçmişi: `# / White / Black` sütunları, standart notasyon, son hamle vurgulu; yalnızca liste kayar.
     - Alınan taşlar: taraflara göre.
   - **Üst bar:** solda logo; sağda ayarlar ve Restart / Main Menu içeren maç menüsü (devam eden maçta onay ister).
-- **Animasyonlar:** ekran geçişleri, sıralı giriş, buton parlaması, taş zıplaması, alınan taşın çözülmesi, terfi parlaması, sinematik sonuç ekranı (letterbox + ışık huzmeleri) ve arka planda kıvılcımlar. Ayarlardaki "Animations" anahtarı ve `prefers-reduced-motion` hepsini kapatır.
+- **Animasyonlar:** ekran geçişleri, sıralı giriş, buton parlaması, taş zıplaması, alınan taşın çözülmesi, terfi parlaması, sinematik sonuç ekranı (letterbox + ışık huzmeleri). Ayarlardaki "Animations" anahtarı ve `prefers-reduced-motion` hepsini kapatır.
 - **Taş setleri:** Profil → Koleksiyon → Taşlar'da setler açıldıkları seviyeye göre sıralıdır: Ivory & Ebony baştan açık, Cut Stone oyuncu seviyesi 3'te (150 oyun puanı), Palace Seal seviye 5'te (500 oyun puanı) açılır (`STARTER_SET_LEVELS`, `src/core/balance.ts`).
 - **Ana menü temaları** (`src/profile/menuThemes.ts`, veri tabanlı; şimdilik yalnızca başlangıç temaları var, kayıtlı eski medeniyet teması Sonsuz Rasathane'ye döner):
   - *Başlangıç Temaları* – `public/assets/wallpapers/main-menu-background-1…5.png`: 1 Sonsuz Rasathane, 2 Tahtanın Kalbi, 3 Fırtına Öncesi, 4 Hamlenin Yankısı, 5 Son Savunma. Yeni oyuncu Sonsuz Rasathane ile başlar; diğerleri oyuncu seviyesi 5, 10, 15 ve 20'de açılır. Her dosyanın yanında diğer ekranların arkasında kullanılan bulanık bir kopyası (`-soft.webp`) vardır.
   - Galeri: Profil → Koleksiyon → Menü Teması. Kilitli kartlar koşulu ve oyuncunun ilerlemesini gösterir; tema açıldığında etkin tema değişmez, oyuncu kendisi seçer. Seçim profilde (`menuThemeId`) saklanır; eski kayıtlardaki menü arka planı aynı sahnenin yeni temasına taşınır, kaldırılmış ya da koşulu karşılanmayan tema Sonsuz Rasathane'ye döner.
   - Hareketli WebP / APNG duvar kağıtları oynar; menüdeki duraklat düğmesi, Ayarlar'daki "Arka plan hareketi", "Animations" anahtarı ve `prefers-reduced-motion` ilk kareyi sabit gösterir (`src/ui/wallpaper.ts`). Yeni tema: dosyayı ekleyip `menuThemes.ts` listesine bir satır eklemek yeter.
-  - Sonsuz Rasathane'nin üstünde resme sabitlenmiş animasyonlu detaylar (dönen halkalar, yıldızlar, mangallar, şelale, sis; `src/ui/hall.ts`) çalışır; diğer ekranlarda bulanık kopya gösterilir.
+  - Ana menü temayı kendi sahnesinde gösterir. Diğer ekranların arkasında aynı tema karartılmış olarak durur; Sonsuz Rasathane'de orada resme sabitlenmiş animasyonlu detaylar (dönen halkalar, yıldızlar, mangallar, şelale, sis; `src/ui/hall.ts`) çalışır. Ana menü açıkken bu katman gizlenir ve animasyonları durur.
 - **Sancaklar:** dört medeniyetin elle hazırlanmış sancak görselleri `art/banners/<civ>.webp` içindedir (şeffaf arka plan, çubuk dahil). `python3 -I scripts/build-banners.py` bunlardan aynı tuvale (600×960) oturan `banner-cloth.webp`, küçük `banner.webp` ve sembolden kırpılan `emblem.webp` dosyalarını üretir. Sancaklar hafifçe salınır, kıvrım gölgeleri ve duvara düşen gölgeleri vardır. Referans sayfadan kesilen eski sancaklar artık kullanılmıyor.
 - **Oyun simgesi:** onaylı piyon simgesi `public/assets/brand/piyon.png` (olduğu gibi). `python3 -I scripts/build-brand-icons.py` bundan sekme simgesi `favicon-32.png` dosyasını ve ana menünün üst çubuğu için piyonun antrasit zeminden ayrıldığı şeffaf `piyon-mark.png` dosyasını (168 px, kare) üretir; piyon çubukta çerçevesiz, zeminsiz ve gölgesiz durur. Web manifesti ya da mağaza paketi henüz yok.
 - **Logo:** kabartmalı, cilalı çelik yüz, kademeli derinlik gölgesi, ince kenar yansıması ve yavaş bir parlama geçişi.
@@ -169,26 +169,25 @@ Ekran görüntüleri `test-results/` klasörüne kaydedilir.
   - Single galibiyetinde zorluk puanı + mat bonusu ve ilk galibiyet başarımı, yenilemede tekrar ödül olmaması; aynı cihazda VS'de profil/misafir tarafı ve yalnızca profile ödül, MMR yok.
 - **Çevrimiçi (`npm run test:e2e:online`): 37/37** – iki tarayıcı + gerçek sunucu + PostgreSQL: arkadaş maçı akışı (puansız), sıralı kuyrukta eşleşme ve maçın sonuna kadar oynanması, kazananda "+30 game points" ve MMR 1000 → 1020, kaybedende "+8" ve 1000 → 980, iki profilde ve veritabanında aynı değerler, yenilemede ikinci ödül olmaması, profilde MMR ve sonraki kozmetik (1060, 40 kaldı).
 
-## Karakter görselleri ve medeniyet sanatı
+## Medeniyet sanatı
 
-Dört medeniyetin 24 karakteri, bayrakları ve mimari sahneleri referans görselden (`art/reference-sheet.webp`) üretilmiştir:
+Taşlar `public/assets/pieces/` altındadır (`scripts/piece-cutout`, `scripts/build-starter-pieces.py`). Medeniyet klasöründe yalnızca sancak ve arma görselleri durur:
 
 ```
 public/assets/civilizations/<civ>/
-  king.webp queen.webp bishop.webp knight.webp rook.webp pawn.webp   512×512 portre
-  banner.webp                                                         bayrak / logo
-  scene.webp                                                          mimari arka plan şeridi
+  banner-cloth.webp  banner.webp  emblem.webp   el yapımı sancaktan (scripts/build-banners.py)
+  banner-plain.webp  symbol.webp                maç sancağı kumaşı ve sembolü (scripts/build-match-banners.py)
+  scene.webp                                    mimari arka plan şeridi (scripts/extract-civ-assets.py)
 ```
 
-- Her karakter aynı kadraj boyutuyla (140 px, yüz yüksekliğin %40'ında), aynı büyütme ve keskinleştirme ile işlenir; hiçbir medeniyet ayrıcalıklı değildir. Karakter adlarının yazılı olduğu etiketler kadraj dışında bırakılır.
-- Görselleri yeniden üretmek için (Pillow gerekir):
+- `scene.webp` referans görselden (`art/reference-sheet.webp`) kesilir; yeniden üretmek için (Pillow gerekir):
 
 ```bash
 python3 -I scripts/extract-civ-assets.py
 ```
 
-- Daha yüksek çözünürlüklü özgün görseller eklenirse aynı adlarla `.png` veya `.webp` olarak bu klasörlere koymak yeterlidir; **kod değişikliği gerekmez** (`.png` önceliklidir). Bir dosya eksikse portre için medeniyet paletiyle çizilmiş yer tutucu, bayrak için renk bloğu kullanılır.
-- Kullanım yerleri: ana menüde dört eşit bayrak sütunu ve şah madalyonları; hazırlık kartlarında bayrak, sahne ve şah portresi; oyunda isim plakalarında bayrak ve sahne, tahtada portre madalyonlar.
+- Bir dosya eksikse arayüz düz bir yedek çizer (bayrak için renk bloğu); dosyayı aynı adla `.png` veya `.webp` olarak koymak yeterlidir, kod değişikliği gerekmez (`.png` önceliklidir).
+- Kullanım yerleri: ana menüdeki medeniyet seçicisinde arma (`emblem`); profildeki ve ilk açılıştaki medeniyet seçiminde bayrak; maçta sancaklar (kumaş, sembol) ve medeniyetin taş seti.
 - Medeniyet adları referanstaki gibidir: **Turkish, Japan, Egypt, Rome**.
 
 ### Diğer isteğe bağlı dosyalar
@@ -257,44 +256,38 @@ public/assets/
 
   Kaynaklar `art/avatars/<civ>/` içinde, kırpılmış 512×512 hâlleri `public/assets/avatars/<civ>/avatar-1…4.webp` içinde. İsim ve adet `catalog.ts` içindeki `AVATAR_NAMES` listesinden gelir.
 - **Roma:** yeni siyah-gri-gümüş Roma sancağı ve karakterleri eklenecek. Mevcut Roma görselleri hâlâ kırmızı ve altın içeriyor.
-- **Satranç tahtaları:** her medeniyetin maç ekranı referansından kesilmiş kendine ait 1 tahtası vardır ve yalnızca o medeniyet oynanırken seçilebilir; Stone & Walnut tahtası herkese açıktır.
+- **Satranç tahtaları** (Profil → Koleksiyon → Tahta): Klasik tahta (CSS) ve ortak Stone & Walnut herkese açıktır. Her medeniyetin maç ekranı referansından kesilmiş kendi tahtası vardır; yalnızca o medeniyetle oynanırken görünür ve tahta kategorisinin MMR eşiğinde açılır (`src/profile/looks.ts`).
   - Türkler: Crimson Velvet (kırmızı kadife ve parşömen, altın çizgili çerçeve).
   - Japonya: Navy & Ivory (lacivert ve fildişi, laké çerçeve).
   - Roma: Marble & Silver (siyah-beyaz mermer, gümüş çizgili çerçeve).
   - Mısır: Nile Teal (turkuaz ve papirüs, altın çizgili çerçeve).
-  - Referanslar `art/match-reference/<civ>.webp`. `python3 -I scripts/build-boards.py` kareleri referansın 6–3. sıralarından keser; çerçeveyi üst şeritten gönyeli köşelerle kurar ve köşe süslemesini üstüne bindirir. Oyun dosyalarını ve `src/profile/boardArt.ts`'i üretir. Görsel CSS `border-image` ile çerçeveye ve karelere oturtulur. Önceki 8 medeniyet tahtası kaldırıldı; kayıtlı profilde silinmiş bir tahta varsa medeniyetin kendi tahtasına geçilir.
-  - Medeniyet değişince seçili tahta eski medeniyete aitse yeni medeniyetin ilk tahtasına geçilir ve bildirilir; `normalize` başka medeniyetin tahtasını kabul etmez.
-  - Kaynaklar `art/boards/`; `python3 -I scripts/build-boards.py` ızgarayı kare kenarlarından bulur, amblemi ayırır, oyun dosyalarını ve `src/profile/boardArt.ts`'i üretir.
-- **Arka planlar (salonlar):** 5 ortak salon her medeniyete açıktır; her medeniyetin ayrıca kendine ait 2 salonu vardır ve bunlar yalnızca o medeniyet oynanırken seçilebilir.
-  - Ortak: Celestial Throne Hall, Knight's Gambit, Window of Dawn, Clockwork Board, Storm of Kings.
+  - Referanslar `art/match-reference/<civ>.webp`. `python3 -I scripts/build-boards.py` kareleri referansın 6–3. sıralarından keser; çerçeveyi üst şeritten gönyeli köşelerle kurar ve köşe süslemesini üstüne bindirir. Oyun dosyalarını ve `src/profile/boardArt.ts`'i üretir. Görsel CSS `border-image` ile çerçeveye ve karelere oturtulur.
+  - Kayıtlı profilde artık olmayan bir tahta varsa ortak tahtaya dönülür (`normalize`).
+- **Salonlar (maç arka planı)** (Profil → Koleksiyon → Salon): Klasik salon herkese açıktır. Her medeniyetin kendine ait 2 salonu vardır; yalnızca o medeniyetle oynanırken görünür ve salon kategorisinin MMR eşiğinde açılır.
   - Türkler: Dawn over the Steppe, Rose Terrace of the Khagan.
   - Japonya: Sakura Garden, Castle in the Rain.
   - Roma: Forum by Moonlight, The Colosseum.
   - Mısır: Moonlit Nile Terrace, Sands of Giza.
-  - Görünüm editörünün Hall kategorisinde önce medeniyetin kendi salonları, sonra ortak salonlar listelenir; diğer medeniyetlerin salonları gösterilmez.
-  - Medeniyet değişince, seçili salon eski medeniyete aitse yeni medeniyetin ilk salonuna geçilir ve kullanıcıya bildirilir. Profil doğrulaması (`normalize`) da başka medeniyetin salonunu kabul etmez.
-  - Kaynaklar `art/backgrounds/`, oyun dosyaları `python3 -I scripts/build-backgrounds.py` ile üretilir (tablo görseli + bulanık, karartılmış `-soft` kopyası).
-
-  Her birinin oyun ekranları için önceden bulanıklaştırılmış bir `-soft.webp` sürümü vardır. Kaynaklar `art/backgrounds/` içindedir. Dönen halkalar, yıldızlar ve şelale gibi resme hizalı animasyonlar yalnızca Celestial Throne Hall'da çalışır. Diğer arka planlarda yalnızca sis, paralaks ve kamera kayması kalır. Yeni arka plan eklemek için `catalog.ts` içindeki `BACKGROUNDS` listesine bir kayıt eklemek yeterlidir.
+  - Eskiden ortak olan tablolar (Celestial Throne Hall vb.) artık ana menü temalarıdır (`public/assets/wallpapers/`).
+  - Medeniyet değişince eski medeniyetin tahtası, salonu ve taş seti klasik seçime döner ve oyuncuya bildirilir; ücretsiz seçimler olduğu gibi kalır.
+  - Kaynaklar `art/backgrounds/`, oyun dosyaları `python3 -I scripts/build-backgrounds.py` ile üretilir (tablo görseli + bulanık, karartılmış `-soft` kopyası). Yeni salon için `catalog.ts` içindeki `BACKGROUNDS` listesine bir kayıt eklemek yeterlidir.
 - **Ek tahtalar:** `catalog.ts` içindeki `BOARDS` listesine eklenir.
 
 
 
-Ana menüdeki medeniyet galerisi ve hazırlık ekranı medeniyet listesinden otomatik üretilir. Yeni bir medeniyet için:
+Medeniyet seçimi (profil ve ilk açılış), maç sancakları ve ana menüdeki medeniyet seçicisi medeniyet listesinden otomatik üretilir. Yeni bir medeniyet için:
 
 1. `src/civ/CivilizationManager.ts` içinde `CivilizationId` türüne yeni kimliği ekle ve `CIVILIZATIONS` listesine bir kayıt yaz: `id`, `nameKey`, `palette`, `emblemPiece`.
-2. `src/i18n/en.ts` içine `civ.<id>` (ad) ve `civ.<id>.tag` (kısa slogan) metinlerini ekle.
+2. `src/i18n/en.ts` ve `src/i18n/tr.ts` içine `civ.<id>` (ad) ve `civ.<id>.tag` (kısa slogan) metinlerini ekle.
 3. `public/assets/civilizations/<id>/` klasörüne görselleri koy:
-   - 6 portre (`king`, `queen`, `bishop`, `knight`, `rook`, `pawn`; 512×512 önerilir),
-   - `banner-cloth` (arka planı şeffaf sancak kumaşı; 480×816 önerilir, galeride hepsi bu orana oturur),
-   - `banner` (kartlar ve plakalar için küçük bayrak),
+   - 6 taş görseli (`king`, `queen`, `bishop`, `knight`, `rook`, `pawn`; 512×512 önerilir),
+   - `banner-cloth` (arka planı şeffaf sancak kumaşı, 600×960 tuval; `scripts/build-banners.py` üretir),
+   - `banner` (kartlar ve plakalar için küçük bayrak), `emblem` (menüdeki seçicinin yuvarlak arması), `symbol` (maç sancağındaki sembol),
    - `scene` (mimari arka plan şeridi).
 
    Dosyalar `.png` ya da `.webp` olabilir.
 
-Menüdeki galeri sancakları her zaman aynı boyutta gösterir ve çubuk sancak sayısıyla birlikte uzar. Sancaklar sığmadığında galeri kendiliğinden kaydırılabilir hale gelir: metal ok butonları, kenar soluklaşması, sayfa noktaları, ok tuşları ve dokunmatik kaydırma. Bu davranış uçtan uca testte 8 medeniyetle doğrulanır.
-
-Sancak kumaşları referans görselden `scripts/extract-civ-assets.py --sr <EDSR_x4.pb>` ile EDSR süper çözünürlük (×4) kullanılarak üretildi. Dördü de birebir aynı tuvale (480×816) oturtuldu.
+Sancak kumaşları `art/banners/<civ>.webp` kaynaklarından `python3 -I scripts/build-banners.py` ile üretilir; dördü de aynı tuvale (600×960) oturur (ayrıntı: yukarıdaki "Sancaklar").
 
 ## Mimari
 
@@ -306,18 +299,19 @@ src/
   ai/fallback.worker.ts          Yedek aramanın Worker'ı
   game/GameManager.ts            Game Manager – sıra, hamleler, beraberlik talepleri, sonuç
   board/BoardController.ts       Board Controller – 8x8 tahta, koordinatlar, yön, vurgular, tıklama
-  board/PieceController.ts       Piece Controller – portre taşlar, kayma/alma/terfi animasyonları
+  board/PieceController.ts       Piece Controller – taşlar, kayma/alma/terfi animasyonları
   civ/CivilizationManager.ts     Civilization Manager – 4 medeniyet (yalnızca görsel veri)
   assets/AssetManager.ts         Asset Manager – görsel/ses çözümleme ve yer tutucular
   assets/placeholderPortrait.ts  Geçici portre üreticisi
   ui/UIManager.ts                UI Manager – ekranlar ve pencereler
+  ui/hall.ts                     Diğer ekranların arkasındaki karartılmış tema salonu
   audio/AudioManager.ts          Audio Manager
   settings/SettingsManager.ts    Settings Manager (localStorage)
   i18n/                          Türkçe / İngilizce metinler
 ```
 
-- Medeniyet seçimi yalnızca portreleri ve renkleri etkiler; `ChessEngine` medeniyetten habersizdir.
-- Tahta teması (`BoardTheme`) modülerdir. İleride medeniyete özgü tahtalar `assets/boards/<tema>_board.png` ile eklenebilir.
+- Medeniyet seçimi yalnızca görünümü (taşlar, renkler, sancaklar) etkiler; `ChessEngine` medeniyetten habersizdir.
+- Tahtalar `src/profile/catalog.ts` (`BOARDS`) ve `src/profile/boardArt.ts` ile tanımlanır; boyalı olmayan klasik tahtanın renkleri `BoardTheme`'dan gelir.
 
 ### Zorluk seviyeleri
 

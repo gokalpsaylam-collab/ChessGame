@@ -166,7 +166,3 @@ export function reportMissing(url: string): void {
   missing.add(url);
   console.warn(`[pieces] missing piece image, using fallback: ${url}`);
 }
-
-export function missingPieceImages(): string[] {
-  return [...missing];
-}

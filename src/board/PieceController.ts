@@ -6,12 +6,8 @@
  * No chess logic here.
  */
 import type { BoardPiece, Color, MoveResult, PieceType, Square } from '../core/ChessEngine';
-import type { CivilizationId } from '../civ/CivilizationManager';
 import { t } from '../i18n/i18n';
-import { DEFAULT_PIECE_SET, isCivSet, isStarterSet, pieceAsset, pieceBust, pieceUrl, reportMissing, ROLE, type PieceStyle } from './pieceArt';
-import { civStyle } from '../ui/kit';
-
-export const PIECE_SYMBOL: Record<PieceType, string> = { k: 'K', q: 'Q', b: 'B', n: 'N', r: 'R', p: 'P' };
+import { DEFAULT_PIECE_SET, isCivSet, isStarterSet, pieceAsset, pieceUrl, reportMissing, ROLE, type PieceStyle } from './pieceArt';
 
 /** "Knight · Roman Cavalry" – role and character of a piece. */
 export function pieceTitle(civ: PieceStyle, type: PieceType): string {
@@ -20,22 +16,6 @@ export function pieceTitle(civ: PieceStyle, type: PieceType): string {
 }
 
 export type SquareToCell = (sq: Square) => { col: number; row: number };
-
-/**
- * Round medallion with the head and shoulders of a piece from the civilization's
- * set (the same figure that stands on the board), lit in the civilization's colour.
- */
-export function createPortrait(civ: CivilizationId, type: PieceType, color: Color, extraClass = ''): HTMLDivElement {
-  const el = document.createElement('div');
-  el.className = `portrait bust side-${color === 'w' ? 'white' : 'black'} ${extraClass}`.trim();
-  el.style.cssText = civStyle(civ);
-  const img = document.createElement('img');
-  img.src = pieceBust(civ, type, color);
-  img.alt = pieceTitle(civ, type);
-  img.draggable = false;
-  el.append(img);
-  return el;
-}
 
 export class PieceController {
   private layer: HTMLElement;

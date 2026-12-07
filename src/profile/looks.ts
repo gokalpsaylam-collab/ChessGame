@@ -6,7 +6,7 @@
  * Nothing here affects chess rules.
  */
 import type { CivilizationId } from '../civ/CivilizationManager';
-import { STARTER_SET_LEVELS, tierFor, type CosmeticCategory } from '../core/balance';
+import { STARTER_SET_LEVELS, type CosmeticCategory } from '../core/balance';
 import { isCategoryUnlocked, levelFromPoints, totalPoints, type Progress } from '../progress/progress';
 import { BACKGROUNDS, BOARDS, findById } from './catalog';
 import { DEFAULT_PIECE_SET, isCivSet, STARTER_SETS, type PieceStyle } from '../board/pieceArt';
@@ -70,11 +70,6 @@ export const playerLevel = (p: Pick<Progress, 'points'>): number => levelFromPoi
 export function isChoiceOpen(choice: LookChoice, p: Pick<Progress, 'rating' | 'points'>): boolean {
   if (choice.level && playerLevel(p) < choice.level) return false;
   return choice.free || isCategoryUnlocked(p, choice.category);
-}
-
-/** The MMR a choice needs (0 for free ones). */
-export function choiceMmr(choice: LookChoice): number {
-  return choice.free ? 0 : tierFor(choice.category);
 }
 
 /**

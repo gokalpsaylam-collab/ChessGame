@@ -127,9 +127,13 @@ export class ThroneHall {
     this.el.querySelector<HTMLImageElement>('.hall-img')?.addEventListener('error', () => this.el.classList.add('no-image'), { once: true });
   }
 
-  /** 'menu' shows the hall in full; 'dim' pushes it back behind gameplay screens. */
-  setMode(mode: 'menu' | 'dim'): void {
+  /**
+   * 'dim' pushes the hall back behind the other screens; 'covered' (the main menu, which paints its own
+   * hall on top) hides it and pauses its animations so nothing runs unseen.
+   */
+  setMode(mode: 'covered' | 'dim'): void {
     this.el.classList.toggle('dim', mode === 'dim');
+    this.el.classList.toggle('covered', mode === 'covered');
   }
 
   /** Animated wallpapers play or hold their first frame (see wallpaper.ts). */

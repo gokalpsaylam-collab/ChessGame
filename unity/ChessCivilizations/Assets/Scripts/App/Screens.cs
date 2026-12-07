@@ -7,185 +7,185 @@ namespace ChessCiv.App
 {
     public class MenuScreen : ScreenBase
     {
-        // Built from the menu design (1600×900 artwork, ×1.2 for the 1920×1080 canvas): civ glyph and
-        // info top-left, player top-right, crown + title centred, and the designed stone band with its
-        // carved Profile | PLAY | Settings plates along the bottom.
-        static readonly Color Ivory = Theme.Hex("#f1e8d6"), Parchment = Theme.Hex("#e4d9c3"), Rule = Theme.Hex("#e4d9c3", 0.42f);
+        // The panoramic menu (same layout as the web menu): a thin top bar (pawn mark, Play tab, player,
+        // exit), the hall painting across the upper two thirds, and a stone dock below with a crown cap,
+        // five mode cards, PLAY in the centre, Profile on the left and the civilization chip above Settings.
+        static readonly Color Ivory = Theme.Hex("#f1e8d6"), Parchment = Theme.Hex("#e4d9c3"), GoldHi = Theme.Hex("#e6c98d");
         internal static readonly Dictionary<Civ, string> Born = new Dictionary<Civ, string>
         {
             { Civ.Turkish, "Born of the Steppe." }, { Civ.Japanese, "Born of the Rising Sun." },
             { Civ.Egyptian, "Born of the Nile." }, { Civ.Roman, "Born of the Seven Hills." },
         };
 
+        const float BarH = 64, DockH = 372;
+
+        // the five modes, in the order of the web menu; this build plays against the computer only
+        static readonly (string title, string sub, string icon, bool open)[] Modes =
+        {
+            ("Play vs Computer", "Three difficulty levels", "play", true),
+            ("Local Match", "Two players, one screen", "swap", false),
+            ("Play a Friend", "Invite link", "user", false),
+            ("Lessons", "Learn step by step", "bulb", false),
+            ("Custom Position", "Set up any position", "edit", false),
+        };
+
         public override void Build()
         {
             var p = Store.Profile;
-            // readability: darken the top edge and the lower half of the hall painting
-            var top = Ui.Image(root, "TopShade", Color.white, Theme.Gradient(true, 0, new Color(0.055f, 0.063f, 0.118f, 0.72f), new Color(0.055f, 0.063f, 0.118f, 0.3f), new Color(0, 0, 0, 0)));
-            top.rectTransform.Place(new Vector2(0, 1), new Vector2(1, 1), new Vector2(0.5f, 1), Vector2.zero, new Vector2(0, 260));
-            var low = Ui.Image(root, "LowShade", Color.white, Theme.Gradient(true, 0, new Color(0, 0, 0, 0), new Color(0.047f, 0.04f, 0.04f, 0.45f), new Color(0.047f, 0.04f, 0.04f, 0.8f)));
-            low.rectTransform.Place(new Vector2(0, 0), new Vector2(1, 0), new Vector2(0.5f, 0), new Vector2(0, 150), new Vector2(0, 450));
-
-            BuildCivInfo(p);
-            BuildPlayer(p);
-            BuildTitle();
-            BuildBand();
+            var low = Ui.Image(root, "LowShade", Color.white, Theme.Gradient(true, 0, new Color(0, 0, 0, 0), new Color(0.047f, 0.04f, 0.04f, 0.55f)));
+            low.rectTransform.Place(new Vector2(0, 0), new Vector2(1, 0), new Vector2(0.5f, 0), new Vector2(0, DockH - 40), new Vector2(0, 220));
+            BuildTopBar(p);
+            BuildDock(p);
         }
 
-        // ───────── top left: active civilization ─────────
-        void BuildCivInfo(Profile p)
+        // ───────── top bar ─────────
+        void BuildTopBar(Profile p)
         {
-            var civ = Catalog.Get(p.Civ);
-            var holder = Ui.Rect("ActiveCiv", root);
-            holder.Place(new Vector2(0, 1), new Vector2(0, 1), new Vector2(0, 1), Vector2.zero, new Vector2(900, 160));
+            var bar = Ui.Image(root, "TopBar", Color.white, Theme.Gradient(true, 0, Theme.Hex("#0b0c10", 0.92f), Theme.Hex("#14151b", 0.86f)));
+            bar.rectTransform.Place(new Vector2(0, 1), new Vector2(1, 1), new Vector2(0.5f, 1), Vector2.zero, new Vector2(0, BarH));
+            var rule = Ui.Image(bar.transform, "Rule", Theme.Hex("#c9a35a", 0.35f));
+            rule.rectTransform.Place(new Vector2(0, 0), new Vector2(1, 0), new Vector2(0.5f, 0), Vector2.zero, new Vector2(0, 1.5f));
 
-            // the active civilization's banner (same art as the profile and civilization picker)
-            var banner = Ui.Picture(holder, "Banner", Theme.Banner(p.Civ));
-            banner.rectTransform.At(50, -20, 78, 125, 0, 1);
-            banner.gameObject.AddComponent<UnityEngine.UI.Shadow>().effectColor = new Color(0, 0, 0, 0.6f);
-            VRule(holder, 151, -36, 98);
+            // the game's pawn mark (transparent surround, no frame) and name
+            var mark = Ui.Picture(bar.transform, "Mark", Theme.Art("Ui/pawn-mark"));
+            mark.preserveAspect = true;
+            mark.rectTransform.At(28, 0, 52, 52, 0, 0.5f);
+            var name = Ui.Label(bar.transform, "Brand", Ui.Spaced("CHESS CIVILIZATIONS", 1), Theme.Display, 20, Ivory, TextAnchor.MiddleLeft);
+            name.rectTransform.At(92, 0, 360, 40, 0, 0.5f);
 
-            var kicker = Shadowed(Ui.Label(holder, "Kicker", Ui.Spaced("ACTIVE CIVILIZATION", 1), Theme.Display, 15, Parchment, TextAnchor.UpperLeft));
-            kicker.rectTransform.At(180, -40, 460, 22, 0, 1);
-            var name = Shadowed(Ui.Label(holder, "CivName", civ.Name.ToUpperInvariant(), Theme.Display, 36, Ivory, TextAnchor.UpperLeft));
-            name.rectTransform.At(178, -62, 460, 44, 0, 1);
-            var tag = Shadowed(Ui.Label(holder, "Tag", Born[p.Civ], Theme.Name, 23, Parchment, TextAnchor.UpperLeft));
-            tag.rectTransform.At(180, -104, 460, 30, 0, 1);
+            // the Play tab (the only tab of this build) with its gold underline
+            var tab = Ui.Label(bar.transform, "TabPlay", Ui.Spaced("PLAY", 1), Theme.Display, 18, GoldHi, TextAnchor.MiddleCenter);
+            tab.rectTransform.At(470, 0, 120, BarH, 0, 0.5f);
+            var under = Ui.Image(tab.transform, "Underline", Theme.Gold);
+            under.rectTransform.Place(new Vector2(0.15f, 0), new Vector2(0.85f, 0), new Vector2(0.5f, 0), new Vector2(0, 2), new Vector2(0, 3));
 
-            float textW = Mathf.Max(kicker.preferredWidth, Mathf.Max(name.preferredWidth, tag.preferredWidth));
-            float x = 180 + Mathf.Min(textW, 460) + 18;
-            VRule(holder, x, -66, 44);
-            var change = Ui.Rect("Change", holder);
-            change.At(x + 16, -66, 170, 44, 0, 1);
-            var hit = Ui.Image(change, "Hit", new Color(0, 0, 0, 0), null, true);
+            // player: avatar + name (opens the profile), then exit
+            var player = Ui.Rect("Player", bar.transform);
+            player.Place(new Vector2(1, 0.5f), new Vector2(1, 0.5f), new Vector2(1, 0.5f), new Vector2(-84, 0), new Vector2(320, 52));
+            var hit = Ui.Image(player, "Hit", new Color(0, 0, 0, 0), null, true);
             hit.rectTransform.Fill();
-            var icon = Ui.Picture(change, "Icon", Theme.Icon("swap"));
-            icon.color = Parchment;
-            icon.rectTransform.At(10, 0, 22, 22, 0, 0.5f);
-            var label = Shadowed(Ui.Label(change, "Label", Ui.Spaced("CHANGE", 1), Theme.Display, 17, Parchment, TextAnchor.MiddleLeft));
-            label.rectTransform.At(40, 0, 130, 30, 0, 0.5f);
-            var btn = change.gameObject.AddComponent<UnityEngine.UI.Button>();
-            btn.targetGraphic = label;
-            Hover(btn, Parchment, Theme.Hex("#e6c98d"));
-            btn.onClick.AddListener(() => { Sfx.Play(SoundName.Select); ProfileScreen.OpenOnAppearance = true; app.Show(ScreenId.Profile); });
-        }
+            Medallion(player, "Avatar", Theme.Avatar(p.Civ, p.avatar), 46).At(-2, 0, 46, 46, 1, 0.5f);
+            var pn = Ui.Label(player, "Name", p.username, Theme.Name, 22, Ivory, TextAnchor.MiddleRight, FontStyle.Bold);
+            pn.rectTransform.At(-62, 0, 250, 32, 1, 0.5f);
+            pn.verticalOverflow = VerticalWrapMode.Truncate;
+            var pb = player.gameObject.AddComponent<UnityEngine.UI.Button>();
+            pb.targetGraphic = pn;
+            Hover(pb, Ivory, GoldHi);
+            pb.onClick.AddListener(() => { Sfx.Play(SoundName.Select); app.Show(ScreenId.Profile); });
 
-        // ───────── top right: player ─────────
-        void BuildPlayer(Profile p)
-        {
-            var holder = Ui.Rect("Player", root);
-            holder.Place(new Vector2(1, 1), new Vector2(1, 1), new Vector2(1, 1), new Vector2(-46, -34), new Vector2(410, 100));
-            var hit = Ui.Image(holder, "Hit", new Color(0, 0, 0, 0), null, true);
-            hit.rectTransform.Fill();
-            Medallion(holder, "Avatar", Theme.Avatar(p.Civ, p.avatar), 84).At(0, -2, 84, 84, 0, 1);
-            VRule(holder, 108, 0, 90);
-
-            var name = Shadowed(Ui.Label(holder, "Name", p.username, Theme.Name, 27, Ivory, TextAnchor.UpperLeft, FontStyle.Bold));
-            name.rectTransform.At(136, -6, 274, 34, 0, 1);
-            name.verticalOverflow = VerticalWrapMode.Truncate;
-            var title = p.Title;
-            var lvl = Shadowed(Ui.Label(holder, "Level", Ui.Spaced($"LEVEL {p.Level} · {title.Name.ToUpperInvariant()}", 1), Theme.Display, 15, Parchment, TextAnchor.UpperLeft));
-            lvl.rectTransform.At(137, -42, 274, 22, 0, 1);
-
-            int start = Progression.XpForLevel(p.Level), end = Progression.XpForLevel(p.Level + 1);
-            float ratio = Mathf.Clamp01((p.xp - start) / (float)Mathf.Max(1, end - start));
-            var bar = Ui.Image(holder, "XpBar", Theme.Hex("#14161e", 0.55f), Theme.Rounded);
-            bar.pixelsPerUnitMultiplier = 3;
-            bar.rectTransform.At(137, -74, 222, 6, 0, 1);
-            var barLine = bar.gameObject.AddComponent<UnityEngine.UI.Outline>();
-            barLine.effectColor = Theme.Hex("#e4d9c3", 0.3f);
-            barLine.effectDistance = new Vector2(1, -1);
-            var fill = Ui.Image(bar.transform, "Fill", Theme.Hex("#efe9dd"), Theme.Rounded);
-            fill.pixelsPerUnitMultiplier = 3;
-            fill.rectTransform.Place(Vector2.zero, new Vector2(Mathf.Max(0.03f, ratio), 1), new Vector2(0, 0.5f), Vector2.zero, Vector2.zero);
-
-            var btn = holder.gameObject.AddComponent<UnityEngine.UI.Button>();
-            btn.targetGraphic = name;
-            Hover(btn, Ivory, Theme.Hex("#e6c98d"));
-            btn.onClick.AddListener(() => { Sfx.Play(SoundName.Select); app.Show(ScreenId.Profile); });
-        }
-
-        // ───────── centre: crown, title, motto ─────────
-        void BuildTitle()
-        {
-            var crown = Ui.Picture(root, "Crown", Theme.Art("Ui/crown"));
-            crown.rectTransform.At(0, -21, 78, 104);
-            var cs = crown.gameObject.AddComponent<UnityEngine.UI.Shadow>();
-            cs.effectColor = new Color(0, 0, 0, 0.55f);
-            cs.effectDistance = new Vector2(0, -4);
-
-            var chess = Shadowed(Ui.Label(root, "Chess", "C   H   E   S   S", Theme.Display, 29, Ivory, TextAnchor.MiddleCenter));
-            chess.rectTransform.At(0, -98, 700, 40);
-            var main = Shadowed(Ui.Label(root, "Title", "CIVILIZATIONS", Theme.Display, 76, Ivory, TextAnchor.MiddleCenter, FontStyle.Bold));
-            main.rectTransform.At(0, -166, 1400, 96);
-
-            var motto = Shadowed(Ui.Label(root, "Motto", Ui.Spaced("EVERY MOVE SHAPES AN EMPIRE.", 1), Theme.Display, 18, Parchment, TextAnchor.MiddleCenter));
-            motto.rectTransform.At(0, -234, 1000, 28);
-            float half = Mathf.Min(motto.preferredWidth, 1000) / 2 + 18;
-            foreach (int side in new[] { -1, 1 })
+            var quit = Ui.Button(bar.transform, "Exit", "", Ui.ButtonKind.Quiet, () =>
             {
-                var line = Ui.Image(root, "MottoRule", Parchment);
-                line.rectTransform.At(side * (half + 22), -234, 44, 1.5f);
-            }
+                if (Application.platform == RuntimePlatform.WebGLPlayer) app.Toast("Close the browser tab to leave the game.");
+                else app.Confirm("Quit Chess Civilizations?", "Quit", Application.Quit);
+            });
+            quit.GetComponent<RectTransform>().Place(new Vector2(1, 0.5f), new Vector2(1, 0.5f), new Vector2(1, 0.5f), new Vector2(-24, 0), new Vector2(44, 44));
+            var qi = Ui.Picture(quit.transform, "Icon", Theme.Icon("exit"));
+            qi.color = Theme.Hex("#e4d9c3", 0.8f);
+            qi.rectTransform.At(0, 0, 24, 24);
         }
 
-        // ───────── bottom: the designed stone band; buttons sit on its carved plates ─────────
-        void BuildBand()
+        // ───────── the stone dock ─────────
+        void BuildDock(Profile p)
         {
-            var bandArt = Theme.Art("Ui/band");
-            var band = Ui.Image(root, "Band", Color.white, bandArt, true);
-            band.rectTransform.Place(new Vector2(0, 0), new Vector2(1, 0), new Vector2(0.5f, 0), Vector2.zero, new Vector2(0, 202));
-            var fit = band.gameObject.AddComponent<UnityEngine.UI.AspectRatioFitter>();
-            fit.aspectMode = UnityEngine.UI.AspectRatioFitter.AspectMode.WidthControlsHeight;
-            fit.aspectRatio = 1600f / 168f;
+            var dock = Ui.Image(root, "Dock", Color.white, Theme.Gradient(true, 0, Theme.Hex("#2a2622", 0.97f), Theme.Hex("#16130f", 0.99f)), true);
+            dock.rectTransform.Place(new Vector2(0, 0), new Vector2(1, 0), new Vector2(0.5f, 0), Vector2.zero, new Vector2(0, DockH));
+            var edge = Ui.Image(dock.transform, "Edge", Theme.Hex("#c9a35a", 0.55f));
+            edge.rectTransform.Place(new Vector2(0, 1), new Vector2(1, 1), new Vector2(0.5f, 1), Vector2.zero, new Vector2(0, 2));
 
-            // plate rectangles in the artwork (fractions of 1600×168, measured from the bottom-left)
-            PlateButton(band.rectTransform, "Profile", "user", new Rect(0.0531f, 1 - 0.286f - 0.458f, 0.2594f, 0.458f), false, () => app.Show(ScreenId.Profile));
-            PlateButton(band.rectTransform, "Play", "play", new Rect(0.3363f, 1 - 0.232f - 0.53f, 0.3294f, 0.53f), true, () => app.Show(ScreenId.MatchSetup));
-            PlateButton(band.rectTransform, "Settings", "settings", new Rect(0.6881f, 1 - 0.286f - 0.458f, 0.2613f, 0.458f), false, () => app.Show(ScreenId.Settings));
+            // crown cap over the centre of the dock's top edge
+            var cap = Ui.Image(dock.transform, "Cap", Theme.Hex("#1d1915"), Theme.Rounded);
+            cap.rectTransform.At(0, 4, 92, 56, 0.5f, 1);
+            var capLine = cap.gameObject.AddComponent<UnityEngine.UI.Outline>();
+            capLine.effectColor = Theme.Hex("#c9a35a", 0.7f);
+            capLine.effectDistance = new Vector2(1.5f, -1.5f);
+            var crown = Ui.Picture(cap.transform, "Crown", Theme.Art("Ui/crown"));
+            crown.preserveAspect = true;
+            crown.rectTransform.At(0, 2, 40, 40);
 
-            if (Application.platform != RuntimePlatform.WebGLPlayer)
+            // five mode cards (vs Computer selected; the others are not in this build yet)
+            const float cardW = 300, cardH = 132, gap = 22;
+            float x0 = -(Modes.Length * cardW + (Modes.Length - 1) * gap) / 2 + cardW / 2;
+            for (int i = 0; i < Modes.Length; i++)
             {
-                var quit = Ui.Button(band.transform, "Quit", "", Ui.ButtonKind.Quiet, () => app.Confirm("Quit Chess Civilizations?", "Quit", Application.Quit));
-                var qr = quit.GetComponent<RectTransform>();
-                qr.Place(new Vector2(0.985f, 0.5f), new Vector2(0.985f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(40, 40));
-                var qi = Ui.Picture(quit.transform, "Icon", Theme.Icon("exit"));
-                qi.color = Theme.Hex("#e4d9c3", 0.7f);
-                qi.rectTransform.At(0, 0, 22, 22);
+                var m = Modes[i];
+                ModeCard(dock.rectTransform, m.title, m.sub, m.icon, m.open, i == 0).At(x0 + i * (cardW + gap), -54 - cardH / 2, cardW, cardH, 0.5f, 1);
             }
+
+            // bottom row: Profile | PLAY | (civilization chip over) Settings
+            DockButton(dock.rectTransform, "Profile", "user", false, () => app.Show(ScreenId.Profile)).At(130, 70, 300, 74, 0, 0);
+            DockButton(dock.rectTransform, "Play", "play", true, () => app.Show(ScreenId.MatchSetup)).At(0, 66, 420, 96, 0.5f, 0);
+            DockButton(dock.rectTransform, "Settings", "settings", false, () => app.Show(ScreenId.Settings)).At(-130, 52, 300, 64, 1, 0);
+            CivChip(dock.rectTransform, p).At(-130, 126, 300, 50, 1, 0);
         }
 
-        void PlateButton(RectTransform band, string label, string iconName, Rect area, bool primary, UnityEngine.Events.UnityAction act)
+        RectTransform ModeCard(RectTransform parent, string title, string sub, string iconName, bool open, bool selected)
         {
-            var rt = Ui.Rect(label, band);
-            rt.Place(new Vector2(area.x, area.y), new Vector2(area.x + area.width, area.y + area.height), new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
+            var card = Ui.Image(parent, title, selected ? Theme.Hex("#3a2d17") : Theme.Hex("#221f1b"), Theme.Rounded, true);
+            var line = card.gameObject.AddComponent<UnityEngine.UI.Outline>();
+            line.effectColor = selected ? Theme.Gold : Theme.Hex("#e4d9c3", 0.16f);
+            line.effectDistance = selected ? new Vector2(2, -2) : new Vector2(1, -1);
+            var ink = selected ? GoldHi : open ? Parchment : Theme.Hex("#e4d9c3", 0.45f);
+            var icon = Ui.Picture(card.transform, "Icon", Theme.Icon(open ? iconName : "lock"));
+            icon.color = ink;
+            icon.rectTransform.At(0, -36, 34, 34, 0.5f, 1);
+            var t = Ui.Label(card.transform, "Title", title.ToUpperInvariant(), Theme.Display, 17, ink, TextAnchor.MiddleCenter);
+            t.rectTransform.At(0, -78, 280, 26, 0.5f, 1);
+            var s = Ui.Label(card.transform, "Sub", open ? sub : "Coming soon", Theme.Name, 16, Theme.Hex("#e4d9c3", open ? 0.7f : 0.4f), TextAnchor.MiddleCenter);
+            s.rectTransform.At(0, -106, 280, 22, 0.5f, 1);
+            var b = card.gameObject.AddComponent<UnityEngine.UI.Button>();
+            b.targetGraphic = card;
+            b.interactable = open;
+            if (open) b.onClick.AddListener(() => { Sfx.Play(SoundName.Select); app.Show(ScreenId.MatchSetup); });
+            return card.rectTransform;
+        }
 
-            // hover glow over the carved plate (invisible until hovered)
-            var glow = Ui.Image(rt, "Glow", Color.white, Theme.Rounded, true);
-            glow.rectTransform.Fill(6, 4, 6, 4);
-
+        RectTransform DockButton(RectTransform parent, string label, string iconName, bool primary, UnityEngine.Events.UnityAction act)
+        {
+            var plate = Ui.Image(parent, label, Color.white, primary
+                ? Theme.Gradient(true, 10, Theme.Hex("#f0d595"), Theme.Hex("#c9a35a"), Theme.Hex("#9c7a3a"))
+                : Theme.Gradient(true, 10, Theme.Hex("#3a3530"), Theme.Hex("#26221e")), true);
+            var o = plate.gameObject.AddComponent<UnityEngine.UI.Outline>();
+            o.effectColor = primary ? Theme.Hex("#5a4218") : Theme.Hex("#c9a35a", 0.45f);
+            o.effectDistance = new Vector2(1.5f, -1.5f);
             var ink = primary ? Theme.Hex("#2c1c09") : Theme.Hex("#ebe4d6");
-            var text = Ui.Label(rt, "Label", Ui.Spaced(label.ToUpperInvariant(), 1), Theme.Display, primary ? 40 : 24, ink, TextAnchor.MiddleLeft, primary ? FontStyle.Bold : FontStyle.Normal);
-            var shadow = text.gameObject.AddComponent<UnityEngine.UI.Shadow>();
-            shadow.effectColor = primary ? new Color(1, 0.89f, 0.63f, 0.45f) : new Color(0, 0, 0, 0.8f);
-            shadow.effectDistance = new Vector2(0, -1.5f);
-            float iconSize = primary ? 38 : 37, gap = primary ? 27 : 20;
+            var text = Ui.Label(plate.transform, "Label", Ui.Spaced(label.ToUpperInvariant(), 1), Theme.Display, primary ? 38 : 22, ink, TextAnchor.MiddleLeft, primary ? FontStyle.Bold : FontStyle.Normal);
+            float iconSize = primary ? 36 : 28, gap = primary ? 22 : 16;
             float tw = text.preferredWidth, total = iconSize + gap + tw;
-            var icon = Ui.Picture(rt, "Icon", Theme.Icon(iconName));
+            var icon = Ui.Picture(plate.transform, "Icon", Theme.Icon(iconName));
             icon.color = ink;
             icon.rectTransform.At(-total / 2 + iconSize / 2, 0, iconSize, iconSize);
             text.rectTransform.At(-total / 2 + iconSize + gap + tw / 2, 0, tw + 8, 60);
-
-            var b = rt.gameObject.AddComponent<UnityEngine.UI.Button>();
-            b.targetGraphic = glow;
+            var b = plate.gameObject.AddComponent<UnityEngine.UI.Button>();
+            b.targetGraphic = plate;
             var c = b.colors;
-            c.normalColor = new Color(1, 1, 1, 0);
-            c.selectedColor = new Color(1, 1, 1, 0);
-            c.highlightedColor = primary ? new Color(1, 0.93f, 0.72f, 0.16f) : new Color(0.95f, 0.7f, 0.35f, 0.12f);
-            c.pressedColor = new Color(0, 0, 0, 0.18f);
-            c.fadeDuration = 0.15f;
+            c.highlightedColor = new Color(1.1f, 1.08f, 1.02f);
+            c.pressedColor = new Color(0.85f, 0.85f, 0.85f);
+            c.colorMultiplier = 1.2f;
+            c.fadeDuration = 0.12f;
             b.colors = c;
             b.onClick.AddListener(() => { Sfx.Play(SoundName.Select); act(); });
+            return plate.rectTransform;
+        }
+
+        /// <summary>The active civilization above Settings: emblem, name and a swap icon (opens Appearance).</summary>
+        RectTransform CivChip(RectTransform parent, Profile p)
+        {
+            var chip = Ui.Image(parent, "Civilization", Theme.Hex("#1c1915", 0.95f), Theme.Rounded, true);
+            var o = chip.gameObject.AddComponent<UnityEngine.UI.Outline>();
+            o.effectColor = Theme.Hex("#e4d9c3", 0.2f);
+            o.effectDistance = new Vector2(1, -1);
+            var emblem = Ui.Picture(chip.transform, "Emblem", Theme.Emblem(p.Civ));
+            emblem.preserveAspect = true;
+            emblem.rectTransform.At(12, 0, 36, 36, 0, 0.5f);
+            var n = Ui.Label(chip.transform, "Name", Catalog.Get(p.Civ).Name.ToUpperInvariant(), Theme.Display, 17, Ivory, TextAnchor.MiddleLeft);
+            n.rectTransform.At(58, 0, 190, 30, 0, 0.5f);
+            var swap = Ui.Picture(chip.transform, "Swap", Theme.Icon("swap"));
+            swap.color = Parchment;
+            swap.rectTransform.At(-14, 0, 22, 22, 1, 0.5f);
+            var b = chip.gameObject.AddComponent<UnityEngine.UI.Button>();
+            b.targetGraphic = chip;
+            b.onClick.AddListener(() => { Sfx.Play(SoundName.Select); ProfileScreen.OpenOnAppearance = true; app.Show(ScreenId.Profile); });
+            return chip.rectTransform;
         }
 
         // ───────── small parts ─────────
@@ -205,23 +205,6 @@ namespace ChessCiv.App
             return ring.rectTransform;
         }
 
-        static void VRule(Transform parent, float x, float y, float height)
-        {
-            var r = Ui.Image(parent, "Rule", Rule);
-            r.rectTransform.At(x, y, 1.5f, height, 0, 1);
-        }
-
-        static UnityEngine.UI.Text Shadowed(UnityEngine.UI.Text t)
-        {
-            var s = t.gameObject.AddComponent<UnityEngine.UI.Shadow>();
-            s.effectColor = new Color(0, 0, 0, 0.85f);
-            s.effectDistance = new Vector2(0, -2);
-            var o = t.gameObject.AddComponent<UnityEngine.UI.Outline>();
-            o.effectColor = new Color(0, 0, 0, 0.25f);
-            o.effectDistance = new Vector2(2, -2);
-            return t;
-        }
-
         static void Hover(UnityEngine.UI.Button b, Color normal, Color hover)
         {
             b.transition = UnityEngine.UI.Selectable.Transition.ColorTint;
@@ -234,7 +217,6 @@ namespace ChessCiv.App
         }
     }
 
-    /// <summary>First launch: choose a civilization, then a name and an avatar.</summary>
     /// <summary>First steps: 1 Civilization → 2 Identity, in the window design.</summary>
     public class OnboardingScreen : ScreenBase
     {

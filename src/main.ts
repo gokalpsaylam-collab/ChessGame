@@ -2,7 +2,6 @@
 import './styles.css';
 import { GameManager } from './game/GameManager';
 import { UIManager } from './ui/UIManager';
-import { AmbientBackdrop } from './ui/ambient';
 import { ThroneHall } from './ui/hall';
 import { audio } from './audio/AudioManager';
 import { voice } from './audio/voice';
@@ -14,15 +13,9 @@ async function boot(): Promise<void> {
   // English unless the player picked another language in Settings.
   applyLanguage(settings.get().language);
 
-  const backdrop = new AmbientBackdrop();
-  const hall = new ThroneHall(); // prepended last → sits behind the ember canvas
-  // Embers and camera motion run on the main menu only; gameplay screens stay calm and cheap.
-  let onMenu = true;
-  const syncMotion = () => {
-    const anim = settings.get().animations;
-    backdrop.setEnabled(anim && onMenu);
-    hall.setEnabled(anim);
-  };
+  const hall = new ThroneHall();
+  // The hall sits behind every screen; the main menu draws its own hall over it, so there it pauses.
+  const syncMotion = () => hall.setEnabled(settings.get().animations);
   syncMotion();
   settings.onChange(syncMotion);
   // The hall follows the main-menu theme chosen in the profile.
@@ -37,8 +30,7 @@ async function boot(): Promise<void> {
 
   const ui = new UIManager(document.getElementById('app')!, game);
   ui.onScreen = (id) => {
-    onMenu = id === 'menu';
-    hall.setMode(onMenu ? 'menu' : 'dim');
+    hall.setMode(id === 'menu' ? 'covered' : 'dim');
     syncMotion();
   };
   ui.start();

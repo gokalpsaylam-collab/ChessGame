@@ -84,18 +84,6 @@ export const BOARDS: BoardDef[] = [
   civBoard('egyptian-teal', 'egyptian', 'Nile Teal', 'Teal and papyrus squares in a gold-lined frame.'),
 ];
 
-/** Boards a civilization may use: the shared one and its own. */
-export function boardsFor(civ: CivilizationId): BoardDef[] {
-  return BOARDS.filter((b) => !b.civ || b.civ === civ);
-}
-
-/** Board to use after a civilization change: keep a shared or matching board, else the new civilization's first. */
-export function boardForCiv(civ: CivilizationId, current: string): { boardId: string; changed: boolean } {
-  const b = findById(BOARDS, current);
-  if (b && (!b.civ || b.civ === civ)) return { boardId: current, changed: false };
-  return { boardId: (BOARDS.find((x) => x.civ === civ) ?? BOARDS[0]).id, changed: true };
-}
-
 /* ── backgrounds for the throne hall ── */
 export interface BackgroundDef {
   id: string;
@@ -127,21 +115,6 @@ export const BACKGROUNDS: BackgroundDef[] = [
   bg('nile-moon', 'egyptian', 'Moonlit Nile Terrace', 'Lotus columns and torches above the night river.'),
   bg('giza-dusk', 'egyptian', 'Sands of Giza', 'The pyramids at sunset across the dunes.'),
 ];
-
-/** Halls a civilization may use: the shared ones and its own. */
-export function backgroundsFor(civ: CivilizationId): BackgroundDef[] {
-  return BACKGROUNDS.filter((b) => !b.civ || b.civ === civ);
-}
-
-/**
- * Hall to use after a civilization change: keep it when it is shared or belongs to the
- * new civilization, otherwise switch to the new civilization's first own hall.
- */
-export function backgroundForCiv(civ: CivilizationId, current: string): { backgroundId: string; changed: boolean } {
-  const b = findById(BACKGROUNDS, current);
-  if (b && (!b.civ || b.civ === civ)) return { backgroundId: current, changed: false };
-  return { backgroundId: (BACKGROUNDS.find((x) => x.civ === civ) ?? BACKGROUNDS[0]).id, changed: true };
-}
 
 /* ── profile frames & titles: unlocked by level ── */
 export interface FrameDef {
