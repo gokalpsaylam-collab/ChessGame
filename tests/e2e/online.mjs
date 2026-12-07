@@ -72,10 +72,14 @@ async function player(name, civ) {
 const mode = async (p, m) => {
   await p.page.goto(URL);
   await p.page.waitForSelector('.screen-menu');
-  // friend games and ranked games both live under VS
-  await p.page.click('.mm-mode[data-mode="vs"]');
-  await p.page.click('.mm-band [data-act="play"]');
-  await p.page.click(`.modal [data-vs="${m === 'online' ? 'ranked' : 'friend'}"]`);
+  // friend games: Play a Friend on the Play tab; ranked games: Find Match on the Ranked tab (starts the search)
+  if (m === 'online') {
+    await p.page.click('.mm-tab[data-tab="ranked"]');
+    await p.page.click('.mm-band [data-act="find-match"]');
+  } else {
+    await p.page.click('.mm-mode[data-mode="friend"]');
+    await p.page.click('.mm-band [data-act="play"]');
+  }
 };
 const prof = (p) => p.page.evaluate(() => JSON.parse(localStorage.getItem('chess-civilizations.profile.v1')));
 const square = (p, sq) => p.page.click(`.square[data-square="${sq}"]`);
@@ -244,21 +248,16 @@ try {
 
   // ── Ranked online: search, cancel, pairing ──
   await mode(A, 'online');
-  await A.page.waitForSelector('[data-act="search"]:not([disabled])', { timeout: 10000 });
-  await A.page.click('[data-tc="10+0"]');
-  await A.page.click('[data-act="search"]');
-  await A.page.waitForSelector('.lb-search');
-  check('searching state with time control and elapsed time', /10\+0/.test(await A.page.locator('.lb-search').textContent()));
+  await A.page.waitForSelector('.lb-search', { timeout: 10000 });
+  check('Find Match starts the search at once: searching state with time control and elapsed time', /\d+\+\d+/.test(await A.page.locator('.lb-search').textContent()));
   await A.page.screenshot({ path: `${OUT}/online-searching.png` });
   await A.page.click('[data-act="cancel-search"]');
   await A.page.waitForSelector('[data-act="search"]');
   check('search can be cancelled', (await A.page.locator('.lb-search').count()) === 0);
   await A.page.click('[data-tc="5+3"]');
   await A.page.click('[data-act="search"]');
+  // B's Find Match searches at the default 5+3 at once, so it is paired with A straight away
   await mode(B, 'online');
-  await B.page.waitForSelector('[data-act="search"]:not([disabled])', { timeout: 10000 });
-  await B.page.click('[data-tc="5+3"]');
-  await B.page.click('[data-act="search"]');
   await Promise.all([A.page.waitForSelector('.screen-game .piece', { timeout: 15000 }), B.page.waitForSelector('.screen-game .piece', { timeout: 15000 })]);
   sa = await state(A);
   sb = await state(B);

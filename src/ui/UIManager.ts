@@ -43,12 +43,14 @@ type ScreenId = 'menu' | 'setup' | 'game' | 'settings' | 'profile' | 'onboarding
  * The ways to play: Tutorial (lessons), Single (against the computer), VS (same device, ranked
  * online or a friend online) and Position (free play from a FEN/PGN, no rewards).
  */
-export type PlayMode = 'lesson' | 'local' | 'vs' | 'training';
+export type PlayMode = 'local' | 'hotseat' | 'friend' | 'lesson' | 'training';
+/** The Play tab's modes, in menu order (ranked play has its own tab). */
 const PLAY_MODES: { id: PlayMode; icon: IconName }[] = [
-  { id: 'lesson', icon: 'bulb' },
   { id: 'local', icon: 'cpu' },
-  { id: 'vs', icon: 'swords' },
-  { id: 'training', icon: 'target' },
+  { id: 'hotseat', icon: 'users' },
+  { id: 'friend', icon: 'link' },
+  { id: 'lesson', icon: 'book' },
+  { id: 'training', icon: 'board' },
 ];
 /** Same-device clock choices (minutes + increment seconds); null = no clock. */
 const HOTSEAT_CLOCKS: ({ minutes: number; increment: number } | null)[] = [null, { minutes: 5, increment: 0 }, { minutes: 10, increment: 5 }];
@@ -236,7 +238,7 @@ export class UIManager {
   /** PLAY on the main menu: start the chosen mode. */
   private startMode(m: PlayMode): void {
     if (m === 'lesson') return this.lessonPicker();
-    if (m === 'vs') return this.vsChooser();
+    if (m === 'friend') return this.openLobby('friend');
     this.matchMode = m;
     // the engine loads in its Web Worker as soon as the computer-opponent setup opens
     this.local.preloadAI();
@@ -381,41 +383,6 @@ export class UIManager {
       if (b) {
         this.closeModal();
         return void this.startLesson(b.dataset.lesson!);
-      }
-      if ((e.target as HTMLElement).closest('[data-act="close"]')) this.closeModal();
-    });
-    this.openModal(content, () => this.closeModal());
-  }
-
-  /** VS: two people on this device, a ranked online game, or an unrated game with a friend. */
-  private vsChooser(): void {
-    const opts: { id: string; ic: IconName }[] = [
-      { id: 'hotseat', ic: 'swords' },
-      { id: 'ranked', ic: 'globe' },
-      { id: 'friend', ic: 'link' },
-    ];
-    const r = profiles.get().progress.rating;
-    const content = h(
-      'div',
-      'mode-pick vs-pick',
-      `${heading(t('vs.pickTitle'))}
-       <ul class="mode-list">${opts
-         .map(
-           (o) => `<li><button class="mode-opt" data-vs="${o.id}">${icon(o.ic)}
-            <span class="mode-text"><b>${esc(t(`vs.${o.id}`))}</b><small>${esc(t(`vs.${o.id}.desc`))}</small></span>
-            ${o.id === 'ranked' ? `<span class="mode-state">${esc(r ? t('stats.mmrValue', { n: r.mmr }) : t('stats.mmrNone'))}</span>` : ''}</button></li>`,
-         )
-         .join('')}</ul>
-       <div class="modal-buttons">${plate(t('common.back'), { act: 'close', icon: 'back' })}</div>`,
-    );
-    content.addEventListener('click', (e) => {
-      const v = (e.target as HTMLElement).closest<HTMLElement>('[data-vs]')?.dataset.vs;
-      if (v) {
-        this.closeModal();
-        if (v === 'ranked') return this.openLobby('queue');
-        if (v === 'friend') return this.openLobby('friend');
-        this.matchMode = 'hotseat';
-        return this.show('setup');
       }
       if ((e.target as HTMLElement).closest('[data-act="close"]')) this.closeModal();
     });
@@ -675,10 +642,11 @@ export class UIManager {
         <div class="mm-shade"></div>
       </div>
       <header class="mm-top">
-        <h1 class="mm-logo" lang="en">${icon('crown')}<span>Chess Civilizations</span></h1>
-        <div class="w-toggle mm-tabs" role="tablist" aria-label="${esc(t('menu.title'))}">
+        <h1 class="mm-logo" lang="en"><img src="${base}assets/ui/menu/crown.webp" alt="" draggable="false"><span><span>Chess</span><span>Civilizations</span></span></h1>
+        <span class="mm-rule mm-top-rule" aria-hidden="true"></span>
+        <div class="mm-tabs" role="tablist" aria-label="${esc(t('menu.title'))}">
           ${(['play', 'ranked'] as const)
-            .map((id) => `<button class="plate mm-tab ${this.menuTab === id ? 'gold' : ''}" role="tab" id="mm-tab-${id}" data-tab="${id}" aria-controls="mm-panel" aria-selected="${this.menuTab === id}" tabindex="${this.menuTab === id ? 0 : -1}">${esc(t(`menu.tab.${id}`))}</button>`)
+            .map((id) => `<button class="mm-tab" role="tab" id="mm-tab-${id}" data-tab="${id}" aria-controls="mm-panel" aria-selected="${this.menuTab === id}" tabindex="${this.menuTab === id ? 0 : -1}">${esc(t(`menu.tab.${id}`))}</button>`)
             .join('')}
         </div>
         <button class="mm-player" data-act="profile" aria-label="${esc(t('menu.profile'))}: ${esc(name)}">
@@ -686,21 +654,20 @@ export class UIManager {
         </button>
         ${isDesktopShell() ? `<button class="mm-exit" data-act="exit" aria-label="${esc(t('menu.exitGame'))}" title="${esc(t('menu.exitGame'))}">${icon('exit')}</button>` : ''}
       </header>
-      <aside class="mm-panel w-window" id="mm-panel" role="tabpanel" aria-labelledby="mm-tab-${this.menuTab}">
-        <header class="mm-panel-head"><span class="w-kicker mm-kicker"></span><h2 class="w-title mm-panel-title"></h2></header>
+      <aside class="mm-panel" id="mm-panel" role="tabpanel" aria-labelledby="mm-tab-${this.menuTab}">
+        <header class="mm-panel-head"><h2 class="mm-panel-title"></h2></header>
         <div class="mm-panel-body"></div>
         <nav class="mm-band" aria-label="${esc(t('menu.title'))}">
-          <i class="w-gem" aria-hidden="true"></i>
-          <button class="plate gold mm-btn mm-main" data-act="play"></button>
+          <button class="mm-btn mm-main" data-act="play"></button>
           <div class="mm-sub">
-            <button class="plate mm-btn mm-profile" data-act="profile">${icon('user')}<span>${esc(t('menu.profile'))}</span></button>
-            <button class="plate mm-btn mm-settings" data-act="settings">${icon('settings')}<span>${esc(t('menu.settings'))}</span></button>
+            <button class="mm-btn mm-profile" data-act="profile">${icon('user')}<span>${esc(t('menu.profile'))}</span></button>
+            <button class="mm-btn mm-settings" data-act="settings">${icon('settings')}<span>${esc(t('menu.settings'))}</span></button>
           </div>
         </nav>
       </aside>
       <button class="mm-civsel" data-act="change-civ" aria-label="${esc(`${t(civ.nameKey)} – ${t('menu.changeCiv')}`)}">
         <span class="mm-civsel-icon">${emblem ? `<img src="${emblem}" alt="" draggable="false">` : ''}</span>
-        <span class="mm-civsel-text"><b class="w-title">${esc(t(civ.nameKey))}</b><small>${esc(t('menu.changeCiv'))}</small></span>
+        <span class="mm-civsel-text"><b>${esc(t(civ.nameKey))}</b><small>${esc(t('menu.changeCiv'))}</small></span>
         ${icon('next')}
       </button>`;
     this.menuEl = el;
@@ -769,12 +736,10 @@ export class UIManager {
     el.querySelectorAll<HTMLElement>('.mm-tab').forEach((b) => {
       const on = b.dataset.tab === tab;
       b.setAttribute('aria-selected', String(on));
-      b.classList.toggle('gold', on);
       b.tabIndex = on ? 0 : -1;
     });
     el.querySelector('.mm-panel')!.setAttribute('aria-labelledby', `mm-tab-${tab}`);
     el.querySelector('.mm-panel-title')!.textContent = t(`menu.tab.${tab}`);
-    el.querySelector('.mm-kicker')!.textContent = t(`menu.kicker.${tab}`);
     const main = el.querySelector<HTMLElement>('.mm-main')!;
     const body = el.querySelector<HTMLElement>('.mm-panel-body')!;
     if (tab === 'play') {
@@ -782,8 +747,8 @@ export class UIManager {
       main.innerHTML = `${icon('play')}<span>${esc(t('menu.play'))}</span><span class="sr-only" id="mm-play-mode">${esc(t(`mode.${this.playMode}`))}</span>`;
       main.setAttribute('aria-describedby', 'mm-play-mode');
       body.innerHTML = `<div class="mm-modes" role="radiogroup" aria-label="${esc(t('mode.label'))}">${PLAY_MODES.map(
-        (m) => `<button class="pf-opt mm-mode ${this.playMode === m.id ? 'selected' : ''}" role="radio" aria-checked="${this.playMode === m.id}" tabindex="${this.playMode === m.id ? 0 : -1}" data-mode="${m.id}">
-            <span class="pf-opt-art">${icon(m.icon)}</span><span class="mm-mode-text"><b class="pf-opt-name">${esc(t(`mode.${m.id}`))}</b><small>${esc(t(`mode.${m.id}.desc`))}</small></span><span class="pf-opt-state">${icon('check')}</span></button>`,
+        (m) => `<button class="mm-mode ${this.playMode === m.id ? 'selected' : ''}" role="radio" aria-checked="${this.playMode === m.id}" tabindex="${this.playMode === m.id ? 0 : -1}" data-mode="${m.id}">
+            <span class="mm-mode-icon">${icon(m.icon)}</span><span class="mm-mode-text"><b>${esc(t(`mode.${m.id}`))}</b><small>${esc(t(`mode.${m.id}.desc`))}</small></span></button>`,
       ).join('')}</div>`;
       this.rankedOff?.();
       this.rankedOff = null;
@@ -877,9 +842,9 @@ export class UIManager {
         <div class="mm-rk-rating"><span>${esc(t('menu.rating'))}</span><b>${loading ? '<i class="mm-rk-wait"></i>' : esc(sum ? num(sum.rating) : dash)}</b></div>
       </div>
       <dl class="mm-rk-stats">
-        <div class="w-well"><dt>${esc(t('menu.wins'))}</dt><dd>${esc(has ? num(sum!.wins) : loading || !sum ? dash : '0')}</dd></div>
-        <div class="w-well"><dt>${esc(t('menu.loses'))}</dt><dd>${esc(has ? num(sum!.losses) : loading || !sum ? dash : '0')}</dd></div>
-        <div class="w-well"><dt>${esc(t('menu.winRate'))}</dt><dd>${esc(has ? `${sum!.winRate.toLocaleString(getLanguage())}%` : dash)}</dd></div>
+        <div><dt>${esc(t('menu.wins'))}</dt><dd>${esc(has ? num(sum!.wins) : loading || !sum ? dash : '0')}</dd></div>
+        <div><dt>${esc(t('menu.loses'))}</dt><dd>${esc(has ? num(sum!.losses) : loading || !sum ? dash : '0')}</dd></div>
+        <div><dt>${esc(t('menu.winRate'))}</dt><dd>${esc(has ? `${sum!.winRate.toLocaleString(getLanguage())}%` : dash)}</dd></div>
       </dl>
       <p class="mm-rk-note" role="status">${esc(note)}${state === 'offline' ? ` <button class="mm-link" data-act="ranked-retry">${esc(t('menu.retry'))}</button>` : ''}</p>`;
   }

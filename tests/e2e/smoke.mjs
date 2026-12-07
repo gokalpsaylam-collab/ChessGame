@@ -157,7 +157,7 @@ try {
     portraits: document.querySelectorAll('.screen-menu .portrait').length,
   }));
   check('menu profile card shows the chosen photo', /avatar-4\.webp$/.test(await page.locator('.mm-player .pframe img').getAttribute('src')));
-  check('main menu: PLAY, PROFILE, SETTINGS; modes Tutorial, Single, VS, Position', JSON.stringify(menu.nav) === '["Play","Profile","Settings"]' && menu.modes.join() === 'lesson,local,vs,training', JSON.stringify(menu));
+  check('main menu: PLAY, PROFILE, SETTINGS; modes Computer, Local, Friend, Lessons, Custom position', JSON.stringify(menu.nav) === '["Play","Profile","Settings"]' && menu.modes.join() === 'local,hotseat,friend,lesson,training', JSON.stringify(menu));
   check('top bar shows the player name (no level or MMR on the menu)', /Commander Ada/.test(menu.card) && !/Level|MMR/.test(menu.card), menu.card);
   await page.waitForTimeout(1400);
   await page.screenshot({ path: `${OUT}/01-menu.png` });
@@ -182,7 +182,7 @@ try {
   const tiles = await page.locator('.pf-stat').count();
   check('Statistics tab shows the points, stat tiles and the history', tiles === 7 && (await page.locator('.pf-empty, .history-table').count()) === 1, `tiles=${tiles}`);
   const nextPts = await page.evaluate(() => { const b = document.querySelector('.pf-next b'); const s = getComputedStyle(b); return { text: b.parentElement.textContent.trim(), nums: s.fontVariantNumeric }; });
-  check('"N points to next level" in lining, tabular figures', /^\d+ points to next level$/.test(nextPts.text) && /lining-nums/.test(nextPts.nums) && /tabular-nums/.test(nextPts.nums), JSON.stringify(nextPts));
+  check('"N points to Level NN" in lining, tabular figures', /^\d+ points to Level \d{2}$/.test(nextPts.text) && /lining-nums/.test(nextPts.nums) && /tabular-nums/.test(nextPts.nums), JSON.stringify(nextPts));
   await page.waitForTimeout(400);
   await page.screenshot({ path: `${OUT}/08s-statistics.png` });
   await mode('achievements');
@@ -312,11 +312,8 @@ try {
   check('a reload does not give the reward again (points and stats unchanged)', reloaded.points.single === afterWin.points.single && reloaded.achievementPoints === afterWin.achievementPoints && (await prof()).stats.matches === 1);
 
   // ── VS on one device: profile side and guest side, rewards for the profile only, no MMR ──
-  await page.click('.mm-mode[data-mode="vs"]');
+  await page.click('.mm-mode[data-mode="hotseat"]');
   await page.click('.mm-band [data-act="play"]');
-  await page.waitForSelector('.modal [data-vs="hotseat"]');
-  check('VS offers same device and ranked online', (await page.locator('.modal [data-vs="hotseat"]').count()) === 1 && (await page.locator('.modal [data-vs="ranked"]').count()) === 1);
-  await page.click('.modal [data-vs="hotseat"]');
   await page.waitForSelector('.screen-setup');
   check('same-device setup offers a clock instead of a difficulty', (await page.locator('[data-seg="clock"]').count()) === 3 && (await page.locator('[data-seg="difficulty"]').count()) === 0);
   await page.click('[data-seg="color"][data-value="w"]');

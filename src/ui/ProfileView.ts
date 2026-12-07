@@ -158,10 +158,10 @@ export class ProfileView {
         <span class="pf-name-row"><input id="profile-username" class="pf-name-input" type="text" maxlength="18" autocomplete="nickname" spellcheck="false" value="${esc(this.draft.username)}" aria-label="${esc(t('profile.username'))}" placeholder="${esc(t('profile.username'))}"><button type="button" class="pf-edit pf-edit-name" data-act="edit-name" aria-label="${esc(t('pw.editName'))}" title="${esc(t('pw.editName'))}">${icon('edit')}</button></span>
         <small>${esc(t('profile.usernameHint'))}</small></label>
       <div class="pf-rank">
-        <div class="pf-rank-head">${rankInsignia(title.id, 46)}<div><span class="w-label">${esc(t('pw.currentRank'))}</span><b>${esc(title.name)}</b></div></div>
+        <div class="pf-rank-head">${rankInsignia(title.id, 46)}<div><span class="pf-rank-kicker">${esc(t('pw.currentRank'))}</span><b>${esc(title.name)}</b></div></div>
         <div class="pf-rank-level"><span><small>${esc(t('pw.level'))}</small><b>${two(lp.level)}</b></span><span class="pf-rank-xp"><b>${lp.into}</b> / ${lp.needed} ${esc(t('pts.gameShort'))}</span></div>
         <div class="pf-xp" role="progressbar" aria-label="${esc(t('pts.game'))}" aria-valuemin="0" aria-valuemax="${lp.needed}" aria-valuenow="${lp.into}"><i style="width:${(lp.ratio * 100).toFixed(1)}%"></i></div>
-        <div class="pf-rank-foot"><span class="pf-next"><b>${lp.needed - lp.into}</b> ${esc(t('pw.toNextXp'))}</span><span>${esc(t('pw.level'))} ${two(lp.level + 1)}</span></div>
+        <p class="pf-next">${t('pw.toLevel', { n: '\u0001', l: two(lp.level + 1) }).split('\u0001').map(esc).join(`<b>${lp.needed - lp.into}</b>`)}</p>
       </div>`;
   }
 

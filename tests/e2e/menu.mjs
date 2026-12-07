@@ -1,7 +1,7 @@
 // Browser test for the main menu: one shared layout for all four civilizations. Each civ shows its own
 // clean scene with the official wall flag (banner-cloth) and pennant (banner) and its emblem in the
 // selector; Play and Ranked share the left panel (edge and main button never move); Ranked shows
-// rating + Wins / Loses / Win Rate from the profile's ranked record (loading / no games / offline told
+// rating + Wins / Losses / Win Rate from the profile's ranked record (loading / no games / offline told
 // apart); changing the civilization swaps every civ layer at once and keeps the open tab. Checked on
 // several screen shapes for clipping and overlap. Run `npm run build` first. Screenshots: test-results/menu-*.png
 import { spawn } from 'node:child_process';
@@ -115,8 +115,8 @@ try {
       check(`${tag}: Play → Ranked → Play keeps the panel edge and the main button in place`, same(play.panel, ranked.panel) && same(play.main, ranked.main) && same(play.sub, ranked.sub) && same(play.panel, back.panel) && same(play.main, back.main),
         JSON.stringify({ p: play.panel, r: ranked.panel, pm: play.main, rm: ranked.main }));
       check(`${tag}: Play runs the modes (Play), Ranked the matchmaking (Find Match)`, play.act === 'play' && play.mainText === 'Play' && ranked.act === 'find-match' && ranked.mainText === 'Find Match');
-      check(`${tag}: Ranked – rating, Wins / Loses / Win Rate (draws count), no Level or MMR`,
-        ranked.rating === '1042' && same(ranked.labels, ['Wins', 'Loses', 'Win Rate']) && same(ranked.values, ['4', '2', '57.1%']) && ranked.name === 'Gökalp' && !/Level|MMR/i.test(ranked.panelText),
+      check(`${tag}: Ranked – rating, Wins / Losses / Win Rate (draws count), no Level or MMR`,
+        ranked.rating === '1042' && same(ranked.labels, ['Wins', 'Losses', 'Win Rate']) && same(ranked.values, ['4', '2', '57.1%']) && ranked.name === 'Gökalp' && !/Level|MMR/i.test(ranked.panelText),
         JSON.stringify({ r: ranked.rating, l: ranked.labels, v: ranked.values, n: ranked.name }));
       check(`${tag}: three equal stat columns inside the panel`, ranked.cols.length === 3 && Math.max(...ranked.cols) - Math.min(...ranked.cols) <= 1 && inside(ranked.stats, ranked.panel), JSON.stringify(ranked.cols));
       check(`${tag}: no clipped text, no horizontal scroll, selector clear of the panel`,
@@ -163,17 +163,20 @@ try {
     await openMenu(page);
     await tab(page, 'ranked');
     const before = await state(page);
-    // the menu and the profile share one look: page colour, title / kicker / tab / button / row type and colours
-    const look = (pairs) => page.evaluate((pairs) => pairs.map(([k, sel]) => { const e = document.querySelector(sel); if (!e) return [k, null]; const c = getComputedStyle(e); return [k, [c.fontFamily, c.letterSpacing === 'normal' ? '0' : (parseFloat(c.letterSpacing) / parseFloat(c.fontSize)).toFixed(2), c.textTransform, c.color, c.borderImageSource].join(' | ')]; }), pairs);
-    const menuLook = await look([['title', '.mm-panel-title'], ['kicker', '.mm-kicker'], ['tab', '.mm-tab:not(.gold)'], ['tabOn', '.mm-tab.gold'], ['gold', '.mm-main'], ['stone', '.mm-settings']]);
-    const menuBg = await page.evaluate(() => getComputedStyle(document.querySelector('.screen-menu')).backgroundColor);
+    // one palette with the profile: the same page colour and display / serif faces; Play is the gilded foreground button, the selector is set into the scene
+    const look = await page.evaluate(() => {
+      const cs = (sel) => getComputedStyle(document.querySelector(sel));
+      const main = cs('.mm-main'), sub = cs('.mm-settings'), civ = cs('.mm-civsel'), title = cs('.mm-panel-title'), desc = cs('.mm-mode-text small, .mm-rk-rating span');
+      return { bg: getComputedStyle(document.querySelector('.screen-menu')).backgroundColor, title: title.fontFamily, desc: desc.fontFamily, descStyle: desc.fontStyle, mainBg: main.backgroundImage, mainColor: main.color, subShadow: sub.boxShadow, subTransform: sub.textTransform, civShadow: civ.boxShadow, civBlur: civ.backdropFilter || civ.webkitBackdropFilter };
+    });
+    const lum = (rgb) => { const [r, g, b] = rgb.match(/\d+/g).map(Number); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+    check('Play / Find Match is the gilded foreground button (gold gradient, dark text); Profile / Settings are set in (inset, not uppercase)', /linear-gradient/.test(look.mainBg) && /246, 220, 156/.test(look.mainBg) && lum(look.mainColor) < 60 && /inset/.test(look.subShadow) && look.subTransform === 'none', JSON.stringify(look));
+    check('civilization selector is set into the scene (inset shadow, blurred backdrop)', /inset/.test(look.civShadow) && /blur/.test(look.civBlur), JSON.stringify(look));
+    check('descriptions are italic serif; the title uses the display face', look.descStyle === 'italic' && /Cinzel/.test(look.title) && !/Cinzel/.test(look.desc), JSON.stringify(look));
     await page.click('.mm-civsel');
     await page.waitForSelector('.screen-profile .pf-civ[data-civ-pick]');
-    const profLook = await look([['title', '.w-head .w-title'], ['kicker', '.w-head .w-kicker'], ['tab', '.w-toggle .plate:not(.gold)'], ['tabOn', '.w-toggle .plate.gold'], ['gold', '.w-toggle .plate.gold'], ['stone', '.w-foot .plate:not(.gold)']]);
     const profBg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
-    const diff = menuLook.filter(([k, v], i) => v !== profLook[i][1]).map(([k, v]) => `${k}: ${v} ≠ ${profLook.find((x) => x[0] === k)[1]}`);
-    check('menu and profile: same fonts, letter spacing, colours and plate art (title, kicker, tabs, gold + stone buttons)', !diff.length, diff.join(' ; '));
-    check('menu and profile: same page colour', menuBg === profBg, `${menuBg} / ${profBg}`);
+    check('menu and profile: same page colour', look.bg === profBg, `${look.bg} / ${profBg}`);
     check('the selector opens the civilization choice', (await page.locator('.pf-civ[data-civ-pick]').count()) === 4);
     await page.click('.pf-civ[data-civ-pick="egyptian"]');
     await page.click('[data-act="save"]');

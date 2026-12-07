@@ -36,7 +36,7 @@ try {
   await page.goto(URL);
   await page.waitForSelector('.screen-menu .mm-modes');
   const modes = await page.locator('.mm-mode b').allTextContents();
-  check('main menu offers the four modes (Tutorial, Single, VS, Position)', modes.join('|') === 'Tutorial|Single|VS|Position', modes.join('|'));
+  check('main menu offers the five modes (Computer, Local, Friend, Lessons, Custom Position)', modes.join('|') === 'Play vs Computer|Local Match|Play a Friend|Lessons|Custom Position', modes.join('|'));
   check('Stockfish is not loaded on the main menu', !workers.some((u) => /stockfish/.test(u)), workers.join(' '));
   await page.click('.mm-mode[data-mode="training"]');
   check('the chosen mode is marked', (await page.locator('.mm-mode[data-mode="training"]').getAttribute('aria-checked')) === 'true');
