@@ -1,4 +1,5 @@
-// The match record with undo / redo and history review, for a player against the AI.
+// The match record with undo / redo and history review, for a player against the AI (or, Hotseat, two
+// players on one device: Undo and Redo then step one move).
 // Undo keeps the moves it removes; Redo plays them back in the same order (the player's move, then the
 // AI's recorded reply). A move that differs from the next undone move drops them. Reviewing shows a copy
 // of an earlier position: it never changes the record, and the player cannot move while reviewing.
@@ -13,9 +14,13 @@ namespace ChessCiv.Core
         readonly string startFen;
         readonly List<Move> redo = new List<Move>();   // undone moves, in play order
 
-        public MoveTimeline(Side player, string fen = ChessBoard.StartFen)
+        /// <summary>Same-device game: both sides are players, Undo / Redo step one move at a time.</summary>
+        public bool Hotseat { get; }
+
+        public MoveTimeline(Side player, string fen = ChessBoard.StartFen, bool hotseat = false)
         {
             Player = player;
+            Hotseat = hotseat;
             startFen = fen;
             Board = new ChessBoard(fen);
         }
@@ -52,7 +57,7 @@ namespace ChessCiv.Core
         /// <summary>Plays a move for the side to move. The player's moves are refused while reviewing.</summary>
         public PlayedMove Play(int from, int to, PieceType promotion = PieceType.None)
         {
-            if (Reviewing && Board.Turn == Player) return null;
+            if (Reviewing && (Hotseat || Board.Turn == Player)) return null;
             var pm = Board.TryPlay(from, to, promotion);
             if (pm == null) return null;
             if (redo.Count > 0)
@@ -66,7 +71,7 @@ namespace ChessCiv.Core
         // ───────── undo / redo ─────────
         public bool CanTakeBack
         {
-            get { if (Reviewing) return false; foreach (var pm in Board.History) if (pm.Side == Player) return true; return false; }
+            get { if (Reviewing) return false; if (Hotseat) return Board.History.Count > 0; foreach (var pm in Board.History) if (pm.Side == Player) return true; return false; }
         }
 
         /// <summary>Takes back the player's last move and everything after it; returns the moves removed (latest first).</summary>
@@ -79,12 +84,12 @@ namespace ChessCiv.Core
                 var pm = Board.TakeBack();
                 removed.Add(pm);
                 redo.Insert(0, pm.Move);
-                if (pm.Side == Player) break;
+                if (Hotseat || pm.Side == Player) break;
             }
             return removed;
         }
 
-        public bool CanRedo => !Reviewing && redo.Count > 0 && Board.Turn == Player;
+        public bool CanRedo => !Reviewing && redo.Count > 0 && (Hotseat || Board.Turn == Player);
 
         /// <summary>Plays back the next undone player move and the AI's recorded reply; returns the moves played in order.</summary>
         public List<PlayedMove> Redo()
@@ -98,7 +103,7 @@ namespace ChessCiv.Core
                 var pm = Board.TryPlay(m.From, m.To, m.Promotion);
                 if (pm == null) { redo.Clear(); break; }
                 done.Add(pm);
-            } while (redo.Count > 0 && Board.Turn != Player && Board.AutomaticEnd() == GameOverReason.None);
+            } while (!Hotseat && redo.Count > 0 && Board.Turn != Player && Board.AutomaticEnd() == GameOverReason.None);
             return done;
         }
 

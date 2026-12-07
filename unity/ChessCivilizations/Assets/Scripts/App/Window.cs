@@ -71,6 +71,7 @@ namespace ChessCiv.App
         /// <summary>Page shade, app bar, window with head, body and (optionally) a foot bar.</summary>
         public static Frame Build(Transform root, string section, string kicker, string title, UnityAction home, float width = 1680, bool foot = true, string tagline = "One identity. A world of civilizations.", float headH = HeadH, string barTitle = null)
         {
+            tagline = tagline != null ? Lang.T(tagline) : null;
             var page = Ui.Image(root, "Page", Page, null, true);
             page.rectTransform.Fill();
 
@@ -81,17 +82,17 @@ namespace ChessCiv.App
             brand.GetComponent<RectTransform>().At(0, 0, 460, 50, 0, 0.5f);
             var crown = Ui.Picture(brand.transform, "Crown", Theme.Art("Ui/crown"));
             crown.rectTransform.At(-18, 0, 22, 30, 0, 0.5f);
-            var sec = Ui.Label(bar, "Section", Ui.Spaced(section.ToUpperInvariant(), 1), Theme.Display, barTitle == null ? 15 : 13, barTitle == null ? Muted : Gold, TextAnchor.MiddleCenter);
+            var sec = Ui.Label(bar, "Section", Ui.Spaced(Lang.Upper(section), 1), Theme.Display, barTitle == null ? 15 : 13, barTitle == null ? Muted : Gold, TextAnchor.MiddleCenter);
             sec.rectTransform.At(0, barTitle == null ? 0 : 15, 600, 24);
             if (barTitle != null)
             {
                 // section kicker over the window's title, centred in the app bar
-                var bt = Ui.Label(bar, "SectionTitle", Ui.Spaced(barTitle.ToUpperInvariant(), 1), Theme.Display, 26, Ivory, TextAnchor.MiddleCenter);
+                var bt = Ui.Label(bar, "SectionTitle", Ui.Spaced(Lang.Upper(barTitle), 1), Theme.Display, 26, Ivory, TextAnchor.MiddleCenter);
                 bt.rectTransform.At(0, -13, 700, 34);
             }
             if (home != null)
             {
-                var back = Link(bar, "Home", "‹   M A I N   M E N U", 15, Muted, home, false);
+                var back = Link(bar, "Home", "‹   " + Ui.Spaced(Lang.Upper(Lang.T("Main menu")), 1), 15, Muted, home, false);
                 back.GetComponent<RectTransform>().At(0, 0, 260, 40, 1, 0.5f);
                 ((Text)back.targetGraphic).alignment = TextAnchor.MiddleRight;
             }
@@ -116,9 +117,9 @@ namespace ChessCiv.App
             var headShade = Ui.Image(f.Head, "Shade", Theme.Hex("#463a2f", 0.35f));
             headShade.rectTransform.Fill();
             Edge(f.Head, "Rule", Line, 0, 1.5f, false);
-            var k = Ui.Label(f.Head, "Kicker", Ui.Spaced(kicker.ToUpperInvariant(), 1), Theme.BodyBold, 16, Gold, TextAnchor.MiddleLeft);
+            var k = Ui.Label(f.Head, "Kicker", Ui.Spaced(Lang.Upper(kicker), 1), Theme.BodyBold, 16, Gold, TextAnchor.MiddleLeft);
             k.rectTransform.Place(new Vector2(0, 0.5f), new Vector2(0.6f, 0.5f), new Vector2(0, 0.5f), new Vector2(52, 30), new Vector2(-52, 26));
-            var tt = Ui.Label(f.Head, "Title", Ui.Spaced(title.ToUpperInvariant(), 1), Theme.Display, 50, Ivory, TextAnchor.MiddleLeft);
+            var tt = Ui.Label(f.Head, "Title", Ui.Spaced(Lang.Upper(title), 1), Theme.Display, 50, Ivory, TextAnchor.MiddleLeft);
             tt.rectTransform.Place(new Vector2(0, 0.5f), new Vector2(0.7f, 0.5f), new Vector2(0, 0.5f), new Vector2(50, -14), new Vector2(-50, 62));
             var ts = tt.gameObject.AddComponent<Shadow>();
             ts.effectColor = new Color(0, 0, 0, 0.5f); ts.effectDistance = new Vector2(0, -2);
@@ -174,7 +175,7 @@ namespace ChessCiv.App
             b.targetGraphic = img;
             if (onClick != null) b.onClick.AddListener(() => { Sfx.Play(SoundName.Select); onClick(); });
             var ink = gold ? Ink : Theme.Hex("#e8dfcf");
-            var t = Ui.Label(img.transform, "Label", Ui.Spaced(label.ToUpperInvariant(), 1), Theme.BodyBold, size, ink, TextAnchor.MiddleCenter);
+            var t = Ui.Label(img.transform, "Label", Ui.Spaced(Lang.Upper(label), 1), Theme.BodyBold, size, ink, TextAnchor.MiddleCenter);
             t.rectTransform.Fill(14, 0, 14, 0);
             var sh = t.gameObject.AddComponent<Shadow>();
             sh.effectColor = gold ? new Color(1, 0.9f, 0.67f, 0.45f) : new Color(0, 0, 0, 0.8f);
@@ -220,11 +221,11 @@ namespace ChessCiv.App
         {
             if (!string.IsNullOrEmpty(kicker))
             {
-                var k = Ui.Label(parent, "Kicker", Ui.Spaced(kicker.ToUpperInvariant(), 1), Theme.BodyBold, 15, Gold, TextAnchor.MiddleLeft);
+                var k = Ui.Label(parent, "Kicker", Ui.Spaced(Lang.Upper(kicker), 1), Theme.BodyBold, 15, Gold, TextAnchor.MiddleLeft);
                 k.rectTransform.Place(new Vector2(0, 1), new Vector2(1, 1), new Vector2(0, 1), new Vector2(pad, y), new Vector2(-2 * pad, 22));
                 y -= 26;
             }
-            var t = Ui.Label(parent, "Heading", Ui.Spaced(title.ToUpperInvariant(), 1), Theme.Display, 34, Ivory, TextAnchor.MiddleLeft);
+            var t = Ui.Label(parent, "Heading", Ui.Spaced(Lang.Upper(title), 1), Theme.Display, 34, Ivory, TextAnchor.MiddleLeft);
             t.rectTransform.Place(new Vector2(0, 1), new Vector2(1, 1), new Vector2(0, 1), new Vector2(pad, y), new Vector2(-2 * pad, 44));
             if (!string.IsNullOrEmpty(note))
             {
@@ -237,7 +238,7 @@ namespace ChessCiv.App
         /// <summary>Small spaced label (field captions).</summary>
         public static Text Caption(Transform parent, string name, string text, float x, float y, float w, TextAnchor align = TextAnchor.MiddleLeft)
         {
-            var l = Ui.Label(parent, name, Ui.Spaced(text.ToUpperInvariant(), 1), Theme.BodyBold, 14, Muted, align);
+            var l = Ui.Label(parent, name, Ui.Spaced(Lang.Upper(text), 1), Theme.BodyBold, 14, Muted, align);
             l.rectTransform.At(x, y, w, 22, 0, 1);
             return l;
         }
@@ -294,6 +295,34 @@ namespace ChessCiv.App
             var t = Ui.Picture(c.transform, "Tick", Theme.Icon("check"));
             t.color = Ink;
             t.rectTransform.Fill(size * 0.16f, size * 0.16f, size * 0.16f, size * 0.16f);
+        }
+
+        /// <summary>A vertical scroll area (mouse wheel and drag) at (x, y) from the parent's top-left; returns the content to fill
+        /// (anchored at the top, set its height).</summary>
+        public static RectTransform Scroll(Transform parent, string name, float x, float y, float w, float h, out ScrollRect scroll)
+        {
+            var view = Ui.Image(parent, name, new Color(0, 0, 0, 0.001f), null, true);
+            view.rectTransform.At(x, y, w, h, 0, 1);
+            view.gameObject.AddComponent<RectMask2D>();
+            var content = Ui.Rect("Content", view.transform);
+            content.Place(new Vector2(0, 1), new Vector2(1, 1), new Vector2(0.5f, 1), Vector2.zero, new Vector2(-14, h));
+            scroll = view.gameObject.AddComponent<ScrollRect>();
+            scroll.content = content; scroll.viewport = view.rectTransform;
+            scroll.horizontal = false; scroll.vertical = true;
+            scroll.movementType = ScrollRect.MovementType.Clamped;
+            scroll.scrollSensitivity = 40;
+            // a thin gold scrollbar on the right
+            var track = Ui.Image(view.transform, "Scrollbar", Theme.Hex("#0a0705", 0.6f), Theme.Rounded, true);
+            track.rectTransform.Place(new Vector2(1, 0), new Vector2(1, 1), new Vector2(1, 0.5f), Vector2.zero, new Vector2(8, 0));
+            var area = Ui.Rect("Sliding Area", track.transform).Fill();
+            var handle = Ui.Image(area, "Handle", Gold, Theme.Rounded, true);
+            handle.rectTransform.Fill();
+            var bar = track.gameObject.AddComponent<Scrollbar>();
+            bar.handleRect = handle.rectTransform; bar.targetGraphic = handle;
+            bar.direction = Scrollbar.Direction.BottomToTop;
+            scroll.verticalScrollbar = bar;
+            scroll.verticalScrollbarVisibility = ScrollRect.ScrollbarVisibility.AutoHideAndExpandViewport;
+            return content;
         }
 
         /// <summary>Dark text field (legacy InputField) in the window palette.</summary>

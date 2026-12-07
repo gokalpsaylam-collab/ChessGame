@@ -1,3 +1,4 @@
+using System.Linq;
 using System;
 using System.Diagnostics;
 using ChessCiv.Core;
@@ -244,21 +245,111 @@ foreach (SoundName n in Enum.GetValues(typeof(SoundName)))
 }
 Check("sounds render for 3 packs x 12 events", true);
 
-// progression and catalog rules (same as the web game)
-Check("XP: hard checkmate win = 188", Progression.MatchXp("victory", Difficulty.Hard, true) == 188, Progression.MatchXp("victory", Difficulty.Hard, true).ToString());
-Check("levels at 100/300/600 XP", Progression.LevelFromXp(99) == 1 && Progression.LevelFromXp(100) == 2 && Progression.LevelFromXp(300) == 3 && Progression.LevelFromXp(600) == 4);
-var prof = new Profile { civ = (int)Civ.Roman, boardId = "turkish-walnut", hallId = "steppe-dawn" };
-prof.Normalize();
-Check("profile keeps only its own civilization's board and hall", prof.boardId == "roman-silver" && prof.hallId == "forum-night", prof.boardId + " " + prof.hallId);
-var old = new Profile { civ = (int)Civ.Roman, xp = 700, titleId = "squire" };
-old.Normalize();
-Check("old save: XP and title move to the current civilization", old.ranks[(int)Civ.Roman].xp == 700 && old.titleId == "novice" && old.ranks[(int)Civ.Japanese].xp == 0);
-old.Record(Civ.Roman, "victory", "Checkmate", Civ.Japanese, Difficulty.Hard, 30);
-int romeXp = old.xp;
-old.civ = (int)Civ.Japanese; old.Normalize();
-Check("each civilization ranks up on its own", romeXp == 888 && old.xp == 0 && old.Level == 1 && old.titleId == "recruit" && old.ranks[(int)Civ.Roman].titleId == "novice", $"{romeXp} {old.xp} {old.titleId}");
-old.civ = (int)Civ.Roman; old.Normalize();
-Check("switching back restores that civilization's rank", old.xp == 888 && old.titleId == "novice");
+// progression: game points, levels, achievements (same rules as the web game)
+Check("levels at 50/150/300/500 game points", Balance.LevelFromPoints(49) == 1 && Balance.LevelFromPoints(50) == 2 && Balance.LevelFromPoints(150) == 3 && Balance.LevelFromPoints(300) == 4 && Balance.LevelFromPoints(500) == 5);
+Check("48 achievements with unique ids", Achievements.All.Length == 48 && Achievements.All.Select(a => a.Id).Distinct().Count() == 48);
+Check("every achievement condition is measurable", Achievements.All.All(a => a.Metric != null || (a.Set != null && a.Includes != null)) && Achievements.All.All(a => a.Tiers.Length > 0));
+{
+    var p0 = new Progress();
+    var lesson = new ResultEvent { Kind = ResultKind.Lesson, Id = "lesson:castle:1", LessonId = "castle", Mistakes = 0 };
+    var (p1, r1) = ProgressEngine.Apply(p0, lesson, "t");
+    Check("first lesson: +20 tutorial points", p1.tutorial == 20 && r1.PointsTotal == 20);
+    Check("first lesson awards First Lesson, First Castle and Flawless", r1.Awards.Any(w => w.Achievement.Id == "tut.first-lesson") && r1.Awards.Any(w => w.Achievement.Id == "tut.first-castle") && r1.Awards.Any(w => w.Achievement.Id == "tut.flawless"), string.Join(",", r1.Awards.Select(w => w.Achievement.Id)));
+    var (p1b, r1b) = ProgressEngine.Apply(p1, lesson, "t");
+    Check("the same result id twice changes nothing", r1b.Duplicate && ReferenceEquals(p1b, p1));
+    var (p2, r2) = ProgressEngine.Apply(p1, new ResultEvent { Kind = ResultKind.Lesson, Id = "lesson:castle:2", LessonId = "castle", Mistakes = 2 }, "t");
+    Check("a replayed lesson gives no game points", p2.tutorial == 20 && r2.PointsTotal == 0 && p2.LessonRuns("castle") == 2);
+
+    var game = new ChessBoard();
+    foreach (var u in new[] { "e2e4", "e7e5", "f1c4", "b8c6", "d1h5", "g8f6", "h5f7" }) game.TryPlayUci(u);
+    var stats = MoveStats.Of(game.History, Side.White, true);
+    Check("move stats count the player's moves, captures and checks", stats.PlayerMoves == 4 && stats.Captures == 1 && stats.Checks == 1 && stats.Mated, $"{stats.PlayerMoves} {stats.Captures} {stats.Checks}");
+    var win = new ResultEvent { Kind = ResultKind.Single, Id = "single:1", Outcome = Outcome.Victory, Side = Side.White, Reason = "checkmate", Stats = new MoveStats { PlayerMoves = 20, Mated = true }, Difficulty = Difficulty.Hard };
+    var (p3, r3) = ProgressEngine.Apply(p2, win, "t");
+    Check("hard checkmate win: 35 + 5 single points", p3.single == 40 && r3.Points.Count == 2, string.Join(",", r3.Points.Select(l => l.Source + l.Amount)));
+    Check("win awards First Victory, Master Hunter and Lightning Mate", new[] { "single.first-win", "single.hard-win", "skill.quick-mate", "skill.mates" }.All(id => r3.Awards.Any(w => w.Achievement.Id == id)), string.Join(",", r3.Awards.Select(w => w.Achievement.Id)));
+    var shortGame = new ResultEvent { Kind = ResultKind.Single, Id = "single:2", Outcome = Outcome.Victory, Side = Side.White, Reason = "resign", Stats = new MoveStats { PlayerMoves = 3 }, Difficulty = Difficulty.Easy };
+    var (p4, r4) = ProgressEngine.Apply(p3, shortGame, "t");
+    Check("a game under 5 player moves gives no points", p4.single == p3.single && r4.Points.Count == 1 && r4.Points[0].Source == "short");
+    var local = new ResultEvent { Kind = ResultKind.VsLocal, Id = "vs:1", Outcome = Outcome.Draw, Side = Side.Black, Reason = "stalemate", Stats = new MoveStats { PlayerMoves = 12 } };
+    var (p5, r5) = ProgressEngine.Apply(p4, local, "t");
+    Check("same-device draw: +4 VS points, Across the Table and Three Fronts", p5.vs == 4 && r5.Awards.Any(w => w.Achievement.Id == "vs.first-local") && r5.Awards.Any(w => w.Achievement.Id == "points.three-modes"));
+    Check("achievement points are the sum of the awards", p5.achievementPoints == p5.awards.Sum(w => w.points));
+    Check("ranked achievements are marked online-only", Achievements.Get("vs.first-ranked").OnlineOnly && Achievements.Get("vs.peak-mmr").OnlineOnly && !Achievements.Get("vs.first-local").OnlineOnly);
+    var looked = ProgressEngine.Apply(p5, new ResultEvent { Kind = ResultKind.Single, Id = "single:3", Outcome = Outcome.Defeat, Side = Side.White, Stats = new MoveStats { PlayerMoves = 9 }, Difficulty = Difficulty.Normal, Look = new LookCivs { Board = Civ.Roman, Hall = Civ.Roman, Pieces = Civ.Roman } }, "t");
+    Check("a match in one civilization's board, hall and pieces counts Full Regalia", looked.report.Awards.Any(w => w.Achievement.Id == "collection.full-set"));
+}
+
+// lessons: every answer is a legal move of the lesson's side
+foreach (var l in Lessons.All)
+{
+    var lb = new ChessBoard(l.Fen);
+    bool ok = lb.Turn == l.Side && l.Answers.All(a => lb.Clone().TryPlayUci(a) != null) && PositionInput.ValidFen(l.Fen);
+    Check($"lesson {l.Id}: answer is legal", ok);
+}
+Check("lesson ids are those the achievements name", Lessons.Get("castle") != null && Lessons.Get("en-passant") != null && Lessons.Get("promotion") != null && Lessons.All.Length == 6);
+
+// custom positions: FEN and PGN
+Check("position: empty text", PositionInput.Parse("  ").Error == "empty");
+Check("position: a legal FEN", PositionInput.Parse("r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1").Ok);
+Check("position: two white kings is refused", PositionInput.Parse("4k3/8/8/8/8/8/8/K3K3 w - - 0 1").Error == "invalid_fen");
+Check("position: the side not to move in check is refused", PositionInput.Parse("4k3/8/8/8/8/8/4R3/4K3 w - - 0 1").Error == "invalid_fen");
+Check("position: a mated position is over", PositionInput.Parse("rnb1kbnr/pppp1ppp/8/4p3/6Pq/5P2/PPPPP2P/RNBQKBNR w KQkq - 1 3").Error == "game_over");
+var pgn = PositionInput.Parse("[Event \"Test\"]\n1. e4 e5 2. Nf3 {develops} Nc6 (2... d6) 3. Bb5 a6 *");
+Check("position: PGN moves are replayed from the start", pgn.Ok && pgn.Fen == ChessBoard.StartFen && string.Join(" ", pgn.Moves) == "e2e4 e7e5 g1f3 b8c6 f1b5 a7a6", string.Join(" ", pgn.Moves));
+Check("position: an illegal PGN move is refused", PositionInput.Parse("1. e4 e5 2. Ke3").Error == "invalid_pgn");
+Check("position: a finished PGN is over", PositionInput.Parse("1. f3 e5 2. g4 Qh4#").Error == "game_over");
+
+// looks, menu themes and the profile
+{
+    var fresh = new Progress();
+    Check("starter sets: Ivory & Ebony open, Cut Stone at 3, Palace Seal at 5", Looks.IsOpen(Looks.Choice(CosmeticCategory.Pieces, "ivory-ebony"), fresh) && !Looks.IsOpen(Looks.Choice(CosmeticCategory.Pieces, "cut-stone"), fresh) && Looks.Choice(CosmeticCategory.Pieces, "cut-stone").Level == 3 && Looks.Choice(CosmeticCategory.Pieces, "palace-seal").Level == 5);
+    var lv3 = new Progress { single = 150 };
+    Check("level 3 opens Cut Stone but not Palace Seal", Looks.IsOpen(Looks.Choice(CosmeticCategory.Pieces, "cut-stone"), lv3) && !Looks.IsOpen(Looks.Choice(CosmeticCategory.Pieces, "palace-seal"), lv3));
+    Check("civilization items: boards at 2, halls at 4, pieces at 6", !Looks.IsOpen(Looks.Choice(CosmeticCategory.Board, "roman-silver"), fresh) && Looks.IsOpen(Looks.Choice(CosmeticCategory.Board, "roman-silver"), new Progress { single = 50 }) && !Looks.IsOpen(Looks.Choice(CosmeticCategory.Pieces, "roman"), new Progress { single = 300 }) && Looks.IsOpen(Looks.Choice(CosmeticCategory.Pieces, "roman"), new Progress { single = 750 }));
+    var rich = new Progress { single = 15000 };
+    var valid = Looks.Valid(new Look { board = "turkish-velvet", hall = "forum-night", pieces = "roman" }, rich, Civ.Roman);
+    Check("another civilization's items fall back to classic", valid.board == Looks.Classic && valid.hall == "forum-night" && valid.pieces == "roman");
+    Check("menu themes open with the level", Looks.EffectiveTheme("last-stand", fresh) == Looks.DefaultTheme && Looks.EffectiveTheme("last-stand", rich) == "last-stand" && Looks.EffectiveTheme("storm-of-kings", rich) == "before-the-storm");
+
+    var prof = new Profile { civ = (int)Civ.Roman, boardId = "roman-silver", hallId = "steppe-dawn", xp = 700, titleId = "squire" };
+    prof.Normalize();
+    Check("old save: XP becomes single game points at half its value", prof.progress.single == 350 && prof.Level == 4 && prof.progressVersion == 1, $"{prof.progress.single} L{prof.Level}");
+    Check("old save: title kept (renamed), board kept, another civilization's hall dropped", prof.titleId == "novice" && prof.look.board == "roman-silver" && prof.look.hall == Looks.Classic, $"{prof.titleId} {prof.look.board} {prof.look.hall}");
+    var shared = new Profile { hallId = "clockwork-board", xp = 2000 };
+    shared.Normalize();
+    Check("old save: a shared hall becomes the matching menu theme once open", shared.menuThemeId == "heart-of-the-board", shared.menuThemeId);
+    prof.Normalize();
+    Check("normalizing twice keeps the migrated points", prof.progress.single == 350);
+    var rep = prof.Apply(new ResultEvent { Kind = ResultKind.VsLocal, Id = "vs:a", Outcome = Outcome.Victory, Side = Side.White, Reason = "checkmate", Stats = new MoveStats { PlayerMoves = 20, Mated = true } }, new MatchRecord { mode = "vsLocal", outcome = "victory", reason = "checkmate" });
+    Check("a match updates points, statistics and history once", prof.progress.vs == 6 && prof.matches == 1 && prof.victories == 1 && prof.checkmates == 1 && prof.history[0].points == 6 && rep.PointsTotal == 6);
+    prof.Apply(new ResultEvent { Kind = ResultKind.VsLocal, Id = "vs:a" }, new MatchRecord { outcome = "victory" });
+    Check("a repeated match id is not recorded again", prof.matches == 1 && prof.history.Count == 1);
+    prof.civ = (int)Civ.Japanese; prof.Normalize();
+    Check("each civilization keeps its own title; the level is shared", prof.titleId == "recruit" && prof.ranks[(int)Civ.Roman].titleId == "novice" && prof.Level == 4);
+}
+
+// same-device record: undo and redo step one move
+{
+    var tl = new MoveTimeline(Side.White, ChessBoard.StartFen, hotseat: true);
+    tl.Play(Sq.Parse("e2"), Sq.Parse("e4")); tl.Play(Sq.Parse("e7"), Sq.Parse("e5"));
+    tl.TakeBack();
+    Check("hotseat undo takes back one move", tl.History.Count == 1 && tl.Board.Turn == Side.Black && tl.CanRedo);
+    tl.Redo();
+    Check("hotseat redo plays one move", tl.History.Count == 2 && !tl.CanRedo);
+}
+
+// the Turkish table: no empty entries
+Check("Turkish texts are not empty", Strings.Tr.All(kv => kv.Key.Length > 0 && kv.Value.Length > 0));
+Lang.Set("tr"); Check("Turkish upper case keeps the dotted İ", Lang.Upper("civilization") == "CİVİLİZATİON"); Lang.Set("en");
+Check("Turkish texts keep their placeholders", Strings.Tr.All(kv => System.Text.RegularExpressions.Regex.Matches(kv.Key, @"\{\d\}").Count == System.Text.RegularExpressions.Regex.Matches(kv.Value, @"\{\d\}").Count));
+Lang.Set("tr");
+Check("Lang.F in Turkish", Lang.F("Level {0}", 7) == "Seviye 7");
+var trCastle = IllegalMoveExplainer.Explain(new ChessBoard(), 4, 6);
+Check("refusal reason in Turkish", trCastle.Text != null && trCastle.Text.Contains("rok"));
+var trHint = HintExplainer.Explain(new ChessBoard("6k1/5ppp/8/8/8/8/5PPP/R5K1 w - - 0 1"), 0, 56);
+Check("hint reason in Turkish (square case ending)", trHint.Text == "Kale a8'e gidince şah çeker.");
+Lang.Set("en");
 
 Console.WriteLine(fails == 0 ? "\nall passed" : $"\n{fails} failed");
 return fails == 0 ? 0 : 1;

@@ -27,7 +27,7 @@ namespace ChessCiv.App
         readonly RectTransform[] squares = new RectTransform[64];
         readonly Dictionary<int, RectTransform> pieces = new Dictionary<int, RectTransform>();
         readonly List<UnityEngine.UI.Text> fileLabels = new List<UnityEngine.UI.Text>(), rankLabels = new List<UnityEngine.UI.Text>();
-        Civ whiteCiv, blackCiv;
+        string pieceSet;
         Side bottom = Side.White;
         float cell;
         int selected = -1, lastFrom = -1, lastTo = -1, checkSq = -1, hintFrom = -1, hintTo = -1;
@@ -39,36 +39,57 @@ namespace ChessCiv.App
         static readonly Color CheckTint = new Color(0.86f, 0.25f, 0.22f, 0.62f);
         static readonly Color HintTint = new Color(0.47f, 0.80f, 0.63f, 0.42f);
 
-        public static BoardView Create(Transform parent, float size, string boardId, Civ white, Civ black, Side bottomSide)
+        public static BoardView Create(Transform parent, float size, string boardId, string pieceSet, Side bottomSide)
         {
             var root = Ui.Rect("Board", parent);
             root.At(0, 0, size, size);
             var view = root.gameObject.AddComponent<BoardView>();
-            view.Build(size, boardId, white, black, bottomSide);
+            view.Build(size, boardId, pieceSet, bottomSide);
             return view;
         }
 
-        void Build(float size, string boardId, Civ white, Civ black, Side bottomSide)
+        void Build(float size, string boardId, string set, Side bottomSide)
         {
-            whiteCiv = white; blackCiv = black; bottom = bottomSide;
+            pieceSet = set; bottom = bottomSide;
             frameRt = (RectTransform)transform;
-            var def = Catalog.Board(boardId);
-
-            var art = Ui.Image(frameRt, "Art", Color.white, Theme.Board(boardId));
-            art.rectTransform.Fill();
-            var shadow = art.gameObject.AddComponent<UnityEngine.UI.Shadow>();
-            shadow.effectColor = new Color(0, 0, 0, 0.5f); shadow.effectDistance = new Vector2(0, -8);
+            bool classic = boardId == Looks.Classic;
+            var def = classic ? null : Catalog.Board(boardId);
 
             float frame = size * FrameRatio;
             cell = (size - 2 * frame) / 8f;
+            UnityEngine.UI.Image art;
+            if (classic)
+            {
+                // classic board: warm maple and walnut squares in a plain dark-wood frame (as the web game)
+                art = Ui.Image(frameRt, "Art", Color.white, Theme.Gradient(true, 0, Theme.Hex("#5a3d28"), Theme.Hex("#3e2a1c"), Theme.Hex("#4e3523")));
+                art.rectTransform.Fill();
+                var rim = Ui.Image(frameRt, "Rim", Theme.Hex("#8a6a45"));
+                rim.rectTransform.Fill(frame - 2, frame - 2, frame - 2, frame - 2);
+                var sqs = Ui.Rect("Squares", frameRt).Fill(frame, frame, frame, frame);
+                for (int r = 0; r < 8; r++)
+                    for (int f = 0; f < 8; f++)
+                    {
+                        bool light = (r + f) % 2 == 1;
+                        var q = Ui.Image(sqs, "C", Theme.Hex(light ? ((r * 3 + f) % 4 == 0 ? "#e8d0a2" : "#f0dcb4") : ((r + f * 3) % 4 == 0 ? "#a67850" : "#b5865c")));
+                        q.rectTransform.Place(Vector2.zero, Vector2.zero, Vector2.zero, new Vector2(f * cell, r * cell), new Vector2(cell, cell));
+                    }
+            }
+            else
+            {
+                art = Ui.Image(frameRt, "Art", Color.white, Theme.Board(boardId));
+                art.rectTransform.Fill();
+            }
+            var shadow = art.gameObject.AddComponent<UnityEngine.UI.Shadow>();
+            shadow.effectColor = new Color(0, 0, 0, 0.5f); shadow.effectDistance = new Vector2(0, -8);
+
             grid = Ui.Rect("Grid", frameRt).Fill(frame, frame, frame, frame);
 
-            if (def.Emblem)
+            if (def != null && def.Emblem)
             {
                 var em = Ui.Picture(frameRt, "Emblem", Theme.BoardEmblem(boardId));
                 em.rectTransform.Place(new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(0.5f, 0.5f), new Vector2(0, frame * 0.5f), new Vector2(frame * 1.2f, frame * 0.5f));
             }
-            var ink = Theme.Hex(def.Ink);
+            var ink = Theme.Hex(classic ? "#e6d3ae" : def.Ink);
             for (int i = 0; i < 8; i++)
             {
                 var f = Ui.Label(frameRt, "File" + i, "", Theme.BodyBold, Mathf.RoundToInt(frame * 0.36f), ink, TextAnchor.MiddleCenter);
@@ -121,12 +142,11 @@ namespace ChessCiv.App
         RectTransform MakePiece(int s, int piece)
         {
             var side = Core.Piece.SideOf(piece);
-            var civ = side == Side.White ? whiteCiv : blackCiv;
             var holder = Ui.Rect("P" + Sq.Name(s), piecesLayer);
             holder.Place(Vector2.zero, Vector2.zero, new Vector2(0.5f, 0.5f), CellCenter(s), new Vector2(cell, cell));
             var shadowImg = Ui.Image(holder, "Contact", new Color(0, 0, 0, 0.3f), Theme.Circle);
             shadowImg.rectTransform.Place(new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(0.5f, 0.5f), new Vector2(0, cell * 0.075f), new Vector2(cell * 0.4f, cell * 0.07f));
-            var img = Ui.Picture(holder, "Art", Theme.Piece(civ, side, Core.Piece.Type(piece)));
+            var img = Ui.Picture(holder, "Art", Theme.Piece(pieceSet, side, Core.Piece.Type(piece)));
             img.rectTransform.Fill();
             // ivory team: thin warm contour; charcoal team: faint light rim
             var o = img.gameObject.AddComponent<UnityEngine.UI.Outline>();

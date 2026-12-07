@@ -4,7 +4,7 @@ Medeniyet temalı, yapay zekâya karşı oynanan satranç oyunu (v1.1). Arayüz 
 Türk, Japon, Mısır ve Roma medeniyetleri yalnızca görsel farklılık sağlar; kurallar ve güç dengesi herkes için aynıdır.
 
 
-**Unity sürümü:** oyunun Unity (C#) ile yeniden yazılmış hâli `unity/ChessCivilizations` klasöründedir. Açma talimatı ve farklar için `unity/README.md`.
+**Unity sürümü:** oyunun Unity (C#) ile yeniden yazılmış hâli `unity/ChessCivilizations` klasöründedir. Çevrimdışı her şey oradadır (bilgisayara karşı, aynı cihazda maç, dersler, özel konum, koleksiyon ve menü temaları, oyun puanı, seviye ve başarımlar, Türkçe arayüz); çevrim içi oyun ve Stockfish yalnızca web sürümündedir. Açma talimatı ve farklar için `unity/README.md`.
 
 ## Teknoloji
 

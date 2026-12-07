@@ -44,6 +44,22 @@ namespace ChessCiv.Core
             string promo = pm.PromotionType != PieceType.None ? $" and becomes a {Name(pm.PromotionType)}" : "";
             string captured = pm.CapturedType != PieceType.None ? $"the {Name(pm.CapturedType)} on {Sq.Name(pm.CapturedSquare)}" : null;
 
+            if (Lang.Tr)
+            {
+                Kind k = pm.IsCheck ? Kind.Check : captured != null ? Kind.Capture : Kind.None;
+                List<int> tg = null;
+                if (k == Kind.None)
+                {
+                    if (castle) return default;
+                    tg = new List<int>();
+                    foreach (var s in Targets(b, to, mover)) if (!before.Contains(s)) tg.Add(s);
+                    if (tg.Count == 0) return default;
+                    tg.Sort((x, y) => Value[(int)Piece.Type(b[y])].CompareTo(Value[(int)Piece.Type(b[x])]));
+                    if (tg.Count > 2) tg.RemoveRange(2, tg.Count - 2);
+                    k = Kind.Attack;
+                }
+                return new Explanation { Kind = k, Text = TrText(k, type, to, castle, pm.PromotionType, pm.CapturedType, pm.CapturedSquare, tg, b) };
+            }
             if (pm.IsCheck)
             {
                 string how = castle ? "Castling gives check" :
@@ -66,6 +82,35 @@ namespace ChessCiv.Core
         }
 
         static string Goes(PieceType t) => t == PieceType.Pawn ? "advances to" : "moves to";
+
+        // ── Turkish (same sentences as the web game's src/i18n/explainText.ts): case endings on pieces and squares ──
+        internal static string TrNom(PieceType t) => t switch { PieceType.Pawn => "piyon", PieceType.Knight => "at", PieceType.Bishop => "fil", PieceType.Rook => "kale", PieceType.Queen => "vezir", _ => "şah" };
+        internal static string TrDat(PieceType t) => t switch { PieceType.Pawn => "piyona", PieceType.Knight => "ata", PieceType.Bishop => "file", PieceType.Rook => "kaleye", PieceType.Queen => "vezire", _ => "şaha" };
+        internal static string TrAcc(PieceType t) => t switch { PieceType.Pawn => "piyonu", PieceType.Knight => "atı", PieceType.Bishop => "fili", PieceType.Rook => "kaleyi", PieceType.Queen => "veziri", _ => "şahı" };
+        static readonly string[] SqDat = { "'e", "'ye", "'e", "'e", "'e", "'ya", "'ye", "'e" };
+        static readonly string[] SqLoc = { "'de", "'de", "'te", "'te", "'te", "'da", "'de", "'de" };
+        static readonly string[] SqAbl = { "'den", "'den", "'ten", "'ten", "'ten", "'dan", "'den", "'den" };
+        /// <summary>A square with a Turkish case ending that follows how its number is read (e5'e, f6'daki, d3'ten).</summary>
+        internal static string TrSq(int sq, char c) => Sq.Name(sq) + (c == 'd' ? SqDat : c == 'l' ? SqLoc : SqAbl)[Sq.Rank(sq)];
+        internal static string Cap(string s) => s.Length == 0 ? s : Lang.Upper(s.Substring(0, 1)) + s.Substring(1);
+
+        static string TrText(Kind kind, PieceType type, int to, bool castle, PieceType promotion, PieceType capType, int capSq, List<int> targets, ChessBoard after)
+        {
+            string who = Cap(TrNom(type));
+            string go = type == PieceType.Pawn ? "ilerleyince" : "gidince";
+            string promo = promotion != PieceType.None ? $"{TrDat(promotion)} terfi eder" : "";
+            string Targets() { var parts = new List<string>(); foreach (var s in targets) parts.Add($"{TrSq(s, 'l')}ki {TrDat(Piece.Type(after[s]))}"); return string.Join(" ve ", parts); }
+            if (kind == Kind.Check)
+            {
+                if (castle) return "Rok yapınca şah çekersin.";
+                if (capType != PieceType.None) return $"{who} {TrSq(capSq, 'l')}ki {TrAcc(capType)} alır{(promo.Length > 0 ? ", " + promo : "")} ve şah çeker.";
+                if (promo.Length > 0) return $"{who} {TrSq(to, 'l')} {promo} ve şah çeker.";
+                return $"{who} {TrSq(to, 'd')} {go} şah çeker.";
+            }
+            if (kind == Kind.Capture) return $"{who} {TrSq(capSq, 'l')}ki {TrAcc(capType)} alır{(promo.Length > 0 ? " ve " + promo : "")}.";
+            if (promo.Length > 0) return $"{who} {TrSq(to, 'l')} {promo} ve {Targets()} saldırır.";
+            return $"{who} {TrSq(to, 'd')} {go} {Targets()} saldırır.";
+        }
 
         /// <summary>Squares holding enemy pieces (not the king) that the piece on <paramref name="s"/> attacks.</summary>
         public static List<int> Targets(ChessBoard b, int s, Side side)

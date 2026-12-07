@@ -1,7 +1,10 @@
 # Chess Civilizations – Unity edition
 
-The web game rewritten for Unity (C#, uGUI). Same civilizations, pieces, boards, halls,
-sound packs, profile and progression rules.
+The web game rewritten for Unity (C#, uGUI). Everything the web game does offline is here:
+play vs the computer, a local match on one device (optional clock), the six lessons, a custom
+position (FEN or PGN), the collection (board, hall and pieces chosen separately, three starter
+piece sets), the five menu themes, game points, levels, the 48 achievements and the English /
+Turkish interface. Online play (Play a Friend, Ranked) and Stockfish stay in the web game.
 
 ## Open it
 
@@ -18,10 +21,10 @@ Build for Windows/macOS/Linux from *File → Build Profiles*.
 
 | Folder | Content |
 |---|---|
-| `Assets/Scripts/Core` | Engine-independent C#: rules (`ChessBoard`), AI (`ChessAI`), synthesized sound packs (`SoundSynth`), catalog and profile/progression (`Catalog`) |
-| `Assets/Scripts/App` | Unity layer: `Boot` (camera, canvas, screens), `BoardView`, `GameScreen`, menus, profile, settings, `Ui` helpers, `Services` (save data, sound) |
+| `Assets/Scripts/Core` | Engine-independent C#: rules (`ChessBoard`), AI (`ChessAI`), synthesized sound packs (`SoundSynth`), catalog and profile (`Catalog`), game points and levels (`Balance`), achievements (`Achievements`, `ProgressEngine`), lessons (`Lessons`), looks and menu themes (`Looks`), FEN/PGN start positions (`PositionInput`), interface language (`Lang`, `Strings`) |
+| `Assets/Scripts/App` | Unity layer: `Boot` (camera, canvas, screens, match mode), `BoardView`, `GameScreen` (all four modes), `LessonsScreen`, menus, profile, settings, `Ui` and `Window` helpers, `Services` (save data, sound) |
 | `Assets/Scripts/Editor` | Imports art as sprites, creates the scene |
-| `Assets/Resources/Art` | Pieces (48 + busts + minis), boards, halls, banners, emblems, avatars (PNG/JPG converted from the web assets) |
+| `Assets/Resources/Art` | Pieces (four civilization sets and three starter sets, each with busts and minis), boards, halls and menu-theme paintings, banners, emblems, avatars (PNG/JPG converted from the web assets) |
 | `Assets/Resources/Fonts` | Spectral Regular, Medium, SemiBold – the one typeface of the game, full Turkish + English letters (SIL Open Font License, see `Assets/Licenses`) |
 
 All UI is built from code at runtime, so there are no prefabs to wire up.
@@ -46,27 +49,62 @@ cd unity/CoreTests && dotnet run -c Release
 
 It runs perft on five standard positions (move generation is exact), special moves, SAN,
 draw rules, mate-in-one and hanging-queen checks for the AI, a 60-ply AI game, the hint
-sentences, refused-move reasons, the match screen's test scenarios, the match record's history review and undo / redo, and the sound, XP and profile rules.
+sentences, refused-move reasons, the match screen's test scenarios, the match record's history review and undo / redo
+(also one move at a time on one device), the sound rules, game points and levels, lesson rewards (once per lesson,
+repeated results ignored), achievements, unlock levels, looks and menu themes, FEN / PGN start positions, the
+migration of old XP saves, and the Turkish texts (placeholders, case endings in the hint and refusal sentences).
+
+## Modes
+
+- **Play vs Computer** – both civilizations, side and difficulty. Game points by result and difficulty
+  (win 10 / 20 / 35, draw 4 / 8 / 14, loss 1 / 2 / 3, +5 for a checkmate win); a game needs at least
+  5 of the player's moves.
+- **Local Match** – two people on one device. The profile's side earns the rewards (win 6, draw 4, loss 2,
+  at least 10 of its moves); the other side is the guest. Optional clock 5+0 or 10+5 (runs from the first
+  move; a flag fall loses unless the other side cannot mate). Undo and Redo step one move, only without a clock.
+  No hint.
+- **Lessons** – six tasks on real positions (short and long castling, en passant, promotion, back-rank
+  mate, knight fork). Only the learner moves; a legal move that is not the answer is refused, counted and
+  the lesson's hint is shown. The first completion of each lesson gives 20 game points.
+- **Custom Position** – paste a FEN or a PGN (empty = standard start) and play it against the computer;
+  no rewards. PGN moves are replayed, so the move list, undo and repetition work from the loaded game.
+- **Play a Friend** – shown locked ("Online only"): it needs the game server of the web game.
+
+## Progress and collection
+
+- One level for the whole profile from all game points (level L needs 25·(L−1)·L points). Titles and frames
+  open by level; each civilization keeps its own chosen title and frame. Old saves: their XP becomes game
+  points at half value (once), the old board and civilization hall move to the look, a shared hall becomes the
+  menu theme with the same painting.
+- 48 achievements (Tutorial, Single, VS, skills, game points, civilization collection) with tiers and
+  achievement points, shown in the profile's ACHIEVEMENTS tab. The ranked ones are shown as "Online only".
+- Collection (APPEARANCE): board, hall and pieces are chosen separately. Classic board and hall and the
+  Ivory & Ebony pieces are open from the start, Cut Stone at level 3, Palace Seal at level 5. A civilization's
+  own boards, halls and piece set are shown only while playing it. **Offline rule:** the web game opens them
+  with the highest ranked MMR (1060 / 1120 / 1200); this build has no ranked play, so they open by level
+  instead, in the same order: boards at level 2, halls at 4, piece sets at 6.
+- Menu themes: five paintings (Endless Observatory from the start, then levels 5, 10, 15, 20) behind the main
+  menu, with a soft copy behind the other screens. The chosen hall (when not classic) is the backdrop of the match.
+- Language: English or Turkish in Settings (the web game's wording; texts are keyed by their English).
 
 ## Differences from the web game
 
 - Battle cries are shown as captions only (Unity has no built-in text-to-speech).
 - No music track, no ambient hall animation, no keyboard play on the board yet.
+- Online: no Play a Friend, no Ranked tab, no MMR; the AI is the built-in engine, not Stockfish.
 - Main menu: the same panoramic layout as the web game: a thin top bar (pawn mark `Ui/pawn-mark`, the Play tab
-  with its gold underline, the player's avatar and name, exit), the hall painting across the upper part, and a stone
-  dock with a crown cap, the five mode cards (Play vs Computer selected), PLAY in the centre, Profile on the left and the
-  civilization chip above Settings. Only Play vs Computer is in this build; the other four cards show a lock and
-  "Coming soon". There is no Ranked tab, no keyboard focus ring and no narrow (phone) layout. In a WebGL build the exit
-  button shows a notice to close the tab. The match screen's title carries the same pawn mark.
-- Piece sets: the Unity build has the four civilization sets only; the web game's three starter sets (Ivory & Ebony,
-  Cut Stone from level 3, Palace Seal from level 5) and the menu themes are not ported.
+  with its gold underline, the player's avatar, name, level and points, exit), the menu theme's painting across the
+  upper part, and a stone dock with a crown cap, the five mode cards, PLAY (vs Computer) in the centre, Profile on the
+  left and the civilization chip above Settings. There is no keyboard focus ring and no narrow (phone) layout. In a
+  WebGL build the exit button shows a notice to close the tab. The match screen's title carries the same pawn mark.
+- Onboarding keeps the civilization step (the web game chooses it later in the profile).
 - Every menu uses the same window design as the web game (`App/Window.cs`: app bar, framed
   window, stone/gold plates, foot bar). The Player Profile window shows the active civilization's
-  banner, name and tag in its head and has the PROFILE / APPEARANCE / YOUR ARMY toggle; the
+  banner, name and tag in its head and has the PROFILE / APPEARANCE / ACHIEVEMENTS / YOUR ARMY toggle; the
   username is edited under the avatar. The portrait and the name carry small gold pencil buttons;
   clicking the portrait opens the avatar picker under it. APPEARANCE shows a live preview (hall +
-  board + pieces) and the board list side by side, sharing one title line and the same top and
-  bottom edges, with the halls in two rows (own, shared) under them. Notices use the game's serif
+  board + pieces) beside the collection (rows of board, hall and piece tiles with their lock levels) and the
+  menu themes under them. Notices use the game's serif
   on dark leather in a thin gold frame. PROFILE
   lists the profile frames (with a preview) and the six ranks (Recruit, Novice, Tactician,
   Sentinel, Regent, Sovereign) with their insignia; locked ones show a lock and level. YOUR ARMY
@@ -104,8 +142,8 @@ sentences, refused-move reasons, the match screen's test scenarios, the match re
   - Redo plays back what Undo removed, in the same order: the player's move, then the AI's
     recorded reply (no new search). If the player plays a different move, the undone moves are
     dropped and Redo turns off. The AI's rank follows its difficulty (Tactician, Regent, Sovereign).
+  The match uses the look's board and piece set for both sides (civilizations are identity: banners and names);
+  the classic board is drawn (maple and walnut squares in a dark-wood frame).
   The art is rebuilt with `scripts/build-boards.py`, `build-match-art.py`, `build-match-banners.py`
   and `build-match-cloaks.py` (on top of the base from `build-match-backdrop.mjs`).
-- Rank progress (XP, level, title, frame) is kept separately for each civilization: a level 20
-  Roman starts Japan at level 1. Old saves give their XP to the civilization they were playing.
 - Text uses Unity's built-in UI Text with the game's fonts (no TextMeshPro setup step needed).

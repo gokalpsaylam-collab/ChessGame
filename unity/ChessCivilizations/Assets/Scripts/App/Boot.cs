@@ -6,7 +6,10 @@ using UnityEngine.EventSystems;
 
 namespace ChessCiv.App
 {
-    public enum ScreenId { Onboarding, Menu, MatchSetup, Game, Profile, Settings }
+    public enum ScreenId { Onboarding, Menu, MatchSetup, Game, Profile, Settings, Lessons }
+
+    /// <summary>How a match is played: against the computer, two people on one device, a lesson, or from a custom position (training, no rewards).</summary>
+    public enum MatchMode { Single, Hotseat, Lesson, Training }
 
     /// <summary>A screen builds itself under the root it is given.</summary>
     public abstract class ScreenBase
@@ -33,12 +36,23 @@ namespace ChessCiv.App
         public Civ MatchPlayerCiv, MatchAiCiv;
         public Side MatchPlayerSide = Side.White;
         public Difficulty MatchDifficulty = Difficulty.Normal;
+        public MatchMode Mode = MatchMode.Single;
+        /// <summary>Same-device clock: 0 none, 1 = 5+0, 2 = 10+5.</summary>
+        public int HotseatClock;
+        public static readonly (int minutes, int increment)[] Clocks = { (0, 0), (5, 0), (10, 5) };
+        public string LessonId;
+        /// <summary>Training: the start position and the moves replayed from it (UCI).</summary>
+        public string StartFen;
+        public System.Collections.Generic.List<string> StartMoves = new System.Collections.Generic.List<string>();
+        /// <summary>The text typed in the custom-position field (kept between visits).</summary>
+        public string TrainingText = "";
 
         void Awake()
         {
             Application.targetFrameRate = 60;
             Theme.Load();
             Store.Load();
+            Lang.Set(Store.Settings.language);
             Sfx.Init(gameObject);
 
             if (Camera.main == null)
@@ -102,15 +116,19 @@ namespace ChessCiv.App
                 ScreenId.MatchSetup => new MatchSetupScreen(),
                 ScreenId.Game => new GameScreen(),
                 ScreenId.Profile => new ProfileScreen(),
+                ScreenId.Lessons => new LessonsScreen(),
                 _ => (ScreenBase)new SettingsScreen(),
             };
             var root = Ui.Rect(id.ToString(), ScreenLayer).Fill();
             current.Attach(this, root);
-            SetBackground(Store.Profile.hallId, id != ScreenId.Menu && id != ScreenId.Onboarding);
+            SetBackground(MenuArt, id != ScreenId.Menu && id != ScreenId.Onboarding);
             current.Build();
         }
 
-        /// <summary>The player's hall behind every screen: the painting on the menu, a soft dark copy elsewhere.</summary>
+        /// <summary>The painting of the player's menu theme.</summary>
+        public static string MenuArt => Looks.Theme(Looks.EffectiveTheme(Store.Profile.menuThemeId, Store.Profile.progress)).Art;
+
+        /// <summary>The menu theme's painting behind every screen: the painting on the menu, a soft dark copy elsewhere.</summary>
         public void SetBackground(string hallId, bool dim)
         {
             string key = hallId + (dim ? "-soft" : "");
@@ -148,11 +166,11 @@ namespace ChessCiv.App
         public void Confirm(string message, string yes, System.Action onYes)
         {
             var d = OpenModal(640, 290);
-            var k = Ui.Label(d, "Kicker", Ui.Spaced("CONFIRM", 1), Theme.BodyBold, 15, Win.Gold, TextAnchor.MiddleCenter);
+            var k = Ui.Label(d, "Kicker", Ui.Spaced(Lang.Upper(Lang.T("Confirm")), 1), Theme.BodyBold, 15, Win.Gold, TextAnchor.MiddleCenter);
             k.rectTransform.At(0, -34, 400, 24, 0.5f, 1);
             var t = Ui.Label(d, "Message", message, Theme.Name, 26, Win.Ivory, TextAnchor.MiddleCenter);
             t.rectTransform.Fill(36, 60, 36, 110);
-            var no = Win.Plate(d, "No", "Cancel", false, CloseModal);
+            var no = Win.Plate(d, "No", Lang.T("Cancel"), false, CloseModal);
             no.GetComponent<RectTransform>().At(-120, 40, 210, 62, 0.5f, 0);
             var ok = Win.Plate(d, "Yes", yes, true, () => { CloseModal(); onYes(); });
             ok.GetComponent<RectTransform>().At(120, 40, 210, 62, 0.5f, 0);

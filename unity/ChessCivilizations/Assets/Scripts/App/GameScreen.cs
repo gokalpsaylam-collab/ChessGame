@@ -2,6 +2,9 @@
 // (status, clickable move history, captured pieces, material bar, undo / redo / hint / flip, draw claims; PGN and restart in the menu),
 // a short reason for a refused move (IllegalMoveExplainer), hint with a one-line reason (check, capture or new attack, HintExplainer), history review (a past position on the board, the match paused for the player, "Return to match"), promotion,
 // battle-cry captions on the player's checks and the result dialog.
+// Modes (MatchMode): against the computer, two people on one device (optional clock; the profile's side earns the
+// rewards), a lesson (only the learner moves; a legal move that is not the answer is refused and counted) and
+// training from a custom position (against the computer, no rewards).
 using System.Collections.Generic;
 using System.Text;
 using System.Threading.Tasks;
@@ -21,6 +24,22 @@ namespace ChessCiv.App
         GameOverReason overReason = GameOverReason.None;
         Side? winner;
         bool over;
+        MatchMode mode;
+        Lesson lesson;
+        int lessonMistakes;
+        string runId;           // one reward per attempt
+        string startFen = ChessBoard.StartFen;
+        List<string> startMoves = new List<string>();
+        string pieceSet;
+        // same-device clock (seconds left per side; runs from the first move)
+        readonly float[] clocks = new float[2];
+        float clockInc;
+        bool clocked;
+        UnityEngine.UI.Text aiClock, playerClock;
+        bool Hotseat => mode == MatchMode.Hotseat;
+        bool VsAi => mode == MatchMode.Single || mode == MatchMode.Training;
+        /// <summary>The side a person moves now: the side to move on one device, else the player's.</summary>
+        Side Mover => Hotseat ? board.Turn : playerSide;
 
         Task<ChessAI.Result> aiTask, hintTask;
         ChessAI aiEngine, hintEngine;
@@ -75,13 +94,26 @@ namespace ChessCiv.App
 
         public override void Build()
         {
+            mode = app.Mode;
             playerCiv = app.MatchPlayerCiv; aiCiv = app.MatchAiCiv; playerSide = app.MatchPlayerSide; level = app.MatchDifficulty;
-            timeline = new MoveTimeline(playerSide);
+            if (mode == MatchMode.Lesson)
+            {
+                lesson = Lessons.Get(app.LessonId) ?? Lessons.All[0];
+                startFen = lesson.Fen; playerSide = lesson.Side;
+                playerCiv = Store.Profile.Civ; aiCiv = playerCiv == Civ.Roman ? Civ.Turkish : Civ.Roman;
+            }
+            else if (mode == MatchMode.Training && !string.IsNullOrEmpty(app.StartFen)) { startFen = app.StartFen; startMoves = new List<string>(app.StartMoves); }
+            var clock = Boot.Clocks[Mathf.Clamp(app.HotseatClock, 0, Boot.Clocks.Length - 1)];
+            clocked = Hotseat && clock.minutes > 0;
+            clockInc = clock.increment;
+            timeline = new MoveTimeline(playerSide, startFen, Hotseat);
             board = timeline.Board;
-            // backdrop: the smoky hall with two worn warrior cloaks behind the banners, dyed for the host (cover-fit)
-            // the cloaks around the match follow the host (the profile's player): navy, charcoal, faded bordeaux or teal
+            var look = Store.Profile.look;
+            pieceSet = Looks.PieceSet(look);
+            // backdrop: the chosen hall's soft painting; with the classic hall, the smoky hall with two worn warrior cloaks
+            // behind the banners, dyed for the host (the profile's player): navy, charcoal, faded bordeaux or teal (cover-fit)
             var cloak = playerCiv switch { Civ.Japanese => "navy", Civ.Roman => "charcoal", Civ.Egyptian => "teal", _ => "crimson" };
-            var back = Ui.Image(root, "Backdrop", Color.white, Theme.Art("Ui/match-backdrop-" + cloak));
+            var back = Ui.Image(root, "Backdrop", Color.white, look.hall != Looks.Classic ? Theme.Hall(look.hall, true) : Theme.Art("Ui/match-backdrop-" + cloak));
             back.rectTransform.anchorMin = back.rectTransform.anchorMax = new Vector2(0.5f, 0.5f);
             back.rectTransform.sizeDelta = new Vector2(1920, 1080);
             var fit = back.gameObject.AddComponent<UnityEngine.UI.AspectRatioFitter>();
@@ -89,11 +121,9 @@ namespace ChessCiv.App
             TopBar();
 
             boardHolder = Ui.Rect("BoardHolder", root).At(0, BoardY, BoardSize, BoardSize);
-            var white = playerSide == Side.White ? playerCiv : aiCiv;
-            var black = playerSide == Side.White ? aiCiv : playerCiv;
-            view = BoardView.Create(boardHolder, BoardSize, Store.Profile.boardId, white, black, playerSide);
+            view = BoardView.Create(boardHolder, BoardSize, look.board, pieceSet, playerSide);
             view.ShowLegal = Store.Settings.showLegalMoves;
-            view.CanSelect = s => CanMove() && board[s] != 0 && Piece.SideOf(board[s]) == playerSide;
+            view.CanSelect = s => CanMove() && board[s] != 0 && Piece.SideOf(board[s]) == Mover;
             view.Targets = s => board.LegalMovesFrom(s);
             view.OnMoveRequest = RequestMove;
             view.OnIllegal = RefusedMove;
@@ -111,7 +141,9 @@ namespace ChessCiv.App
         /// <summary>Centred title (with the pawn mark) between gold rules; the match menu on the right.</summary>
         void TopBar()
         {
-            var brand = Ui.Label(root, "Brand", "C H E S S   C I V I L I Z A T I O N S", Theme.Display, 30, Win.GoldHi, TextAnchor.MiddleCenter);
+            string head = mode == MatchMode.Lesson ? Lang.F("Lesson {0} · {1}", System.Array.IndexOf(Lessons.All, lesson) + 1, lesson.Title)
+                : mode == MatchMode.Hotseat ? Lang.T("Same device") : mode == MatchMode.Training ? Lang.T("Custom position") : "Chess Civilizations";
+            var brand = Ui.Label(root, "Brand", Ui.Spaced(Lang.Upper(head), 1), Theme.Display, 30, Win.GoldHi, TextAnchor.MiddleCenter);
             brand.rectTransform.At(16, -38, 760, 44, 0.5f, 1);
             var mark = Ui.Picture(root, "Mark", Theme.Art("Ui/pawn-mark"));
             mark.preserveAspect = true;
@@ -128,7 +160,7 @@ namespace ChessCiv.App
             mi.color = Win.GoldHi; mi.rectTransform.At(0, 0, 26, 26);
             menuPop = Ui.Panel(root, "MatchMenuItems", Theme.Hex("#241912", 0.97f)).rectTransform;
             menuPop.At(-30, -74, 250, 196, 1, 1);
-            var items = new (string, UnityEngine.Events.UnityAction)[] { ("Restart", Restart), ("Copy PGN", CopyPgn), ("Main menu", LeaveToMenu) };
+            var items = new (string, UnityEngine.Events.UnityAction)[] { (Lang.T("Restart"), Restart), (Lang.T("Copy PGN"), CopyPgn), (Lang.T("Main menu"), LeaveToMenu) };
             for (int i = 0; i < items.Length; i++)
             {
                 var it = items[i];
@@ -140,7 +172,7 @@ namespace ChessCiv.App
 
         void Restart()
         {
-            if (!over && board.History.Count > 0) app.Confirm("Restart this match? It will not be counted.", "Restart", NewGame);
+            if (!over && board.History.Count > startMoves.Count && mode != MatchMode.Lesson) app.Confirm(Lang.T("Restart this match? It will not be counted."), Lang.T("Restart"), NewGame);
             else NewGame();
         }
 
@@ -177,7 +209,7 @@ namespace ChessCiv.App
             var back = Ui.Image(wrap, "Back", Theme.Hex("#241614"), Theme.Circle);
             back.rectTransform.Fill(17, 19, 17, 19);
             back.gameObject.AddComponent<UnityEngine.UI.Mask>().showMaskGraphic = true;
-            var face = Ui.Image(back.transform, "Face", Color.white, ai || Store.Profile.avatar == 0 || Store.Profile.Civ != civ ? Theme.Piece(civ, side, PieceType.King, "bust/") : Theme.Avatar(civ, Store.Profile.avatar));
+            var face = Ui.Image(back.transform, "Face", Color.white, ai || Store.Profile.avatar == 0 || Store.Profile.Civ != civ ? Theme.Piece(pieceSet, side, PieceType.King, "bust/") : Theme.Avatar(civ, Store.Profile.avatar));
             face.preserveAspect = false;
             face.rectTransform.Fill();
             var laurel = Ui.Picture(wrap, "Laurel", Theme.Art("Ui/laurel-ring"));
@@ -187,11 +219,14 @@ namespace ChessCiv.App
             turn.rectTransform.At(0, -6, 160, 22, 0.5f, 0);
             if (ai) aiFlag = turn; else playerFlag = turn;
 
-            string name = ai ? def.AiNames[(int)level] : (Store.Profile.username.Length > 0 ? Store.Profile.username : "You");
+            string name = !ai ? (Store.Profile.DisplayName.Length > 0 ? Store.Profile.DisplayName : Lang.T("You"))
+                : Hotseat ? Lang.T("Guest") : mode == MatchMode.Lesson ? Lang.T("Lesson") : def.AiNames[(int)level];
             var n = Ui.Label(c, "Name", name, Theme.Name, 22, ink.Name, TextAnchor.MiddleCenter);
             n.rectTransform.At(0, -392, ClothW - 50, 32, 0.5f, 1);
             n.horizontalOverflow = HorizontalWrapMode.Wrap; n.resizeTextForBestFit = true; n.resizeTextMinSize = 14; n.resizeTextMaxSize = 22;
-            var m = Ui.Label(c, "Meta", $"{def.Name} · {(side == Side.White ? "White" : "Black")}", Theme.Name, 17, ink.Meta, TextAnchor.MiddleCenter);
+            string meta = $"{Lang.T(def.Name)} · {Lang.T(side == Side.White ? "White" : "Black")}";
+            if (Hotseat) meta = Lang.T(ai ? "Guest" : "Profile") + " · " + meta;
+            var m = Ui.Label(c, "Meta", meta, Theme.Name, 17, ink.Meta, TextAnchor.MiddleCenter);
             m.rectTransform.At(0, -424, ClothW - 50, 24, 0.5f, 1);
 
             var titleId = ai ? AiRank[(int)level] : Store.Profile.RankOf(civ).titleId;
@@ -199,7 +234,7 @@ namespace ChessCiv.App
             var ins = Ui.Picture(c, "Insignia", Theme.Art("Ranks/" + title.Id));
             ins.color = metal;
             ins.rectTransform.At(0, -456, 70, 70, 0.5f, 1);
-            var rn = Ui.Label(c, "Rank", Ui.Spaced(title.Name.ToUpperInvariant(), 1), Theme.Display, 17, ink.Rank, TextAnchor.MiddleCenter);
+            var rn = Ui.Label(c, "Rank", Ui.Spaced(Lang.Upper(Lang.T(title.Name)), 1), Theme.Display, 17, ink.Rank, TextAnchor.MiddleCenter);
             rn.rectTransform.At(0, -530, ClothW - 50, 24, 0.5f, 1);
 
             // seal in the V point: the symbol on the cloth colour inside a thin ring (Egypt: inside a laurel wreath)
@@ -213,6 +248,12 @@ namespace ChessCiv.App
             if (ink.Wreath) { var w = Ui.Picture(seal.transform, "Wreath", Theme.Art("Ui/laurel-ring")); w.rectTransform.Fill(); }
             var sealSym = Ui.Picture(sealIn.transform, "Symbol", Theme.Art($"Civ/{def.Key}/symbol"));
             sealSym.rectTransform.Fill(12, 12, 12, 12);
+
+            // same-device clock under the small flag
+            var clk = Ui.Label(holder, "Clock", "", Theme.Display, 30, Win.Ivory, TextAnchor.MiddleCenter);
+            clk.rectTransform.At(0, -70 * S - FlagW * 1.6f - 30, FlagW + 40, 44, 0, 1);
+            clk.gameObject.SetActive(clocked);
+            if (ai) aiClock = clk; else playerClock = clk;
             return holder;
         }
 
@@ -240,6 +281,7 @@ namespace ChessCiv.App
             float outer = left ? 0 : 1, inner = left ? 1 : 0;
             Pin("Cloth", inner, 0);
             Pin("Flag", outer, 0);
+            Pin("Clock", outer, left ? -20 : 20);
         }
 
         /// <summary>The dock under the board: move history (with the status) · captured · undo / hint / flip.</summary>
@@ -260,7 +302,7 @@ namespace ChessCiv.App
             var t = panel.transform;
             const float histW = 720, capW = 400;
 
-            DockTitle(t, "MovesTitle", "MOVE HISTORY", 28, histW - 40);
+            DockTitle(t, "MovesTitle", Lang.Upper(Lang.T("Move history")), 28, histW - 40);
             status = Ui.Label(t, "Status", "", Theme.Display, 16, dockText, TextAnchor.MiddleRight);
             status.rectTransform.At(330, -16, 150, 26, 0, 1);
             status.alignment = TextAnchor.MiddleLeft;
@@ -273,9 +315,9 @@ namespace ChessCiv.App
             claimRow = Ui.Rect("Claims", t).Place(new Vector2(0, 1), new Vector2(0, 1), new Vector2(0, 1), new Vector2(380, -82), new Vector2(histW - 400, 40));
 
             Divider(t, histW);
-            DockTitle(t, "CapturedTitle", "CAPTURED", histW + 24, capW - 44);
-            capturedW = CapRow(t, "White", histW + 24, -50, capW - 44, out capIconsW);
-            capturedB = CapRow(t, "Black", histW + 24, -80, capW - 44, out capIconsB);
+            DockTitle(t, "CapturedTitle", Lang.Upper(Lang.T("Captured")), histW + 24, capW - 44);
+            capturedW = CapRow(t, Lang.T("White"), histW + 24, -50, capW - 44, out capIconsW);
+            capturedB = CapRow(t, Lang.T("Black"), histW + 24, -80, capW - 44, out capIconsB);
             var bar = Ui.Image(t, "MaterialBar", Theme.Hex("#120b08"), Theme.Rounded);
             bar.rectTransform.At(histW + 24, -110, capW - 48, 4, 0, 1);
             matFill = Ui.Image(bar.transform, "White", Theme.Hex("#e6d6b8"), Theme.Rounded).rectTransform;
@@ -283,12 +325,14 @@ namespace ChessCiv.App
             Divider(t, histW + capW);
 
             float tx = histW + capW + 24, tw = (W - tx - 24 - 3 * 10) / 4;
-            takeBackBtn = Win.Plate(t, "TakeBack", "Undo", false, TakeBack, 16, "undo");
-            redoBtn = Win.Plate(t, "Redo", "Redo", false, Redo, 16, "undo");
+            takeBackBtn = Win.Plate(t, "TakeBack", Lang.T("Undo"), false, TakeBack, 16, "undo");
+            redoBtn = Win.Plate(t, "Redo", Lang.T("Redo"), false, Redo, 16, "undo");
             redoBtn.transform.Find("Icon").localScale = new Vector3(-1, 1, 1);   // the undo arrow, mirrored
-            hintBtn = Win.Plate(t, "Hint", "Hint", false, Hint, 16, "bulb");
-            var flip = Win.Plate(t, "Flip", "Flip", false, () => { view.SetBottom(Piece.Other(view.Bottom)); PlaceBanners(); }, 16, "flip");
-            var tools = new[] { takeBackBtn, redoBtn, hintBtn, flip };
+            hintBtn = Win.Plate(t, "Hint", Lang.T("Hint"), false, Hint, 16, "bulb");
+            var flip = Win.Plate(t, "Flip", Lang.T("Flip"), false, () => { view.SetBottom(Piece.Other(view.Bottom)); PlaceBanners(); }, 16, "flip");
+            hintBtn.gameObject.SetActive(!Hotseat);   // no engine help between two people
+            var tools = Hotseat ? new[] { takeBackBtn, redoBtn, flip } : new[] { takeBackBtn, redoBtn, hintBtn, flip };
+            tw = (W - tx - 24 - (tools.Length - 1) * 10) / tools.Length;
             for (int i = 0; i < tools.Length; i++) tools[i].GetComponent<RectTransform>().At(tx + i * (tw + 10), 0, tw, 66, 0, 0.5f);
         }
 
@@ -305,7 +349,7 @@ namespace ChessCiv.App
             reviewLabel.rectTransform.At(58, 0, W - 58 - 52 - 250, 36, 0, 0.5f);
             reviewNext = Win.Plate(t, "Next", "›", false, () => ShowPly(timeline.ReviewPly + 1), 18);
             reviewNext.GetComponent<RectTransform>().At(W - 52 - 250, 0, 46, 36, 0, 0.5f);
-            var back = Win.Plate(t, "ReturnToMatch", "Return to match", true, ReturnToMatch, 15, "play");
+            var back = Win.Plate(t, "ReturnToMatch", Lang.T("Return to match"), true, ReturnToMatch, 15, "play");
             back.GetComponent<RectTransform>().At(-6, 0, 240, 36, 1, 0.5f);
             reviewBar.gameObject.SetActive(false);
         }
@@ -333,6 +377,7 @@ namespace ChessCiv.App
             hintText = null;
             noticeId++;
             hintBar.gameObject.SetActive(false);
+            if (lesson != null && !over) ShowHintLine($"<b>{lesson.Title}</b>   ·   {lesson.Task}");
         }
 
         /// <summary>A refused move: the board is not touched; the strip above it says why for a few seconds.</summary>
@@ -342,16 +387,22 @@ namespace ChessCiv.App
             if (!CanMove()) return;
             var why = IllegalMoveExplainer.Explain(board, from, to);
             if (why.Text == null) return;
+            Notice(Lang.T(why.Text));
+        }
+
+        /// <summary>A short notice in the strip above the board (a few seconds), then the hint or the lesson task again.</summary>
+        void Notice(string text)
+        {
             int id = ++noticeId;
             hintIcon.sprite = Theme.Icon("lock");
-            hintLabel.text = why.Text;
+            hintLabel.text = text;
             hintBar.gameObject.SetActive(true);
             app.StartCoroutine(EndNotice(id));
         }
 
         System.Collections.IEnumerator EndNotice(int id)
         {
-            yield return new WaitForSeconds(3f);
+            yield return new WaitForSeconds(lesson != null ? 4f : 3f);
             if (id != noticeId || hintBar == null) yield break;
             if (hintText != null) ShowHintLine(hintText);
             else hintBar.gameObject.SetActive(false);
@@ -394,9 +445,16 @@ namespace ChessCiv.App
         {
             session++;
             CancelThinking();
-            timeline = new MoveTimeline(playerSide);
+            timeline = new MoveTimeline(playerSide, startFen, Hotseat);
             board = timeline.Board;
-            over = false; overReason = GameOverReason.None; winner = null;
+            foreach (var uci in startMoves) timeline.Play(Sq.Parse(uci.Substring(0, 2)), Sq.Parse(uci.Substring(2, 2)), uci.Length > 4 ? PromoOf(uci[4]) : PieceType.None);
+            timeline.ClearRedo();
+            over = false; overReason = GameOverReason.None; winner = null; timedOut = false;
+            lessonMistakes = 0;
+            runId = $"{mode.ToString().ToLowerInvariant()}:{lesson?.Id ?? ""}:{System.Guid.NewGuid():N}";
+            var clock = Boot.Clocks[Mathf.Clamp(app.HotseatClock, 0, Boot.Clocks.Length - 1)];
+            clocks[0] = clocks[1] = clock.minutes * 60f;
+            clockSince = -1;
             view.SetBottom(playerSide);
             PlaceBanners();
             view.SetPosition(board);
@@ -405,7 +463,9 @@ namespace ChessCiv.App
             AfterMove();
         }
 
-        bool PlayerTurn() => !over && board.Turn == playerSide && aiTask == null;
+        bool PlayerTurn() => !over && board.Turn == Mover && aiTask == null;
+        static PieceType PromoOf(char c) => c == 'r' ? PieceType.Rook : c == 'b' ? PieceType.Bishop : c == 'n' ? PieceType.Knight : PieceType.Queen;
+        static char PromoChar(PieceType t) => t == PieceType.Rook ? 'r' : t == PieceType.Bishop ? 'b' : t == PieceType.Knight ? 'n' : 'q';
         /// <summary>The player may move: their turn on the live position (not while reviewing the history).</summary>
         bool CanMove() => PlayerTurn() && !timeline.Reviewing;
 
@@ -425,6 +485,19 @@ namespace ChessCiv.App
         void Play(int from, int to, PieceType promo)
         {
             if (!CanMove()) return;
+            if (lesson != null)
+            {
+                // a lesson: the move must be legal and the one the task asks for
+                string uci = Sq.Name(from) + Sq.Name(to) + (promo != PieceType.None ? PromoChar(promo).ToString() : "");
+                if (!lesson.IsAnswer(uci))
+                {
+                    lessonMistakes++;
+                    Sfx.Play(SoundName.Illegal);
+                    view.SetPosition(board); MarkLive();
+                    Notice($"<b>{Lang.T("Not this move.")}</b>  {lesson.Hint}");
+                    return;
+                }
+            }
             var pm = timeline.Play(from, to, promo);
             if (pm == null) { Sfx.Play(SoundName.Illegal); view.SetPosition(board); MarkLive(); return; }
             Applied(pm, true);
@@ -432,6 +505,8 @@ namespace ChessCiv.App
 
         void Applied(PlayedMove pm, bool byPlayer)
         {
+            PressClock(pm.Side);
+            if (Hotseat) byPlayer = pm.Side == playerSide;
             if (!timeline.Reviewing) view.ApplyMove(pm, board);   // while reviewing, the record grows but the board keeps the reviewed position
             Sfx.Play(pm.IsCheck ? SoundName.Check : pm.PromotionType != PieceType.None ? SoundName.Promote : pm.RookFrom >= 0 ? SoundName.Castle : pm.CapturedType != PieceType.None ? SoundName.Capture : byPlayer ? SoundName.Move : SoundName.MoveOpponent);
             if (byPlayer && pm.IsCheck && Store.Settings.battleCries) BattleCry();
@@ -442,9 +517,10 @@ namespace ChessCiv.App
         {
             PositionChanged();
             if (!timeline.Reviewing) MarkLive();
+            if (lesson != null && board.History.Count > 0) { CompleteLesson(); return; }
             var end = board.AutomaticEnd();
             if (end != GameOverReason.None) { Finish(end); return; }
-            if (board.Turn != playerSide) StartAi();
+            if (VsAi && board.Turn != playerSide) StartAi();
             Refresh();
         }
 
@@ -502,8 +578,64 @@ namespace ChessCiv.App
             aiTask = null; hintTask = null;
         }
 
+        // ───────── same-device clock ─────────
+        float clockSince = -1;   // time the running side's clock started (-1: not running)
+        bool timedOut;
+        static int Ix(Side s) => s == Side.White ? 0 : 1;
+
+        /// <summary>After a move: charge the mover, add the increment, start the other side (the clock starts with the first move).</summary>
+        void PressClock(Side mover)
+        {
+            if (!clocked || over) return;
+            float now = Time.unscaledTime;
+            if (clockSince >= 0) { clocks[Ix(mover)] -= now - clockSince; clocks[Ix(mover)] += clockInc; }
+            clockSince = now;
+        }
+
+        float ClockLeft(Side s) => clocks[Ix(s)] - (clockSince >= 0 && !over && board.Turn == s ? Time.unscaledTime - clockSince : 0);
+
+        static string ClockText(float sec)
+        {
+            sec = Mathf.Max(0, sec);
+            int t = Mathf.CeilToInt(sec);
+            return sec < 10 ? $"{(int)sec / 60}:{sec % 60:00.0}" : $"{t / 60}:{t % 60:00}";
+        }
+
+        void TickClock()
+        {
+            if (!clocked) return;
+            var guest = Piece.Other(playerSide);
+            playerClock.text = ClockText(ClockLeft(playerSide));
+            aiClock.text = ClockText(ClockLeft(guest));
+            bool run = clockSince >= 0 && !over;
+            playerClock.color = run && board.Turn == playerSide ? Win.GoldHi : Win.Ivory;
+            aiClock.color = run && board.Turn == guest ? Win.GoldHi : Win.Ivory;
+            if (run && ClockLeft(board.Turn) <= 0)
+            {
+                clocks[Ix(board.Turn)] = 0;
+                timedOut = true;
+                Finish(GameOverReason.None);
+            }
+        }
+
+        /// <summary>Can the side still mate at all (a lone king, or king and one minor piece, cannot)?</summary>
+        static bool CanStillMate(ChessBoard b, Side side)
+        {
+            int minors = 0;
+            for (int s = 0; s < 64; s++)
+            {
+                int p = b[s];
+                if (p == 0 || Piece.SideOf(p) != side) continue;
+                var t = Piece.Type(p);
+                if (t == PieceType.Pawn || t == PieceType.Rook || t == PieceType.Queen) return true;
+                if (t == PieceType.Knight || t == PieceType.Bishop) minors++;
+            }
+            return minors >= 2;
+        }
+
         public override void Tick()
         {
+            TickClock();
             if (aiTask != null && aiTask.IsCompleted && Time.unscaledTime - aiStartedAt >= 0.45f)
             {
                 var task = aiTask; aiTask = null;
@@ -522,12 +654,12 @@ namespace ChessCiv.App
                 {
                     var m = task.Result.Move;
                     view.ShowHint(m.From, m.To);
-                    string suggested = $"Suggested move: {Sq.Name(m.From)}–{Sq.Name(m.To)}";
+                    string suggested = Lang.F("Suggested move: {0}", $"{Sq.Name(m.From)}–{Sq.Name(m.To)}");
                     statusSub.text = suggested;
                     // what the move achieves, read from the live position (a copy: the match does not move)
                     var why = HintExplainer.Explain(board, m.From, m.To, m.Promotion);
                     noticeId++;
-                    ShowHintLine(why.Text != null ? $"<b>{Sq.Name(m.From)}–{Sq.Name(m.To)}</b>   ·   {why.Text}" : $"<b>{suggested}</b>");
+                    ShowHintLine(why.Text != null ? $"<b>{Sq.Name(m.From)}–{Sq.Name(m.To)}</b>   ·   {Lang.T(why.Text)}" : $"<b>{suggested}</b>");
                 }
                 hintBtn.interactable = CanMove();
             }
@@ -538,18 +670,22 @@ namespace ChessCiv.App
             bool playerTurn = PlayerTurn(), reviewing = timeline.Reviewing, canMove = playerTurn && !reviewing;
             view.SetInteractive(canMove);
             bool check = board.InCheck();
-            string side = board.Turn == Side.White ? "White" : "Black";
-            if (over) { status.text = overReason == GameOverReason.Checkmate ? "Checkmate" : winner == null ? "Draw" : "Game over"; }
-            else if (check) { status.text = "Check!"; status.color = Theme.Danger; }
-            else { status.text = playerTurn ? "Your move" : "Opponent thinking…"; }
+            string side = Lang.T(board.Turn == Side.White ? "White" : "Black");
+            if (over) { status.text = overReason == GameOverReason.Checkmate ? Lang.T("Checkmate") : winner == null ? Lang.T("Draw") : Lang.T("Game over"); }
+            else if (check) { status.text = Lang.T("Check!"); status.color = Theme.Danger; }
+            else if (Hotseat) status.text = Lang.F("{0} to move", side);
+            else { status.text = playerTurn ? Lang.T("Your move") : Lang.T("Opponent thinking…"); }
             if (!check || over) status.color = Theme.Hex("#f3e3c0");
-            status.text = Ui.Spaced(status.text.ToUpperInvariant(), 1);
-            statusSub.text = over ? ReasonText() : $"{side} to move · Move {board.FullmoveNumber}";
-            if (reviewing) { status.text = Ui.Spaced("REVIEWING", 1); status.color = Theme.Hex("#e6cf9c"); statusSub.text = "Live: " + statusSub.text; }
-            aiFlag.text = !over && !playerTurn ? "THINKING…" : "";
-            playerFlag.text = !over && playerTurn ? "TO MOVE" : "";
-            takeBackBtn.interactable = !over && timeline.CanTakeBack;
-            redoBtn.interactable = !over && aiTask == null && timeline.CanRedo;
+            status.text = Ui.Spaced(Lang.Upper(status.text), 1);
+            statusSub.text = over ? ReasonText() : Lang.F("{0} to move · Move {1}", side, board.FullmoveNumber);
+            if (lesson != null && !over) statusSub.text = lessonMistakes > 0 ? Lang.F("{0} wrong moves", lessonMistakes) : lesson.Title;
+            if (reviewing) { status.text = Ui.Spaced(Lang.Upper(Lang.T("Reviewing")), 1); status.color = Theme.Hex("#e6cf9c"); statusSub.text = Lang.T("Live:") + " " + statusSub.text; }
+            var guestSide = Piece.Other(playerSide);
+            aiFlag.text = over ? "" : Hotseat ? (board.Turn == guestSide ? Lang.Upper(Lang.T("To move")) : "") : !playerTurn && VsAi ? Lang.Upper(Lang.T("Thinking…")) : "";
+            playerFlag.text = !over && playerTurn && board.Turn == playerSide ? Lang.Upper(Lang.T("To move")) : "";
+            bool tools = !clocked && lesson == null;   // no take-backs in lessons or clocked games
+            takeBackBtn.interactable = tools && !over && timeline.CanTakeBack;
+            redoBtn.interactable = tools && !over && aiTask == null && timeline.CanRedo;
             hintBtn.interactable = canMove && hintTask == null;
 
             // claims
@@ -559,8 +695,8 @@ namespace ChessCiv.App
             {
                 claims = board.CanClaimThreefold || board.CanClaimFifty;
                 float x = 0;
-                if (board.CanClaimThreefold) { var b = Ui.Button(claimRow, "Threefold", "Claim draw (threefold)", Ui.ButtonKind.Secondary, () => Finish(GameOverReason.ThreefoldRepetition), 17); b.GetComponent<RectTransform>().Place(Vector2.zero, Vector2.zero, Vector2.zero, new Vector2(x, 0), new Vector2(200, 40)); x += 210; }
-                if (board.CanClaimFifty) { var b = Ui.Button(claimRow, "Fifty", "Claim draw (50 moves)", Ui.ButtonKind.Secondary, () => Finish(GameOverReason.FiftyMoves), 17); b.GetComponent<RectTransform>().Place(Vector2.zero, Vector2.zero, Vector2.zero, new Vector2(x, 0), new Vector2(200, 40)); }
+                if (board.CanClaimThreefold) { var b = Ui.Button(claimRow, "Threefold", Lang.T("Claim draw (threefold)"), Ui.ButtonKind.Secondary, () => Finish(GameOverReason.ThreefoldRepetition), 17); b.GetComponent<RectTransform>().Place(Vector2.zero, Vector2.zero, Vector2.zero, new Vector2(x, 0), new Vector2(200, 40)); x += 210; }
+                if (board.CanClaimFifty) { var b = Ui.Button(claimRow, "Fifty", Lang.T("Claim draw (50 moves)"), Ui.ButtonKind.Secondary, () => Finish(GameOverReason.FiftyMoves), 17); b.GetComponent<RectTransform>().Place(Vector2.zero, Vector2.zero, Vector2.zero, new Vector2(x, 0), new Vector2(200, 40)); }
             }
 
             FillMoves(claims);
@@ -587,7 +723,7 @@ namespace ChessCiv.App
         {
             Ui.Clear(moveGrid);
             var h = board.History;
-            moves.text = h.Count == 0 ? "<i><color=#bfa983>No moves yet</color></i>" : "";
+            moves.text = h.Count == 0 ? $"<i><color=#bfa983>{Lang.T("No moves yet")}</color></i>" : "";
             if (h.Count == 0) return;
             int rows = (h.Count + 1) / 2, slots = claims ? 6 : 8;
             int shown = timeline.Reviewing ? timeline.ReviewPly : h.Count;   // moves on the board
@@ -637,8 +773,8 @@ namespace ChessCiv.App
             if (!on) return;
             int ply = timeline.ReviewPly;
             var h = board.History;
-            reviewLabel.text = ply == 0 ? "Reviewing · start position"
-                : $"Reviewing · after {(ply + 1) / 2}.{(h[ply - 1].Side == Side.Black ? ".." : "")} {h[ply - 1].San}";
+            reviewLabel.text = ply == 0 ? Lang.T("Reviewing · start position")
+                : Lang.F("Reviewing · after {0}", $"{(ply + 1) / 2}.{(h[ply - 1].Side == Side.Black ? ".." : "")} {h[ply - 1].San}");
             reviewPrev.interactable = ply > 0;
             reviewNext.interactable = true;   // the last step returns to the match
         }
@@ -647,17 +783,16 @@ namespace ChessCiv.App
         {
             Ui.Clear(holder);
             taken.Sort((a, b) => Value[(int)b].CompareTo(Value[(int)a]));
-            var civ = victimSide == playerSide ? playerCiv : aiCiv;
             for (int i = 0; i < taken.Count; i++)
             {
-                var img = Ui.Picture(holder, "C" + i, Theme.Piece(civ, victimSide, taken[i], "mini/"));
+                var img = Ui.Picture(holder, "C" + i, Theme.Piece(pieceSet, victimSide, taken[i], "mini/"));
                 img.rectTransform.Place(new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(i * 20, 0), new Vector2(28, 28));
             }
         }
 
         void TakeBack()
         {
-            if (over || !timeline.CanTakeBack) return;
+            if (over || !timeline.CanTakeBack || clocked || lesson != null) return;
             CancelThinking();
             timeline.TakeBack();   // the removed moves stay in the record's redo list
             view.SetPosition(board);
@@ -668,7 +803,7 @@ namespace ChessCiv.App
         /// <summary>Plays back the undone moves: the player's move and the AI's recorded reply.</summary>
         void Redo()
         {
-            if (over || aiTask != null || !timeline.CanRedo) return;
+            if (over || aiTask != null || !timeline.CanRedo || clocked || lesson != null) return;
             CancelThinking();
             var done = timeline.Redo();
             if (done.Count == 0) { Refresh(); return; }
@@ -680,11 +815,20 @@ namespace ChessCiv.App
 
         void Hint()
         {
-            if (!CanMove() || hintTask != null) return;
+            if (lesson != null)
+            {
+                // lessons: point at the piece to move and say what to do
+                if (!CanMove()) return;
+                var a = lesson.Answers[0];
+                view.ShowHint(Sq.Parse(a.Substring(0, 2)), Sq.Parse(a.Substring(2, 2)));
+                Notice(lesson.Hint);
+                return;
+            }
+            if (Hotseat || !CanMove() || hintTask != null) return;
             hintEngine = new ChessAI();
             hintFor = posVersion;
             var copy = board.Clone();
-            statusSub.text = "Looking for the best move…";
+            statusSub.text = Lang.T("Looking for the best move…");
             hintBtn.interactable = false;
 #if UNITY_WEBGL && !UNITY_EDITOR
             hintTask = Task.FromResult(hintEngine.Think(copy, 6, 700));
@@ -696,22 +840,24 @@ namespace ChessCiv.App
 
         void CopyPgn()
         {
-            string me = Store.Profile.username.Length > 0 ? Store.Profile.username : "You";
-            string ai = Catalog.Get(aiCiv).AiNames[(int)level];
+            string me = Store.Profile.DisplayName.Length > 0 ? Store.Profile.DisplayName : "You";
+            string ai = Hotseat ? "Guest" : lesson != null ? "Coach" : Catalog.Get(aiCiv).AiNames[(int)level];
             string result = !over ? "*" : winner == Side.White ? "1-0" : winner == Side.Black ? "0-1" : "1/2-1/2";
             var headers = new Dictionary<string, string>
             {
                 ["Event"] = "Chess Civilizations", ["Site"] = "Chess Civilizations", ["Date"] = System.DateTime.Now.ToString("yyyy.MM.dd"),
                 ["White"] = playerSide == Side.White ? me : ai, ["Black"] = playerSide == Side.White ? ai : me, ["Result"] = result,
             };
+            if (startFen != ChessBoard.StartFen) { headers["SetUp"] = "1"; headers["FEN"] = startFen; }
             GUIUtility.systemCopyBuffer = board.Pgn(headers, result);
-            app.Toast("PGN copied to the clipboard");
+            app.Toast(Lang.T("PGN copied to the clipboard"));
         }
 
         void LeaveToMenu()
         {
-            if (!over && board.History.Count > 0) app.Confirm("Leave this match? It will not be counted.", "Leave", () => { CancelThinking(); app.Show(ScreenId.Menu); });
-            else { CancelThinking(); app.Show(ScreenId.Menu); }
+            var to = lesson != null ? ScreenId.Lessons : ScreenId.Menu;
+            if (!over && board.History.Count > startMoves.Count && lesson == null) app.Confirm(Lang.T("Leave this match? It will not be counted."), Lang.T("Leave"), () => { CancelThinking(); app.Show(to); });
+            else { CancelThinking(); app.Show(to); }
         }
 
         public override bool OnEscape() { if (timeline.Reviewing) ReturnToMatch(); else LeaveToMenu(); return true; }
@@ -720,6 +866,7 @@ namespace ChessCiv.App
         // ───────── battle cry ─────────
         void BattleCry()
         {
+            if (lesson != null) return;
             var cries = Catalog.Get(playerCiv).BattleCries;
             int i = Random.Range(0, cries.Length);
             if (cries.Length > 1 && i == lastCry) i = (i + 1) % cries.Length;
@@ -729,7 +876,7 @@ namespace ChessCiv.App
             p.rectTransform.At(0, -170, 600, 130);
             var a = Ui.Label(p.transform, "Cry", parts[0], Theme.Display, 46, Theme.Hex("#f6ecd6"), TextAnchor.MiddleCenter, FontStyle.Bold);
             a.rectTransform.Fill(10, 8, 10, 40);
-            var b = Ui.Label(p.transform, "En", parts[1] + " · " + Catalog.Get(playerCiv).Name, Theme.Body, 18, Theme.Hex("#d8d4cb"), TextAnchor.MiddleCenter);
+            var b = Ui.Label(p.transform, "En", parts[1] + " · " + Lang.T(Catalog.Get(playerCiv).Name), Theme.Body, 18, Theme.Hex("#d8d4cb"), TextAnchor.MiddleCenter);
             b.rectTransform.Place(new Vector2(0, 0), new Vector2(1, 0), new Vector2(0.5f, 0), new Vector2(0, 10), new Vector2(-20, 28));
             Object.Destroy(p.gameObject, 2.4f);
         }
@@ -738,68 +885,174 @@ namespace ChessCiv.App
         void PromotionDialog(System.Action<PieceType> pick)
         {
             var d = app.OpenModal(720, 330);
-            var title = Ui.Label(d, "Title", "Promote your pawn", Theme.Display, 30, Theme.White, TextAnchor.MiddleCenter);
+            var title = Ui.Label(d, "Title", Lang.T("Promote your pawn"), Theme.Display, 30, Theme.White, TextAnchor.MiddleCenter);
             title.rectTransform.Place(new Vector2(0, 1), new Vector2(1, 1), new Vector2(0.5f, 1), new Vector2(0, -20), new Vector2(0, 44));
             var types = new[] { PieceType.Queen, PieceType.Rook, PieceType.Bishop, PieceType.Knight };
             for (int i = 0; i < 4; i++)
             {
                 var t = types[i];
-                var card = Ui.Card(d, "Opt" + t, Theme.Piece(playerCiv, playerSide, t), Catalog.RoleTitles[Catalog.RoleIndex(t)], Catalog.Get(playerCiv).Characters[Catalog.RoleIndex(t)], false, () => { app.CloseModal(); pick(t); });
+                var civOfSet = Looks.PieceCiv(pieceSet);
+                var card = Ui.Card(d, "Opt" + t, Theme.Piece(pieceSet, board.Turn, t), Lang.T(Catalog.RoleTitles[Catalog.RoleIndex(t)]), civOfSet != null ? Lang.T(Catalog.Get(civOfSet.Value).Characters[Catalog.RoleIndex(t)]) : "", false, () => { app.CloseModal(); pick(t); });
                 card.GetComponent<RectTransform>().At(-246 + i * 164, -30, 150, 220);
             }
         }
 
         // ───────── result ─────────
-        string ReasonText() => overReason switch
+        string ReasonText()
         {
-            GameOverReason.Checkmate => "Checkmate",
-            GameOverReason.Stalemate => "Stalemate",
-            GameOverReason.InsufficientMaterial => "Insufficient material",
-            GameOverReason.FivefoldRepetition => "Fivefold repetition",
-            GameOverReason.SeventyFiveMoves => "75-move rule",
-            GameOverReason.ThreefoldRepetition => "Threefold repetition (claimed)",
-            GameOverReason.FiftyMoves => "50-move rule (claimed)",
+            if (timedOut) return Lang.T(winner == null ? "Time out · insufficient material" : "Time out");
+            return overReason switch
+            {
+                GameOverReason.Checkmate => Lang.T("Checkmate"),
+                GameOverReason.Stalemate => Lang.T("Stalemate"),
+                GameOverReason.InsufficientMaterial => Lang.T("Insufficient material"),
+                GameOverReason.FivefoldRepetition => Lang.T("Fivefold repetition"),
+                GameOverReason.SeventyFiveMoves => Lang.T("75-move rule"),
+                GameOverReason.ThreefoldRepetition => Lang.T("Threefold repetition (claimed)"),
+                GameOverReason.FiftyMoves => Lang.T("50-move rule (claimed)"),
+                _ => "",
+            };
+        }
+
+        /// <summary>The reason as stored in the record and the result event (lowercase, as the web game).</summary>
+        string ReasonCode() => timedOut ? (winner == null ? "timeout_insufficient" : "timeout") : overReason switch
+        {
+            GameOverReason.Checkmate => "checkmate",
+            GameOverReason.Stalemate => "stalemate",
+            GameOverReason.InsufficientMaterial => "insufficient_material",
+            GameOverReason.FivefoldRepetition => "fivefold_repetition",
+            GameOverReason.SeventyFiveMoves => "seventyfive_moves",
+            GameOverReason.ThreefoldRepetition => "threefold_repetition",
+            GameOverReason.FiftyMoves => "fifty_moves",
             _ => "",
         };
 
         void Finish(GameOverReason reason)
         {
             if (over) return;
+            if (timedOut)
+            {
+                // flag fall: the other side wins unless it has no mating material left
+                var flagged = board.Turn;
+                winner = CanStillMate(board, Piece.Other(flagged)) ? Piece.Other(flagged) : (Side?)null;
+            }
+            else winner = reason == GameOverReason.Checkmate ? Piece.Other(board.Turn) : (Side?)null;
             over = true; overReason = reason;
             CancelThinking();
             ReturnToMatch();   // the result is shown on the final position
-            winner = reason == GameOverReason.Checkmate ? Piece.Other(board.Turn) : (Side?)null;
             string outcome = winner == null ? "draw" : winner == playerSide ? "victory" : "defeat";
-            int levelBefore = Store.Profile.Level;
-            int xp = Store.Profile.Record(playerCiv, outcome, reason == GameOverReason.Checkmate ? "Checkmate" : ReasonText(), aiCiv, level, board.FullmoveNumber);
-            Store.SaveProfile();
+            Report report = null;
+            if (mode != MatchMode.Training)
+            {
+                // the profile's side only (on one device, the guest's result is not recorded)
+                var ev = new ResultEvent
+                {
+                    Kind = Hotseat ? ResultKind.VsLocal : ResultKind.Single,
+                    Id = runId,
+                    Outcome = outcome == "victory" ? Outcome.Victory : outcome == "defeat" ? Outcome.Defeat : Outcome.Draw,
+                    Side = playerSide,
+                    Reason = ReasonCode(),
+                    Stats = MoveStats.Of(board.History, playerSide, reason == GameOverReason.Checkmate && winner == playerSide),
+                    Look = Looks.CivsOf(Store.Profile.look),
+                    Difficulty = level,
+                };
+                var record = new MatchRecord { mode = Hotseat ? "vsLocal" : "single", outcome = outcome, reason = ReasonCode(), opponentCiv = (int)aiCiv, difficulty = (int)level, color = (int)playerSide, moves = board.FullmoveNumber };
+                report = Store.Profile.Apply(ev, record);
+                Store.SaveProfile();
+            }
             Refresh();
             Sfx.Play(outcome == "victory" ? SoundName.Victory : outcome == "defeat" ? SoundName.Defeat : SoundName.Draw);
-            app.StartCoroutine(ShowResultLater(outcome, xp, Store.Profile.Level > levelBefore));
+            app.StartCoroutine(ShowResultLater(outcome, report));
         }
 
-        System.Collections.IEnumerator ShowResultLater(string outcome, int xp, bool levelUp)
+        /// <summary>The lesson's answer was played: the result is applied once per attempt, then the completion window.</summary>
+        void CompleteLesson()
+        {
+            if (over) return;
+            over = true;
+            CancelThinking();
+            var report = Store.Profile.Apply(new ResultEvent { Kind = ResultKind.Lesson, Id = runId, LessonId = lesson.Id, Mistakes = lessonMistakes });
+            Store.SaveProfile();
+            hintBar.gameObject.SetActive(false);
+            Refresh();
+            Sfx.Play(SoundName.Victory);
+            app.StartCoroutine(LessonResultLater(report));
+        }
+
+        System.Collections.IEnumerator LessonResultLater(Report report)
+        {
+            yield return new WaitForSeconds(Store.Settings.animations ? 0.7f : 0.15f);
+            int i = System.Array.IndexOf(Lessons.All, lesson);
+            var next = i + 1 < Lessons.All.Length ? Lessons.All[i + 1] : null;
+            var d = app.OpenModal(720, 600);
+            var k = Ui.Label(d, "Kicker", Ui.Spaced(Lang.Upper(Lang.F("Lesson {0}", i + 1)), 1), Theme.BodyBold, 16, Win.Gold, TextAnchor.MiddleCenter);
+            k.rectTransform.At(0, -40, 600, 24, 0.5f, 1);
+            var title = Ui.Label(d, "Title", Lang.Upper(Lang.T("Lesson complete")), Theme.Display, 52, Theme.Gold, TextAnchor.MiddleCenter, FontStyle.Bold);
+            title.rectTransform.At(0, -84, 660, 70, 0.5f, 1);
+            var sub = Ui.Label(d, "Reason", lesson.Title + " · " + (lessonMistakes > 0 ? Lang.F("{0} wrong moves", lessonMistakes) : Lang.T("no wrong moves")), Theme.Name, 24, Win.Ivory, TextAnchor.MiddleCenter);
+            sub.rectTransform.At(0, -160, 660, 34, 0.5f, 1);
+            RewardLines(d, report, -214, Mode.Tutorial);
+            float x = next != null ? -230 : -115;
+            if (next != null)
+            {
+                var n = Win.Plate(d, "Next", Lang.T("Next lesson"), true, () => { app.CloseModal(); app.LessonId = next.Id; app.Show(ScreenId.Game); }, 16);
+                n.GetComponent<RectTransform>().At(x, 44, 220, 60, 0.5f, 0); x += 230;
+            }
+            var again = Win.Plate(d, "Replay", Lang.T("Replay"), next == null, () => { app.CloseModal(); app.Show(ScreenId.Game); }, 16);
+            again.GetComponent<RectTransform>().At(x, 44, 220, 60, 0.5f, 0); x += 230;
+            var all = Win.Plate(d, "All", Lang.T("All lessons"), false, () => app.Show(ScreenId.Lessons), 16);
+            all.GetComponent<RectTransform>().At(x, 44, 220, 60, 0.5f, 0);
+        }
+
+        /// <summary>What a lesson or match earned: game points (by mode), achievement tiers and a level-up, or why nothing.</summary>
+        void RewardLines(RectTransform d, Report r, float y, Mode m)
+        {
+            var lines = new List<string>();
+            if (mode == MatchMode.Training) lines.Add(Lang.T("Position games give no rewards."));
+            else if (r == null || r.Duplicate) lines.Add(Lang.T("Already counted – rewards are given once per game."));
+            else
+            {
+                string modeName = Lang.T(m == Mode.Tutorial ? "Tutorial" : m == Mode.Single ? "Single" : "VS");
+                foreach (var l in r.Points) lines.Add(Lang.F("+{0} game points", l.Amount) + $"  <color=#bfae92>· {modeName}{(l.Source == "checkmate" ? " · " + Lang.T("Checkmate") : "")}</color>");
+                if (r.Points.Count == 0) lines.Add(m == Mode.Tutorial ? Lang.T("Replay – the lesson's game points were given on its first completion.")
+                    : Lang.T("Too short for game points."));
+                foreach (var a in r.Awards) lines.Add($"<color=#e2c27e>★</color> {a.Achievement.Name}{(a.Achievement.Tiers.Length > 1 ? " " + Roman(a.Tier + 1) : "")}  <color=#bfae92>+{a.Points} {Lang.T("achievement points")}</color>");
+                if (r.LevelAfter > r.LevelBefore) lines.Add($"<color=#e2c27e>{Lang.F("Level up! Level {0}", r.LevelAfter)}</color>");
+                foreach (var c in r.Unlocked) lines.Add($"<color=#e2c27e>{Lang.F("Unlocked: civilization {0}", Lang.T(c == CosmeticCategory.Board ? "boards" : c == CosmeticCategory.Hall ? "halls" : "piece sets"))}</color>");
+            }
+            var t = Ui.Label(d, "Rewards", string.Join("\n", lines), Theme.Name, 21, Theme.Hex("#e6d6b8"), TextAnchor.UpperCenter);
+            t.rectTransform.At(0, y, 640, 200, 0.5f, 1);
+            t.horizontalOverflow = HorizontalWrapMode.Wrap;
+            t.lineSpacing = 1.15f;
+        }
+
+        static string Roman(int n) => n switch { 1 => "I", 2 => "II", 3 => "III", 4 => "IV", 5 => "V", _ => n.ToString() };
+
+        System.Collections.IEnumerator ShowResultLater(string outcome, Report report)
         {
             yield return new WaitForSeconds(0.9f);
-            var d = app.OpenModal(680, 640);
+            var d = app.OpenModal(720, 720);
             var winSide = winner ?? playerSide;
             var winCiv = winSide == playerSide ? playerCiv : aiCiv;
             var glow = Ui.Image(d, "Glow", Theme.Hex(Catalog.Get(winCiv).Primary, 0.5f), Theme.Circle);
-            glow.rectTransform.At(0, -160, 300, 260, 0.5f, 1);
-            var king = Ui.Picture(d, "King", Theme.Piece(winCiv, winSide, PieceType.King));
-            king.rectTransform.At(0, -30, 230, 230, 0.5f, 1);
-            var title = Ui.Label(d, "Title", outcome == "victory" ? "VICTORY" : outcome == "defeat" ? "DEFEAT" : "DRAW", Theme.Display, 66, outcome == "victory" ? Theme.Gold : Theme.White, TextAnchor.MiddleCenter, FontStyle.Bold);
-            title.rectTransform.At(0, -310, 600, 80, 0.5f, 1);
-            var reason = Ui.Label(d, "Reason", ReasonText().ToUpperInvariant(), Theme.BodyBold, 22, Theme.Text, TextAnchor.MiddleCenter);
-            reason.rectTransform.At(0, -370, 600, 30, 0.5f, 1);
-            var info = Ui.Label(d, "Info", $"Total moves: {board.FullmoveNumber}   ·   +{xp} XP" + (levelUp ? $"   ·   <color=#c9a35a>Level up! Level {Store.Profile.Level}</color>" : ""), Theme.Body, 20, Theme.TextDim, TextAnchor.MiddleCenter);
-            info.rectTransform.At(0, -410, 640, 30, 0.5f, 1);
-            var again = Ui.Button(d, "Again", "Play again", Ui.ButtonKind.Primary, () => { app.CloseModal(); NewGame(); });
+            glow.rectTransform.At(0, -140, 280, 240, 0.5f, 1);
+            var king = Ui.Picture(d, "King", Theme.Piece(pieceSet, winSide, PieceType.King));
+            king.rectTransform.At(0, -24, 210, 210, 0.5f, 1);
+            string head = Hotseat
+                ? (winner == null ? Lang.T("Draw") : Lang.F("{0} wins", Lang.T(winner == Side.White ? "White" : "Black")))
+                : Lang.T(outcome == "victory" ? "Victory" : outcome == "defeat" ? "Defeat" : "Draw");
+            var title = Ui.Label(d, "Title", Lang.Upper(head), Theme.Display, 60, outcome == "victory" ? Theme.Gold : Theme.White, TextAnchor.MiddleCenter, FontStyle.Bold);
+            title.rectTransform.At(0, -270, 660, 76, 0.5f, 1);
+            var reason = Ui.Label(d, "Reason", Lang.Upper(ReasonText()) + "   ·   " + Lang.F("Total moves: {0}", board.FullmoveNumber), Theme.BodyBold, 20, Theme.Text, TextAnchor.MiddleCenter);
+            reason.rectTransform.At(0, -330, 660, 30, 0.5f, 1);
+            RewardLines(d, report, -376, Hotseat ? Mode.Vs : Mode.Single);
+            var again = Ui.Button(d, "Again", Lang.T("Play again"), Ui.ButtonKind.Primary, () => { app.CloseModal(); NewGame(); });
             again.GetComponent<RectTransform>().At(-150, 110, 270, 60, 0.5f, 0);
-            string other = playerSide == Side.White ? "Black" : "White";
-            var swap = Ui.Button(d, "Swap", "Rematch as " + other, Ui.ButtonKind.Secondary, () => { app.CloseModal(); app.MatchPlayerSide = Piece.Other(playerSide); app.Show(ScreenId.Game); });
+            string other = Lang.T(playerSide == Side.White ? "Black" : "White");
+            var swap = Ui.Button(d, "Swap", Lang.F("Rematch as {0}", other), Ui.ButtonKind.Secondary, () => { app.CloseModal(); app.MatchPlayerSide = Piece.Other(playerSide); app.Show(ScreenId.Game); });
             swap.GetComponent<RectTransform>().At(150, 110, 270, 60, 0.5f, 0);
-            var menu = Ui.Button(d, "Menu", "Main menu", Ui.ButtonKind.Ghost, () => app.Show(ScreenId.Menu));
+            swap.gameObject.SetActive(mode != MatchMode.Training || startFen == ChessBoard.StartFen && startMoves.Count == 0);
+            var menu = Ui.Button(d, "Menu", Lang.T("Main menu"), Ui.ButtonKind.Ghost, () => app.Show(ScreenId.Menu));
             menu.GetComponent<RectTransform>().At(0, 36, 220, 54, 0.5f, 0);
         }
     }

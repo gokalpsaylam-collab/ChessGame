@@ -1,5 +1,5 @@
 // Content shared by all screens: civilizations, characters, boards, halls, avatars, ranks,
-// and the player profile model with XP progression (same rules as the web game).
+// and the player profile model with game points, achievements and the match look (same rules as the web game).
 using System;
 using System.Collections.Generic;
 
@@ -109,45 +109,41 @@ namespace ChessCiv.Core
         };
         public static FrameDef Frame(string id) => Array.Find(Frames, f => f.Id == id) ?? Frames[0];
 
-        public static IEnumerable<BoardDef> BoardsFor(Civ c) { foreach (var b in Boards) if (b.Civ == c) yield return b; foreach (var b in Boards) if (b.Civ == null) yield return b; }
-        public static IEnumerable<HallDef> HallsFor(Civ c) { foreach (var h in Halls) if (h.Civ == c) yield return h; foreach (var h in Halls) if (h.Civ == null) yield return h; }
         public static BoardDef Board(string id) => Array.Find(Boards, b => b.Id == id) ?? Boards[0];
         public static HallDef Hall(string id) => Array.Find(Halls, h => h.Id == id) ?? Halls[0];
 
-        /// <summary>Keep a shared or matching item, otherwise the civilization's first own one.</summary>
-        public static string BoardForCiv(Civ c, string current) { var b = Array.Find(Boards, x => x.Id == current); return b != null && (b.Civ == null || b.Civ == c) ? b.Id : Array.Find(Boards, x => x.Civ == c).Id; }   // a removed board falls back to the civilization's own
-        public static string HallForCiv(Civ c, string current) { var h = Hall(current); return h.Civ == null || h.Civ == c ? h.Id : Array.Find(Halls, x => x.Civ == c).Id; }
-        public static string FirstBoard(Civ c) => Array.Find(Boards, x => x.Civ == c).Id;
-        public static string FirstHall(Civ c) => Array.Find(Halls, x => x.Civ == c).Id;
     }
 
     public static class Progression
     {
-        public static int MatchXp(string outcome, Difficulty d, bool byCheckmate)
-        {
-            double b = outcome == "victory" ? 100 + (byCheckmate ? 25 : 0) : outcome == "draw" ? 50 : 25;
-            double mult = d == Difficulty.Easy ? 1 : d == Difficulty.Normal ? 1.25 : 1.5;
-            return (int)Math.Round(b * mult, MidpointRounding.AwayFromZero);
-        }
-        public static int XpForLevel(int level) { int n = Math.Max(0, level - 1); return 50 * n * (n + 1); }
-        public static int LevelFromXp(int xp) { int l = 1; while (XpForLevel(l + 1) <= xp) l++; return l; }
         public static TitleDef TitleFor(int level) { var t = Catalog.Titles[0]; foreach (var x in Catalog.Titles) if (x.UnlockLevel <= level) t = x; return t; }
     }
 
     [Serializable]
-    public class MatchRecord { public string outcome; public string reason; public int opponentCiv; public int difficulty; public int moves; public int xp; public string date; }
-    /// <summary>One civilization's rank progress and choices.</summary>
-    /// <summary>The player's profile (stored as JSON).</summary>
+    public class MatchRecord
+    {
+        /// <summary>"single" (vs computer) or "vsLocal" (same device).</summary>
+        public string mode = "single";
+        public string outcome; public string reason; public int opponentCiv; public int difficulty; public int color; public int moves;
+        /// <summary>Game points this match earned.</summary>
+        public int points;
+        /// <summary>XP of a save from before game points (shown for old records only).</summary>
+        public int xp;
+        public string date;
+    }
+
+    /// <summary>One civilization's title and frame choice (the level is shared: it comes from all game points).</summary>
     [Serializable]
     public class CivRank
     {
+        /// <summary>XP of a save from before game points (moved into the progress once).</summary>
         public int xp;
         public string titleId = "recruit";
         public string frameId = "iron";
     }
 
-    /// <summary>Player profile (stored as JSON). Rank, title and frame progress separately for each civilization;
-    /// xp / titleId / frameId are the active civilization's values.</summary>
+    /// <summary>Player profile (stored as JSON): identity, the look used in matches, the menu theme, game points and
+    /// achievements (progress), per-civilization title and frame, statistics and history.</summary>
     [Serializable]
     public class Profile
     {
@@ -156,25 +152,37 @@ namespace ChessCiv.Core
         public string username = "";
         public int civ;                         // Civ
         public int avatar;                      // 1..4, 0 = civilization emblem
-        public string boardId = "marble-walnut";
-        public string hallId = "throne-hall";
+        /// <summary>Board, hall and piece set used in matches (independent of the civilization).</summary>
+        public Look look = new Look();
+        /// <summary>Main-menu theme; always one the player has opened.</summary>
+        public string menuThemeId = Looks.DefaultTheme;
+        public Progress progress = new Progress();
+        /// <summary>0 = a save from before game points (migrated once by Normalize).</summary>
+        public int progressVersion;
         public string titleId = "recruit";
         public string frameId = "iron";
-        public int xp;
         public List<CivRank> ranks = new List<CivRank>();   // one per Civ, by index
-        public int rankCiv = -1;                // civilization the top-level rank fields belong to
+        public int rankCiv = -1;                // civilization the top-level title and frame belong to
         public int matches, victories, defeats, draws, checkmates;
         public List<MatchRecord> history = new List<MatchRecord>();
+        // fields of older saves, read once by the migration
+        public string boardId = "", hallId = "";
+        public int xp;
 
         public Civ Civ { get => (Civ)Math.Clamp(civ, 0, 3); set => civ = (int)value; }
-        public int Level => Progression.LevelFromXp(xp);
+        public int Level => progress.Level;
+        public int Points => progress.Total;
         public CivRank RankOf(Civ c) { Normalize(); return ranks[(int)c]; }
         public TitleDef Title => Catalog.Title(titleId);
         public FrameDef Frame => Catalog.Frame(frameId);
 
+        public string DisplayName => CleanName(username);
         public static string CleanName(string s)
         {
             s = (s ?? "").Trim();
+            var b = new System.Text.StringBuilder();
+            foreach (var ch in s) if (ch >= ' ' && ch != '<' && ch != '>') b.Append(ch);
+            s = b.ToString();
             while (s.Contains("  ")) s = s.Replace("  ", " ");
             return s.Length > 18 ? s.Substring(0, 18) : s;
         }
@@ -184,46 +192,74 @@ namespace ChessCiv.Core
             civ = Math.Clamp(civ, 0, 3);
             avatar = Math.Clamp(avatar, 0, 4);
             username = CleanName(username);
-            boardId = Catalog.BoardForCiv(Civ, boardId);
-            hallId = Catalog.HallForCiv(Civ, hallId);
-            // per-civilization ranks; an old save's XP and choices go to its current civilization
+            if (progress == null) progress = new Progress();
+            if (look == null) look = new Look();
             if (ranks == null) ranks = new List<CivRank>();
-            bool legacy = ranks.Count == 0;
+            bool hadRanks = ranks.Count > 0;
             while (ranks.Count < 4) ranks.Add(new CivRank());
             if (ranks.Count > 4) ranks.RemoveRange(4, ranks.Count - 4);
-            if (legacy) { ranks[civ] = new CivRank { xp = Math.Max(0, xp), titleId = titleId, frameId = frameId }; rankCiv = civ; }
-            if (rankCiv < 0 || rankCiv > 3) rankCiv = civ;
+
+            if (progressVersion < 1)
+            {
+                // a save from before game points: its XP becomes Single game points at half its value (levels cost
+                // half as many points as they cost XP, so every level stays the same); its board and hall move to the look
+                int legacyXp = 0;
+                foreach (var r in ranks) legacyXp += Math.Max(0, r.xp);
+                if (legacyXp == 0) legacyXp = Math.Max(0, xp);
+                if (legacyXp > 0 && progress.Total == 0) { progress.single = legacyXp / 2; progress.processed.Add("legacy-xp"); }
+                if (!string.IsNullOrEmpty(boardId)) look.board = boardId;
+                if (!string.IsNullOrEmpty(hallId))
+                {
+                    var h = Array.Find(Catalog.Halls, x => x.Id == hallId);
+                    if (h != null && h.Civ != null) look.hall = h.Id; else menuThemeId = hallId;
+                }
+                if (!hadRanks) { ranks[civ].titleId = titleId; ranks[civ].frameId = frameId; rankCiv = civ; }
+                progressVersion = 1;
+            }
+            boardId = ""; hallId = ""; xp = 0;
+            foreach (var r in ranks) r.xp = 0;
+
+            progress.Normalize();
+            look = Looks.Valid(look, progress, Civ);
+            menuThemeId = Looks.EffectiveTheme(menuThemeId, progress);
+
             // the top-level title and frame are the choices for rankCiv; keep them, then load the active civilization
+            if (rankCiv < 0 || rankCiv > 3) rankCiv = civ;
             ranks[rankCiv].titleId = titleId;
             ranks[rankCiv].frameId = frameId;
             rankCiv = civ;
+            int lvl = Level;
             foreach (var r in ranks)
             {
-                r.xp = Math.Max(0, r.xp);
-                int lvl = Progression.LevelFromXp(r.xp);
-                // chosen rank and frame must exist and be unlocked for that civilization
                 if (r.titleId != null && Catalog.LegacyTitles.TryGetValue(r.titleId, out var mapped)) r.titleId = mapped;
                 var title = Catalog.Title(r.titleId);
                 r.titleId = title.UnlockLevel <= lvl ? title.Id : Catalog.Titles[0].Id;
                 var frame = Catalog.Frame(r.frameId);
                 r.frameId = frame.UnlockLevel <= lvl ? frame.Id : Catalog.Frames[0].Id;
             }
-            xp = ranks[civ].xp; titleId = ranks[civ].titleId; frameId = ranks[civ].frameId;
+            titleId = ranks[civ].titleId; frameId = ranks[civ].frameId;
             if (history == null) history = new List<MatchRecord>();
             if (history.Count > 50) history.RemoveRange(50, history.Count - 50);
         }
 
-        public int Record(Civ played, string outcome, string reason, Civ opponent, Difficulty d, int moves)
+        /// <summary>Applies one finished lesson or match (once per result id) and, for a match, its statistics and history.</summary>
+        public Report Apply(ResultEvent ev, MatchRecord record = null)
         {
-            int gained = Progression.MatchXp(outcome, d, reason == "Checkmate");
-            matches++;
-            if (outcome == "victory") victories++; else if (outcome == "defeat") defeats++; else draws++;
-            if (outcome == "victory" && reason == "Checkmate") checkmates++;
             Normalize();
-            ranks[(int)played].xp += gained;
-            history.Insert(0, new MatchRecord { outcome = outcome, reason = reason, opponentCiv = (int)opponent, difficulty = (int)d, moves = moves, xp = gained, date = DateTime.Now.ToString("yyyy-MM-dd HH:mm") });
+            var (next, report) = ProgressEngine.Apply(progress, ev);
+            if (report.Duplicate) return report;
+            progress = next;
+            if (record != null)
+            {
+                matches++;
+                if (record.outcome == "victory") victories++; else if (record.outcome == "defeat") defeats++; else draws++;
+                if (record.outcome == "victory" && record.reason == "checkmate") checkmates++;
+                record.points = report.PointsTotal;
+                record.date = DateTime.Now.ToString("yyyy-MM-dd HH:mm");
+                history.Insert(0, record);
+            }
             Normalize();
-            return gained;
+            return report;
         }
     }
 
@@ -236,5 +272,7 @@ namespace ChessCiv.Core
         public bool showLegalMoves = true;
         public bool battleCries = true;
         public bool animations = true;
+        /// <summary>Interface language: "en" (default) or "tr".</summary>
+        public string language = "en";
     }
 }

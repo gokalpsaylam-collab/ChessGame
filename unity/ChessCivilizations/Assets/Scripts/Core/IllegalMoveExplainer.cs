@@ -35,7 +35,7 @@ namespace ChessCiv.Core
             {
                 foreach (var m in board.LegalMovesFrom(from))
                     if (ontoOwnRook && (m.Flags & MoveFlags.Castle) != 0 && (m.To > from) == (to > from))
-                        return R(Kind.Castling, $"To castle, move your king two squares, to {Sq.Name(m.To)}.");
+                        return R(Kind.Castling, Lang.Tr ? $"Rok için şahını iki kare, {HintExplainer.TrSq(m.To, 'd')} götür." : $"To castle, move your king two squares, to {Sq.Name(m.To)}.");
                 return Castle(board, from, to > from, side);
             }
 
@@ -44,14 +44,14 @@ namespace ChessCiv.Core
             {
                 if (m.From != from || m.To != to) continue;
                 if (type == PieceType.King)
-                    return R(Kind.KingIntoCheck, $"Your king cannot go to {Sq.Name(to)}: it would be in check.");
+                    return R(Kind.KingIntoCheck, Lang.Tr ? $"Şahın {HintExplainer.TrSq(to, 'd')} gidemez: orada tehdit altında kalır." : $"Your king cannot go to {Sq.Name(to)}: it would be in check.");
                 if (board.InCheck())
-                    return R(Kind.InCheck, "Your king is in check: this move does not stop the attack.");
-                return R(Kind.Pinned, $"If you move this {name}, your king is left exposed.");
+                    return R(Kind.InCheck, Lang.Tr ? "Şahın tehdit altında: bu hamle tehdidi kaldırmıyor." : "Your king is in check: this move does not stop the attack.");
+                return R(Kind.Pinned, Lang.Tr ? $"Bu {HintExplainer.TrAcc(type)} oynatırsan şahın açıkta kalır." : $"If you move this {name}, your king is left exposed.");
             }
             if (q != 0 && Piece.SideOf(q) == side)
-                return R(Kind.Unreachable, $"The {name} cannot take your own piece.");
-            return R(Kind.Unreachable, $"The {name} cannot move to {Sq.Name(to)}.");
+                return R(Kind.Unreachable, Lang.Tr ? $"{HintExplainer.Cap(HintExplainer.TrNom(type))} kendi taşını alamaz." : $"The {name} cannot take your own piece.");
+            return R(Kind.Unreachable, Lang.Tr ? $"{HintExplainer.Cap(HintExplainer.TrNom(type))} {HintExplainer.TrSq(to, 'd')} gidemez." : $"The {name} cannot move to {Sq.Name(to)}.");
         }
 
         static Reason Castle(ChessBoard b, int king, bool kingside, Side side)
@@ -59,18 +59,20 @@ namespace ChessCiv.Core
             var them = Piece.Other(side);
             int bit = side == Side.White ? (kingside ? 1 : 2) : (kingside ? 4 : 8);
             string wing = kingside ? "kingside" : "queenside";
+            string tw = kingside ? "Kısa rok" : "Uzun rok";
+            bool tr = Lang.Tr;
             if ((b.Castling & bit) == 0)
-                return R(Kind.Castling, $"You cannot castle {wing}: your king or that rook has already moved.");
+                return R(Kind.Castling, tr ? $"{tw} yapamazsın: şahın ya da o kale daha önce oynadı." : $"You cannot castle {wing}: your king or that rook has already moved.");
             int dir = kingside ? 1 : -1, rook = kingside ? king + 3 : king - 4;
             for (int s = king + dir; s != rook; s += dir)
-                if (b[s] != 0) return R(Kind.Castling, $"You cannot castle {wing}: there are pieces between your king and the rook.");
+                if (b[s] != 0) return R(Kind.Castling, tr ? $"{tw} yapamazsın: şahınla kale arasında taş var." : $"You cannot castle {wing}: there are pieces between your king and the rook.");
             if (b.InCheck())
-                return R(Kind.Castling, "You cannot castle while your king is in check.");
+                return R(Kind.Castling, tr ? "Şahın tehdit altındayken rok yapamazsın." : "You cannot castle while your king is in check.");
             if (b.IsAttacked(king + dir, them))
-                return R(Kind.Castling, $"You cannot castle {wing}: your king would pass through {Sq.Name(king + dir)}, which is attacked.");
+                return R(Kind.Castling, tr ? $"{tw} yapamazsın: şahın tehdit altındaki {HintExplainer.TrSq(king + dir, 'a')} geçer." : $"You cannot castle {wing}: your king would pass through {Sq.Name(king + dir)}, which is attacked.");
             if (b.IsAttacked(king + 2 * dir, them))
-                return R(Kind.Castling, $"You cannot castle {wing}: your king would be in check on {Sq.Name(king + 2 * dir)}.");
-            return R(Kind.Castling, $"You cannot castle {wing} now.");
+                return R(Kind.Castling, tr ? $"{tw} yapamazsın: şahın {HintExplainer.TrSq(king + 2 * dir, 'l')} tehdit altında kalır." : $"You cannot castle {wing}: your king would be in check on {Sq.Name(king + 2 * dir)}.");
+            return R(Kind.Castling, tr ? $"Şu an {(kingside ? "kısa rok" : "uzun rok")} yapamazsın." : $"You cannot castle {wing} now.");
         }
 
         static Reason R(Kind k, string text) => new Reason { Kind = k, Text = text };

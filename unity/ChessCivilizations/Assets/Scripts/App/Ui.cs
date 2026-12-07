@@ -63,12 +63,36 @@ namespace ChessCiv.App
             return s;
         }
 
-        public static Sprite Piece(Civ civ, Side side, PieceType t, string variant = "")
-            => Art($"Pieces/{Catalog.Get(civ).Key}/{(side == Side.White ? "white" : "black")}/{variant}{Catalog.RoleNames[Catalog.RoleIndex(t)]}");
+        /// <summary>A piece of a set: a starter set id or a civilization key (folders under Resources/Art/Pieces).</summary>
+        public static Sprite Piece(string set, Side side, PieceType t, string variant = "")
+            => Art($"Pieces/{set}/{(side == Side.White ? "white" : "black")}/{variant}{Catalog.RoleNames[Catalog.RoleIndex(t)]}");
+        public static Sprite Piece(Civ civ, Side side, PieceType t, string variant = "") => Piece(Catalog.Get(civ).Key, side, t, variant);
         public static Sprite Emblem(Civ civ) => Art($"Civ/{Catalog.Get(civ).Key}/emblem");
         public static Sprite Banner(Civ civ) => Art($"Civ/{Catalog.Get(civ).Key}/banner-cloth");
         public static Sprite Avatar(Civ civ, int i) => i <= 0 ? Emblem(civ) : Art($"Avatars/{Catalog.Get(civ).Key}/avatar-{i}");
         public static Sprite Hall(string id, bool soft = false) => Art($"Halls/{id}{(soft ? "-soft" : "")}");
+        /// <summary>Thumbnail of a board choice (the classic board is drawn, so it has none).</summary>
+        public static Sprite LookBoardThumb(string id) => id == Looks.Classic ? ClassicBoardThumb : BoardThumb(id);
+        static Sprite classicThumb;
+        public static Sprite ClassicBoardThumb
+        {
+            get
+            {
+                if (classicThumb != null) return classicThumb;
+                const int n = 64, fr = 4;
+                var tex = new Texture2D(n, n, TextureFormat.RGBA32, false) { filterMode = FilterMode.Point };
+                var frame = Hex("#5a3d28"); var a = Hex("#f0dcb4"); var b = Hex("#b5865c");
+                for (int y = 0; y < n; y++) for (int x = 0; x < n; x++)
+                {
+                    bool edge = x < fr || y < fr || x >= n - fr || y >= n - fr;
+                    int cx = (x - fr) * 8 / (n - 2 * fr), cy = (y - fr) * 8 / (n - 2 * fr);
+                    tex.SetPixel(x, y, edge ? frame : ((cx + cy) % 2 == 0 ? b : a));
+                }
+                tex.Apply();
+                classicThumb = Sprite.Create(tex, new Rect(0, 0, n, n), new Vector2(0.5f, 0.5f), 100f);
+                return classicThumb;
+            }
+        }
         public static Sprite Board(string id) => Art($"Boards/{id}");
         public static Sprite BoardThumb(string id) => Art($"Boards/{id}-thumb");
         public static Sprite BoardEmblem(string id) => Art($"Boards/{id}-emblem");
