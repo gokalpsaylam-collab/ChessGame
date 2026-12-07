@@ -135,9 +135,44 @@ describe('ProfileStore', () => {
     const d2 = s.draft();
     d2.look = { board: 'roman-silver', hall: 'colosseum', pieces: 'roman' };
     s.save(d2);
-    expect(s.get().look).toEqual({ board: 'roman-silver', hall: 'classic', pieces: 'classic' });
+    expect(s.get().look).toEqual({ board: 'roman-silver', hall: 'classic', pieces: 'ivory-ebony' });
     s.syncRating({ mmr: 990, peak: 1065, games: 6 });
     expect(s.get().look.board).toBe('roman-silver');
+  });
+
+  it('starter piece sets: Ivory & Ebony by default, all three free, kept across reloads; old or missing sets fall back', () => {
+    const mem = new MemoryStorage();
+    const s = new ProfileStore(mem);
+    expect(s.get().look.pieces).toBe('ivory-ebony');
+    for (const id of ['palace-seal', 'cut-stone', 'ivory-ebony']) {
+      const d = s.draft();
+      d.look = { ...d.look, pieces: id };
+      s.save(d);
+      expect(s.get().look.pieces).toBe(id); // no MMR needed
+      expect(new ProfileStore(mem).get().look.pieces).toBe(id);
+    }
+    // changing pieces leaves board and hall alone
+    s.syncRating({ mmr: 1130, peak: 1130, games: 8 });
+    const d = s.draft();
+    d.look = { board: 'roman-silver', hall: 'colosseum', pieces: 'cut-stone' };
+    s.save(d);
+    const d2 = s.draft();
+    d2.look = { ...d2.look, pieces: 'palace-seal' };
+    s.save(d2);
+    expect(s.get().look).toEqual({ board: 'roman-silver', hall: 'colosseum', pieces: 'palace-seal' });
+    // civilization pieces stay locked below 1200
+    const d3 = s.draft();
+    d3.look = { ...d3.look, pieces: 'roman' };
+    s.save(d3);
+    expect(s.get().look.pieces).toBe('ivory-ebony');
+    // a stored legacy 'classic' (or missing) set becomes Ivory & Ebony; a valid civ set is kept
+    const legacy = { ...defaultProfile(), onboarded: true, username: 'Old', look: { board: 'classic', hall: 'classic', pieces: 'classic' } } as any;
+    expect(normalize(legacy).look.pieces).toBe('ivory-ebony');
+    delete legacy.look.pieces;
+    expect(normalize(legacy).look.pieces).toBe('ivory-ebony');
+    const civ = { ...defaultProfile(), onboarded: true, username: 'Civ', look: { board: 'classic', hall: 'classic', pieces: 'japanese' } } as any;
+    civ.progress = { ...civ.progress, rating: { mmr: 1210, peak: 1210, games: 12 } };
+    expect(normalize(civ).look.pieces).toBe('japanese');
   });
 
   it('older saves: XP becomes Single game points at half (same level), looks start classic', () => {

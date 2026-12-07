@@ -3204,3 +3204,43 @@ body:not([data-screen="menu"]):not([data-screen="game"]) { background-color: var
 .col-studio > .col-areas { grid-area: areas; }
 .col-studio .pf-stage { min-height: 360px; }
 @media (max-width: 900px) { .pf-studio.col-studio { grid-template-columns: minmax(0, 1fr); grid-template-areas: "stage" "areas"; } }
+
+/* ───────── ready screen: starter piece set picker ───────── */
+.sf-ready { max-width: 680px; }
+.sf-sets { width: 100%; display: grid; gap: var(--s-2); }
+.sf-sets-title { margin: 0; font: 600 var(--fs-sm)/1.2 var(--f-display, Cinzel, serif); letter-spacing: .14em; text-transform: uppercase; color: var(--gold-300); }
+.sf-sets-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s-3); }
+.sf-set {
+  position: relative; display: grid; justify-items: center; gap: 6px; min-width: 0; padding: 12px 10px 12px;
+  border: 1px solid rgba(214, 178, 110, .28); border-radius: 10px; cursor: pointer; color: inherit; font: inherit;
+  background: linear-gradient(180deg, rgba(40, 34, 26, .78), rgba(18, 16, 13, .9));
+  transition: border-color .15s, box-shadow .15s, transform .15s;
+}
+.sf-set:hover { border-color: rgba(214, 178, 110, .6); transform: translateY(-1px); }
+.sf-set:focus-visible { outline: 2px solid var(--gold-300); outline-offset: 3px; }
+.sf-set.selected { border: 2px solid var(--gold-400); padding: 11px 9px 11px; box-shadow: var(--glow-gold), inset 0 0 0 1px rgba(255, 228, 170, .18); }
+.sf-set-check {
+  position: absolute; top: 6px; right: 6px; width: 22px; height: 22px; display: grid; place-items: center; border-radius: 50%;
+  background: var(--gold-400); color: #1a140b; opacity: 0; transform: scale(.6); transition: opacity .15s, transform .15s;
+}
+.sf-set-check svg { width: 14px; height: 14px; }
+.sf-set.selected .sf-set-check { opacity: 1; transform: none; }
+/* samples: a light and a dark square strip, three equal boxes each (same scale on every card) */
+.sf-set-art { display: grid; gap: 4px; width: 100%; }
+.sf-set-row { display: grid; grid-template-columns: repeat(3, 1fr); border-radius: 6px; overflow: hidden; }
+.sf-set-row.side-white { background: #e6d3ad; }
+.sf-set-row.side-black { background: #6f5338; }
+.sf-set-row img { width: 100%; aspect-ratio: 1; object-fit: contain; display: block; }
+.sf-set-name { font: 600 var(--fs-md)/1.2 var(--f-name, Cormorant, serif); color: #f0e2c4; }
+.sf-set-desc { font-size: var(--fs-xs, 12px); line-height: 1.35; color: #b9a988; }
+.sf-sets-note { margin: 0; font-size: var(--fs-sm); color: #cdbb9c; min-height: 1.4em; }
+@media (max-width: 560px) {
+  /* cards stack instead of shrinking */
+  .sf-sets-grid { grid-template-columns: 1fr; }
+  .sf-set { grid-template-columns: minmax(0, 150px) 1fr; justify-items: start; align-items: center; text-align: left; column-gap: 14px; }
+  .sf-set-art { grid-row: span 2; }
+  .sf-set-name { align-self: end; }
+  .sf-set-desc { align-self: start; }
+}
+/* collection: starter sets above the civilization sets */
+.col-area[data-area="pieces"] .col-group-starter { margin-bottom: var(--s-3); }

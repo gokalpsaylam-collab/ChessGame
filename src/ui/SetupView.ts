@@ -16,6 +16,11 @@ import { h, esc, icon } from './kit';
 import { appBar, windowHead, footBar, plate } from './window';
 import { civCardsHTML, civFactsHTML, pieceRowHTML, avatarGridHTML, avatarForCiv, defaultAvatar } from './civPicker';
 import { MatchPreview, profileCard } from './preview';
+import { DEFAULT_PIECE_SET, isStarterSet, pieceAsset, STARTER_SETS, type StarterSetId } from '../board/pieceArt';
+import { pieceSetName } from '../profile/looks';
+
+/** Sample pieces on a starter-set card: the same three roles, same order and scale on every card. */
+const SET_SAMPLES = ['k', 'n', 'p'] as const;
 
 export interface SetupDeps {
   play(): void;
@@ -138,6 +143,7 @@ export class SetupView {
     return `
       <div class="sf-ready">
         ${profileCard(p, { showRank: true })}
+        ${this.setPickerHTML()}
         <p class="sf-ready-text">${esc(t('setup.readyText'))}</p>
         <div class="sf-ready-actions">
           <div class="sf-ready-buttons">
@@ -148,6 +154,48 @@ export class SetupView {
           <button class="link-quiet sf-ready-menu" data-act="menu">${esc(t('game.menu'))}</button>
         </div>
       </div>`;
+  }
+
+  /** The starter set the profile plays with (Ivory & Ebony until the player picks another one). */
+  private currentSet(): StarterSetId | null {
+    const id = this.store.get().look.pieces;
+    return isStarterSet(id) ? id : null;
+  }
+
+  /** Ready screen: choose one of the three free starter piece sets (saved at once). */
+  private setPickerHTML(): string {
+    const current = this.currentSet();
+    // with a civilization set chosen elsewhere none is checked; the first card still takes focus
+    const focusId = current ?? DEFAULT_PIECE_SET;
+    const card = (id: StarterSetId) => {
+      const on = id === current;
+      const row = (c: 'w' | 'b') => `<span class="sf-set-row side-${c === 'w' ? 'white' : 'black'}">${SET_SAMPLES.map((r) => `<img src="${pieceAsset(id, r, c)}" alt="" draggable="false">`).join('')}</span>`;
+      return `<button type="button" class="sf-set ${on ? 'selected' : ''}" role="radio" aria-checked="${on}" tabindex="${id === focusId ? 0 : -1}" data-piece-set="${id}" aria-describedby="sf-set-${id}-desc">
+          <span class="sf-set-check" aria-hidden="true">${icon('check')}</span>
+          <span class="sf-set-art" aria-hidden="true">${row('w')}${row('b')}</span>
+          <span class="sf-set-name">${esc(pieceSetName(id))}</span>
+          <small class="sf-set-desc" id="sf-set-${id}-desc">${esc(t(`pieceSet.${id}.desc`))}</small>
+        </button>`;
+    };
+    return `<section class="sf-sets" aria-labelledby="sf-sets-title">
+        <h3 class="sf-sets-title" id="sf-sets-title">${esc(t('setup.setsTitle'))}</h3>
+        <div class="sf-sets-grid" role="radiogroup" aria-labelledby="sf-sets-title">${STARTER_SETS.map(card).join('')}</div>
+        <p class="sf-sets-note" role="status" aria-live="polite">${current ? esc(t('setup.setsSelected', { set: pieceSetName(current) })) : esc(t('setup.setsHint'))}</p>
+      </section>`;
+  }
+
+  /** Save the chosen starter set in the profile's look and update the cards in place (focus stays). */
+  private setPieceSet(id: StarterSetId): void {
+    const p = this.store.get();
+    if (p.look.pieces !== id) this.store.save({ ...p, look: { ...p.look, pieces: id } } as Profile);
+    this.el.querySelectorAll<HTMLElement>('[data-piece-set]').forEach((b) => {
+      const on = b.dataset.pieceSet === id;
+      b.classList.toggle('selected', on);
+      b.setAttribute('aria-checked', String(on));
+      b.tabIndex = on ? 0 : -1;
+    });
+    const note = this.el.querySelector('.sf-sets-note');
+    if (note) note.textContent = t('setup.setsSelected', { set: pieceSetName(id) });
   }
 
   // ───────────────────────── behaviour ─────────────────────────
@@ -194,14 +242,17 @@ export class SetupView {
     const next = group[(i + group.length) % group.length];
     e.preventDefault();
     next.click();
-    this.el.querySelector<HTMLElement>(next.dataset.civPick ? `[data-civ-pick="${next.dataset.civPick}"]` : `[data-avatar="${next.dataset.avatar}"]`)?.focus();
+    // the civilization step repaints, so look the card up again
+    const d = next.dataset;
+    this.el.querySelector<HTMLElement>(d.civPick ? `[data-civ-pick="${d.civPick}"]` : d.pieceSet ? `[data-piece-set="${d.pieceSet}"]` : `[data-avatar="${d.avatar}"]`)?.focus();
   }
 
   private onClick(e: Event): void {
-    const el = (e.target as HTMLElement).closest<HTMLElement>('[data-civ-pick],[data-avatar],[data-act],[data-goto]');
+    const el = (e.target as HTMLElement).closest<HTMLElement>('[data-civ-pick],[data-avatar],[data-piece-set],[data-act],[data-goto]');
     if (!el || (el as HTMLButtonElement).disabled) return;
     const ds = el.dataset;
     if (ds.civPick) return this.setCiv(ds.civPick as CivilizationId);
+    if (ds.pieceSet && isStarterSet(ds.pieceSet)) return this.setPieceSet(ds.pieceSet);
     if (ds.avatar !== undefined) {
       this.avatarTouched = true;
       this.notice = '';

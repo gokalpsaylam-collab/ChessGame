@@ -1,6 +1,7 @@
 /**
  * Looks – the three independent cosmetic selections used in a match: the board, the hall (the
- * environment around the board) and the piece set. Each has a classic choice that is always open;
+ * environment around the board) and the piece set. Board and hall have a classic choice that is always
+ * open; the piece set has three free starter sets (Ivory & Ebony is the default);
  * the civilization choices open by MMR tier (on the highest MMR ever reached, see core/balance.ts).
  * Nothing here affects chess rules.
  */
@@ -8,16 +9,20 @@ import type { CivilizationId } from '../civ/CivilizationManager';
 import { tierFor, type CosmeticCategory } from '../core/balance';
 import { isCategoryUnlocked, type Progress } from '../progress/progress';
 import { BACKGROUNDS, BOARDS, findById } from './catalog';
+import { DEFAULT_PIECE_SET, isCivSet, STARTER_SETS, type PieceStyle } from '../board/pieceArt';
+import { civilizations } from '../civ/CivilizationManager';
+import { t } from '../i18n/i18n';
 
 export interface Look {
   board: string;
   hall: string;
-  /** 'classic' or a civilization id (that civilization's character set). */
+  /** A starter set id (see STARTER_SETS) or a civilization id (that civilization's character set). */
   pieces: string;
 }
 
 export const CLASSIC = 'classic';
-export const CLASSIC_LOOK: Look = { board: CLASSIC, hall: CLASSIC, pieces: CLASSIC };
+/** The first look: classic board and hall, the default starter piece set. */
+export const CLASSIC_LOOK: Look = { board: CLASSIC, hall: CLASSIC, pieces: DEFAULT_PIECE_SET };
 export const CIVS: CivilizationId[] = ['turkish', 'japanese', 'egyptian', 'roman'];
 
 export interface LookChoice {
@@ -43,9 +48,9 @@ export const HALL_CHOICES: LookChoice[] = [
   ...BACKGROUNDS.filter((b) => b.civ).map((b) => ({ id: b.id, category: 'hall' as const, civ: b.civ!, free: false, thumb: b.preview })),
 ];
 
-/** Piece sets: the classic Staunton-style silhouettes and each civilization's characters. */
+/** Piece sets: the three free starter sets and each civilization's characters. */
 export const PIECE_CHOICES: LookChoice[] = [
-  { id: CLASSIC, category: 'pieces', civ: null, free: true },
+  ...STARTER_SETS.map((id) => ({ id, category: 'pieces' as const, civ: null, free: true })),
   ...CIVS.map((civ) => ({ id: civ, category: 'pieces' as const, civ, free: false })),
 ];
 
@@ -81,12 +86,20 @@ export function lookCivs(look: Look): { board: CivilizationId | null; hall: Civi
   return { board: choiceOf('board', look.board)?.civ ?? null, hall: choiceOf('hall', look.hall)?.civ ?? null, pieces: choiceOf('pieces', look.pieces)?.civ ?? null };
 }
 
-/** The piece style a look draws: 'classic' or a civilization. */
+/** The piece style a look draws: a starter set or a civilization's characters. */
 export function pieceStyle(look: Look): PieceStyle {
-  return (choiceOf('pieces', look.pieces)?.civ ?? CLASSIC) as PieceStyle;
+  const c = choiceOf('pieces', look.pieces);
+  return (c?.civ ?? (c ? c.id : DEFAULT_PIECE_SET)) as PieceStyle;
 }
 
-export type PieceStyle = CivilizationId | 'classic';
+export type { PieceStyle };
+
+/** Display name of a piece style ("Ivory & Ebony", "Turkish Pieces"). */
+export function pieceSetName(style: PieceStyle): string {
+  if (style === 'classic') return t('look.classic.pieces');
+  if (isCivSet(style)) return t('look.civPieces', { civ: t(civilizations.get(style).nameKey) });
+  return t(`pieceSet.${style}`);
+}
 
 /** The hall's soft painting behind the match (undefined for the classic hall). */
 export function hallBackdrop(hallId: string): { civ: CivilizationId; soft: string } | undefined {

@@ -87,14 +87,14 @@ try {
   const bad = files.filter((f) => !f.ok || f.corners > 0 || f.cover < 0.08 || f.cover > 0.7 || f.w !== f.h);
   check('48 piece images (4 civs × 2 colours × 6 roles) load, square canvas, transparent background', files.length === 48 && bad.length === 0, bad.map((f) => f.url).join(', '));
 
-  // ── first launch: the classic set; then a profile whose peak MMR opens the Roman pieces ──
+  // ── first launch: the default starter set (Ivory & Ebony); then a profile whose peak MMR opens the Roman pieces ──
   await onboard(page, 'Gökalp');
   await page.click('[data-act="play"]');
   await page.waitForSelector('.screen-setup');
   await page.click('[data-act="start"]');
   await page.waitForSelector('.screen-game .piece');
-  const classic = await page.evaluate(() => ({ pieces: document.querySelectorAll('.board .piece.classic').length, imgs: [...document.querySelectorAll('.board .piece img')].filter((i) => /pieces\/(turkish|japanese|roman|egyptian)\//.test(i.getAttribute('src'))).length, board: document.querySelector('.screen-game')?.dataset.board ?? document.querySelector('[data-board]')?.dataset.board }));
-  check('a new profile plays with the classic pieces and board', classic.pieces === 32 && classic.imgs === 0 && classic.board === 'classic', JSON.stringify(classic));
+  const classic = await page.evaluate(() => ({ pieces: [...document.querySelectorAll('.board .piece.starter img')].filter((i) => i.getAttribute('src').includes('/pieces/ivory-ebony/')).length, imgs: [...document.querySelectorAll('.board .piece img')].filter((i) => /pieces\/(turkish|japanese|roman|egyptian)\//.test(i.getAttribute('src'))).length, board: document.querySelector('.screen-game')?.dataset.board ?? document.querySelector('[data-board]')?.dataset.board }));
+  check('a new profile plays with Ivory & Ebony on the classic board', classic.pieces === 32 && classic.imgs === 0 && classic.board === 'classic', JSON.stringify(classic));
   await page.evaluate(() => window.__chess.game.abandon());
   await unlockLook(page, { pieces: 'roman' }, URL);
   await page.click('.mm-band [data-act="play"]');
@@ -217,7 +217,7 @@ try {
   await page.click('[data-act="flip"]');
 
   // ── every selectable set, as white and as black (selection persists through a reload) ──
-  for (const set of ['japanese', 'egyptian', 'turkish', 'classic']) {
+  for (const set of ['japanese', 'egyptian', 'turkish', 'palace-seal', 'cut-stone', 'ivory-ebony']) {
     await page.evaluate(() => window.__chess.game.abandon());
     await page.evaluate(({ key, set }) => { const p = JSON.parse(localStorage.getItem(key)); p.look.pieces = set; localStorage.setItem(key, JSON.stringify(p)); }, { key: PROFILE_KEY, set });
     await page.goto(URL);
@@ -226,11 +226,6 @@ try {
     await page.click('[data-seg="color"][data-value="w"]');
     await page.click('[data-act="start"]');
     await page.waitForSelector('.screen-game .piece');
-    if (set === 'classic') {
-      const c = await page.evaluate(() => ({ w: document.querySelectorAll('.piece.classic[data-piece^="w"]').length, b: document.querySelectorAll('.piece.classic[data-piece^="b"]').length }));
-      check('classic set selected again: 16 white and 16 black classic pieces', c.w === 16 && c.b === 16, JSON.stringify(c));
-      continue;
-    }
     await page.waitForFunction(() => [...document.querySelectorAll('.board .piece img')].every((i) => i.complete && i.naturalWidth > 0));
     p = await page.evaluate(BOARD_MATCHES);
     const sides = await page.evaluate(() => ({ w: [...new Set([...document.querySelectorAll('.piece[data-piece^="w"] img')].map((i) => i.getAttribute('src').split('/').slice(-3, -1).join('/')))], b: [...new Set([...document.querySelectorAll('.piece[data-piece^="b"] img')].map((i) => i.getAttribute('src').split('/').slice(-3, -1).join('/')))] }));

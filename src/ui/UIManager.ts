@@ -32,8 +32,8 @@ import { rankInsignia } from './ranks';
 import { AVATARS, TITLES, findById } from '../profile/catalog';
 import { boardLook } from '../profile/boardLook';
 import { levelProgress } from '../profile/progression';
-import { pieceAsset, pieceBust, preloadPieceSets, ROLE, type PieceStyle } from '../board/pieceArt';
-import { hallBackdrop, lookCivs, pieceStyle } from '../profile/looks';
+import { isCivSet, pieceAsset, pieceBust, preloadPieceSets, ROLE, type PieceStyle } from '../board/pieceArt';
+import { hallBackdrop, lookCivs, pieceSetName, pieceStyle } from '../profile/looks';
 import { LESSONS, lessonById, type Lesson } from '../progress/lessons';
 import { moveStats, nextUnlock, type Report, type ResultEvent } from '../progress/progress';
 import { rankedEvent } from '../progress/matchEvents';
@@ -339,7 +339,7 @@ export class UIManager {
     setTimeout(() => el.remove(), 2300);
   }
 
-  /** The piece set both sides are drawn with: the profile's choice ('classic' or a civilization). */
+  /** The piece set both sides are drawn with: the profile's choice (a starter set or a civilization). */
   private pieceStyle(): PieceStyle {
     return pieceStyle(profiles.get().look);
   }
@@ -769,7 +769,7 @@ export class UIManager {
             return `<figure class="fo-side fo-${who} side-${col === 'w' ? 'white' : 'black'}" style="${civStyle(civ)}">
                 <span class="fo-glow"></span>
                 <img src="${pieceAsset(set, 'k', col)}" alt="" draggable="false">
-                <figcaption><b>${esc(t(civilizations.get(civ).nameKey))}</b><span>${esc(hotseat ? t(who === 'player' ? 'vs.profileTag' : 'vs.guestTag') : set === 'classic' ? t('piece.k') : t(`char.${set}.king`))}</span></figcaption>
+                <figcaption><b>${esc(t(civilizations.get(civ).nameKey))}</b><span>${esc(hotseat ? t(who === 'player' ? 'vs.profileTag' : 'vs.guestTag') : isCivSet(set) ? t(`char.${set}.king`) : pieceSetName(set))}</span></figcaption>
               </figure>`;
           })
           .join('<span class="fo-vs">VS</span>')}
@@ -1757,7 +1757,7 @@ export class UIManager {
         // the same character image the board will show after promoting
         const art = h('span', `promotion-art side-${color === 'w' ? 'white' : 'black'}`, `<img src="${pieceAsset(civ, p, color)}" alt="" draggable="false">`);
         b.title = pieceTitle(civ, p);
-        b.append(art, h('span', 'promotion-name', esc(t(`piece.${p}`))), h('span', 'promotion-char', civ === 'classic' ? '' : esc(t(`char.${civ}.${ROLE[p]}`))));
+        b.append(art, h('span', 'promotion-name', esc(t(`piece.${p}`))), h('span', 'promotion-char', isCivSet(civ) ? esc(t(`char.${civ}.${ROLE[p]}`)) : ''));
         b.addEventListener('click', () => {
           this.closeModal();
           resolve(p);

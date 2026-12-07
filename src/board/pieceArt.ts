@@ -61,12 +61,24 @@ const SHAPES: Record<PieceType, { body: string; extra?: string; collar: [number,
 
 const cache = new Map<string, string>();
 
-/** The classic set: the same silhouettes without any civilization band or motif. */
-export type PieceStyle = CivilizationId | 'classic';
+/**
+ * Starter piece sets: three classic 2D sets, free and open from the first day (raster assets cut
+ * from art/starter-sets by scripts/build-starter-pieces.py, same layout as the civilization sets).
+ */
+export const STARTER_SETS = ['ivory-ebony', 'palace-seal', 'cut-stone'] as const;
+export type StarterSetId = (typeof STARTER_SETS)[number];
+/** The set a new profile (or one without a valid set) uses. */
+export const DEFAULT_PIECE_SET: StarterSetId = 'ivory-ebony';
+export const isStarterSet = (id: string): id is StarterSetId => (STARTER_SETS as readonly string[]).includes(id);
+
+/** A piece style: a starter set, a civilization's characters, or 'classic' (the built-in SVG silhouettes, fallback only). */
+export type PieceStyle = CivilizationId | StarterSetId | 'classic';
+/** True for the civilization character sets (they have character names per role). */
+export const isCivSet = (s: PieceStyle): s is CivilizationId => s !== 'classic' && !isStarterSet(s);
 
 export function pieceSvg(civ: PieceStyle, type: PieceType, color: Color): string {
   const classic = civ === 'classic';
-  const o = classic ? { band: 'none', motif: () => '' } : (ORNAMENTS[civ] ?? ORNAMENTS.turkish);
+  const o = isCivSet(civ) ? ORNAMENTS[civ] : { band: 'none', motif: () => '' };
   const s = SHAPES[type];
   const white = color === 'w';
   const id = `pg-${civ}-${type}-${color}`;

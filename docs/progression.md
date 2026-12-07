@@ -5,12 +5,19 @@ Bu belge oyunun ilerleme sistemini anlatır. Tüm sayılar tek yerde, `src/core/
 ## Klasik başlangıç
 
 - Yeni profil yalnızca ad (ve isteğe bağlı fotoğraf) ister; medeniyet seçimi yoktur.
-- İlk maç klasik tahta, klasik salon ve klasik (Staunton benzeri) taşlarla oynanır. Hazır ekranı ilk dersi (kısa rok), tekli oyunu ve özelleştirmeyi önerir.
+- İlk maç klasik tahta ve klasik salonda, oyuncunun seçtiği başlangıç taş setiyle oynanır. Hazır ekranı ilk dersi (kısa rok), tekli oyunu ve özelleştirmeyi önerir.
+- **Başlangıç taş setleri** (üçü de ilk günden ücretsiz, `STARTER_SETS` / `src/board/pieceArt.ts`):
+  - **Fildişi ve Abanoz** (`ivory-ebony`, varsayılan): yuvarlak klasik hatlar, sade yüzeyler, belirgin dış çizgi, boyunda tek altın halka.
+  - **Saray Mührü** (`palace-seal`): gravür çizgileri, belirgin at yelesi, kalede taş örgüsü, koyu taşlarda altın kontur.
+  - **Kesme Taş** (`cut-stone`): köşeli gövdeler, basamaklı kaideler, pirinç renkli geometrik kakmalar.
+  - Seçici, hazır ekranında profil kartının altındadır (radyo grubu, ok tuşlarıyla gezilir). Dokunulan set hemen profile kaydedilir; sonra Görünümü Özelleştir → "Başlangıç taş setleri" grubundan değiştirilebilir. Taş değişimi tahta ve salona dokunmaz.
+  - Görseller `art/starter-sets/*.webp` referans panolarından `scripts/build-starter-pieces.py` ile kesilir: 6 rol × 2 renk × 3 set = 36 saydam görsel (384 px tuval, ortak taban çizgisi 355 px, rol başına sabit yükseklik), ayrıca 96 px mini ve 256 px büst sürümleri.
+  - Eski profillerde geçerli bir set korunur; seti olmayan (veya eski "classic") profiller Fildişi ve Abanoz alır. Çevrimiçi VS'de her oyuncu kendi setini görür.
 - **Koleksiyon** sekmesinde üç bağımsız seçim vardır: tahta, salon, taşlar (`src/profile/looks.ts`).
-  - Klasik her zaman açıktır. Paylaşılan "Stone & Walnut" tahtası da ücretsizdir.
+  - Klasik tahta/salon ve üç başlangıç taş seti her zaman açıktır. Paylaşılan "Stone & Walnut" tahtası da ücretsizdir.
   - Kilitli öğe önizlenebilir; kart koşulu (gereken en yüksek MMR), oyuncunun değerini ve ilerleme çubuğunu gösterir. Önizleme seçimi veya sonraki maçı değiştirmez ("Back to my selection" ile çıkılır).
   - Seçilen taş seti iki tarafa da giydirilir; beyaz ve siyah görseller ayrıdır, altı taş türü küçük ekranda da ayırt edilir (390 px testi).
-  - Görünüm kuralları asla değiştirmez. Saklanan görünüm her yüklemede doğrulanır: kilitli veya bilinmeyen öğe klasiğe döner.
+  - Görünüm kuralları asla değiştirmez. Saklanan görünüm her yüklemede doğrulanır: kilitli veya bilinmeyen öğe klasiğe (taşlarda Fildişi ve Abanoz'a) döner.
 - Medeniyet plakası artık yalnızca kimliği (sancak, avatar, savaş narası) değiştirir; tahta/salon/taşa dokunmaz.
 
 ## Üç puan türü

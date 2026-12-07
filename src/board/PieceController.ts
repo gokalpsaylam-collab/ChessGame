@@ -8,14 +8,14 @@
 import type { BoardPiece, Color, MoveResult, PieceType, Square } from '../core/ChessEngine';
 import type { CivilizationId } from '../civ/CivilizationManager';
 import { t } from '../i18n/i18n';
-import { pieceAsset, pieceBust, pieceUrl, reportMissing, ROLE, type PieceStyle } from './pieceArt';
+import { DEFAULT_PIECE_SET, isCivSet, isStarterSet, pieceAsset, pieceBust, pieceUrl, reportMissing, ROLE, type PieceStyle } from './pieceArt';
 import { civStyle } from '../ui/kit';
 
 export const PIECE_SYMBOL: Record<PieceType, string> = { k: 'K', q: 'Q', b: 'B', n: 'N', r: 'R', p: 'P' };
 
 /** "Knight · Roman Cavalry" – role and character of a piece. */
 export function pieceTitle(civ: PieceStyle, type: PieceType): string {
-  if (civ === 'classic') return t(`piece.${type}`);
+  if (!isCivSet(civ)) return t(`piece.${type}`);
   return `${t(`piece.${type}`)} · ${t(`char.${civ}.${ROLE[type]}`)}`;
 }
 
@@ -40,7 +40,7 @@ export function createPortrait(civ: CivilizationId, type: PieceType, color: Colo
 export class PieceController {
   private layer: HTMLElement;
   private els = new Map<Square, HTMLDivElement>();
-  private civFor: (color: Color) => PieceStyle = () => 'classic';
+  private civFor: (color: Color) => PieceStyle = () => DEFAULT_PIECE_SET;
   /** Called after the pieces changed (labels for the squares). */
   onChange: (() => void) | null = null;
 
@@ -109,6 +109,7 @@ export class PieceController {
     const civ = this.civFor(p.color);
     el.dataset.civ = civ;
     if (civ === 'classic') el.classList.add('classic');
+    if (isStarterSet(civ)) el.classList.add('starter');
     const img = document.createElement('img');
     img.className = 'piece-art';
     const src = pieceAsset(civ, p.type, p.color);

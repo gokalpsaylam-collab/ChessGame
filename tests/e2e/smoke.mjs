@@ -69,16 +69,51 @@ try {
   await page.waitForTimeout(100);
   check('"Create profile" saves once even on double click', saves === 1, `saves=${saves}`);
   const fresh = await prof();
-  check('a new profile starts with the classic board, hall and pieces, no points and no MMR', JSON.stringify(fresh.look) === '{"board":"classic","hall":"classic","pieces":"classic"}' && fresh.progress.rating === null && fresh.progress.points.tutorial + fresh.progress.points.single + fresh.progress.points.vs === 0, JSON.stringify({ look: fresh.look, rating: fresh.progress.rating }));
+  check('a new profile starts with the classic board and hall, Ivory & Ebony pieces, no points and no MMR', JSON.stringify(fresh.look) === '{"board":"classic","hall":"classic","pieces":"ivory-ebony"}' && fresh.progress.rating === null && fresh.progress.points.tutorial + fresh.progress.points.single + fresh.progress.points.vs === 0, JSON.stringify({ look: fresh.look, rating: fresh.progress.rating }));
   check('ready screen offers the first lesson (castling), a Single game and Customize', (await page.locator('.sf-ready [data-act="lesson"]').count()) === 1 && (await page.locator('.sf-ready [data-act="play"]').count()) === 1 && (await page.locator('.sf-ready [data-act="customize"]').count()) === 1 && /castling/i.test(await page.locator('.sf-ready [data-act="lesson"]').textContent()));
+  // starter piece sets: three free cards between the profile card and the buttons, Ivory & Ebony checked
+  const picker = await page.evaluate(() => {
+    const ready = document.querySelector('.sf-ready');
+    const kids = [...ready.children].map((e) => e.className.split(' ')[0]);
+    const cards = [...document.querySelectorAll('.sf-sets-grid [role="radio"]')];
+    return {
+      order: kids.indexOf('pcard') < kids.indexOf('sf-sets') && kids.indexOf('sf-sets') < kids.indexOf('sf-ready-actions'),
+      group: document.querySelector('.sf-sets-grid')?.getAttribute('role'),
+      label: document.querySelector('.sf-sets-grid')?.getAttribute('aria-labelledby'),
+      ids: cards.map((c) => c.dataset.pieceSet),
+      checked: cards.filter((c) => c.getAttribute('aria-checked') === 'true').map((c) => c.dataset.pieceSet),
+      names: cards.map((c) => c.querySelector('.sf-set-name').textContent),
+      tab: cards.map((c) => c.tabIndex),
+      samples: cards.map((c) => [...c.querySelectorAll('.sf-set-row.side-white img')].map((i) => i.getAttribute('src').replace(/.*\/white\//, '')).join(',')),
+      sizes: [...new Set([...document.querySelectorAll('.sf-set-row img')].map((i) => `${Math.round(i.getBoundingClientRect().width)}x${Math.round(i.getBoundingClientRect().height)}`))],
+      loaded: [...document.querySelectorAll('.sf-set-row img')].every((i) => i.complete && i.naturalWidth > 0),
+      widths: [...new Set(cards.map((c) => Math.round(c.getBoundingClientRect().width)))],
+      tops: [...new Set(cards.map((c) => Math.round(c.getBoundingClientRect().top)))],
+    };
+  });
+  check('ready screen: a set picker sits below the profile card and above the lesson/match buttons', picker.order, JSON.stringify(picker));
+  check('set picker: three free sets, Ivory & Ebony checked by default (radiogroup, roving tab stop)', picker.group === 'radiogroup' && !!picker.label && picker.ids.join() === 'ivory-ebony,palace-seal,cut-stone' && picker.checked.join() === 'ivory-ebony' && picker.names.join('|') === 'Ivory & Ebony|Palace Seal|Cut Stone' && picker.tab.join() === '0,-1,-1', JSON.stringify(picker));
+  check('set picker: each card shows king, knight and pawn in that order at one scale; desktop cards are equal width in one row', picker.samples.every((x) => x === 'king.webp,knight.webp,pawn.webp') && picker.sizes.length === 1 && picker.loaded && picker.widths.length === 1 && picker.tops.length === 1, JSON.stringify(picker));
   await page.waitForTimeout(300);
   await page.screenshot({ path: `${OUT}/00-setup-ready.png` });
+  // touching a card saves at once; arrows move the choice by keyboard; the note announces it
+  await page.click('[data-piece-set="cut-stone"]');
+  const afterClick = { stored: (await prof()).look.pieces, checked: await page.locator('[data-piece-set][aria-checked="true"]').getAttribute('data-piece-set'), sel: await page.locator('.sf-set.selected').count() };
+  check('touching a set saves it immediately and moves the check mark', afterClick.stored === 'cut-stone' && afterClick.checked === 'cut-stone' && afterClick.sel === 1, JSON.stringify(afterClick));
+  await page.focus('[data-piece-set="cut-stone"]');
+  await page.keyboard.press('ArrowLeft');
+  const afterKey = { stored: (await prof()).look.pieces, focus: await page.evaluate(() => document.activeElement?.dataset.pieceSet), note: await page.locator('.sf-sets-note').textContent(), live: await page.locator('.sf-sets-note').getAttribute('aria-live'), board: (await prof()).look.board, hall: (await prof()).look.hall };
+  check('arrow keys select the neighbouring set (focus follows) and the choice is announced; board and hall untouched', afterKey.stored === 'palace-seal' && afterKey.focus === 'palace-seal' && /Palace Seal selected/.test(afterKey.note) && afterKey.live === 'polite' && afterKey.board === 'classic' && afterKey.hall === 'classic', JSON.stringify(afterKey));
+  const SET = 'palace-seal';
+  const pickerArt = await page.evaluate((set) => { const c = document.querySelector(`[data-piece-set="${set}"]`); const src = (row, n) => c.querySelectorAll(`.sf-set-row.side-${row} img`)[n].getAttribute('src'); return { wk: src('white', 0), wn: src('white', 1), bk: src('black', 0), bn: src('black', 1) }; }, SET);
 
   // ── Tutorial: the castling lesson, a refused move, completion reward once, replay without reward ──
   await page.click('.sf-ready [data-act="lesson"]');
   await page.waitForSelector('.screen-game .piece');
   const lessonLook = await page.evaluate(() => { const s = document.querySelector('.screen-game'); return { mode: s.dataset.mode, hall: s.dataset.hall, board: s.dataset.board, pieces: s.dataset.pieces, theme: s.dataset.mtheme, classic: document.querySelectorAll('.board .piece.classic').length, civImgs: [...document.querySelectorAll('.board .piece img')].filter((i) => /pieces\/(turkish|japanese|roman|egyptian)\//.test(i.getAttribute('src'))).length, status: document.querySelector('[data-role="status"]').textContent }; });
-  check('the first lesson opens on the classic board, hall and pieces', lessonLook.mode === 'lesson' && lessonLook.hall === 'classic' && lessonLook.board === 'classic' && lessonLook.pieces === 'classic' && lessonLook.theme === 'classic' && lessonLook.classic > 0 && lessonLook.civImgs === 0, JSON.stringify(lessonLook));
+  check('the first lesson opens on the classic board and hall with the chosen set (Palace Seal)', lessonLook.mode === 'lesson' && lessonLook.hall === 'classic' && lessonLook.board === 'classic' && lessonLook.pieces === SET && lessonLook.theme === 'classic' && lessonLook.civImgs === 0, JSON.stringify(lessonLook));
+  const lessonKing = await page.evaluate(() => document.querySelector('.board .piece[data-square="e1"] img')?.getAttribute('src'));
+  check('the lesson king is the same image as the picker preview king', lessonKing === pickerArt.wk, JSON.stringify({ lessonKing, preview: pickerArt.wk }));
   check('the lesson task is shown (castle short)', /castl/i.test(lessonLook.status), lessonLook.status);
   await page.click('.square[data-square="e1"]');
   await page.click('.square[data-square="f1"]');
@@ -151,7 +186,7 @@ try {
     const items = (cat) => [...document.querySelectorAll(`.col-item[data-cat="${cat}"]`)].map((e) => `${e.dataset.choice}${e.classList.contains('selected') ? '*' : ''}${e.classList.contains('locked') ? '!' : ''}`);
     return { board: items('board'), hall: items('hall'), pieces: items('pieces'), cond: document.querySelector('.col-item.locked[data-cat="pieces"]')?.textContent.replace(/\s+/g, ' ').trim() };
   });
-  check('collection: board, hall and pieces each start on Classic; civilization items are locked', col.board[0] === 'classic*' && col.hall[0] === 'classic*' && col.pieces[0] === 'classic*' && col.board.filter((x) => x.endsWith('!')).length === 4 && col.hall.filter((x) => x.endsWith('!')).length === 8 && col.pieces.filter((x) => x.endsWith('!')).length === 4 && col.board.includes('marble-walnut'), JSON.stringify(col));
+  check('collection: board and hall start on Classic, pieces on the chosen starter set (all three open); civilization items are locked', col.board[0] === 'classic*' && col.hall[0] === 'classic*' && col.pieces.slice(0, 3).join() === `ivory-ebony,${SET}*,cut-stone` && col.board.filter((x) => x.endsWith('!')).length === 4 && col.hall.filter((x) => x.endsWith('!')).length === 8 && col.pieces.filter((x) => x.endsWith('!')).length === 4 && col.board.includes('marble-walnut'), JSON.stringify(col));
   check('a locked item names its condition and the player\'s progress', /1200 MMR/.test(col.cond) && /yours: —/.test(col.cond), col.cond);
   check('locked items cannot be selected', (await page.locator('.col-item.locked [data-act="select"]').count()) === 0);
   await page.click('.col-card[data-cat="pieces"][data-choice="japanese"]');
@@ -161,17 +196,19 @@ try {
   await page.waitForTimeout(300);
   await page.screenshot({ path: `${OUT}/08h-collection-preview.png` });
   await page.click('[data-act="end-preview"]');
-  check('the stored look stays classic after previewing', JSON.stringify((await prof()).look) === '{"board":"classic","hall":"classic","pieces":"classic"}');
+  check('the stored look stays unchanged after previewing', JSON.stringify((await prof()).look) === `{"board":"classic","hall":"classic","pieces":"${SET}"}`);
+  const groups = await page.evaluate(() => [...document.querySelectorAll('.col-area[data-area="pieces"] .pf-pick-title')].map((h) => h.firstChild.textContent.trim() + ':' + h.nextElementSibling.querySelectorAll('.col-item').length));
+  check('Customize: pieces are grouped as "Starter piece sets" (3) and civilization sets (4)', groups.join('|') === 'Starter piece sets:3|Civilization piece sets:4', JSON.stringify(groups));
   // the free shared board is selectable; Save stores it
   await page.click('.col-item[data-cat="board"][data-choice="marble-walnut"] [data-act="select"]');
   check('selecting an open board flags unsaved changes', /Unsaved/i.test(await page.locator('[data-role="dirty"]').textContent()) && !(await page.locator('[data-role="save"]').isDisabled()));
   await saveNow();
-  check('Save stores only the board (hall and pieces stay classic)', JSON.stringify((await prof()).look) === '{"board":"marble-walnut","hall":"classic","pieces":"classic"}', JSON.stringify((await prof()).look));
+  check('Save stores only the board (hall and pieces unchanged)', JSON.stringify((await prof()).look) === `{"board":"marble-walnut","hall":"classic","pieces":"${SET}"}`, JSON.stringify((await prof()).look));
   // identity: the civilization plate changes the avatar/banner, not the look
   await page.click('.pf-civ[data-civ-pick="japanese"]');
   await saveNow();
   const idp = await prof();
-  check('changing the civilization identity does not change board, hall or pieces', idp.civ === 'japanese' && JSON.stringify(idp.look) === '{"board":"marble-walnut","hall":"classic","pieces":"classic"}', JSON.stringify({ civ: idp.civ, look: idp.look }));
+  check('changing the civilization identity does not change board, hall or pieces', idp.civ === 'japanese' && JSON.stringify(idp.look) === `{"board":"marble-walnut","hall":"classic","pieces":"${SET}"}`, JSON.stringify({ civ: idp.civ, look: idp.look }));
   await page.click('[data-act="close"]');
   await page.waitForSelector('.screen-menu');
 
@@ -228,7 +265,7 @@ try {
   await page.click('[data-act="start"]');
   await page.waitForSelector('.screen-game .piece');
   const matchLook = await page.evaluate(() => { const s = document.querySelector('.screen-game'); return { board: s.dataset.board, hall: s.dataset.hall, pieces: s.dataset.pieces, frame: getComputedStyle(document.querySelector('.board-frame')).borderImageSource + getComputedStyle(document.querySelector('.board-frame'), '::before').borderImageSource }; });
-  check('the next match uses the saved board (Marble & Silver) with the classic hall and pieces', matchLook.board === 'roman-silver' && matchLook.hall === 'classic' && matchLook.pieces === 'classic' && /roman-silver/.test(matchLook.frame), JSON.stringify(matchLook));
+  check('the next match uses the saved board (Marble & Silver) with the classic hall and the chosen pieces', matchLook.board === 'roman-silver' && matchLook.hall === 'classic' && matchLook.pieces === SET && /roman-silver/.test(matchLook.frame), JSON.stringify(matchLook));
   const before = (await prof()).progress;
   await scripted();
   await page.click('.square[data-square="h5"]');
@@ -472,6 +509,8 @@ try {
   await page.click('.square[data-square="b8"]');
   await page.waitForSelector('.promotion-option');
   check('promotion dialog offers 4 pieces', (await page.locator('.promotion-option').count()) === 4);
+  const promo = await page.evaluate(() => [...document.querySelectorAll('.promotion-option img')].map((i) => ({ src: i.getAttribute('src'), ok: i.complete && i.naturalWidth > 0 })));
+  check('promotion window draws the chosen set (white queen/rook/bishop/knight, loaded)', promo.length === 4 && promo.every((x) => x.ok && x.src.includes(`/pieces/${SET}/white/`)) && promo[3].src === pickerArt.wn, JSON.stringify(promo));
   await page.screenshot({ path: `${OUT}/05-promotion.png` });
   await page.click('.promotion-option[data-piece="q"]');
   await page.waitForSelector('.modal .result', { timeout: 15000 });
@@ -500,6 +539,18 @@ try {
   check('English UI text', (await mobile.locator('[data-act="restart"]').textContent()).trim() === 'Restart');
   await mobile.waitForTimeout(900);
   await mobile.screenshot({ path: `${OUT}/07-mobile.png`, fullPage: true });
+  const legacySet = await mobile.evaluate(() => ({ stored: JSON.parse(localStorage.getItem('chess-civilizations.profile.v1')).look?.pieces, imgs: [...document.querySelectorAll('.board .piece img')].filter((i) => i.getAttribute('src').includes('/pieces/ivory-ebony/')).length }));
+  check('an older profile without a piece set plays with Ivory & Ebony', legacySet.imgs === 32, JSON.stringify(legacySet));
+  // mobile ready screen: the three set cards stack (full width) instead of shrinking
+  const mready = await browser.newPage({ viewport: { width: 375, height: 812 }, deviceScaleFactor: 1 });
+  await mready.goto(URL);
+  await mready.fill('#profile-username', 'Phone');
+  await mready.click('[data-act="create"]');
+  await mready.waitForSelector('.sf-sets-grid');
+  const stack = await mready.evaluate(() => { const r = [...document.querySelectorAll('.sf-set')].map((c) => c.getBoundingClientRect()); const g = document.querySelector('.sf-sets-grid').getBoundingClientRect(); return { tops: r.map((x) => Math.round(x.top)), widths: r.map((x) => Math.round(x.width)), grid: Math.round(g.width), overflow: document.documentElement.scrollWidth - window.innerWidth }; });
+  check('mobile ready screen: set cards stack full width, no horizontal overflow', stack.tops[0] < stack.tops[1] && stack.tops[1] < stack.tops[2] && stack.widths.every((w) => w === stack.grid) && stack.overflow <= 0, JSON.stringify(stack));
+  await mready.screenshot({ path: `${OUT}/00-setup-ready-mobile.png`, fullPage: true });
+  await mready.close();
 
   // Civilization art: every portrait, banner and scene comes from the real files.
   const art = await page.evaluate(async () => {
@@ -507,11 +558,14 @@ try {
     const loaded = (img) => img.complete && img.naturalWidth > 0;
     return {
       pieces: pieces.length,
-      classic: pieces.filter((i) => i.closest('.piece').classList.contains('classic') && !/\/pieces\/(turkish|japanese|egyptian|roman)\//.test(i.getAttribute('src')) && loaded(i)).length,
+      starter: pieces.filter((i) => i.closest('.piece').classList.contains('starter') && i.getAttribute('src').includes('/pieces/palace-seal/') && loaded(i)).length,
+      kings: [...document.querySelectorAll('.board .piece')].filter((e) => /king/.test(e.querySelector('img').getAttribute('src'))).map((e) => e.querySelector('img').getAttribute('src')),
+      knights: [...new Set([...document.querySelectorAll('.board .piece img')].map((i) => i.getAttribute('src')).filter((s) => /knight/.test(s)))],
       portraits: [...document.querySelectorAll('.strip-avatar img')].filter((i) => /\/(pieces\/\w+\/(white|black)\/bust|avatars)\//.test(i.getAttribute('src')) && loaded(i)).length,
     };
   });
-  check('board uses the classic pieces (the profile\'s selected set); player strips show the avatar or a bust', art.pieces === 32 && art.classic === 32 && art.portraits === 2, JSON.stringify(art));
+  check('board uses the chosen starter set on all 32 pieces; player strips show the avatar or a bust', art.pieces === 32 && art.starter === 32 && art.portraits === 2, JSON.stringify(art));
+  check('match king and knight are the same images as the picker preview (both colours)', art.kings.includes(pickerArt.wk) && art.kings.includes(pickerArt.bk) && art.knights.includes(pickerArt.wn) && art.knights.includes(pickerArt.bn), JSON.stringify({ art, pickerArt }));
   // Statistics come from the real result above (abandoned games are not counted).
   await page.evaluate(() => window.__chess.game.abandon());
   await page.click('[data-act="match-menu"]');

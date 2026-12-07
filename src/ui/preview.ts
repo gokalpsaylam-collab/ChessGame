@@ -11,6 +11,7 @@ import { civilizations } from '../civ/CivilizationManager';
 import { BOARDS, BACKGROUNDS, TITLES, findById } from '../profile/catalog';
 import { boardLook } from '../profile/boardLook';
 import type { PieceStyle } from '../board/pieceArt';
+import { pieceSetName } from '../profile/looks';
 import { levelProgress } from '../profile/progression';
 import { cleanUsername, type Profile } from '../profile/ProfileStore';
 import { t } from '../i18n/i18n';
@@ -61,7 +62,7 @@ export class MatchPreview {
     const bg = look.backgroundId ? findById(BACKGROUNDS, look.backgroundId) : undefined;
     this.el.classList.toggle('has-hall', !!bg);
     this.el.style.backgroundImage = bg ? `url("${new URL(bg.preview, document.baseURI).href}")` : '';
-    const name = (c: PieceStyle) => (c === 'classic' ? t('look.classic.pieces') : t(civilizations.get(c).nameKey));
+    const name = (c: PieceStyle) => pieceSetName(c);
     this.el.setAttribute('aria-label', t('preview.matchLabel', { w: name(look.white), b: name(look.black), board: boardName, hall: bg?.name ?? t('look.classic.hall') }));
   }
 }

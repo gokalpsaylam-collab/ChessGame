@@ -19,14 +19,14 @@ import { profiles, normalize, cleanUsername, winRate, type Profile, type Profile
 import { rankInsignia } from './ranks';
 import { TITLES, FRAMES, AVATARS, BACKGROUNDS, BOARDS, findById, avatarsFor } from '../profile/catalog';
 import { levelProgress } from '../profile/progression';
-import { CHOICES, CLASSIC, choiceMmr, isChoiceOpen, pieceStyle, type Look, type LookChoice } from '../profile/looks';
+import { CHOICES, CLASSIC, choiceMmr, isChoiceOpen, pieceSetName, pieceStyle, type Look, type LookChoice } from '../profile/looks';
 import { ACHIEVEMENTS, FAMILY_ORDER } from '../progress/achievements';
 import { achievementState, nextUnlock } from '../progress/progress';
 import type { CosmeticCategory } from '../core/balance';
 import { h, esc, icon, hangingBanner, bannerImg, identity, civStyle } from './kit';
 import { appBar, toggle, plate, footBar, sectionHead } from './window';
 import { avatarForCiv } from './civPicker';
-import { pieceAsset } from '../board/pieceArt';
+import { pieceAsset, type PieceStyle } from '../board/pieceArt';
 import { CivShowcase, type ShowcaseState } from './civShowcase';
 import { MatchPreview } from './preview';
 
@@ -48,7 +48,7 @@ export interface ProfileViewDeps {
 const EDITABLE: (keyof Profile)[] = ['username', 'civ', 'avatarId', 'pieceSetId', 'boardId', 'backgroundId', 'frameId', 'titleId'];
 const CATEGORIES: CosmeticCategory[] = ['board', 'hall', 'pieces'];
 /** The white king of a piece set, as its swatch. */
-const pieceAssetFor = (id: string) => (id === CLASSIC ? pieceAsset('classic', 'k', 'w') : pieceAsset(id as CivilizationId, 'k', 'w', true));
+const pieceAssetFor = (id: string) => pieceAsset(id as PieceStyle, 'k', 'w', true);
 
 export class ProfileView {
   private store: ProfileStore;
@@ -255,7 +255,7 @@ export class ProfileView {
     if (id === CLASSIC) return t(`look.classic.${cat}`);
     if (cat === 'board') return findById(BOARDS, id)?.name ?? id;
     if (cat === 'hall') return findById(BACKGROUNDS, id)?.name ?? id;
-    return t('look.civPieces', { civ: t(civilizations.get(id as never).nameKey) });
+    return pieceSetName(id as PieceStyle);
   }
 
   /** One collection area: every choice with its state (selected / open / locked + condition and progress). */
@@ -285,8 +285,20 @@ export class ProfileView {
     };
     const need = choiceMmr(CHOICES[cat].find((c) => !c.free)!);
     const open = peak >= need;
+    const status = `<small class="${open ? 'is-open' : ''}">${esc(open ? t('col.areaOpen') : t('col.areaLocked', { n: need }))}</small>`;
+    if (cat === 'pieces') {
+      // pieces come in two groups: the free starter sets and the MMR-locked civilization sets
+      const starters = CHOICES.pieces.filter((c) => c.free);
+      const civSets = CHOICES.pieces.filter((c) => !c.free);
+      return `<section class="col-area" data-area="pieces" aria-label="${esc(t('col.pieces'))}">
+        <h4 class="pf-pick-title">${esc(t('col.starterSets'))}<small class="is-open">${esc(t('col.free'))}</small></h4>
+        <div class="col-grid col-group-starter" data-group="starter">${starters.map(card).join('')}</div>
+        <h4 class="pf-pick-title">${esc(t('col.civSets'))}${status}</h4>
+        <div class="col-grid col-group-civ" data-group="civ">${civSets.map(card).join('')}</div>
+      </section>`;
+    }
     return `<section class="col-area" data-area="${cat}" aria-label="${esc(t(`col.${cat}`))}">
-        <h4 class="pf-pick-title">${esc(t(`col.${cat}`))}<small class="${open ? 'is-open' : ''}">${esc(open ? t('col.areaOpen') : t('col.areaLocked', { n: need }))}</small></h4>
+        <h4 class="pf-pick-title">${esc(t(`col.${cat}`))}${status}</h4>
         <div class="col-grid">${CHOICES[cat].map(card).join('')}</div>
       </section>`;
   }
