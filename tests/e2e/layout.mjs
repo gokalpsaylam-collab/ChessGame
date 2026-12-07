@@ -101,7 +101,7 @@ try {
     }));
     const warm = (c) => c[0] - c[2] > 40;
     check(`${civ}: dock tools are carved hollows with a grain, a metal icon left of a serif label${civ === 'roman' ? ', all in silver' : ''}`,
-      tools.length === 4 && tools.every((t) => t.tag === 'BUTTON' && t.icon && t.iconLeft && t.grain && t.hollow && /Cinzel/.test(t.font) && t.labelFits && (civ === 'roman' ? !warm(t.ink) && !warm(t.metal) : warm(t.metal))), JSON.stringify(tools));
+      tools.length === 4 && tools.every((t) => t.tag === 'BUTTON' && t.icon && t.iconLeft && t.grain && t.hollow && /Spectral/.test(t.font) && t.labelFits && (civ === 'roman' ? !warm(t.ink) && !warm(t.metal) : warm(t.metal))), JSON.stringify(tools));
     await page.screenshot({ path: `${OUT}/layout-${civ}.png` });
     await ctx.close();
   }

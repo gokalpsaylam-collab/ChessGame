@@ -22,7 +22,7 @@ Build for Windows/macOS/Linux from *File → Build Profiles*.
 | `Assets/Scripts/App` | Unity layer: `Boot` (camera, canvas, screens), `BoardView`, `GameScreen`, menus, profile, settings, `Ui` helpers, `Services` (save data, sound) |
 | `Assets/Scripts/Editor` | Imports art as sprites, creates the scene |
 | `Assets/Resources/Art` | Pieces (48 + busts + minis), boards, halls, banners, emblems, avatars (PNG/JPG converted from the web assets) |
-| `Assets/Resources/Fonts` | Cinzel, Cormorant, Barlow (SIL Open Font License, see `Assets/Licenses`) |
+| `Assets/Resources/Fonts` | Spectral Regular, Medium, SemiBold – the one typeface of the game, full Turkish + English letters (SIL Open Font License, see `Assets/Licenses`) |
 
 All UI is built from code at runtime, so there are no prefabs to wire up.
 

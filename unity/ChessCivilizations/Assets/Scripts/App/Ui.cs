@@ -29,10 +29,11 @@ namespace ChessCiv.App
 
         public static void Load()
         {
-            Display = Resources.Load<Font>("Fonts/Cinzel");
-            Name = Resources.Load<Font>("Fonts/Cormorant");
-            Body = Resources.Load<Font>("Fonts/Barlow-Regular");
-            BodyBold = Resources.Load<Font>("Fonts/Barlow-SemiBold");
+            // one typeface everywhere (same as the web game): Spectral, full Turkish + English letters
+            Display = Resources.Load<Font>("Fonts/Spectral-SemiBold");
+            Name = Resources.Load<Font>("Fonts/Spectral-Medium");
+            Body = Resources.Load<Font>("Fonts/Spectral-Regular");
+            BodyBold = Resources.Load<Font>("Fonts/Spectral-SemiBold");
             Font fallback = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
             if (Display == null) Display = fallback;
             if (Name == null) Name = fallback;

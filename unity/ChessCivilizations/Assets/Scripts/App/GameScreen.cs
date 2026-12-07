@@ -187,7 +187,7 @@ namespace ChessCiv.App
             if (ai) aiFlag = turn; else playerFlag = turn;
 
             string name = ai ? def.AiNames[(int)level] : (Store.Profile.username.Length > 0 ? Store.Profile.username : "You");
-            var n = Ui.Label(c, "Name", Ui.Spaced(name.ToUpperInvariant(), 1), Theme.Display, 22, ink.Name, TextAnchor.MiddleCenter);
+            var n = Ui.Label(c, "Name", name, Theme.Name, 22, ink.Name, TextAnchor.MiddleCenter);
             n.rectTransform.At(0, -392, ClothW - 50, 32, 0.5f, 1);
             n.horizontalOverflow = HorizontalWrapMode.Wrap; n.resizeTextForBestFit = true; n.resizeTextMinSize = 14; n.resizeTextMaxSize = 22;
             var m = Ui.Label(c, "Meta", $"{def.Name} · {(side == Side.White ? "White" : "Black")}", Theme.Name, 17, ink.Meta, TextAnchor.MiddleCenter);

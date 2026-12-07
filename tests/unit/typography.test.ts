@@ -1,0 +1,38 @@
+import { describe, it, expect } from 'vitest';
+import { readFileSync, readdirSync } from 'node:fs';
+
+const css = readFileSync('src/styles.css', 'utf8');
+const html = readFileSync('index.html', 'utf8');
+
+describe('typography', () => {
+  it('the whole game uses one typeface: Spectral', () => {
+    expect(css).toMatch(/--f-main:\s*'Spectral'/);
+    for (const role of ['display', 'ui', 'body', 'name']) {
+      const defs = [...css.matchAll(new RegExp(`--f-${role}:\\s*([^;]+);`, 'g'))].map((m) => m[1].trim());
+      expect(defs, role).toEqual(['var(--f-main)']);
+    }
+    // no other family is named anywhere in the stylesheet
+    expect(css).not.toMatch(/Cinzel|Barlow|Cormorant/);
+    for (const m of css.matchAll(/font-family:\s*([^;}]+)/g)) expect(m[1].trim(), m[0]).toMatch(/^var\(--f-/);
+    // the page loads Spectral only
+    const fonts = [...html.matchAll(/fonts\.googleapis\.com\/css2\?([^"]+)"/g)].map((m) => m[1]);
+    expect(fonts).toHaveLength(1);
+    expect([...fonts[0].matchAll(/family=([^:&]+)/g)].map((m) => m[1])).toEqual(['Spectral']);
+  });
+
+  it('shortened labels never clip the marks above Turkish capitals (İ, Ö, Ü, Ç, Ş, Ğ)', () => {
+    // text cut with "…" may clip sideways only; clipping vertically too cut the dot of İ and the dots of Ö
+    const rules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter((m) => /text-overflow:\s*ellipsis/.test(m[2]) && /overflow:\s*hidden/.test(m[2]));
+    expect(rules.length).toBeGreaterThan(0);
+    for (const [, sel, body] of rules) expect(body, sel.trim()).toMatch(/overflow:\s*clip visible/);
+  });
+
+  it('the Unity version uses the same typeface', () => {
+    const fonts = readdirSync('unity/ChessCivilizations/Assets/Resources/Fonts').filter((f) => f.endsWith('.ttf'));
+    expect(fonts.every((f) => f.startsWith('Spectral-'))).toBe(true);
+    const ui = readFileSync('unity/ChessCivilizations/Assets/Scripts/App/Ui.cs', 'utf8');
+    const loads = [...ui.matchAll(/Resources\.Load<Font>\("Fonts\/([^"]+)"\)/g)].map((m) => `${m[1]}.ttf`);
+    expect(loads.length).toBe(4);
+    for (const f of loads) expect(fonts).toContain(f);
+  });
+});

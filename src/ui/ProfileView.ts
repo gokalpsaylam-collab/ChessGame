@@ -169,6 +169,7 @@ export class ProfileView {
         <div class="pf-xp" role="progressbar" aria-label="${esc(t('pts.game'))}" aria-valuemin="0" aria-valuemax="${lp.needed}" aria-valuenow="${lp.into}"><i style="width:${(lp.ratio * 100).toFixed(1)}%"></i></div>
         <p class="pf-next">${t('pw.toLevel', { n: '\u0001', l: two(lp.level + 1) }).split('\u0001').map(esc).join(`<b>${lp.needed - lp.into}</b>`)}</p>
       </div>`;
+    requestAnimationFrame(() => this.fitName());
   }
 
   private paintMain(): void {
@@ -533,8 +534,21 @@ export class ProfileView {
     this.draft.username = input.value;
     const name = this.el.querySelector('[data-role="name"]');
     if (name) name.textContent = cleanUsername(input.value) || '—';
+    this.fitName();
     this.error = '';
     this.paintFoot();
+  }
+
+  /** Long names shrink to fit the name field (up to 18 characters always show in full). */
+  private fitName(): void {
+    const input = this.el.querySelector<HTMLInputElement>('#profile-username');
+    if (!input) return;
+    input.style.fontSize = '';
+    let size = parseFloat(getComputedStyle(input).fontSize);
+    while (input.scrollWidth > input.clientWidth && size > 14) {
+      size -= 1;
+      input.style.fontSize = `${size}px`;
+    }
   }
 
   private validUsername(): boolean {
