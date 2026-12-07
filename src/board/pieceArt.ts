@@ -62,10 +62,12 @@ const SHAPES: Record<PieceType, { body: string; extra?: string; collar: [number,
 const cache = new Map<string, string>();
 
 /**
- * Starter piece sets: three classic 2D sets, free and open from the first day (raster assets cut
- * from art/starter-sets by scripts/build-starter-pieces.py, same layout as the civilization sets).
+ * Starter piece sets: three classic 2D sets, free for everyone (raster assets cut from
+ * art/starter-sets by scripts/build-starter-pieces.py, same layout as the civilization sets).
+ * Listed by the player level that opens them (core/balance.ts STARTER_SET_LEVELS): Ivory & Ebony
+ * from the start, Cut Stone at level 3, Palace Seal at level 5.
  */
-export const STARTER_SETS = ['ivory-ebony', 'palace-seal', 'cut-stone'] as const;
+export const STARTER_SETS = ['ivory-ebony', 'cut-stone', 'palace-seal'] as const;
 export type StarterSetId = (typeof STARTER_SETS)[number];
 /** The set a new profile (or one without a valid set) uses. */
 export const DEFAULT_PIECE_SET: StarterSetId = 'ivory-ebony';

@@ -1,17 +1,14 @@
 /**
  * Main-menu themes – the background of the main menu (and, dimmed, behind the other screens).
- * Pure data plus the rules that read it: adding a theme or a civilization reward is one entry here
+ * Pure data plus the rules that read it: adding a theme is one entry here
  * (plus its file); nothing else needs to change.
  *
  *  - Starter themes (`group: 'starter'`): the five general wallpapers in public/assets/wallpapers/.
  *    The first is open from the start; the others open with the player level.
- *  - Civilization themes (`group: 'civ'`): a civilization's own scene, a progress reward. It opens with
- *    the level made from game points earned while playing *that* civilization only.
  *
  * Every unlock threshold is a multiple of THEME_LEVEL_STEP (5).
  */
-import type { CivilizationId } from '../civ/CivilizationManager';
-import { civLevel, civPointsOf, levelFromPoints, pointsForLevel, totalPoints, type Progress } from '../progress/progress';
+import { levelFromPoints, pointsForLevel, totalPoints, type Progress } from '../progress/progress';
 
 const BASE = (import.meta.env?.BASE_URL ?? './') + 'assets/';
 
@@ -22,20 +19,17 @@ export type ThemeUnlock =
   /** Always open. */
   | { kind: 'free' }
   /** Player level (from all game points). */
-  | { kind: 'level'; level: number }
-  /** Level with one civilization (from the game points earned while playing it). */
-  | { kind: 'civLevel'; civ: CivilizationId; level: number };
+  | { kind: 'level'; level: number };
 
 export interface MenuTheme {
   id: string;
-  group: 'starter' | 'civ';
+  group: 'starter';
   /** i18n key of the name (`theme.<id>`), with `.desc` for the description. */
   nameKey: string;
-  /** The picture (starter themes); civilization themes use the civilization's menu scene and its flags. */
-  file?: string;
+  /** The picture. */
+  file: string;
   /** Pre-blurred, darkened copy shown behind the other screens. */
   soft?: string;
-  civ?: CivilizationId;
   unlock: ThemeUnlock;
   /** Ids this theme had before (saved preferences move to it). */
   legacy?: string[];
@@ -55,16 +49,12 @@ export const STARTER_THEMES: MenuTheme[] = [
   { id: 'last-stand', group: 'starter', nameKey: 'theme.last-stand', file: wall(5), soft: wallSoft(5), unlock: { kind: 'level', level: 20 }, legacy: ['window-of-dawn'] },
 ];
 
-/** Civilization themes: one reward per civilization, at level 5 with that civilization. */
-const civTheme = (civ: CivilizationId, level: number): MenuTheme => ({ id: `civ-${civ}`, group: 'civ', nameKey: `theme.civ-${civ}`, civ, unlock: { kind: 'civLevel', civ, level } });
-export const CIV_THEMES: MenuTheme[] = [civTheme('turkish', 5), civTheme('japanese', 5), civTheme('egyptian', 5), civTheme('roman', 5)];
-
-export const MENU_THEMES: MenuTheme[] = [...STARTER_THEMES, ...CIV_THEMES];
+export const MENU_THEMES: MenuTheme[] = [...STARTER_THEMES];
 export const DEFAULT_THEME = STARTER_THEMES[0].id;
 
-/** The theme's picture: its own file, or the civilization's menu scene (civilization themes). */
+/** The theme's picture. */
 export function themeImage(theme: MenuTheme): string {
-  return theme.file ?? `${BASE}civilizations/${theme.civ}/menu-scene.webp`;
+  return theme.file;
 }
 
 export const findTheme = (id: string | null | undefined): MenuTheme | undefined => MENU_THEMES.find((t) => t.id === id);
@@ -78,7 +68,7 @@ export function resolveThemeId(id: string | null | undefined): string | undefine
 /** Where the player stands on a theme's condition. */
 export interface ThemeState {
   open: boolean;
-  /** The level the condition counts (player level or the civilization's level); null for free themes. */
+  /** The player level; null for free themes. */
   level: number | null;
   target: number | null;
   /** Game points so far and the points the target level needs (for a progress bar). */
@@ -86,21 +76,21 @@ export interface ThemeState {
   pointsNeeded: number;
 }
 
-export function themeState(theme: MenuTheme, p: Pick<Progress, 'points' | 'civPoints'>): ThemeState {
+export function themeState(theme: MenuTheme, p: Pick<Progress, 'points'>): ThemeState {
   const u = theme.unlock;
   if (u.kind === 'free') return { open: true, level: null, target: null, points: 0, pointsNeeded: 0 };
-  const points = u.kind === 'level' ? totalPoints(p) : civPointsOf(p, u.civ);
-  const level = u.kind === 'level' ? levelFromPoints(points) : civLevel(p, u.civ);
+  const points = totalPoints(p);
+  const level = levelFromPoints(points);
   return { open: level >= u.level, level, target: u.level, points, pointsNeeded: pointsForLevel(u.level) };
 }
 
-export const isThemeOpen = (theme: MenuTheme, p: Pick<Progress, 'points' | 'civPoints'>) => themeState(theme, p).open;
+export const isThemeOpen = (theme: MenuTheme, p: Pick<Progress, 'points'>) => themeState(theme, p).open;
 
 /**
  * The theme a profile shows: its saved choice (moved to the new id if it was renamed) when that theme
  * still exists and its condition is met; otherwise the first starter theme.
  */
-export function effectiveThemeId(saved: string | null | undefined, p: Pick<Progress, 'points' | 'civPoints'>): string {
+export function effectiveThemeId(saved: string | null | undefined, p: Pick<Progress, 'points'>): string {
   const theme = findTheme(resolveThemeId(saved));
   return theme && isThemeOpen(theme, p) ? theme.id : DEFAULT_THEME;
 }

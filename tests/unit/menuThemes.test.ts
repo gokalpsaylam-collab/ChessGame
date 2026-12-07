@@ -1,8 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import { existsSync } from 'node:fs';
 import { ProfileStore, defaultProfile, normalize } from '../../src/profile/ProfileStore';
-import { CIV_THEMES, DEFAULT_THEME, MENU_THEMES, STARTER_THEMES, THEME_LEVEL_STEP, effectiveThemeId, findTheme, isThemeOpen, resolveThemeId, themeState } from '../../src/profile/menuThemes';
-import { applyResult, emptyProgress, moveStats, pointsForLevel, type Progress, type ResultEvent } from '../../src/progress/progress';
+import { DEFAULT_THEME, MENU_THEMES, STARTER_THEMES, THEME_LEVEL_STEP, effectiveThemeId, findTheme, isThemeOpen, resolveThemeId, themeState } from '../../src/profile/menuThemes';
+import { emptyProgress, moveStats, pointsForLevel, type Progress, type ResultEvent } from '../../src/progress/progress';
 import { isAnimatedBytes } from '../../src/ui/wallpaper';
 
 class MemoryStorage implements Storage {
@@ -15,10 +15,10 @@ class MemoryStorage implements Storage {
   setItem(k: string, v: string) { this.m.set(k, String(v)); }
 }
 
-/** Progress with `total` game points, `civ` points per civilization. */
-const prog = (total: number, civ: Record<string, number> = {}): Progress => ({ ...emptyProgress(), points: { tutorial: 0, single: total, vs: 0 }, civPoints: civ });
+/** Progress with `total` game points. */
+const prog = (total: number): Progress => ({ ...emptyProgress(), points: { tutorial: 0, single: total, vs: 0 } });
 let n = 0;
-const win = (civ?: string): ResultEvent => ({ kind: 'single', id: `w${++n}`, outcome: 'victory', color: 'w', reason: 'checkmate', difficulty: 'hard', stats: { ...moveStats([], 'w', true), playerMoves: 30 }, look: { board: null, hall: null, pieces: null }, ...(civ ? { civ } : {}) }) as ResultEvent;
+const win = (): ResultEvent => ({ kind: 'single', id: `w${++n}`, outcome: 'victory', color: 'w', reason: 'checkmate', difficulty: 'hard', stats: { ...moveStats([], 'w', true), playerMoves: 30 }, look: { board: null, hall: null, pieces: null } }) as ResultEvent;
 
 describe('main-menu themes', () => {
   it('five starter themes in order, each with its wallpaper file; the first is the default', () => {
@@ -40,44 +40,23 @@ describe('main-menu themes', () => {
     const heart = findTheme('heart-of-the-board')!;
     expect(isThemeOpen(heart, prog(pointsForLevel(5) - 1))).toBe(false);
     expect(isThemeOpen(heart, prog(pointsForLevel(5)))).toBe(true);
+    expect(themeState(heart, prog(pointsForLevel(5) - 1))).toMatchObject({ open: false, level: 4, target: 5, points: pointsForLevel(5) - 1, pointsNeeded: pointsForLevel(5) });
     expect(isThemeOpen(findTheme('before-the-storm')!, prog(pointsForLevel(5)))).toBe(false);
     expect(STARTER_THEMES.every((t) => isThemeOpen(t, prog(pointsForLevel(20))))).toBe(true);
   });
 
-  it('a civilization theme opens at level 5 with that civilization only', () => {
-    const jp = findTheme('civ-japanese')!;
-    const need = pointsForLevel(5);
-    // plenty of points, all with other civilizations: still locked
-    expect(isThemeOpen(jp, prog(need * 10, { turkish: need * 5, roman: need * 5 }))).toBe(false);
-    expect(themeState(jp, prog(need, { japanese: need - 1 }))).toMatchObject({ open: false, level: 4, target: 5, points: need - 1, pointsNeeded: need });
-    expect(isThemeOpen(jp, prog(need, { japanese: need }))).toBe(true);
-    expect(CIV_THEMES.map((t) => t.civ)).toEqual(['turkish', 'japanese', 'egyptian', 'roman']);
-  });
-
-  it('game points count only towards the civilization that was played', () => {
-    let p = emptyProgress();
-    p = applyResult(p, win('japanese')).progress;
-    p = applyResult(p, win('japanese')).progress;
-    const earned = p.points.single;
-    expect(earned).toBeGreaterThan(0);
-    expect(p.civPoints).toEqual({ japanese: earned });
-    const romanWin = win('roman');
-    p = applyResult(p, romanWin).progress;
-    expect(p.civPoints.japanese).toBe(earned);
-    expect(p.civPoints.roman).toBe(p.points.single - earned);
-    // a repeated result changes nothing
-    const again = applyResult(p, romanWin);
-    expect(again.report.duplicate).toBe(true);
-    expect(again.progress.civPoints).toEqual(p.civPoints);
-  });
-
-  it('the store credits the active civilization', () => {
-    const s = new ProfileStore(new MemoryStorage());
-    const d = s.draft();
-    d.civ = 'egyptian';
-    s.save(d);
-    s.applyResult(win());
-    expect(Object.keys(s.get().progress.civPoints)).toEqual(['egyptian']);
+  it('only the five starter themes exist (no civilization themes); a saved civilization theme falls back', () => {
+    expect(MENU_THEMES).toEqual(STARTER_THEMES);
+    expect(MENU_THEMES.every((t) => t.group === 'starter' && !!t.file)).toBe(true);
+    const high = prog(pointsForLevel(20));
+    for (const civ of ['turkish', 'japanese', 'egyptian', 'roman']) {
+      expect(findTheme(`civ-${civ}`)).toBeUndefined();
+      expect(effectiveThemeId(`civ-${civ}`, high)).toBe(DEFAULT_THEME);
+    }
+    const old = { ...defaultProfile(), progress: { ...high, civPoints: { japanese: 900 } }, menuThemeId: 'civ-japanese' } as any;
+    const n = normalize(old);
+    expect(n.menuThemeId).toBe(DEFAULT_THEME);
+    expect('civPoints' in n.progress).toBe(false);
   });
 
   it('saved preferences: an old menu background moves to the same scene; removed or not met falls back', () => {

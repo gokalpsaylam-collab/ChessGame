@@ -92,33 +92,33 @@ try {
     };
   });
   check('ready screen: a set picker sits below the profile card and above the lesson/match buttons', picker.order, JSON.stringify(picker));
-  check('set picker: three sets, Ivory & Ebony checked by default (radiogroup, roving tab stop)', picker.group === 'radiogroup' && !!picker.label && picker.ids.join() === 'ivory-ebony,palace-seal,cut-stone' && picker.checked.join() === 'ivory-ebony' && picker.names.join('|') === 'Ivory & Ebony|Palace Seal|Cut Stone' && picker.tab.join() === '0,-1,-1', JSON.stringify(picker));
-  const sealLock = await page.evaluate(() => { const c = document.querySelector('[data-piece-set="palace-seal"]'); return { disabled: c.getAttribute('aria-disabled'), locked: c.classList.contains('locked'), text: c.querySelector('.sf-set-desc').textContent }; });
-  check('a new player sees Palace Seal locked until level 5; Ivory & Ebony and Cut Stone are open', sealLock.disabled === 'true' && sealLock.locked && /level 5/i.test(sealLock.text) && (await page.locator('.sf-set.locked').count()) === 1, JSON.stringify(sealLock));
+  check('set picker: three sets in level order, Ivory & Ebony checked by default (radiogroup, roving tab stop)', picker.group === 'radiogroup' && !!picker.label && picker.ids.join() === 'ivory-ebony,cut-stone,palace-seal' && picker.checked.join() === 'ivory-ebony' && picker.names.join('|') === 'Ivory & Ebony|Cut Stone|Palace Seal' && picker.tab.join() === '0,-1,-1', JSON.stringify(picker));
+  const lockOf = (set) => page.evaluate((set) => { const c = document.querySelector(`[data-piece-set="${set}"]`); return { disabled: c.getAttribute('aria-disabled'), locked: c.classList.contains('locked'), text: c.querySelector('.sf-set-desc').textContent }; }, set);
+  const sealLock = await lockOf('palace-seal');
+  const stoneLock = await lockOf('cut-stone');
+  check('a new player sees Cut Stone locked until level 3 and Palace Seal until level 5; Ivory & Ebony is open', stoneLock.disabled === 'true' && stoneLock.locked && /level 3/i.test(stoneLock.text) && sealLock.disabled === 'true' && sealLock.locked && /level 5/i.test(sealLock.text) && (await page.locator('.sf-set.locked').count()) === 2, JSON.stringify({ stoneLock, sealLock }));
   await page.click('[data-piece-set="palace-seal"]', { force: true }); // aria-disabled: Playwright would wait for it to be enabled
   const sealTry = { stored: (await prof()).look.pieces, checked: await page.locator('[data-piece-set][aria-checked="true"]').getAttribute('data-piece-set'), note: await page.locator('.sf-sets-note').textContent() };
   check('touching the locked Palace Seal does not select it and says why', sealTry.stored === 'ivory-ebony' && sealTry.checked === 'ivory-ebony' && /Palace Seal opens at player level 5/.test(sealTry.note), JSON.stringify(sealTry));
   check('set picker: each card shows king, knight and pawn in that order at one scale; desktop cards are equal width in one row', picker.samples.every((x) => x === 'king.webp,knight.webp,pawn.webp') && picker.sizes.length === 1 && picker.loaded && picker.widths.length === 1 && picker.tops.length === 1, JSON.stringify(picker));
   await page.waitForTimeout(300);
   await page.screenshot({ path: `${OUT}/00-setup-ready.png` });
-  // touching a card saves at once; arrows move the choice by keyboard; the note announces it
-  await page.click('[data-piece-set="cut-stone"]');
-  const afterClick = { stored: (await prof()).look.pieces, checked: await page.locator('[data-piece-set][aria-checked="true"]').getAttribute('data-piece-set'), sel: await page.locator('.sf-set.selected').count() };
-  check('touching a set saves it immediately and moves the check mark', afterClick.stored === 'cut-stone' && afterClick.checked === 'cut-stone' && afterClick.sel === 1, JSON.stringify(afterClick));
-  await page.focus('[data-piece-set="cut-stone"]');
-  await page.keyboard.press('ArrowLeft');
-  const afterKey = { stored: (await prof()).look.pieces, focus: await page.evaluate(() => document.activeElement?.dataset.pieceSet), note: await page.locator('.sf-sets-note').textContent(), live: await page.locator('.sf-sets-note').getAttribute('aria-live'), board: (await prof()).look.board, hall: (await prof()).look.hall };
-  check('arrow keys select the neighbouring open set, skipping the locked one (focus follows); the choice is announced; board and hall untouched', afterKey.stored === 'ivory-ebony' && afterKey.focus === 'ivory-ebony' && /Ivory & Ebony selected/.test(afterKey.note) && afterKey.live === 'polite' && afterKey.board === 'classic' && afterKey.hall === 'classic', JSON.stringify(afterKey));
+  // touching a locked card says why; arrows skip locked sets (none is open beside Ivory & Ebony yet)
+  await page.click('[data-piece-set="cut-stone"]', { force: true });
+  const stoneTry = { stored: (await prof()).look.pieces, checked: await page.locator('[data-piece-set][aria-checked="true"]').getAttribute('data-piece-set'), note: await page.locator('.sf-sets-note').textContent(), live: await page.locator('.sf-sets-note').getAttribute('aria-live') };
+  check('touching the locked Cut Stone does not select it and says why (announced)', stoneTry.stored === 'ivory-ebony' && stoneTry.checked === 'ivory-ebony' && /Cut Stone opens at player level 3/.test(stoneTry.note) && stoneTry.live === 'polite', JSON.stringify(stoneTry));
+  await page.focus('[data-piece-set="ivory-ebony"]');
   await page.keyboard.press('ArrowRight');
-  check('ArrowRight from Ivory & Ebony skips Palace Seal and selects Cut Stone', (await prof()).look.pieces === 'cut-stone' && (await page.evaluate(() => document.activeElement?.dataset.pieceSet)) === 'cut-stone');
-  const SET = 'cut-stone';
+  const afterKey = { stored: (await prof()).look.pieces, focus: await page.evaluate(() => document.activeElement?.dataset.pieceSet), board: (await prof()).look.board, hall: (await prof()).look.hall };
+  check('ArrowRight from Ivory & Ebony skips the two locked sets: the choice stays; board and hall untouched', afterKey.stored === 'ivory-ebony' && afterKey.focus === 'ivory-ebony' && afterKey.board === 'classic' && afterKey.hall === 'classic', JSON.stringify(afterKey));
+  const SET = 'ivory-ebony';
   const pickerArt = await page.evaluate((set) => { const c = document.querySelector(`[data-piece-set="${set}"]`); const src = (row, n) => c.querySelectorAll(`.sf-set-row.side-${row} img`)[n].getAttribute('src'); return { wk: src('white', 0), wn: src('white', 1), bk: src('black', 0), bn: src('black', 1) }; }, SET);
 
   // ── Tutorial: the castling lesson, a refused move, completion reward once, replay without reward ──
   await page.click('.sf-ready [data-act="lesson"]');
   await page.waitForSelector('.screen-game .piece');
   const lessonLook = await page.evaluate(() => { const s = document.querySelector('.screen-game'); return { mode: s.dataset.mode, hall: s.dataset.hall, board: s.dataset.board, pieces: s.dataset.pieces, theme: s.dataset.mtheme, classic: document.querySelectorAll('.board .piece.classic').length, civImgs: [...document.querySelectorAll('.board .piece img')].filter((i) => /pieces\/(turkish|japanese|roman|egyptian)\//.test(i.getAttribute('src'))).length, status: document.querySelector('[data-role="status"]').textContent }; });
-  check('the first lesson opens on the classic board and hall with the chosen set (Cut Stone)', lessonLook.mode === 'lesson' && lessonLook.hall === 'classic' && lessonLook.board === 'classic' && lessonLook.pieces === SET && lessonLook.theme === 'classic' && lessonLook.civImgs === 0, JSON.stringify(lessonLook));
+  check('the first lesson opens on the classic board and hall with the chosen set (Ivory & Ebony)', lessonLook.mode === 'lesson' && lessonLook.hall === 'classic' && lessonLook.board === 'classic' && lessonLook.pieces === SET && lessonLook.theme === 'classic' && lessonLook.civImgs === 0, JSON.stringify(lessonLook));
   const lessonKing = await page.evaluate(() => document.querySelector('.board .piece[data-square="e1"] img')?.getAttribute('src'));
   check('the lesson king is the same image as the picker preview king', lessonKing === pickerArt.wk, JSON.stringify({ lessonKing, preview: pickerArt.wk }));
   check('the lesson task is shown (castle short)', /castl/i.test(lessonLook.status), lessonLook.status);
@@ -203,7 +203,7 @@ try {
   col.pieces = await colItems('pieces');
   col.cond = await page.evaluate(() => document.querySelector('.col-cond')?.textContent.trim());
   col.groups = await page.evaluate(() => [...document.querySelectorAll('.col-group-title')].map((h) => h.firstChild.textContent.trim()));
-  check('a Turkish player sees the free items and only the Turkish collection (locked below the MMR tier)', col.board.join() === 'classic*,marble-walnut,turkish-velvet!' && col.hall.join() === 'classic*,steppe-dawn!,khagan-court!' && col.pieces.join() === 'ivory-ebony,palace-seal!,cut-stone*,turkish!', JSON.stringify(col));
+  check('a Turkish player sees the free items and only the Turkish collection (locked below the MMR tier)', col.board.join() === 'classic*,marble-walnut,turkish-velvet!' && col.hall.join() === 'classic*,steppe-dawn!,khagan-court!' && col.pieces.join() === 'ivory-ebony*,cut-stone!,palace-seal!,turkish!', JSON.stringify(col));
   const sealCard = await page.evaluate(() => document.querySelector('.col-item[data-choice="palace-seal"]')?.textContent.replace(/\s+/g, ' ').trim());
   check('Collection: Palace Seal shows its level condition and previews instead of selecting', /Level 5/.test(sealCard) && (await page.locator('.col-item[data-choice="palace-seal"][data-act="preview"]').count()) === 1, sealCard);
   check('pieces are grouped as "Starter piece sets" and "Turkish collection"', col.groups.join('|') === 'Starter piece sets|Turkish collection', JSON.stringify(col.groups));
@@ -261,7 +261,7 @@ try {
   const hall1060 = await colItems('hall');
   await colTab('pieces');
   const pieces1060 = await colItems('pieces');
-  check('1060 MMR: the Japanese board is open, halls and pieces still locked; no other civilization shown', board1060.join() === 'classic,marble-walnut*,japanese-navy' && hall1060.join() === 'classic*,sakura-garden!,castle-rain!' && pieces1060.filter((x) => x.endsWith('!')).join() === 'palace-seal!,japanese!', JSON.stringify({ board1060, hall1060, pieces1060 }));
+  check('1060 MMR: the Japanese board is open, halls and pieces still locked; no other civilization shown', board1060.join() === 'classic,marble-walnut*,japanese-navy' && hall1060.join() === 'classic*,sakura-garden!,castle-rain!' && pieces1060.filter((x) => x.endsWith('!')).join() === 'cut-stone!,palace-seal!,japanese!', JSON.stringify({ board1060, hall1060, pieces1060 }));
   await colTab('board');
   await page.click('.col-item[data-cat="board"][data-choice="japanese-navy"]');
   await saveNow();

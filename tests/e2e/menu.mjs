@@ -1,6 +1,5 @@
-// Browser test for the main menu: one shared layout for all four civilizations. Each civ shows its own
-// clean scene with the official wall flag (banner-cloth) and pennant (banner) and its emblem in the
-// selector; Play and Ranked share the left panel (edge and main button never move); Ranked shows
+// Browser test for the main menu: one shared layout for all four civilizations. The stage shows the
+// profile's menu theme (a wallpaper); each civ shows its emblem in the selector; Play and Ranked share the left panel (edge and main button never move); Ranked shows
 // rating + Wins / Losses / Win Rate from the profile's ranked record (loading / no games / offline told
 // apart); changing the civilization swaps every civ layer at once and keeps the open tab. Checked on
 // several screen shapes for clipping and overlap. Run `npm run build` first. Screenshots: test-results/menu-*.png
@@ -50,7 +49,6 @@ const setProfile = (page, patch) =>
     if (patch.civ) p.civ = patch.civ;
     if ('rating' in patch) p.progress.rating = patch.rating;
     if (patch.theme) p.menuThemeId = patch.theme;
-    if (patch.civPoints) p.progress.civPoints = patch.civPoints;
     localStorage.setItem(key, JSON.stringify(p));
   }, { key: PROFILE_KEY, patch });
 const openMenu = async (page) => {
@@ -99,8 +97,7 @@ try {
     const shape = `${w}×${h}`;
     const frames = [];
     for (const civ of CIVS) {
-      // the civilization's own menu theme (a reward opened at level 5 with that civilization)
-      await setProfile(page, { civ, rating: RECORD, theme: `civ-${civ}`, civPoints: { [civ]: 500 } });
+      await setProfile(page, { civ, rating: RECORD });
       await openMenu(page);
       await tab(page, 'play');
       const play = await state(page);
@@ -111,9 +108,9 @@ try {
       const back = await state(page);
       const others = CIVS.filter((c) => c !== civ);
       const tag = `${shape} ${civ}`;
-      check(`${tag}: own clean scene, official flag + pennant, emblem in the selector`,
-        play.scene?.endsWith(`civilizations/${civ}/menu-scene.webp`) && play.flag?.endsWith(`civilizations/${civ}/banner-cloth.webp`) && play.pennant?.endsWith(`civilizations/${civ}/banner.webp`) && play.icon?.endsWith(`civilizations/${civ}/emblem.webp`) && play.flags === 1 && play.pennants === 1,
-        JSON.stringify({ scene: play.scene, flag: play.flag, pennant: play.pennant, icon: play.icon }));
+      check(`${tag}: the menu theme's wallpaper (no flags), the civilization's emblem in the selector`,
+        play.scene?.endsWith('wallpapers/main-menu-background-1.png') && play.icon?.endsWith(`civilizations/${civ}/emblem.webp`) && play.flags === 0 && play.pennants === 0,
+        JSON.stringify({ scene: play.scene, icon: play.icon, flags: play.flags }));
       check(`${tag}: nothing of another civilization on screen`, ![...play.imgs, ...ranked.imgs].some((s) => others.some((o) => s?.includes(`/${o}/`))), JSON.stringify(ranked.imgs));
       check(`${tag}: selector reads "${NAMES[civ]}" / "Change civilization"`, play.civName === NAMES[civ] && play.civSub === 'Change civilization', `${play.civName} / ${play.civSub}`);
       check(`${tag}: Play → Ranked → Play keeps the panel edge and the main button in place`, same(play.panel, ranked.panel) && same(play.main, ranked.main) && same(play.sub, ranked.sub) && same(play.panel, back.panel) && same(play.main, back.main),

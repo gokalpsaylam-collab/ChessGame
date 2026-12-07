@@ -3,8 +3,9 @@ import { ProfileStore, defaultProfile, normalize, winRate, cleanUsername, ranked
 import { levelFromXp, levelProgress, xpForLevel } from '../../src/profile/progression';
 import { avatarsFor, AVATARS, BACKGROUNDS, BOARDS, backgroundsFor, backgroundForCiv, boardsFor, boardForCiv } from '../../src/profile/catalog';
 import { visibleChoices, CLASSIC_LOOK } from '../../src/profile/looks';
+import { STARTER_SETS } from '../../src/board/pieceArt';
+import { STARTER_SET_LEVELS } from '../../src/core/balance';
 import { moveStats, recordOf, type ResultEvent } from '../../src/progress/progress';
-import { civilizations } from '../../src/civ/CivilizationManager';
 import { BOARD_ART } from '../../src/profile/boardArt';
 
 class MemoryStorage implements Storage {
@@ -143,31 +144,38 @@ describe('ProfileStore', () => {
     expect(s.get().look.board).toBe('roman-silver');
   });
 
-  it('starter piece sets: Ivory & Ebony by default, Cut Stone open, Palace Seal at level 5; kept across reloads; old or missing sets fall back', () => {
+  it('starter piece sets: Ivory & Ebony by default, Cut Stone at level 3, Palace Seal at level 5; kept across reloads; old or missing sets fall back', () => {
     const mem = new MemoryStorage();
     let s = new ProfileStore(mem);
     expect(s.get().look.pieces).toBe('ivory-ebony');
-    for (const id of ['cut-stone', 'ivory-ebony']) {
-      const d = s.draft();
-      d.look = { ...d.look, pieces: id };
-      s.save(d);
-      expect(s.get().look.pieces).toBe(id); // no MMR or level needed
-      expect(new ProfileStore(mem).get().look.pieces).toBe(id);
-    }
-    // Palace Seal: refused at level 1 and at level 4 (499 game points), open at level 5 (500)
-    const withPoints = (n: number) => {
+    // the sets are listed by the level that opens them
+    expect([...STARTER_SETS]).toEqual(['ivory-ebony', 'cut-stone', 'palace-seal']);
+    const levels = STARTER_SETS.map((id) => STARTER_SET_LEVELS[id] ?? 1);
+    expect(levels).toEqual([1, 3, 5]);
+    expect([...levels].sort((a, b) => a - b)).toEqual(levels);
+    const withPoints = (set: string, n: number) => {
       const raw = JSON.parse(mem.getItem('chess-civilizations.profile.v1')!);
       raw.progress.points = { tutorial: 0, single: n, vs: 0 };
-      raw.look.pieces = 'palace-seal';
+      raw.look.pieces = set;
       mem.setItem('chess-civilizations.profile.v1', JSON.stringify(raw));
       return new ProfileStore(mem);
     };
-    const d0 = s.draft();
-    d0.look = { ...d0.look, pieces: 'palace-seal' };
-    s.save(d0);
-    expect(s.get().look.pieces).toBe('ivory-ebony');
-    expect(withPoints(xpForLevel(5) - 1).get().look.pieces).toBe('ivory-ebony');
-    s = withPoints(xpForLevel(5));
+    // a new player can only take Ivory & Ebony
+    for (const id of ['cut-stone', 'palace-seal']) {
+      const d0 = s.draft();
+      d0.look = { ...d0.look, pieces: id };
+      s.save(d0);
+      expect(s.get().look.pieces).toBe('ivory-ebony');
+    }
+    // Cut Stone: refused at level 2 (one point short of level 3), open at level 3
+    expect(levelFromXp(xpForLevel(3))).toBe(3);
+    expect(withPoints('cut-stone', xpForLevel(3) - 1).get().look.pieces).toBe('ivory-ebony');
+    s = withPoints('cut-stone', xpForLevel(3));
+    expect(s.get().look.pieces).toBe('cut-stone');
+    expect(new ProfileStore(mem).get().look.pieces).toBe('cut-stone');
+    // Palace Seal: refused at level 4 (499 game points), open at level 5 (500)
+    expect(withPoints('palace-seal', xpForLevel(5) - 1).get().look.pieces).toBe('ivory-ebony');
+    s = withPoints('palace-seal', xpForLevel(5));
     expect(levelFromXp(xpForLevel(5))).toBe(5);
     expect(s.get().look.pieces).toBe('palace-seal');
     expect(new ProfileStore(mem).get().look.pieces).toBe('palace-seal');
@@ -197,13 +205,20 @@ describe('ProfileStore', () => {
   });
 
   it("civilization items belong to their civilization: another civilization's board, hall and pieces are hidden and fall back", () => {
-    const s = new ProfileStore(new MemoryStorage());
+    // a level-3 player (Cut Stone open)
+    const mem = new MemoryStorage();
+    const s0 = new ProfileStore(mem);
+    s0.save(s0.draft());
+    const raw = JSON.parse(mem.getItem('chess-civilizations.profile.v1')!);
+    raw.progress.points = { tutorial: 0, single: xpForLevel(3), vs: 0 };
+    mem.setItem('chess-civilizations.profile.v1', JSON.stringify(raw));
+    const s = new ProfileStore(mem);
     s.syncRating({ mmr: 1210, peak: 1210, games: 12 });
     // a Rome player sees the free items and Rome's only
     const ids = (cat: 'board' | 'hall' | 'pieces', civ: 'roman' | 'egyptian') => visibleChoices(cat, civ).map((c) => c.id);
     expect(ids('board', 'roman')).toEqual(['classic', 'marble-walnut', 'roman-silver']);
     expect(ids('hall', 'roman')).toEqual(['classic', 'forum-night', 'colosseum']);
-    expect(ids('pieces', 'roman')).toEqual(['ivory-ebony', 'palace-seal', 'cut-stone', 'roman']);
+    expect(ids('pieces', 'roman')).toEqual(['ivory-ebony', 'cut-stone', 'palace-seal', 'roman']);
     expect(ids('hall', 'egyptian')).not.toContain('colosseum');
     // Egypt's items cannot be saved by a Rome player
     const d = s.draft();
@@ -378,19 +393,3 @@ describe('ranked menu summary', () => {
   });
 });
 
-describe('main menu scene slots', () => {
-  it('every civilization has a scene with a wall flag and a pennant slot inside the picture', () => {
-    for (const c of civilizations.all()) {
-      const m = c.menu;
-      expect(m.width).toBeGreaterThan(m.height);
-      for (const s of [m.flag, m.pennant]) {
-        expect(s.x).toBeGreaterThanOrEqual(0);
-        expect(s.y).toBeGreaterThanOrEqual(0);
-        expect(s.x + s.w).toBeLessThanOrEqual(100.1);
-      }
-      // the wall flag is the big one, the pennant stands on the board below its own top
-      expect(m.flag.w).toBeGreaterThan(m.pennant.w);
-      expect(m.pennant.stand).toBeGreaterThan(m.pennant.y);
-    }
-  });
-});

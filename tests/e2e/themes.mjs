@@ -1,6 +1,5 @@
 // E2E: main-menu themes – the gallery (Profile → Collection → Menu Theme), the starter themes and their
-// level locks, civilization themes opened only by progress with their own civilization, the saved choice
-// across restarts, moving an old saved background to its new theme, and animated wallpaper motion
+// level locks (no civilization themes), the saved choice across restarts, moving an old saved background to its new theme, and animated wallpaper motion
 // (pause button, setting, reduced motion). Needs `npm run build` first.
 import { createRequire } from 'node:module';
 import { spawn } from 'node:child_process';
@@ -66,8 +65,7 @@ try {
     check('gallery: no scene twice (every picture once)', new Set(g.map((c) => c.img)).size === g.length);
     check('new profile: only Endless Observatory is open and selected', starters.filter((c) => c.open).map((c) => c.id).join() === 'endless-observatory' && starters[0].sel);
     check('locked starters name their level (5, 10, 15, 20) and the player\'s level', starters.slice(1).map((c) => c.cond).join('|') === 'Opens at level 5|Opens at level 10|Opens at level 15|Opens at level 20' && starters.slice(1).every((c) => c.prog === `Your level 1 / ${c.cond.match(/\d+/)[0]}`), JSON.stringify(starters.map((c) => [c.cond, c.prog])));
-    const civs = g.filter((c) => c.group === 'civ');
-    check('civilization themes are progress rewards, all locked on a new profile', civs.length === 4 && civs.every((c) => !c.open && /^Opens at level 5 with /.test(c.cond)), JSON.stringify(civs.map((c) => c.cond)));
+    check('the gallery has only the starter themes (no civilization themes)', g.length === 5 && g.every((c) => c.group === 'starter') && (await page.locator('.col-theme-grid').count()) === 1, JSON.stringify(g.map((c) => c.id)));
     // a locked card only previews; nothing is saved
     await page.click('.col-theme[data-theme="last-stand"]');
     const prev = await page.evaluate(() => ({ stage: document.querySelector('.pf-theme-stage')?.dataset.theme, dirty: !document.querySelector('[data-role="save"]').disabled }));
@@ -76,35 +74,36 @@ try {
     await ctx.close();
   }
 
-  // ── civilization rewards: only progress with that civilization counts ──
+  // ── a level reward: Heart of the Board opens at level 5 ──
   {
     const { ctx, page } = await fresh();
-    // lots of points, all with other civilizations; Japan one point short of level 5
-    await patchProfile(page, `p.progress.points.single = 5000; p.progress.civPoints = { turkish: 2500, roman: 2000, japanese: ${LEVEL5 - 1} };`);
+    await patchProfile(page, `p.progress.points.single = ${LEVEL5 - 1};`);
     await menu(page);
     let g = await gallery(page);
-    const jp = g.find((c) => c.id === 'civ-japanese');
-    check('Japan theme stays locked one point short, showing Japan\'s own progress', !jp.open && jp.cond === 'Opens at level 5 with Japan' && jp.prog === `Japan level 4 / 5 · ${LEVEL5 - 1} / ${LEVEL5} pts`, JSON.stringify(jp));
-    check('progress with another civilization opens that civilization only', g.find((c) => c.id === 'civ-turkish').open && g.find((c) => c.id === 'civ-roman').open && !g.find((c) => c.id === 'civ-egyptian').open);
-    await patchProfile(page, `p.progress.civPoints.japanese = ${LEVEL5};`);
+    const heart = () => g.find((c) => c.id === 'heart-of-the-board');
+    check('Heart of the Board stays locked one point short of level 5, showing the player\'s level', !heart().open && heart().cond === 'Opens at level 5' && heart().prog === 'Your level 4 / 5', JSON.stringify(heart()));
+    await patchProfile(page, `p.progress.points.single = ${LEVEL5};`);
     const m1 = await menu(page);
     check('reaching the threshold does not change the active theme', m1.theme === 'endless-observatory', m1.theme);
     g = await gallery(page);
-    check('at level 5 with Japan the Japan theme is open', g.find((c) => c.id === 'civ-japanese').open);
-    await page.click('.col-theme[data-theme="civ-japanese"]');
+    check('at level 5 Heart of the Board is open (Before the Storm still locked)', heart().open && !g.find((c) => c.id === 'before-the-storm').open);
+    await page.click('.col-theme[data-theme="heart-of-the-board"]');
     await page.click('[data-act="save"]');
     await page.waitForSelector('.toast');
-    check('the choice is saved', (await stored(page)).menuThemeId === 'civ-japanese');
+    check('the choice is saved', (await stored(page)).menuThemeId === 'heart-of-the-board');
     const m2 = await menu(page);
-    check('the menu shows the Japanese scene with its flags', m2.theme === 'civ-japanese' && /civilizations\/japanese\/menu-scene/.test(m2.src) && m2.flags === 1, JSON.stringify(m2));
+    check('the menu shows main-menu-background-2, without civilization flags', m2.theme === 'heart-of-the-board' && m2.src.endsWith('wallpapers/main-menu-background-2.png') && m2.flags === 0, JSON.stringify(m2));
     await page.reload();
     const m3 = await menu(page);
-    check('after a restart the chosen theme is kept', m3.theme === 'civ-japanese' && m3.hall === 'civ-japanese', JSON.stringify(m3));
-    await page.screenshot({ path: 'test-results/themes-menu-japan.png' });
+    check('after a restart the chosen theme is kept', m3.theme === 'heart-of-the-board' && m3.hall === 'heart-of-the-board', JSON.stringify(m3));
     // the player falls below the condition (e.g. a reset elsewhere): back to Endless Observatory
-    await patchProfile(page, `p.progress.civPoints = {};`);
+    await patchProfile(page, `p.progress.points.single = 0;`);
     const m4 = await menu(page);
     check('a theme whose condition is not met falls back to Endless Observatory', m4.theme === 'endless-observatory', m4.theme);
+    // a save from before (a civilization theme) falls back too
+    await patchProfile(page, `p.menuThemeId = 'civ-japanese'; p.progress.points.single = 9000;`);
+    const m5 = await menu(page);
+    check('a saved civilization theme (removed) falls back to Endless Observatory', m5.theme === 'endless-observatory', m5.theme);
     await ctx.close();
   }
 

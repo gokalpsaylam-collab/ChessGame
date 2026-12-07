@@ -247,8 +247,7 @@ export class ProfileStore {
    * statistics and history once, together with its result.
    */
   applyResult(ev: ResultEvent, record?: Omit<MatchRecord, 'at' | 'points'>): Report {
-    // points count towards the civilization being played (its own rewards)
-    const { progress, report } = applyResult(this.saved.progress, { ...ev, civ: ev.civ ?? this.saved.civ });
+    const { progress, report } = applyResult(this.saved.progress, ev);
     if (report.duplicate) return report;
     let { stats, history } = this.saved;
     if (record) {

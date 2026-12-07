@@ -28,7 +28,7 @@ import { appBar, toggle, plate, footBar, sectionHead } from './window';
 import { avatarForCiv } from './civPicker';
 import { pieceAsset, type PieceStyle } from '../board/pieceArt';
 import { MatchPreview } from './preview';
-import { CIV_THEMES, STARTER_THEMES, findTheme, themeImage, themeState, type MenuTheme } from '../profile/menuThemes';
+import { STARTER_THEMES, findTheme, themeImage, themeState, type MenuTheme } from '../profile/menuThemes';
 
 export type ProfileTab = 'profile' | 'stats' | 'appearance' | 'achievements';
 
@@ -164,8 +164,8 @@ export class ProfileView {
         <span class="pf-name-row"><input id="profile-username" class="pf-name-input" type="text" maxlength="18" autocomplete="nickname" spellcheck="false" value="${esc(this.draft.username)}" aria-label="${esc(t('profile.username'))}" placeholder="${esc(t('profile.username'))}"><button type="button" class="pf-edit pf-edit-name" data-act="edit-name" aria-label="${esc(t('pw.editName'))}" title="${esc(t('pw.editName'))}">${icon('edit')}</button></span>
         <small>${esc(t('profile.usernameHint'))}</small></label>
       <div class="pf-rank">
-        <div class="pf-rank-head">${rankInsignia(title.id, 46)}<div><span class="pf-rank-kicker">${esc(t('pw.currentRank'))}</span><b>${esc(title.name)}</b></div></div>
-        <div class="pf-rank-level"><span><small>${esc(t('pw.level'))}</small><b>${two(lp.level)}</b></span><span class="pf-rank-xp"><b>${lp.into}</b> / ${lp.needed} ${esc(t('pts.gameShort'))}</span></div>
+        <div class="pf-rank-head">${rankInsignia(title.id, 42)}<div><span class="pf-rank-kicker">${esc(t('pw.currentRank'))}</span><b>${esc(title.name)}</b></div></div>
+        <div class="pf-rank-level"><span><small>${esc(t('pw.level'))}</small><b>${two(lp.level)}</b></span><span class="pf-rank-xp" title="${esc(t('pts.game'))}"><b>${lp.into}</b> / ${lp.needed}</span></div>
         <div class="pf-xp" role="progressbar" aria-label="${esc(t('pts.game'))}" aria-valuemin="0" aria-valuemax="${lp.needed}" aria-valuenow="${lp.into}"><i style="width:${(lp.ratio * 100).toFixed(1)}%"></i></div>
         <p class="pf-next">${t('pw.toLevel', { n: '\u0001', l: two(lp.level + 1) }).split('\u0001').map(esc).join(`<b>${lp.needed - lp.into}</b>`)}</p>
       </div>`;
@@ -324,9 +324,8 @@ export class ProfileView {
   }
 
   /**
-   * The main-menu theme gallery: the five starter themes (in order), then the civilization themes.
-   * A locked card names its condition and the player's progress towards it (for a civilization theme:
-   * the level made with that civilization only); clicking it only previews it on the stage.
+   * The main-menu theme gallery: the five starter themes, in order. A locked card names its condition
+   * and the player's progress towards it; clicking it only previews it on the stage.
    */
   private themesHTML(): string {
     const progress = this.store.get().progress;
@@ -337,9 +336,8 @@ export class ProfileView {
       const u = th.unlock;
       let cond = '';
       if (!st.open && u.kind !== 'free') {
-        const civName = u.kind === 'civLevel' ? t(civilizations.get(u.civ).nameKey) : '';
-        const need = u.kind === 'civLevel' ? t('theme.needsCivLevel', { n: u.level, civ: civName }) : t('theme.needsLevel', { n: u.level });
-        const prog = u.kind === 'civLevel' ? t('theme.civProgress', { civ: civName, cur: st.level!, n: u.level, pts: st.points, need: st.pointsNeeded }) : t('theme.levelProgress', { cur: st.level!, n: u.level });
+        const need = t('theme.needsLevel', { n: u.level });
+        const prog = t('theme.levelProgress', { cur: st.level!, n: u.level });
         const pct = Math.min(100, (st.points / Math.max(1, st.pointsNeeded)) * 100).toFixed(1);
         cond = `<small class="col-card-cond">${icon('lock')}${esc(need)}</small>
           <span class="col-progress" role="progressbar" aria-label="${esc(prog)}" aria-valuemin="0" aria-valuemax="${st.pointsNeeded}" aria-valuenow="${Math.min(st.points, st.pointsNeeded)}"><i style="width:${pct}%"></i></span>
@@ -354,9 +352,6 @@ export class ProfileView {
     return `<section class="col-area" data-area="theme">
         <h4 class="col-group-title">${esc(t('col.starterThemes'))}</h4>
         <div class="col-grid col-theme-grid" data-group="starter">${STARTER_THEMES.map(card).join('')}</div>
-        <h4 class="col-group-title">${esc(t('col.civThemes'))}</h4>
-        <p class="col-cond">${esc(t('col.civThemesNote'))}</p>
-        <div class="col-grid col-theme-grid" data-group="civ">${CIV_THEMES.map(card).join('')}</div>
       </section>`;
   }
 

@@ -612,8 +612,7 @@ export class UIManager {
 
   /**
    * Main menu, one shared layout for every civilization:
-   *   scene layer   – the civ's clean menu scene, with the official wall flag (banner-cloth) and the
-   *                   pennant beside the board (banner) in their own slots (civ definition → `menu`)
+   *   scene layer   – the profile's main-menu theme (a wallpaper, see profile/menuThemes.ts)
    *   top bar       – logo, PLAY / RANKED tabs, the player (opens the profile)
    *   left panel    – the open tab; the main button and Profile / Settings sit at the same place on both tabs
    *   civ selector  – bottom right: emblem, civ name, "Change civilization" (opens the civilization choice)
@@ -625,15 +624,11 @@ export class UIManager {
     const name = cleanUsername(p.username);
     const base = import.meta.env?.BASE_URL ?? './';
     const art = (f: string) => `url('${new URL(`${base}assets/ui/menu/${f}`, document.baseURI).href}')`;
-    const slot = (cls: string, url: string | null, s: { x: number; y: number; w: number }) =>
-      url ? `<img class="${cls}" src="${url}" alt="" draggable="false" style="left:${s.x}%;top:${s.y}%;width:${s.w}%">` : '';
-    // the stage shows the profile's main-menu theme: a wallpaper, or a civilization's scene with its flags
+    // the stage shows the profile's main-menu theme (a wallpaper)
     const theme = findTheme(p.menuThemeId) ?? findTheme(DEFAULT_THEME)!;
-    const sceneCiv = theme.civ ? civilizations.get(theme.civ) : null;
-    const scene = sceneCiv ? assets.civImage(sceneCiv.id, 'menu') : themeImage(theme);
+    const scene = themeImage(theme);
     const emblem = assets.civImage(p.civ, 'emblem');
-    const pennant = sceneCiv ? assets.civImage(sceneCiv.id, 'banner') : null;
-    const size = sceneCiv ? sceneCiv.menu : { width: 1672, height: 941 };
+    const size = { width: 1672, height: 941 };
     el.dataset.civ = p.civ;
     el.dataset.theme = theme.id;
     el.dataset.tab = this.menuTab;
@@ -641,10 +636,7 @@ export class UIManager {
     el.innerHTML = `
       <div class="mm-stage" aria-hidden="true">
         <div class="mm-scene">
-          ${scene ? `<img class="mm-scene-img" alt="" draggable="false">` : ''}
-          ${sceneCiv ? slot('mm-flag', assets.civImage(sceneCiv.id, 'cloth'), sceneCiv.menu.flag) : ''}
-          ${sceneCiv && pennant ? `<span class="mm-stand" style="left:${sceneCiv.menu.pennant.x + sceneCiv.menu.pennant.w / 2}%;top:${sceneCiv.menu.pennant.y + 1}%;height:${sceneCiv.menu.pennant.stand - sceneCiv.menu.pennant.y - 1}%"></span>` : ''}
-          ${sceneCiv ? slot('mm-pennant', pennant, sceneCiv.menu.pennant) : ''}
+          <img class="mm-scene-img" alt="" draggable="false">
         </div>
         <div class="mm-shade"></div>
       </div>

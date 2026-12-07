@@ -54,8 +54,6 @@ export interface Progress {
   rating: RatingMirror | null;
   /** Cosmetic categories whose unlock notice was shown. */
   unlocksSeen: CosmeticCategory[];
-  /** Game points earned while playing each civilization (civilization rewards count only their own). */
-  civPoints: Record<string, number>;
 }
 
 /** What a finished match did, counted for one player (the profile's side). */
@@ -89,8 +87,7 @@ interface MatchBase {
   look: LookCivs;
 }
 
-/** `civ`: the civilization the player played – its game points also count towards that civilization's rewards. */
-export type ResultEvent = ({ civ?: Civ }) & (
+export type ResultEvent =
   | { kind: 'lesson'; id: string; lessonId: string; mistakes: number }
   | (MatchBase & { kind: 'single'; difficulty: Difficulty })
   | (MatchBase & { kind: 'vsLocal' })
@@ -100,7 +97,7 @@ export type ResultEvent = ({ civ?: Civ }) & (
       rating?: RatingMirror;
       /** The change the server wrote for this match (its own before/after, independent of local sync order). */
       change?: { before: number; after: number };
-    }));
+    });
 
 export interface PointsLine {
   mode: Mode;
@@ -125,7 +122,7 @@ const PROCESSED_LIMIT = 1000;
 const MODES: Mode[] = ['tutorial', 'single', 'vs'];
 
 export function emptyProgress(): Progress {
-  return { version: 1, points: { tutorial: 0, single: 0, vs: 0 }, achievementPoints: 0, awards: [], counters: {}, sets: {}, lessons: {}, processed: [], rating: null, unlocksSeen: [], civPoints: {} };
+  return { version: 1, points: { tutorial: 0, single: 0, vs: 0 }, achievementPoints: 0, awards: [], counters: {}, sets: {}, lessons: {}, processed: [], rating: null, unlocksSeen: [] };
 }
 
 const nat = (v: unknown) => Math.max(0, Math.floor(Number(v) || 0));
@@ -148,7 +145,6 @@ export function normalizeProgress(raw: unknown): Progress {
     const rec = recordOf(r.rating.record);
     if (rec) p.rating.record = rec;
   }
-  for (const [k, v] of Object.entries(r.civPoints ?? {})) if (nat(v) > 0) p.civPoints[k] = nat(v);
   p.unlocksSeen = Array.isArray(r.unlocksSeen) ? r.unlocksSeen.filter((c) => COSMETIC_TIERS.some((t) => t.category === c)) : [];
   return p;
 }
@@ -167,10 +163,6 @@ export function levelFromPoints(points: number): number {
   while (pointsForLevel(level + 1) <= points) level++;
   return level;
 }
-
-/** Game points earned with one civilization, and the level they make (same curve as the player level). */
-export const civPointsOf = (p: Pick<Progress, 'civPoints'>, civ: string): number => p.civPoints?.[civ] ?? 0;
-export const civLevel = (p: Pick<Progress, 'civPoints'>, civ: string): number => levelFromPoints(civPointsOf(p, civ));
 
 /* ───────── cosmetics opened by the highest MMR reached ───────── */
 
@@ -394,9 +386,6 @@ export function applyResult(prev: Progress, ev: ResultEvent, now = new Date().to
     countSkills(p, ev.stats, ev.outcome);
     countLook(p, ev.look);
   }
-
-  const earned = lines.reduce((sum, l) => sum + l.amount, 0);
-  if (ev.civ && earned > 0) p.civPoints = { ...p.civPoints, [ev.civ]: civPointsOf(p, ev.civ) + earned };
 
   const awards = settleAwards(p, now);
   const advanced: Report['advanced'] = [];
