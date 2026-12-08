@@ -278,5 +278,7 @@ namespace ChessCiv.Core
         public string language = "en";
         /// <summary>Online server address, e.g. https://chess.example.com (empty = no online play).</summary>
         public string onlineServer = "";
+        /// <summary>Phone layout: 0 automatic (small screens), 1 always, 2 never.</summary>
+        public int phoneLayout;
     }
 }

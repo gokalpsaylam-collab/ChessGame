@@ -125,10 +125,13 @@ namespace ChessCiv.App
             var cloak = playerCiv switch { Civ.Japanese => "navy", Civ.Roman => "charcoal", Civ.Egyptian => "teal", _ => "crimson" };
             if (look.hall != Looks.Classic) app.SetBackdrop(Theme.Hall(look.hall, true), "match:" + look.hall);
             else app.SetBackdrop(Theme.Art("Ui/match-backdrop-" + cloak), "match:" + cloak);
-            TopBar();
-
-            boardHolder = Ui.Rect("BoardHolder", root).At(0, BoardY, BoardSize, BoardSize);
-            view = BoardView.Create(boardHolder, BoardSize, look.board, pieceSet, playerSide);
+            if (Compact) CompactFrame();
+            else
+            {
+                TopBar();
+                boardHolder = Ui.Rect("BoardHolder", root).At(0, BoardY, BoardSize, BoardSize);
+            }
+            view = BoardView.Create(boardHolder, Compact ? CBoard : BoardSize, look.board, pieceSet, playerSide);
             view.ShowLegal = Store.Settings.showLegalMoves;
             view.CanSelect = s => CanMove() && board[s] != 0 && Piece.SideOf(board[s]) == Mover;
             view.Targets = s => board.LegalMovesFrom(s);
@@ -136,12 +139,16 @@ namespace ChessCiv.App
             view.OnIllegal = RefusedMove;
             view.OnSelect = _ => Sfx.Play(SoundName.Select);
 
-            aiBanner = Banner(true);
-            playerBanner = Banner(false);
-            aiStrip = aiBanner; playerStrip = playerBanner;
-            BuildPanel();
-            BuildReviewBar();
-            BuildHintBar();
+            if (Compact) CompactPanel();
+            else
+            {
+                aiBanner = Banner(true);
+                playerBanner = Banner(false);
+                aiStrip = aiBanner; playerStrip = playerBanner;
+                BuildPanel();
+                BuildReviewBar();
+                BuildHintBar();
+            }
             NewGame();
         }
 
@@ -269,6 +276,7 @@ namespace ChessCiv.App
         /// <summary>The banner of the side at the top of the board hangs on the left, the bottom side's on the right.</summary>
         void PlaceBanners()
         {
+            if (Compact) { PlaceStrips(); return; }
             bool playerBottom = view.Bottom == playerSide;
             PlaceBanner(aiBanner, playerBottom);
             PlaceBanner(playerBanner, !playerBottom);
@@ -759,20 +767,21 @@ namespace ChessCiv.App
         /// Live, it shows the latest moves; while reviewing, the rows around the reviewed move.</summary>
         void FillMoves(bool claims)
         {
+            if (moveGrid == null) return;   // phones: the history sheet is closed
             Ui.Clear(moveGrid);
             var h = board.History;
             moves.text = h.Count == 0 ? $"<i><color=#bfa983>{Lang.T("No moves yet")}</color></i>" : "";
             if (h.Count == 0) return;
-            int rows = (h.Count + 1) / 2, slots = claims ? 6 : 8;
+            int rows = (h.Count + 1) / 2, slots = Compact ? 20 : claims ? 6 : 8;   // 4 per line: 2 lines on the dock, 5 in the phone sheet
             int shown = timeline.Reviewing ? timeline.ReviewPly : h.Count;   // moves on the board
             int first = timeline.Reviewing ? Mathf.Clamp((Mathf.Max(shown, 1) - 1) / 2 - slots / 2, 0, Mathf.Max(0, rows - slots)) : Mathf.Max(0, rows - slots);
-            float colW = moveGrid.rect.width > 0 ? moveGrid.rect.width / 4 : 167, numW = 38, mw = (colW - numW - 8) / 2;
+            float colW = moveGrid.rect.width > 0 ? moveGrid.rect.width / 4 : Compact ? 280 : 167, numW = Compact ? 48 : 38, mw = (colW - numW - 8) / 2;
             for (int k = 0; k < slots && first + k < rows; k++)
             {
-                int r = first + k, line = k < 4 ? 0 : 1, col = k < 4 ? k : k - 4;
-                float x = col * colW, y = -line * LineGap;
-                var num = Ui.Label(moveGrid, "N" + (r + 1), (r + 1) + ".", Theme.Name, 18, Theme.Hex("#a08865"), TextAnchor.MiddleLeft);
-                num.rectTransform.At(x, y, numW, CellH, 0, 1);
+                int r = first + k, line = k / 4, col = k % 4;
+                float x = col * colW, y = -line * MoveGap;
+                var num = Ui.Label(moveGrid, "N" + (r + 1), (r + 1) + ".", Theme.Name, Compact ? L.Small : 18, Theme.Hex("#a08865"), TextAnchor.MiddleLeft);
+                num.rectTransform.At(x, y, numW, MoveCellH, 0, 1);
                 for (int j = 0; j < 2; j++)
                 {
                     int i = r * 2 + j;
@@ -786,7 +795,7 @@ namespace ChessCiv.App
         void MoveCell(int index, string san, float x, float y, float w, bool current)
         {
             var img = Ui.Image(moveGrid, "Ply" + (index + 1), Color.white, Theme.Rounded, true);
-            img.rectTransform.At(x, y, w, CellH, 0, 1);
+            img.rectTransform.At(x, y, w, MoveCellH, 0, 1);
             var b = img.gameObject.AddComponent<UnityEngine.UI.Button>();
             var c = b.colors;
             var gold = Theme.Hex("#c99a4e");
@@ -797,11 +806,11 @@ namespace ChessCiv.App
             b.colors = c;
             b.targetGraphic = img;
             int ply = index + 1;
-            b.onClick.AddListener(() => { Sfx.Play(SoundName.Select); ShowPly(ply); });
-            var l = Ui.Label(img.transform, "San", current ? $"<b>{san}</b>" : san, Theme.Name, 18, current ? Theme.Hex("#fff3d6") : Theme.Hex("#e6d6b8"), TextAnchor.MiddleLeft);
+            b.onClick.AddListener(() => { Sfx.Play(SoundName.Select); if (Compact) CloseMovesSheet(); ShowPly(ply); });
+            var l = Ui.Label(img.transform, "San", current ? $"<b>{san}</b>" : san, Theme.Name, Compact ? L.Body : 18, current ? Theme.Hex("#fff3d6") : Theme.Hex("#e6d6b8"), TextAnchor.MiddleLeft);
             l.rectTransform.Fill(6, 0, 2, 0);
             l.horizontalOverflow = HorizontalWrapMode.Overflow;
-            l.resizeTextForBestFit = true; l.resizeTextMinSize = 12; l.resizeTextMaxSize = 18;
+            l.resizeTextForBestFit = true; l.resizeTextMinSize = Compact ? L.Min : 12; l.resizeTextMaxSize = Compact ? L.Body : 18;
         }
 
         void ReviewBar()

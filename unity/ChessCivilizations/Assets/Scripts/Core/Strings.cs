@@ -351,6 +351,15 @@ namespace ChessCiv.Core
             ["{0} vs {1}"] = "{0} - {1}",
             ["{0} wins"] = "{0} kazandı",
             ["{0} wrong moves"] = "{0} yanlış hamle",
+            // phone layout
+            ["Phone layout"] = "Telefon düzeni",
+            ["Larger board, text and buttons for small screens."] = "Küçük ekranlar için daha büyük tahta, yazı ve düğmeler.",
+            ["Auto"] = "Otomatik",
+            ["Previous move"] = "Önceki hamle",
+            ["Next move"] = "Sonraki hamle",
+            ["Live"] = "Canlı",
+            ["Close"] = "Kapat",
+            ["Menu"] = "Menü",
             // Stockfish in Training
             ["Engine"] = "Motor",
             ["ready"] = "hazır",

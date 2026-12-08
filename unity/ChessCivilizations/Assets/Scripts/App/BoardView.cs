@@ -293,7 +293,7 @@ namespace ChessCiv.App
         {
             if (dragPiece == null) return;
             if (RectTransformUtility.ScreenPointToLocalPointInRectangle(grid, e.position, e.pressEventCamera, out var local))
-                dragPiece.anchoredPosition = local + new Vector2(0, cell * 0.25f) + grid.rect.size * grid.pivot;
+                dragPiece.anchoredPosition = local + new Vector2(0, cell * (Boot.Compact ? 0.6f : 0.25f)) + grid.rect.size * grid.pivot;   // phones: lifted clear of the finger
         }
 
         public void EndDrag(PointerEventData e)

@@ -685,6 +685,16 @@ namespace ChessCiv.App
                 save.GetComponent<RectTransform>().At(44 + gw - 136, gy - 355, 136, 50, 0, 1);
             }
 
+            // phone layout: automatic on small screens; can be forced (e.g. to check it on a desktop)
+            Row(gameplay, Lang.T("Phone layout"), Lang.T("Larger board, text and buttons for small screens."), 44, gy - 420, gw);
+            string[] forms = { Lang.T("Auto"), Lang.T("On"), Lang.T("Off") };
+            for (int i = 0; i < 3; i++)
+            {
+                int form = i;
+                var b = Win.Plate(gameplay, "Phone" + i, forms[i], s.phoneLayout == i, () => { s.phoneLayout = form; Store.SaveSettings(); app.Relayout(); }, 15);
+                b.GetComponent<RectTransform>().At(44 + gw - 390 + i * 130, gy - 422, 120, 50, 0, 1);
+            }
+
             Win.Status(f, Lang.T("Changes are saved instantly"), Lang.T("They apply to every match and every civilization."));
             Win.Actions(f, (Lang.T("Back"), true, () => app.Show(ScreenId.Menu)));
         }

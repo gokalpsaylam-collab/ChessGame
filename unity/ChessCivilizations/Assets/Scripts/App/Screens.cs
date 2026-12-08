@@ -41,19 +41,126 @@ namespace ChessCiv.App
             }
         }
 
+        public override bool SupportsCompact => true;
+
         public override void Build()
         {
             var p = Store.Profile;
-            var low = Ui.Image(root, "LowShade", Color.white, Theme.Gradient(true, 0, new Color(0, 0, 0, 0), new Color(0.047f, 0.04f, 0.04f, 0.55f)));
-            low.rectTransform.Place(new Vector2(0, 0), new Vector2(1, 0), new Vector2(0.5f, 0), new Vector2(0, DockH - 40), new Vector2(0, 220));
-            BuildTopBar(p);
-            BuildDock(p);
+            if (Compact) BuildCompact(p);
+            else BuildRegular(p);
             // online: refresh the rating; a game still running on the server can be resumed
             if (Net.Configured)
             {
                 Net.Client.Welcome += OnWelcome;
                 Net.Connect();
             }
+        }
+
+        void BuildRegular(Profile p)
+        {
+            var low = Ui.Image(root, "LowShade", Color.white, Theme.Gradient(true, 0, new Color(0, 0, 0, 0), new Color(0.047f, 0.04f, 0.04f, 0.55f)));
+            low.rectTransform.Place(new Vector2(0, 0), new Vector2(1, 0), new Vector2(0.5f, 0), new Vector2(0, DockH - 40), new Vector2(0, 220));
+            BuildTopBar(p);
+            BuildDock(p);
+        }
+
+        // ───────── phone layout (unity/PHONE-LAYOUT.md): 72-tall bar, large mode cards, PLAY above them ─────────
+        void BuildCompact(Profile p)
+        {
+            const float W = Boot.CompactW, Bar = L.Touch;
+            var bar = Ui.Image(root, "TopBar", Color.white, Theme.Gradient(true, 0, Theme.Hex("#0b0c10", 0.92f), Theme.Hex("#14151b", 0.86f)));
+            bar.rectTransform.Place(new Vector2(0, 1), new Vector2(1, 1), new Vector2(0.5f, 1), Vector2.zero, new Vector2(0, Bar));
+            bar.Bleed();
+            var mark = Ui.Picture(bar.transform, "Mark", Theme.Art("Ui/pawn-mark"));
+            mark.preserveAspect = true;
+            mark.rectTransform.At(L.Gutter, 0, 56, 56, 0, 0.5f);
+            Tab(bar.rectTransform, "TabPlay", Lang.T("Play"), 80, true, null);
+            Tab(bar.rectTransform, "TabRanked", Lang.T("Ranked"), 240, false, () => { LobbyScreen.Kind = LobbyKind.Queue; app.Show(ScreenId.Lobby); });
+
+            // player chip (opens the profile), settings, exit
+            float right = -L.Gutter;
+            if (HasQuit)
+            {
+                var quit = Phone.IconButton(bar.transform, "Exit", "exit", Lang.T("Quit"), () =>
+                {
+                    if (Application.platform == RuntimePlatform.WebGLPlayer) app.Toast(Lang.T("To leave the game, close this browser tab."));
+                    else app.Confirm(Lang.T("Quit Chess Civilizations?"), Lang.T("Quit"), Application.Quit);
+                }, 64);
+                quit.GetComponent<RectTransform>().At(right, 0, 64, 64, 1, 0.5f);
+                right -= 76;
+            }
+            var set = Phone.IconButton(bar.transform, "Settings", "settings", Lang.T("Settings"), () => app.Show(ScreenId.Settings), 64);
+            set.GetComponent<RectTransform>().At(right, 0, 64, 64, 1, 0.5f);
+            right -= 80;
+            var chip = Ui.Image(bar.transform, "Player", new Color(0, 0, 0, 0.001f), null, true);
+            chip.rectTransform.At(right, 0, 380, 64, 1, 0.5f);
+            Medallion(chip.transform, "Avatar", Theme.Avatar(p.Civ, p.avatar), 56).At(-4, 0, 56, 56, 1, 0.5f);
+            var pn = Ui.Label(chip.transform, "Name", p.DisplayName, Theme.Name, L.Body, Ivory, TextAnchor.MiddleRight, FontStyle.Bold);
+            pn.rectTransform.At(-72, 12, 300, 30, 1, 0.5f);
+            var lv = Ui.Label(chip.transform, "Level", Lang.F("Level {0}", p.Level), Theme.Name, L.Min, GoldHi, TextAnchor.MiddleRight);
+            lv.rectTransform.At(-72, -16, 300, 24, 1, 0.5f);
+            var cb = chip.gameObject.AddComponent<UnityEngine.UI.Button>();
+            cb.targetGraphic = chip;
+            cb.onClick.AddListener(() => { Sfx.Play(SoundName.Select); app.Show(ScreenId.Profile); });
+
+            // the dock: a row of five large mode cards, PLAY and Profile above them
+            const float DockH = 300;
+            var dock = Ui.Image(root, "Dock", Color.white, Theme.Gradient(true, 0, Theme.Hex("#2a2622", 0.9f), Theme.Hex("#16130f", 0.97f)), true);
+            dock.rectTransform.Place(new Vector2(0, 0), new Vector2(1, 0), new Vector2(0.5f, 0), Vector2.zero, new Vector2(0, DockH));
+            dock.Bleed();
+            var edge = Ui.Image(dock.transform, "Edge", Theme.Hex("#c9a35a", 0.55f));
+            edge.rectTransform.Place(new Vector2(0, 1), new Vector2(1, 1), new Vector2(0.5f, 1), Vector2.zero, new Vector2(0, 2));
+            float gap = 14, cw = (W - 2 * L.Gutter - (Modes.Length - 1) * gap) / Modes.Length, ch = 156;
+            for (int i = 0; i < Modes.Length; i++)
+            {
+                var m = Modes[i];
+                int idx = i;
+                PhoneCard(dock.rectTransform, m.title, m.icon, m.open, i == 0, () => OpenMode(idx)).At(L.Gutter + i * (cw + gap), L.Gutter, cw, ch, 0, 0);
+            }
+            DockButton(dock.rectTransform, Lang.T("Play"), "play", true, () => OpenMode(0)).At(0, L.Gutter + ch + 16, 380, 96, 0.5f, 0);
+            DockButton(dock.rectTransform, Lang.T("Profile"), "user", false, () => app.Show(ScreenId.Profile)).At(L.Gutter, L.Gutter + ch + 22, 300, 84, 0, 0);
+            CivChip(dock.rectTransform, p).At(-L.Gutter, L.Gutter + ch + 30, 320, 72, 1, 0);
+        }
+
+        void Tab(RectTransform bar, string name, string text, float x, bool on, UnityEngine.Events.UnityAction act)
+        {
+            var t = Ui.Label(bar, name, Ui.Spaced(Lang.Upper(text), 1), Theme.Display, L.Body, on ? GoldHi : Theme.Hex("#e4d9c3", 0.75f), TextAnchor.MiddleCenter);
+            t.rectTransform.At(x, 0, 150, L.Touch, 0, 0.5f);
+            if (on)
+            {
+                var under = Ui.Image(t.transform, "Underline", Theme.Gold);
+                under.rectTransform.Place(new Vector2(0.15f, 0), new Vector2(0.85f, 0), new Vector2(0.5f, 0), new Vector2(0, 4), new Vector2(0, 3));
+            }
+            if (act == null) return;
+            t.raycastTarget = true;
+            var b = t.gameObject.AddComponent<UnityEngine.UI.Button>();
+            b.targetGraphic = t;
+            Hover(b, Theme.Hex("#e4d9c3", 0.75f), GoldHi);
+            b.onClick.AddListener(() => { Sfx.Play(SoundName.Select); act(); });
+        }
+
+        /// <summary>A phone mode card: a large icon and the title (no subtitle).</summary>
+        RectTransform PhoneCard(RectTransform parent, string title, string iconName, bool open, bool selected, UnityEngine.Events.UnityAction act)
+        {
+            var card = Ui.Image(parent, title, selected ? Theme.Hex("#3a2d17") : Theme.Hex("#221f1b"), Theme.Rounded, true);
+            var line = card.gameObject.AddComponent<UnityEngine.UI.Outline>();
+            line.effectColor = selected ? Theme.Gold : Theme.Hex("#e4d9c3", 0.16f);
+            line.effectDistance = selected ? new Vector2(2, -2) : new Vector2(1, -1);
+            var ink = selected ? GoldHi : open ? Parchment : Theme.Hex("#e4d9c3", 0.45f);
+            var icon = Ui.Picture(card.transform, "Icon", Theme.Icon(open ? iconName : "lock"));
+            icon.color = ink;
+            icon.rectTransform.At(0, -24, 48, 48, 0.5f, 1);
+            var t = Ui.Label(card.transform, "Title", Lang.Upper(Lang.T(title)), Theme.Display, L.Small, ink, TextAnchor.MiddleCenter);
+            t.rectTransform.At(0, 18, 0, 64, 0.5f, 0);
+            t.rectTransform.sizeDelta = new Vector2(-16, 64);
+            t.rectTransform.anchorMin = new Vector2(0, 0); t.rectTransform.anchorMax = new Vector2(1, 0);
+            t.horizontalOverflow = HorizontalWrapMode.Wrap;
+            t.resizeTextForBestFit = true; t.resizeTextMinSize = L.Min; t.resizeTextMaxSize = L.Small;
+            var b = card.gameObject.AddComponent<UnityEngine.UI.Button>();
+            b.targetGraphic = card;
+            b.interactable = open;
+            if (open) b.onClick.AddListener(() => { Sfx.Play(SoundName.Select); act(); });
+            return card.rectTransform;
         }
 
         public override void Leave() { if (Net.Configured) Net.Client.Welcome -= OnWelcome; }
