@@ -39,6 +39,19 @@ namespace ChessCiv.App
         static readonly Color CheckTint = new Color(0.86f, 0.25f, 0.22f, 0.62f);
         static readonly Color HintTint = new Color(0.47f, 0.80f, 0.63f, 0.42f);
 
+        // keyboard play (as the web board): the board is selectable; arrows move a square cursor, Enter / Space picks and moves
+        int cursor = -1;
+        UnityEngine.UI.Image cursorRing;
+        /// <summary>The board that has the keyboard focus, if any.</summary>
+        public static BoardView Focused
+        {
+            get
+            {
+                var go = EventSystem.current != null ? EventSystem.current.currentSelectedGameObject : null;
+                return go != null ? go.GetComponent<BoardView>() : null;
+            }
+        }
+
         public static BoardView Create(Transform parent, float size, string boardId, string pieceSet, Side bottomSide)
         {
             var root = Ui.Rect("Board", parent);
@@ -112,6 +125,15 @@ namespace ChessCiv.App
                 dots[s].rectTransform.At(0, 0, cell * 0.28f, cell * 0.28f);
             }
             piecesLayer = Ui.Rect("Pieces", grid).Fill();
+            cursorRing = Ui.Image(grid, "Cursor", Theme.Hex("#f0c66a"), Theme.Rounded);
+            var ring = cursorRing.gameObject.AddComponent<UnityEngine.UI.Outline>();
+            ring.effectColor = Theme.Hex("#f0c66a"); ring.effectDistance = new Vector2(2, -2);
+            cursorRing.color = new Color(0.94f, 0.78f, 0.42f, 0.16f);
+            cursorRing.gameObject.SetActive(false);
+            // selectable for Tab / arrow focus; the board moves its own cursor, so uGUI navigation stays off it
+            var sel = frameRt.gameObject.AddComponent<UnityEngine.UI.Selectable>();
+            sel.transition = UnityEngine.UI.Selectable.Transition.None;
+            sel.navigation = new UnityEngine.UI.Navigation { mode = UnityEngine.UI.Navigation.Mode.None };
             Layout();
         }
 
@@ -133,6 +155,62 @@ namespace ChessCiv.App
                 rankLabels[i].text = (bottom == Side.White ? i + 1 : 8 - i).ToString();
             }
             foreach (var kv in pieces) kv.Value.anchoredPosition = CellCenter(kv.Key);
+            PlaceCursor();
+        }
+
+        // ───────── keyboard ─────────
+        void Update()
+        {
+            var es = EventSystem.current;
+            if (es == null || !interactive) { if (cursorRing.gameObject.activeSelf) cursorRing.gameObject.SetActive(false); return; }
+            int dx = 0, dy = 0;
+            if (Input.GetKeyDown(KeyCode.UpArrow)) dy = 1;
+            else if (Input.GetKeyDown(KeyCode.DownArrow)) dy = -1;
+            else if (Input.GetKeyDown(KeyCode.LeftArrow)) dx = -1;
+            else if (Input.GetKeyDown(KeyCode.RightArrow)) dx = 1;
+            bool focused = es.currentSelectedGameObject == gameObject;
+            // arrows with nothing focused (a match just began) go to the board; a modal keeps its focus
+            if (!focused && (dx != 0 || dy != 0) && es.currentSelectedGameObject == null && !ModalOpen())
+            {
+                es.SetSelectedGameObject(gameObject);
+                focused = true; dx = dy = 0;
+            }
+            if (Input.GetMouseButtonDown(0) || Input.touchCount > 0) { cursorRing.gameObject.SetActive(false); return; }
+            if (!focused) { if (cursorRing.gameObject.activeSelf) cursorRing.gameObject.SetActive(false); return; }
+            if (cursor < 0) cursor = selected >= 0 ? selected : (bottom == Side.White ? Sq.Parse("e2") : Sq.Parse("e7"));
+            if (dx != 0 || dy != 0)
+            {
+                // screen directions: the board may be flipped
+                int sx = bottom == Side.White ? dx : -dx, sy = bottom == Side.White ? dy : -dy;
+                int f = Mathf.Clamp(Sq.File(cursor) + sx, 0, 7), r = Mathf.Clamp(Sq.Rank(cursor) + sy, 0, 7);
+                cursor = r * 8 + f;
+                Sfx.Play(SoundName.Select);
+            }
+            else if (Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter) || Input.GetKeyDown(KeyCode.Space))
+                Click(cursor);
+            cursorRing.gameObject.SetActive(true);
+            PlaceCursor();
+        }
+
+        bool ModalOpen()
+        {
+            var boot = FindFirstObjectByType<Boot>();
+            return boot != null && boot.ModalLayer.childCount > 0;
+        }
+
+        void PlaceCursor()
+        {
+            if (cursorRing == null || cursor < 0) return;
+            cursorRing.rectTransform.Place(Vector2.zero, Vector2.zero, new Vector2(0.5f, 0.5f), CellCenter(cursor), new Vector2(cell - 4, cell - 4));
+            cursorRing.transform.SetAsLastSibling();
+        }
+
+        /// <summary>Esc on a focused board drops the picked piece first (as the web board); true if it did.</summary>
+        public bool CancelSelection()
+        {
+            if (selected < 0) return false;
+            ClearSelection();
+            return true;
         }
 
         public Side Bottom => bottom;

@@ -38,7 +38,7 @@ namespace ChessCiv.App
             Ui.Clear(root);
             var f = Win.Build(root, Lang.T("Your identity. Your legacy."), "", "", Close, barTitle: Lang.T("Player Profile"));
             Head(f.Head);
-            Win.Toggle(f.Aside, new[] { Lang.T("Profile"), Lang.T("Appearance"), Lang.T("Achievements"), Lang.T("Your army") }, (int)mode, i => { mode = (Mode)i; Paint(); }, 168);
+            Win.Toggle(f.Aside, new[] { Lang.T("Profile"), Lang.T("Appearance"), Lang.T("Achievements"), Lang.T("Your army") }, (int)mode, i => { if (mode != (Mode)i) armyShown = false; mode = (Mode)i; Paint(); }, 168);
 
             Identity(f.Body);
             var main = Ui.Rect("Main", f.Body);
@@ -145,29 +145,58 @@ namespace ChessCiv.App
 
         // ───────────────────────── your army ─────────────────────────
 
+        // the showcase's state: which set is shown and the piece being studied (-1 none)
+        Side armySide = Side.White;
+        int armyStudy = -1;
+
         void Army(RectTransform main)
         {
             var def = Catalog.Get(draft.Civ);
-            float y = Win.SectionHead(main, Lang.T(def.Name), Lang.T("Your army"), Lang.T(def.Tag), -22);
-            float cw = (1340 - 88 - 5 * 14) / 6f, ch = 470;
+            float y = Win.SectionHead(main, Lang.T(def.Name), Lang.T("Your army"), "", -22);
+            // Ivory / Obsidian: the same figures in the two colours of the board
+            var setHolder = Ui.Rect("Set", main);
+            setHolder.Place(new Vector2(1, 1), new Vector2(1, 1), new Vector2(1, 1), new Vector2(-44, -30), new Vector2(10, 60));
+            Win.Toggle(setHolder, new[] { Lang.T("Ivory"), Lang.T("Obsidian") }, armySide == Side.White ? 0 : 1,
+                i => { armySide = i == 0 ? Side.White : Side.Black; Paint(); }, 150, 44);
+            float cw = (1340 - 88 - 5 * 14) / 6f, ch = 450;
             PieceType[] order = { PieceType.King, PieceType.Queen, PieceType.Bishop, PieceType.Knight, PieceType.Rook, PieceType.Pawn };
+            bool motion = Store.Settings.animations;
             for (int i = 0; i < order.Length; i++)
             {
-                int role = Catalog.RoleIndex(order[i]);
-                var card = Ui.Image(main, "Piece" + Catalog.RoleNames[role], Theme.Hex("#120d0a", 0.45f));
-                card.rectTransform.At(44 + i * (cw + 14), y, cw, ch, 0, 1);
+                int role = Catalog.RoleIndex(order[i]), idx = i;
+                bool study = armyStudy == i;
+                var slot = Ui.Rect("Slot" + Catalog.RoleNames[role], main);
+                slot.At(44 + i * (cw + 14), y, cw, ch, 0, 1);
+                var card = Ui.Image(slot, "Piece" + Catalog.RoleNames[role], Theme.Hex(study ? "#2a1d12" : "#120d0a", study ? 0.8f : 0.45f), null, true);
+                card.rectTransform.Fill();
                 var o = card.gameObject.AddComponent<Outline>();
-                o.effectColor = Win.LineSoft; o.effectDistance = new Vector2(1, -1);
-                var glow = Ui.Image(card.transform, "Glow", Color.white, Theme.Gradient(true, 0, new Color(0, 0, 0, 0), Theme.Hex(def.Primary, 0.35f)));
+                o.effectColor = study ? Win.Gold : Win.LineSoft; o.effectDistance = study ? new Vector2(2, -2) : new Vector2(1, -1);
+                var btn = card.gameObject.AddComponent<Button>();
+                btn.targetGraphic = card;
+                var colors = btn.colors; colors.highlightedColor = new Color(1.25f, 1.2f, 1.1f); colors.colorMultiplier = 1.3f; btn.colors = colors;
+                btn.onClick.AddListener(() => { Sfx.Play(SoundName.Select); armyStudy = armyStudy == idx ? -1 : idx; Paint(); });
+                var glow = Ui.Image(card.transform, "Glow", Color.white, Theme.Gradient(true, 0, new Color(0, 0, 0, 0), Theme.Hex(def.Primary, study ? 0.6f : 0.35f)));
                 glow.rectTransform.Fill();
-                var pic = Ui.Picture(card.transform, "Art", Theme.Piece(draft.Civ, Side.White, order[i]));
-                pic.rectTransform.At(0, -24, cw - 24, 330, 0.5f, 1);
+                var pic = Ui.Picture(card.transform, "Art", Theme.Piece(draft.Civ, armySide, order[i]));
+                pic.rectTransform.At(0, -24, cw - 24, 310, 0.5f, 1);
+                if (study)
+                {
+                    pic.rectTransform.localScale = Vector3.one * 1.06f;
+                    if (motion) pic.gameObject.AddComponent<Bob>();
+                }
                 var r = Ui.Label(card.transform, "Role", Ui.Spaced(Lang.Upper(Lang.T(Catalog.RoleTitles[role])), 1), Theme.BodyBold, 13, Win.Gold, TextAnchor.MiddleCenter);
-                r.rectTransform.At(0, -372, cw - 16, 20, 0.5f, 1);
+                r.rectTransform.At(0, -352, cw - 16, 20, 0.5f, 1);
                 var n = Ui.Label(card.transform, "Name", Lang.T(def.Characters[role]), Theme.Display, 20, Win.Ivory, TextAnchor.MiddleCenter);
-                n.rectTransform.At(0, -398, cw - 16, 50, 0.5f, 1);
+                n.rectTransform.At(0, -378, cw - 16, 50, 0.5f, 1);
+                // the shelf rises in one card after another (web: rise-in), only when the view opens
+                if (motion && !armyShown) card.gameObject.AddComponent<RiseIn>().Delay = 0.05f + i * 0.06f;
             }
+            armyShown = true;
+            var hint = Ui.Label(main, "Hint", Lang.T(def.Tag) + "  ·  " + Lang.T("Select a piece to study it. The same figures stand on the board in your matches."),
+                Theme.Name, 18, Theme.Hex("#cdbb9c"), TextAnchor.MiddleLeft);
+            hint.rectTransform.Place(new Vector2(0, 1), new Vector2(1, 1), new Vector2(0, 1), new Vector2(44, y - ch - 14), new Vector2(-88, 30));
         }
+        bool armyShown;
 
         // ───────────────────────── appearance studio ─────────────────────────
 

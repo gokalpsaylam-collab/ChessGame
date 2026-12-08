@@ -55,6 +55,7 @@ namespace ChessCiv.App
         ScreenBase current;
         UnityEngine.UI.Image background;
         string backgroundId;
+        HallMotion hallMotion;
 
         /// <summary>Settings for the next match (kept between screens).</summary>
         public Civ MatchPlayerCiv, MatchAiCiv;
@@ -107,11 +108,15 @@ namespace ChessCiv.App
 
             var bgHolder = Ui.Rect("Background", CanvasRoot).Fill();
             bgHolder.gameObject.AddComponent<UnityEngine.UI.RectMask2D>();
-            background = Ui.Image(bgHolder, "Hall", Color.white);
+            // the painting hangs on a slow camera dolly (web: .hall-cam); HallMotion keeps it still when dimmed or with animations off
+            var hallCam = Ui.Rect("HallCam", bgHolder).Fill();
+            hallMotion = hallCam.gameObject.AddComponent<HallMotion>();
+            background = Ui.Image(hallCam, "Hall", Color.white);
             background.rectTransform.Fill();
             ScreenLayer = Ui.Rect("Screen", CanvasRoot).Fill();
             ModalLayer = Ui.Rect("Modal", CanvasRoot).Fill();
             ToastLayer = Ui.Rect("Toasts", CanvasRoot).Fill();
+            gameObject.AddComponent<FocusRing>().Init(this);
             Fit();
 
             MatchPlayerCiv = Store.Profile.Civ;
@@ -129,6 +134,8 @@ namespace ChessCiv.App
             if (Input.GetKeyDown(KeyCode.Escape))
             {
                 if (ModalLayer.childCount > 0) { CloseModal(); return; }
+                var board = BoardView.Focused;
+                if (board != null && board.CancelSelection()) return;
                 if (current != null && !current.OnEscape() && !(current is MenuScreen) && !(current is OnboardingScreen)) Show(ScreenId.Menu);
                 else if (current is MenuScreen && Application.platform == RuntimePlatform.Android)
                     Confirm(Lang.T("Quit Chess Civilizations?"), Lang.T("Quit"), Application.Quit);
@@ -238,6 +245,7 @@ namespace ChessCiv.App
         {
             if (key == backgroundId) return;
             backgroundId = key;
+            hallMotion.Still = dim;
             background.sprite = sprite;
             background.color = dim ? new Color(0.75f, 0.75f, 0.75f) : Color.white;
             var fit = background.GetComponent<UnityEngine.UI.AspectRatioFitter>();

@@ -4,7 +4,8 @@ The web game rewritten for Unity (C#, uGUI). Everything the web game does offlin
 play vs the computer, a local match on one device (optional clock), the six lessons, a custom
 position (FEN or PGN), the collection (board, hall and pieces chosen separately, three starter
 piece sets), the five menu themes, game points, levels, the 48 achievements and the English /
-Turkish interface. Online play (Play a Friend, Ranked) and Stockfish stay in the web game.
+Turkish interface. Online play (Play a Friend, Ranked with MMR) uses the web game's server, and
+Training can use Stockfish on desktop.
 
 ## Open it
 
@@ -19,8 +20,8 @@ Build for Windows/macOS/Linux from *File → Build Profiles*.
 
 ## iOS and Android
 
-The project is prepared for both stores; the phone layout itself is still to come (see
-[PHONE-LAYOUT.md](PHONE-LAYOUT.md) for the plan). Tablets already work well.
+The project is prepared for both stores. Phones in landscape get their own layout for the match, the
+main menu, dialogs and notices ([PHONE-LAYOUT.md](PHONE-LAYOUT.md)); tablets use the regular one.
 
 Already in the project:
 
@@ -68,8 +69,8 @@ Still needed on your side:
 
 | Folder | Content |
 |---|---|
-| `Assets/Scripts/Core` | Engine-independent C#: rules (`ChessBoard`), AI (`ChessAI`), synthesized sound packs (`SoundSynth`), catalog and profile (`Catalog`), game points and levels (`Balance`), achievements (`Achievements`, `ProgressEngine`), lessons (`Lessons`), looks and menu themes (`Looks`), FEN/PGN start positions (`PositionInput`), interface language (`Lang`, `Strings`) |
-| `Assets/Scripts/App` | Unity layer: `Boot` (camera, canvas, screens, match mode), `BoardView`, `GameScreen` (all four modes), `LessonsScreen`, menus, profile, settings, `Ui` and `Window` helpers, `Services` (save data, sound) |
+| `Assets/Scripts/Core` | Engine-independent C#: rules (`ChessBoard`), AI (`ChessAI`), synthesized sound packs (`SoundSynth`), catalog and profile (`Catalog`), game points and levels (`Balance`), achievements (`Achievements`, `ProgressEngine`), lessons (`Lessons`), looks and menu themes (`Looks`), FEN/PGN start positions (`PositionInput`), interface language (`Lang`, `Strings`), online client and protocol (`NetClient`, `Online`, `Json`), UCI engine bridge (`UciEngine`) |
+| `Assets/Scripts/App` | Unity layer: `Boot` (camera, canvas, screens, match mode), `BoardView`, `GameScreen` (every mode, online in `GameScreen.Online`, phone form in `GameScreen.Compact`), `Online` (lobby), `Engine` (Stockfish), `Compact` (phone layout parts), `Motion` (hall dolly, focus ring, showcase motion), `LessonsScreen`, menus, profile, settings, `Ui` and `Window` helpers, `Services` (save data, sound) |
 | `Assets/Scripts/Editor` | Imports art as sprites (ASTC on mobile), creates the scene, applies the mobile Player Settings |
 | `Assets/Resources/Art` | Pieces (four civilization sets and three starter sets, each with busts and minis), boards, halls and menu-theme paintings, banners, emblems, avatars (PNG/JPG converted from the web assets) |
 | `Assets/Resources/Fonts` | Spectral Regular, Medium, SemiBold – the one typeface of the game, full Turkish + English letters (SIL Open Font License, see `Assets/Licenses`) |
@@ -81,10 +82,15 @@ All UI is built from code at runtime, so there are no prefabs to wire up.
 - Full rules: castling, en passant, promotion, check, checkmate, stalemate, insufficient
   material, fivefold repetition and the 75-move rule end the game; threefold repetition and the
   50-move rule can be claimed. Moves are shown in SAN; PGN can be copied.
-- The web game used Stockfish (WebAssembly). Unity has no such build, so the Unity edition has
-  its own engine: iterative-deepening alpha-beta with quiescence search and piece-square
-  tables, on a worker thread. Easy picks among the better moves with some randomness, Normal
-  searches about 0.7 s, Hard about 1.6 s. It is clearly weaker than Stockfish at Hard.
+- The built-in engine plays vs Computer, lessons and custom positions everywhere:
+  iterative-deepening alpha-beta with quiescence search and piece-square tables, on a worker thread.
+  Easy picks among the better moves with some randomness, Normal searches about 0.7 s, Hard about 1.6 s.
+- **Stockfish in Training** (desktop: Windows, macOS, Linux). `Core/UciEngine.cs` runs a UCI engine as its own
+  process with the web game's profiles (Easy skill 0 / depth 2, Normal skill 8 / depth 8, Hard skill 20 / 1.2 s;
+  the hint is full strength for 0.7 s). Put the engine at `Assets/StreamingAssets/Stockfish/stockfish`
+  (`stockfish.exe` on Windows; on macOS and Linux mark it executable). Without the file, and on iOS, Android and
+  WebGL (no child processes), Training uses the built-in engine; the match setup says which one plays.
+  Stockfish is GPLv3: a build that ships it must offer its source and licence, as the web game does.
 
 ### Tests outside Unity
 
@@ -101,6 +107,15 @@ sentences, refused-move reasons, the match screen's test scenarios, the match re
 repeated results ignored), achievements, unlock levels, looks and menu themes, FEN / PGN start positions, the
 migration of old XP saves, and the Turkish texts (placeholders, case endings in the hint and refusal sentences).
 
+It also checks the online protocol helpers (invite codes, request ids, state replay, ranked events) and
+the UCI bridge (with the web game's Stockfish build run by Node, skipped when missing). With a running server
+it plays a friend game and a ranked game against it:
+
+```
+DATABASE_URL=postgres://… PORT=4192 APP_ORIGINS=app://chess-civilizations npx tsx server/index.ts
+CC_TEST_SERVER=http://127.0.0.1:4192 dotnet run -c Release
+```
+
 ## Modes
 
 - **Play vs Computer** – both civilizations, side and difficulty. Game points by result and difficulty
@@ -115,7 +130,15 @@ migration of old XP saves, and the Turkish texts (placeholders, case endings in 
   the lesson's hint is shown. The first completion of each lesson gives 20 game points.
 - **Custom Position** – paste a FEN or a PGN (empty = standard start) and play it against the computer;
   no rewards. PGN moves are replayed, so the move list, undo and repetition work from the loaded game.
-- **Play a Friend** – shown locked ("Online only"): it needs the game server of the web game.
+- **Play a Friend** – a private room on the web game's server: create one (time control, colour) and share
+  the invite code, or join with a code. Both press Ready; the match, clocks, draw offers, resignation,
+  claims and a rematch run on the server. **Ranked** (its own tab in the menu) is the rated queue: pick a
+  time control, the server pairs players and rates the result (MMR, peak); the ranked reward and the
+  ranked achievements count only from the server's record.
+- **Server address.** Settings → Online server (empty = not configured). The server must allow the app's
+  origin: start it with `APP_ORIGINS=app://chess-civilizations` (the app sends that `Origin`, a bearer token
+  and the `cc.v1` WebSocket subprotocol). A WebGL build can use it only when served from an allowed origin.
+  Telemetry and logs carry no session token or invite secret.
 
 ## Progress and collection
 
@@ -127,9 +150,8 @@ migration of old XP saves, and the Turkish texts (placeholders, case endings in 
   achievement points, shown in the profile's ACHIEVEMENTS tab. The ranked ones are shown as "Online only".
 - Collection (APPEARANCE): board, hall and pieces are chosen separately. Classic board and hall and the
   Ivory & Ebony pieces are open from the start, Cut Stone at level 3, Palace Seal at level 5. A civilization's
-  own boards, halls and piece set are shown only while playing it. **Offline rule:** the web game opens them
-  with the highest ranked MMR (1060 / 1120 / 1200); this build has no ranked play, so they open by level
-  instead, in the same order: boards at level 2, halls at 4, piece sets at 6.
+  own boards, halls and piece set are shown only while playing it. They open with the highest ranked MMR
+  (1060 / 1120 / 1200), as in the web game.
 - Menu themes: five paintings (Endless Observatory from the start, then levels 5, 10, 15, 20) behind the main
   menu, with a soft copy behind the other screens. The chosen hall (when not classic) is the backdrop of the match.
 - Language: English or Turkish in Settings (the web game's wording; texts are keyed by their English).
@@ -137,12 +159,15 @@ migration of old XP saves, and the Turkish texts (placeholders, case endings in 
 ## Differences from the web game
 
 - Battle cries are shown as captions only (Unity has no built-in text-to-speech).
-- No music track, no ambient hall animation, no keyboard play on the board yet.
-- Online: no Play a Friend, no Ranked tab, no MMR; the AI is the built-in engine, not Stockfish.
+- No music track. The hall painting moves on a slow camera dolly (`App/Motion.cs`, off with Animations and
+  behind other screens) instead of the web hall's layered flames and parallax.
+- Keyboard: arrows move a square cursor on the board and Enter / Space picks and moves (Esc drops the
+  picked piece); Tab / Shift+Tab move between controls with a gold focus ring.
+- Stockfish only on desktop (see Rules and AI).
 - Main menu: the same panoramic layout as the web game: a thin top bar (pawn mark `Ui/pawn-mark`, the Play tab
   with its gold underline, the player's avatar, name, level and points, exit), the menu theme's painting across the
   upper part, and a stone dock with a crown cap, the five mode cards, PLAY (vs Computer) in the centre, Profile on the
-  left and the civilization chip above Settings. There is no keyboard focus ring and no phone layout yet ([plan](PHONE-LAYOUT.md)). In a
+  left and the civilization chip above Settings. On phones the menu uses the compact form ([PHONE-LAYOUT.md](PHONE-LAYOUT.md)). In a
   WebGL build the exit button shows a notice to close the tab; on iOS it is hidden. The match screen's title carries the same pawn mark.
 - Onboarding keeps the civilization step (the web game chooses it later in the profile).
 - Every menu uses the same window design as the web game (`App/Window.cs`: app bar, framed
@@ -155,7 +180,8 @@ migration of old XP saves, and the Turkish texts (placeholders, case endings in 
   on dark leather in a thin gold frame. PROFILE
   lists the profile frames (with a preview) and the six ranks (Recruit, Novice, Tactician,
   Sentinel, Regent, Sovereign) with their insignia; locked ones show a lock and level. YOUR ARMY
-  shows the civilization's six pieces (the web game's animated showcase is not ported yet).
+  shows the civilization's six pieces in the Ivory or Obsidian set; the cards rise in one after another and a
+  selected piece is lifted for study.
 - Match screen: each banner is the civilization's own long banner (`Civ/<civ>/banner-plain`, drawn as
   a 9-slice so the rod, the V point and the fringe keep their shape): the civilization's symbol in its
   own colours (`Civ/<civ>/symbol`), the portrait in a laurel ring, name, civilization and side, rank

@@ -1,8 +1,9 @@
 # Phone layout plan (Unity edition)
 
-Status: **plan, not built yet.** Tablets, desktop and WebGL already work with the
-safe-area scaling in `Boot.Fit()`. Phones still show the desktop layout shrunk to fit,
-which is too small to read and to touch. This document is the plan for a dedicated phone layout.
+Status: **built** for the match (`App/GameScreen.Compact.cs`), the main menu, dialogs and notices
+(`App/Compact.cs`, `Boot.Compact`). Win screens, match setup, lessons list, lobby and onboarding keep the
+regular form, scaled to fit. Settings → Phone layout chooses Auto (safe area under 500 pt), On or Off.
+The sections below are the plan the build follows.
 
 ## The problem in numbers
 
