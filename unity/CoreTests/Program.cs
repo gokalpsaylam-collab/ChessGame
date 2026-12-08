@@ -398,6 +398,40 @@ Lang.Set("en");
     Check("a lower MMR keeps the peak and opens nothing new", again.Count == 0);
 }
 
+// ───────── Stockfish over UCI (the web game's WASM build, run by node, stands in for a native binary) ─────────
+{
+    var engineDir = System.IO.Path.GetFullPath("../../public/engine");
+    var js = System.IO.Path.Combine(engineDir, "stockfish-19-lite-single.js");
+    UciEngine sf = null;
+    string tmp = null;
+    if (System.IO.File.Exists(js))
+    {
+        tmp = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "cc-uci-" + Guid.NewGuid().ToString("N"));
+        System.IO.Directory.CreateDirectory(tmp);
+        System.IO.File.Copy(js, System.IO.Path.Combine(tmp, "stockfish.cjs"));
+        System.IO.File.Copy(System.IO.Path.Combine(engineDir, "stockfish-19-lite-single.wasm"), System.IO.Path.Combine(tmp, "stockfish.wasm"));
+        sf = UciEngine.Start("node", "\"" + System.IO.Path.Combine(tmp, "stockfish.cjs") + "\"", 20000);
+    }
+    if (sf == null) Console.WriteLine("SKIP  Stockfish over UCI (node or the engine files missing)");
+    else
+    {
+        Check("UCI: the engine starts and names itself", sf.Alive && sf.Name.StartsWith("Stockfish"), sf.Name);
+        var mateIn1 = new ChessBoard("6k1/5ppp/8/8/8/8/5PPP/R5K1 w - - 0 1");
+        var hint = sf.Hint(mateIn1);
+        Check("UCI: full strength finds the back-rank mate", hint.Found && hint.Move.Uci == "a1a8", hint.Found ? hint.Move.Uci : "none");
+        var easy = sf.Choose(new ChessBoard(), Difficulty.Easy);
+        Check("UCI: an easy move is a legal move of the position", easy.Found && new ChessBoard().LegalMoves().Contains(easy.Move));
+        var black = new ChessBoard(); black.TryPlayUci("e2e4");
+        var reply = sf.Choose(black, Difficulty.Normal);
+        Check("UCI: it answers for the side to move", reply.Found && black[reply.Move.From] != 0 && Piece.SideOf(black[reply.Move.From]) == Side.Black);
+        Check("UCI: a mated position has no move", sf.BestMove("rnb1kbnr/pppp1ppp/8/4p3/6Pq/5P2/PPPPP2P/RNBQKBNR w KQkq - 1 3", 20, 4, 0, 5000) == null);
+        sf.Dispose();
+        Check("UCI: the process ends with quit", !sf.Alive);
+    }
+    Check("UCI: a missing engine file gives null, not an exception", UciEngine.Start("/nonexistent/stockfish") == null);
+    if (tmp != null) try { System.IO.Directory.Delete(tmp, true); } catch { }
+}
+
 // ───────── online: the real server (set CC_TEST_SERVER, e.g. http://127.0.0.1:4192, with APP_ORIGINS=app://chess-civilizations) ─────────
 var server = Environment.GetEnvironmentVariable("CC_TEST_SERVER");
 if (string.IsNullOrEmpty(server)) Console.WriteLine("SKIP  online integration (CC_TEST_SERVER not set)");

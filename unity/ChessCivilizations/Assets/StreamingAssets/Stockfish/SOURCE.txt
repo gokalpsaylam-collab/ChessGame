@@ -1,0 +1,8 @@
+Stockfish engine (Stockfish.js 19.0.1, "lite single-threaded" WASM build)
+Licence: GNU General Public License v3 (see COPYING.txt in this folder).
+
+Complete corresponding source code:
+  - Stockfish.js repository (C++ source in src/, build script build.js), release 19.0.1:  https://github.com/nmrugg/stockfish.js
+  - the npm package this build was taken from:  https://www.npmjs.com/package/stockfish/v/19.0.1
+  - upstream engine:  https://github.com/official-stockfish/Stockfish
+Build: see "Compiling" in the package README (emscripten, node build.js).

@@ -110,6 +110,7 @@ namespace ChessCiv.App
                 playerCiv = Store.Profile.Civ; aiCiv = playerCiv == Civ.Roman ? Civ.Turkish : Civ.Roman;
             }
             else if (mode == MatchMode.Training && !string.IsNullOrEmpty(app.StartFen)) { startFen = app.StartFen; startMoves = new List<string>(app.StartMoves); }
+            if (mode == MatchMode.Training) Stockfish.Warm();
             var clock = Boot.Clocks[Mathf.Clamp(app.HotseatClock, 0, Boot.Clocks.Length - 1)];
             clocked = Hotseat && clock.minutes > 0;
             clockInc = clock.increment;
@@ -580,7 +581,9 @@ namespace ChessCiv.App
             aiTask = Task.FromResult(aiEngine.Choose(copy, lvl));
 #else
             var engine = aiEngine;
-            aiTask = Task.Run(() => engine.Choose(copy, lvl));
+            // Training: Stockfish where it runs (desktop, binary present), else the built-in engine
+            var sf = mode == MatchMode.Training ? Stockfish.Engine : null;
+            aiTask = sf != null ? Task.Run(() => { var r = sf.Choose(copy, lvl); return r.Found ? r : engine.Choose(copy, lvl); }) : Task.Run(() => engine.Choose(copy, lvl));
 #endif
             view.SetInteractive(false);
         }
@@ -869,7 +872,8 @@ namespace ChessCiv.App
             hintTask = Task.FromResult(hintEngine.Think(copy, 6, 700));
 #else
             var engine = hintEngine;
-            hintTask = Task.Run(() => engine.Think(copy, 6, 700));
+            var sf = mode == MatchMode.Training ? Stockfish.Engine : null;
+            hintTask = sf != null ? Task.Run(() => { var r = sf.Hint(copy); return r.Found ? r : engine.Think(copy, 6, 700); }) : Task.Run(() => engine.Think(copy, 6, 700));
 #endif
         }
 

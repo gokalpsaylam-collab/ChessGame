@@ -419,7 +419,7 @@ namespace ChessCiv.App
 
             var aiSide = Piece.Other(app.MatchPlayerSide);
             string set = Looks.PieceSet(Store.Profile.look);
-            if (training) PositionField(f.Aside);
+            if (training) { PositionField(f.Aside); Stockfish.Warm(); }
             else
             {
                 // face-off in the head: the two kings, right to left: [king][name]  VS  [name][king]
@@ -469,7 +469,7 @@ namespace ChessCiv.App
             var pc = Catalog.Get(app.MatchPlayerCiv); var ac = Catalog.Get(app.MatchAiCiv);
             string side = Lang.T(app.MatchPlayerSide == Side.White ? "White" : "Black");
             string note = hotseat ? Lang.F("Rewards go to your profile's side ({0}) only.", side)
-                : training ? Lang.T("Position games give no rewards.")
+                : training ? Lang.T("Position games give no rewards.") + "   ·   " + Stockfish.Line()
                 : Lang.F("You play {0} · {1} AI. Different civilizations, the same rules.", side, Lang.T(app.MatchDifficulty.ToString()));
             Win.Status(f, Lang.F("{0} vs {1}", Lang.T(pc.Name), Lang.T(ac.Name)), note);
             Win.Actions(f, (Lang.T("Back"), false, () => app.Show(ScreenId.Menu)), (Lang.T("Begin battle"), true, Begin));

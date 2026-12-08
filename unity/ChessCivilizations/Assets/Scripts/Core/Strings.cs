@@ -351,6 +351,11 @@ namespace ChessCiv.Core
             ["{0} vs {1}"] = "{0} - {1}",
             ["{0} wins"] = "{0} kazandı",
             ["{0} wrong moves"] = "{0} yanlış hamle",
+            // Stockfish in Training
+            ["Engine"] = "Motor",
+            ["ready"] = "hazır",
+            ["loading…"] = "yükleniyor…",
+            ["built-in engine"] = "yerleşik motor",
             // online play (lobby, online match, ranked)
             ["Wins"] = "Galibiyet",
             ["Losses"] = "Mağlubiyet",
