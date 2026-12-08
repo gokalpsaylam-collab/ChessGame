@@ -72,6 +72,15 @@ namespace ChessCiv.App
         /// <summary>The text typed in the custom-position field (kept between visits).</summary>
         public string TrainingText = "";
 
+        /// <summary>Safety net: Play in any scene starts the game. Without a Boot object in the open scene (an empty
+        /// or sample scene, or Main.unity not created yet) one is made here.</summary>
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+        static void EnsureBoot()
+        {
+            if (FindFirstObjectByType<Boot>() != null) return;
+            new GameObject("Boot").AddComponent<Boot>();
+        }
+
         void Awake()
         {
             Application.targetFrameRate = 60;
