@@ -1,0 +1,59 @@
+/**
+ * Native shell (Capacitor, iOS app). In a browser every helper here is a no-op.
+ *
+ * - Saved data: the game keeps its profile and settings in localStorage. iOS may clear a web view's
+ *   storage when the device runs low on space, so in the app every write is mirrored to the native
+ *   key-value store (Capacitor Preferences, i.e. UserDefaults) and restored from it before the game starts.
+ * - Online server: the app is served from capacitor://localhost, so the online service is reached at
+ *   the absolute address given at build time in VITE_ONLINE_SERVER (empty = online play unavailable).
+ */
+import { Capacitor } from '@capacitor/core';
+import { Preferences } from '@capacitor/preferences';
+
+export const isNative = (): boolean => Capacitor.isNativePlatform();
+export const isNativeIOS = (): boolean => isNative() && Capacitor.getPlatform() === 'ios';
+
+/** Origin of the online service for this build ('' = same origin as the page, as on the web). */
+export function onlineBase(): string {
+  const env = (import.meta as { env?: Record<string, string | undefined> }).env ?? {};
+  return (env.VITE_ONLINE_SERVER ?? '').replace(/\/+$/, '');
+}
+
+/** Address of the web game, used for invite links shared from the app ('' = no link, only the code). */
+export function publicWebUrl(): string {
+  const env = (import.meta as { env?: Record<string, string | undefined> }).env ?? {};
+  return env.VITE_PUBLIC_URL ?? '';
+}
+
+const ours = (key: string) => key.startsWith('chess-civilizations.') || key.startsWith('cc.');
+
+/** Restores saved data the system dropped from localStorage, then mirrors every later change. */
+export async function restoreNativeStorage(): Promise<void> {
+  if (!isNative()) return;
+  try {
+    const { keys } = await Preferences.keys();
+    for (const key of keys) {
+      if (!ours(key) || localStorage.getItem(key) !== null) continue;
+      const { value } = await Preferences.get({ key });
+      if (value !== null) localStorage.setItem(key, value);
+    }
+    // keys written before the mirror existed (first run of a version that adds it)
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i);
+      if (key && ours(key) && !keys.includes(key)) void Preferences.set({ key, value: localStorage.getItem(key) ?? '' });
+    }
+  } catch {
+    /* the game still runs on localStorage alone */
+  }
+  const proto = Storage.prototype;
+  const set = proto.setItem;
+  const remove = proto.removeItem;
+  proto.setItem = function (this: Storage, key: string, value: string) {
+    set.call(this, key, value);
+    if (this === localStorage && ours(key)) void Preferences.set({ key, value: String(value) }).catch(() => {});
+  };
+  proto.removeItem = function (this: Storage, key: string) {
+    remove.call(this, key);
+    if (this === localStorage && ours(key)) void Preferences.remove({ key }).catch(() => {});
+  };
+}

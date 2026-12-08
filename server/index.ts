@@ -6,6 +6,7 @@
  *   PORT             default 8787
  *   HOST             default 127.0.0.1 (put a TLS reverse proxy in front; see docs/online.md)
  *   ALLOWED_ORIGINS  comma-separated exact origins for the WebSocket, e.g. https://chess.example.com
+ *   APP_ORIGINS      comma-separated origins of the native app, e.g. capacitor://localhost (bearer tokens, CORS)
  *   COOKIE_SECURE    1 = Secure cookies (required behind HTTPS)
  *   TRUST_PROXY      1 = take the client IP from X-Forwarded-For (only behind your own proxy)
  *   STATIC_DIR       built client to serve (default: dist/ when it exists)
@@ -45,6 +46,7 @@ const app = createApp({
   db,
   inviteSecret,
   allowedOrigins: (env.ALLOWED_ORIGINS ?? '').split(',').map((s) => s.trim()).filter(Boolean),
+  appOrigins: (env.APP_ORIGINS ?? '').split(',').map((s) => s.trim()).filter(Boolean),
   secureCookies: env.COOKIE_SECURE === '1',
   trustProxy: env.TRUST_PROXY === '1',
   staticDir: existsSync(dist) ? dist : null,

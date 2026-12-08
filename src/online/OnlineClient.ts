@@ -6,6 +6,12 @@
  * a retry into "the same result" rather than a second move. The socket reconnects with
  * backoff; on every (re)connect the server sends a `welcome` with the player's live match.
  */
+import { isNative, onlineBase } from '../platform/native';
+
+/** In the iOS app the session travels as a bearer token (kept with the saved data), not as a cookie:
+ *  the app's page (capacitor://localhost) and the server are different sites. */
+const TOKEN_KEY = 'cc.online.token';
+
 export type NetStatus = 'idle' | 'connecting' | 'online' | 'reconnecting' | 'unavailable';
 export type Color = 'w' | 'b';
 
@@ -98,7 +104,16 @@ export class OnlineClient {
   private wanted = false;
   private profile: { name: string; civ: string } = { name: 'Guest', civ: 'turkish' };
 
-  constructor(private base = '') {}
+  /** @param base  origin of the online service ('' = this page's origin)
+   *  @param tokenAuth  send the session as a bearer token instead of the cookie (the iOS app) */
+  constructor(private base = '', private tokenAuth = false) {}
+
+  private get token(): string | null {
+    try { return localStorage.getItem(TOKEN_KEY); } catch { return null; }
+  }
+  private set token(v: string | null) {
+    try { if (v) localStorage.setItem(TOKEN_KEY, v); else localStorage.removeItem(TOKEN_KEY); } catch { /* not kept: a new guest next time */ }
+  }
 
   on(l: (e: ClientEvent) => void): () => void {
     this.listeners.add(l);
@@ -119,14 +134,21 @@ export class OnlineClient {
   private async doConnect(): Promise<boolean> {
     this.setStatus(this.status === 'idle' || this.status === 'unavailable' ? 'connecting' : 'reconnecting');
     try {
+      // the app without an online server address in its build: no online play
+      if (this.tokenAuth && !this.base) throw new Error('no_server');
+      const headers: Record<string, string> = { 'content-type': 'application/json' };
+      const token = this.tokenAuth ? this.token : null;
+      if (token) headers.authorization = `Bearer ${token}`;
       const res = await fetch(`${this.base}/api/session`, {
         method: 'POST',
-        credentials: 'same-origin',
-        headers: { 'content-type': 'application/json' },
+        credentials: this.tokenAuth ? 'omit' : 'same-origin',
+        headers,
         body: JSON.stringify(this.profile),
       });
       if (!res.ok) throw new Error(String(res.status));
-      this.me = (await res.json()).player;
+      const body = await res.json();
+      this.me = body.player;
+      if (this.tokenAuth && typeof body.token === 'string') this.token = body.token;
     } catch {
       this.setStatus('unavailable');
       this.scheduleReconnect();
@@ -163,7 +185,9 @@ export class OnlineClient {
     const url = this.base ? this.base.replace(/^http/, 'ws') + '/ws' : `${proto}//${location.host}/ws`;
     let ws: WebSocket;
     try {
-      ws = new WebSocket(url);
+      const token = this.tokenAuth ? this.token : null;
+      // a browser WebSocket cannot carry headers: the app's token rides in the subprotocol list
+      ws = token ? new WebSocket(url, ['cc.v1', `cc.auth.${token}`]) : new WebSocket(url);
     } catch {
       this.setStatus('unavailable');
       return this.scheduleReconnect();
@@ -222,4 +246,5 @@ export class OnlineClient {
 }
 
 /** Shared instance (one connection per tab). */
-export const online = new OnlineClient();
+// the web game talks to its own origin; the app to the server named in its build
+export const online = isNative() ? new OnlineClient(onlineBase(), true) : new OnlineClient();

@@ -8,6 +8,7 @@
  *
  * The lobby only shows server state: everything it displays comes from acks and pushes.
  */
+import { isNative, publicWebUrl } from '../platform/native';
 import { t } from '../i18n/i18n';
 import { h, esc, icon } from './kit';
 import { appBar, windowHead, footBar, plate } from './window';
@@ -233,8 +234,10 @@ export class LobbyView {
     }
   }
 
+  /** The invite as a link to the web game ('' in the app when its build names no web address). */
   private shareLink(code: string): string {
-    const u = new URL(location.href);
+    if (isNative() && !publicWebUrl()) return '';
+    const u = new URL(isNative() ? publicWebUrl() : location.href);
     u.hash = `join=${code}`;
     return u.href;
   }
@@ -340,8 +343,8 @@ export class LobbyView {
         ? `<div class="lb-share">
             <span class="lb-kicker">${esc(t('lobby.code'))}</span>
             <output class="lb-code" aria-label="${esc(t('lobby.code'))}">${esc(code)}</output>
-            <label class="lb-field"><span>${esc(t('lobby.link'))}</span><input data-role="link" class="lb-input" readonly value="${esc(this.shareLink(v.inviteCode))}"></label>
-            <div class="lb-actions">${plate(t('lobby.copyLink'), { act: 'copy-link', gold: true, icon: 'check' })}${plate(t('lobby.copyCode'), { act: 'copy-code' })}</div>
+            ${this.shareLink(v.inviteCode) ? `<label class="lb-field"><span>${esc(t('lobby.link'))}</span><input data-role="link" class="lb-input" readonly value="${esc(this.shareLink(v.inviteCode))}"></label>` : ''}
+            <div class="lb-actions">${this.shareLink(v.inviteCode) ? plate(t('lobby.copyLink'), { act: 'copy-link', gold: true, icon: 'check' }) : ''}${plate(t('lobby.copyCode'), { act: 'copy-code', gold: !this.shareLink(v.inviteCode) })}</div>
             <p class="lb-hint">${esc(t('lobby.expiresIn'))} <span data-role="expires"></span></p>
           </div>`
         : '';

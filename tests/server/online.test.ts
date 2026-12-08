@@ -543,6 +543,68 @@ describe('disconnects and restarts', () => {
   });
 });
 
+describe('the iOS app (bearer token instead of the cookie)', () => {
+  const APP = 'capacitor://localhost';
+  let appApp: App;
+  let appBase: string;
+  beforeEach(async () => {
+    ({ app: appApp, base: appBase } = await startApp(db, clock, { appOrigins: [APP] }));
+  });
+  afterEach(async () => {
+    await appApp.close();
+  });
+
+  const session = (token?: string) =>
+    fetch(`${appBase}/api/session`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', origin: APP, ...(token ? { authorization: `Bearer ${token}` } : {}) },
+      body: JSON.stringify({ name: 'Appy', civ: 'egyptian' }),
+    });
+  const socket = (protocols: string[], origin = APP) =>
+    new Promise<{ ws: WebSocket; welcome: any }>((resolve, reject) => {
+      const ws = new WebSocket(appBase.replace('http', 'ws') + '/ws', protocols, { headers: { origin } });
+      ws.on('message', (d) => {
+        const m = JSON.parse(String(d));
+        if (m.type === 'welcome') resolve({ ws, welcome: m });
+      });
+      ws.on('unexpected-response', (_q, r) => reject(r.statusCode));
+      ws.on('error', reject);
+    });
+
+  it('answers the CORS preflight for the app only', async () => {
+    const pre = await fetch(`${appBase}/api/session`, { method: 'OPTIONS', headers: { origin: APP } });
+    expect(pre.status).toBe(204);
+    expect(pre.headers.get('access-control-allow-origin')).toBe(APP);
+    expect(pre.headers.get('access-control-allow-headers')).toContain('authorization');
+    expect((await fetch(`${appBase}/api/session`, { method: 'OPTIONS', headers: { origin: 'https://evil.example' } })).status).toBe(403);
+  });
+
+  it('gives the app a token (no cookie), keeps the player on that token, and opens the socket with it', async () => {
+    const first = await session();
+    expect(first.headers.get('set-cookie')).toBeNull();
+    expect(first.headers.get('access-control-allow-origin')).toBe(APP);
+    const { player, token }: any = await first.json();
+    expect(token).toMatch(/^[A-Za-z0-9_-]{40,}$/);
+    const again: any = await (await session(token)).json();
+    expect(again.player.id).toBe(player.id);
+    expect(again.token).toBeUndefined();
+
+    const { ws, welcome } = await socket(['cc.v1', `cc.auth.${token}`]);
+    expect(ws.protocol).toBe('cc.v1');
+    expect(welcome.you.id).toBe(player.id);
+    ws.close();
+  });
+
+  it('refuses an app socket without a valid token, and a token from another origin', async () => {
+    await expect(socket(['cc.v1'])).rejects.toBe(401);
+    await expect(socket(['cc.v1', 'cc.auth.not-a-real-token-0000000000'])).rejects.toBe(401);
+    const { token }: any = await (await session()).json();
+    await expect(socket(['cc.v1', `cc.auth.${token}`], 'https://evil.example')).rejects.toBe(403);
+    // the web page's own origin still needs its cookie: a token in the subprotocol is not accepted there
+    await expect(socket(['cc.v1', `cc.auth.${token}`], appBase)).rejects.toBe(401);
+  });
+});
+
 describe('privacy', () => {
   it('never logs session tokens, cookies or invite codes', async () => {
     const lines: string[] = [];

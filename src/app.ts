@@ -1,0 +1,42 @@
+/** The game: wires the managers together (loaded by main.ts once saved data is in place). */
+import { GameManager } from './game/GameManager';
+import { UIManager } from './ui/UIManager';
+import { ThroneHall } from './ui/hall';
+import { audio } from './audio/AudioManager';
+import { voice } from './audio/voice';
+import { settings } from './settings/SettingsManager';
+import { applyLanguage } from './i18n/i18n';
+import { profiles } from './profile/ProfileStore';
+
+async function boot(): Promise<void> {
+  // English unless the player picked another language in Settings.
+  applyLanguage(settings.get().language);
+
+  const hall = new ThroneHall();
+  // The hall sits behind every screen; the main menu draws its own hall over it, so there it pauses.
+  const syncMotion = () => hall.setEnabled(settings.get().animations);
+  syncMotion();
+  settings.onChange(syncMotion);
+  // The hall follows the main-menu theme chosen in the profile.
+  hall.setTheme(profiles.get().menuThemeId);
+  profiles.onChange((p) => hall.setTheme(p.menuThemeId));
+  settings.onChange(() => hall.refreshMotion());
+
+  const game = new GameManager();
+  // Stockfish loads in its Web Worker when a computer-opponent mode (training / local match) is opened.
+
+  await Promise.all([UIManager.preloadAssets(), audio.init(), document.fonts?.ready]);
+
+  const ui = new UIManager(document.getElementById('app')!, game);
+  ui.onScreen = (id) => {
+    hall.setMode(id === 'menu' ? 'covered' : 'dim');
+    syncMotion();
+  };
+  ui.start();
+  document.body.classList.add('booted');
+
+  // Exposed for automated tests / debugging only.
+  (window as unknown as { __chess: unknown }).__chess = { game, audio, voice };
+}
+
+void boot();

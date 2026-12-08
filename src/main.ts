@@ -1,43 +1,22 @@
-/** Entry point – wires the managers together. */
+/** Entry point: fonts and styles, then (in the iOS app) the saved data, then the game. */
+// Spectral is bundled with the game (works offline and in the iOS app; no font requests to third parties)
+import '@fontsource/spectral/latin-400.css';
+import '@fontsource/spectral/latin-ext-400.css';
+import '@fontsource/spectral/latin-400-italic.css';
+import '@fontsource/spectral/latin-ext-400-italic.css';
+import '@fontsource/spectral/latin-500.css';
+import '@fontsource/spectral/latin-ext-500.css';
+import '@fontsource/spectral/latin-500-italic.css';
+import '@fontsource/spectral/latin-ext-500-italic.css';
+import '@fontsource/spectral/latin-600.css';
+import '@fontsource/spectral/latin-ext-600.css';
+import '@fontsource/spectral/latin-700.css';
+import '@fontsource/spectral/latin-ext-700.css';
+import '@fontsource/spectral/latin-800.css';
+import '@fontsource/spectral/latin-ext-800.css';
 import './styles.css';
-import { GameManager } from './game/GameManager';
-import { UIManager } from './ui/UIManager';
-import { ThroneHall } from './ui/hall';
-import { audio } from './audio/AudioManager';
-import { voice } from './audio/voice';
-import { settings } from './settings/SettingsManager';
-import { applyLanguage } from './i18n/i18n';
-import { profiles } from './profile/ProfileStore';
+import { restoreNativeStorage } from './platform/native';
 
-async function boot(): Promise<void> {
-  // English unless the player picked another language in Settings.
-  applyLanguage(settings.get().language);
-
-  const hall = new ThroneHall();
-  // The hall sits behind every screen; the main menu draws its own hall over it, so there it pauses.
-  const syncMotion = () => hall.setEnabled(settings.get().animations);
-  syncMotion();
-  settings.onChange(syncMotion);
-  // The hall follows the main-menu theme chosen in the profile.
-  hall.setTheme(profiles.get().menuThemeId);
-  profiles.onChange((p) => hall.setTheme(p.menuThemeId));
-  settings.onChange(() => hall.refreshMotion());
-
-  const game = new GameManager();
-  // Stockfish loads in its Web Worker when a computer-opponent mode (training / local match) is opened.
-
-  await Promise.all([UIManager.preloadAssets(), audio.init(), document.fonts?.ready]);
-
-  const ui = new UIManager(document.getElementById('app')!, game);
-  ui.onScreen = (id) => {
-    hall.setMode(id === 'menu' ? 'covered' : 'dim');
-    syncMotion();
-  };
-  ui.start();
-  document.body.classList.add('booted');
-
-  // Exposed for automated tests / debugging only.
-  (window as unknown as { __chess: unknown }).__chess = { game, audio, voice };
-}
-
-void boot();
+// The settings and profile stores read localStorage as soon as their modules load,
+// so the game is imported only after the app's saved data has been put back.
+void restoreNativeStorage().then(() => import('./app'));

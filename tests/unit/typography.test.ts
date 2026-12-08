@@ -3,6 +3,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 
 const css = readFileSync('src/styles.css', 'utf8');
 const html = readFileSync('index.html', 'utf8');
+const main = readFileSync('src/main.ts', 'utf8');
 
 describe('typography', () => {
   it('the whole game uses one typeface: Spectral', () => {
@@ -14,10 +15,14 @@ describe('typography', () => {
     // no other family is named anywhere in the stylesheet
     expect(css).not.toMatch(/Cinzel|Barlow|Cormorant/);
     for (const m of css.matchAll(/font-family:\s*([^;}]+)/g)) expect(m[1].trim(), m[0]).toMatch(/^var\(--f-/);
-    // the page loads Spectral only
-    const fonts = [...html.matchAll(/fonts\.googleapis\.com\/css2\?([^"]+)"/g)].map((m) => m[1]);
-    expect(fonts).toHaveLength(1);
-    expect([...fonts[0].matchAll(/family=([^:&]+)/g)].map((m) => m[1])).toEqual(['Spectral']);
+    // the game bundles Spectral only (no font requests to third parties: offline and in the iOS app too)
+    expect(html).not.toMatch(/fonts\.googleapis|fonts\.gstatic/);
+    const fonts = [...main.matchAll(/import '@fontsource\/([^/]+)\/([^']+)\.css';/g)];
+    expect(new Set(fonts.map((m) => m[1]))).toEqual(new Set(['spectral']));
+    // every weight the game uses, with Turkish letters (latin-ext), and the two italics
+    const files = new Set(fonts.map((m) => m[2]));
+    for (const w of ['400', '500', '600', '700', '800', '400-italic', '500-italic'])
+      for (const sub of ['latin', 'latin-ext']) expect(files.has(`${sub}-${w}`), `${sub}-${w}`).toBe(true);
   });
 
   it('shortened labels never clip the marks above Turkish capitals (İ, Ö, Ü, Ç, Ş, Ğ)', () => {

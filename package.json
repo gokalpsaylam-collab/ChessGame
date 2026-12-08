@@ -1,7 +1,7 @@
 {
   "name": "chess-civilizations",
   "version": "1.0.0",
-  "description": "Chess Game – 2D Civilizations: civilization-themed 2D chess against an AI opponent.",
+  "description": "Chess Game \u2013 2D Civilizations: civilization-themed 2D chess against an AI opponent.",
   "private": true,
   "type": "module",
   "license": "GPL-3.0-or-later",
@@ -10,6 +10,8 @@
     "dev": "vite",
     "build": "npm run typecheck && vite build",
     "preview": "vite preview",
+    "ios:sync": "npm run build && cap sync ios",
+    "ios": "npm run ios:sync && cap open ios",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.server.json --noEmit",
     "test": "vitest run",
     "test:e2e": "node tests/e2e/smoke.mjs && node tests/e2e/pieces.mjs && node tests/e2e/features.mjs && node tests/e2e/layout.mjs && node tests/e2e/training.mjs && node tests/e2e/input.mjs && node tests/e2e/review.mjs && node tests/e2e/menu.mjs && node tests/e2e/themes.mjs",
@@ -19,12 +21,17 @@
     "test:e2e:online": "node tests/e2e/online.mjs"
   },
   "dependencies": {
+    "@capacitor/core": "8.3.8",
+    "@capacitor/preferences": "8.0.1",
+    "@fontsource/spectral": "5.3.1",
     "chess.js": "1.4.0",
     "pg": "^8.23.1",
     "stockfish": "19.0.1",
     "ws": "^8.23.1"
   },
   "devDependencies": {
+    "@capacitor/cli": "8.3.8",
+    "@capacitor/ios": "8.3.8",
     "@types/node": "^22.19.0",
     "@types/pg": "^8.23.1",
     "@types/ws": "^8.18.2",

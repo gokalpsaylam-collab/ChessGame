@@ -4,6 +4,7 @@
  * API and events only. All markup is built from a small component kit
  * (button / panel / medallion / icon) so the look stays consistent.
  */
+import { isNativeIOS } from '../platform/native';
 import type { Color, GameOverReason, MoveResult, PieceType, PromotionPiece, Square } from '../core/ChessEngine';
 import { GameManager, type GameConfig, type GameEvent, type GameResult } from '../game/GameManager';
 import type { MatchController } from '../game/MatchController';
@@ -656,7 +657,7 @@ export class UIManager {
         <button class="mm-player" data-act="profile" aria-label="${esc(t('menu.profile'))}: ${esc(name)}">
           ${identity(p, 'sm')}<b class="uname">${esc(name)}</b>
         </button>
-        <button class="mm-exit" data-act="exit" aria-label="${esc(t('menu.exitGame'))}" title="${esc(t('menu.exitGame'))}">${icon('exit')}</button>
+        ${isNativeIOS() ? '' /* iOS apps have no quit button (Apple's guidelines) */ : `<button class="mm-exit" data-act="exit" aria-label="${esc(t('menu.exitGame'))}" title="${esc(t('menu.exitGame'))}">${icon('exit')}</button>`}
       </header>
       <section class="mm-panel mm-dock" id="mm-panel" role="tabpanel" aria-labelledby="mm-tab-${this.menuTab}">
         <span class="mm-crest" aria-hidden="true"><img src="${base}assets/ui/menu/crown.webp" alt="" draggable="false"></span>

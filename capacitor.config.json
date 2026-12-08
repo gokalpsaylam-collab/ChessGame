@@ -1,0 +1,12 @@
+{
+  "appId": "com.chesscivilizations.game",
+  "appName": "Chess Civilizations",
+  "webDir": "dist",
+  "backgroundColor": "#08090b",
+  "ios": {
+    "contentInset": "never",
+    "backgroundColor": "#08090b",
+    "allowsLinkPreview": false,
+    "preferredContentMode": "mobile"
+  }
+}

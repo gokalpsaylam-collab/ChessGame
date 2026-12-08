@@ -3,8 +3,15 @@
  *
  *   POST /api/session   create or refresh the guest session (HttpOnly cookie `cc_session`)
  *   GET  /api/session   who am I (401 without a valid cookie)
+ *   OPTIONS /api/session  CORS preflight, answered for the app origins only
  *   GET  /health        liveness + database check
  *   GET  /ws            WebSocket; authenticated by the session cookie, Origin-checked
+ *
+ * The iOS app (Capacitor) runs on its own origin (capacitor://localhost), a different site from the
+ * server, so cookies do not work for it. For the origins listed in `appOrigins` only: CORS is allowed,
+ * a new session's token is returned in the body (no cookie), and the token comes back as
+ * `Authorization: Bearer …` on /api/session and as the WebSocket subprotocol `cc.auth.<token>` next
+ * to `cc.v1` (browsers cannot set headers on a WebSocket). Tokens are never logged.
  *   anything else       the built client from dist/ (production)
  */
 import { createServer, type IncomingMessage, type ServerResponse, type Server } from 'node:http';
@@ -22,6 +29,8 @@ export interface AppOptions extends ServiceOptions {
   db: Db;
   /** Exact origins allowed to open the WebSocket; empty = same host as the request only. */
   allowedOrigins?: string[];
+  /** Exact origins of the native app (e.g. capacitor://localhost) that use bearer tokens instead of the cookie. */
+  appOrigins?: string[];
   secureCookies?: boolean;
   /** Use X-Forwarded-For for the client IP (only behind a trusted reverse proxy). */
   trustProxy?: boolean;
@@ -29,6 +38,8 @@ export interface AppOptions extends ServiceOptions {
 }
 
 const COOKIE = 'cc_session';
+const PROTOCOL = 'cc.v1';
+const AUTH_PROTOCOL = 'cc.auth.';
 const MIME: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
@@ -95,9 +106,27 @@ export function createApp(opts: AppOptions): App {
     for (const ws of sockets.get(playerId) ?? []) if (ws.readyState === WebSocket.OPEN) ws.send(data);
   });
 
+  /** The request comes from the native app (its origin is listed in appOrigins). */
+  const fromApp = (req: IncomingMessage): boolean => !!req.headers.origin && !!opts.appOrigins?.includes(req.headers.origin);
+  const bearer = (req: IncomingMessage): string | null => {
+    const m = /^Bearer ([A-Za-z0-9_-]{16,128})$/.exec(String(req.headers.authorization ?? ''));
+    return m ? m[1] : null;
+  };
+  const protocolToken = (req: IncomingMessage): string | null => {
+    for (const p of String(req.headers['sec-websocket-protocol'] ?? '').split(',')) {
+      const v = p.trim();
+      if (v.startsWith(AUTH_PROTOCOL) && /^[A-Za-z0-9_-]{16,128}$/.test(v.slice(AUTH_PROTOCOL.length))) return v.slice(AUTH_PROTOCOL.length);
+    }
+    return null;
+  };
+  /** CORS for the app's origin (no credentials: the app sends a bearer token, not a cookie). */
+  const corsHeaders = (req: IncomingMessage): Record<string, string> =>
+    fromApp(req) ? { 'access-control-allow-origin': req.headers.origin!, vary: 'Origin' } : {};
+
   const sameOrigin = (req: IncomingMessage): boolean => {
     const origin = req.headers.origin;
     if (!origin) return false;
+    if (opts.appOrigins?.includes(origin)) return true;
     if (opts.allowedOrigins?.length) return opts.allowedOrigins.includes(origin);
     try {
       return new URL(origin).host === req.headers.host;
@@ -117,10 +146,22 @@ export function createApp(opts: AppOptions): App {
       }
     }
     if (url.pathname === '/api/session') {
-      const token = readCookie(req, COOKIE);
+      const app = fromApp(req);
+      const cors = corsHeaders(req);
+      if (req.method === 'OPTIONS') {
+        if (!app) return json(res, 403, { error: 'bad_origin' });
+        res.writeHead(204, {
+          ...cors,
+          'access-control-allow-methods': 'GET, POST',
+          'access-control-allow-headers': 'content-type, authorization',
+          'access-control-max-age': '600',
+        });
+        return void res.end();
+      }
+      const token = app ? bearer(req) : readCookie(req, COOKIE);
       if (req.method === 'GET') {
         const p = token ? await service.playerByToken(token) : null;
-        return p ? json(res, 200, { player: p }) : json(res, 401, { error: 'no_session' });
+        return p ? json(res, 200, { player: p }, cors) : json(res, 401, { error: 'no_session' }, cors);
       }
       if (req.method === 'POST') {
         // a cross-site page must not be able to mint or rename sessions
@@ -129,19 +170,21 @@ export function createApp(opts: AppOptions): App {
         try {
           body = (await readBody(req)) as Record<string, unknown>;
         } catch {
-          return json(res, 400, { error: 'bad_body' });
+          return json(res, 400, { error: 'bad_body' }, cors);
         }
         const name = cleanName(body?.name);
         const civ = cleanCiv(body?.civ);
         const existing = token ? await service.playerByToken(token) : null;
-        if (existing) return json(res, 200, { player: await service.updatePlayer(existing.id, name, civ) });
-        if (!sessionLimit.take(clientIp(req))) return json(res, 429, { error: 'rate_limited' });
+        if (existing) return json(res, 200, { player: await service.updatePlayer(existing.id, name, civ) }, cors);
+        if (!sessionLimit.take(clientIp(req))) return json(res, 429, { error: 'rate_limited' }, cors);
         const fresh = randomBytes(32).toString('base64url');
         const p = await service.createPlayer(fresh, name, civ);
         log('session_created');
+        // the app keeps the token itself; the web page gets the HttpOnly cookie and never sees it
+        if (app) return json(res, 200, { player: p, token: fresh }, cors);
         return json(res, 200, { player: p }, { 'set-cookie': cookieHeader(fresh) });
       }
-      return json(res, 405, { error: 'method' });
+      return json(res, 405, { error: 'method' }, cors);
     }
     if (opts.staticDir && (req.method === 'GET' || req.method === 'HEAD')) return serveStatic(opts.staticDir, url.pathname, res);
     json(res, 404, { error: 'not_found' });
@@ -173,7 +216,12 @@ export function createApp(opts: AppOptions): App {
     });
   });
 
-  const wss = new WebSocketServer({ noServer: true, maxPayload: 4096 });
+  const wss = new WebSocketServer({
+    noServer: true,
+    maxPayload: 4096,
+    // the app names cc.v1 (and its token); the server answers with cc.v1 only, never echoing the token
+    handleProtocols: (protocols: Set<string>) => (protocols.has(PROTOCOL) ? PROTOCOL : false),
+  });
   server.on('upgrade', (req, socket, head) => {
     const url = new URL(req.url ?? '/', 'http://local');
     const reject = (code: number) => {
@@ -182,7 +230,7 @@ export function createApp(opts: AppOptions): App {
     };
     if (url.pathname !== '/ws') return reject(403);
     if (!sameOrigin(req)) return reject(403);
-    const token = readCookie(req, COOKIE);
+    const token = fromApp(req) ? protocolToken(req) : readCookie(req, COOKIE);
     if (!token) return reject(401);
     service
       .playerByToken(token)

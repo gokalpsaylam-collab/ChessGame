@@ -202,6 +202,7 @@ DATABASE_URL=postgres://chess:chess-dev@localhost:5432/chess_dev npm run server
 | `PORT` | `8787` | |
 | `HOST` | `127.0.0.1` | Doğrudan dış ağa açmayın; önüne TLS sonlandıran bir ters vekil koyun. |
 | `ALLOWED_ORIGINS` | boş = istekle aynı host | WebSocket ve oturum için izinli tam origin listesi, virgülle ayrılır. Örnek: `https://chess.example.com` |
+| `APP_ORIGINS` | boş = kapalı | iOS uygulamasının origin'leri, virgülle ayrılır. Örnek: `capacitor://localhost`. Bu origin'lere CORS açılır, oturum çerez yerine taşıyıcı jetonla (`Authorization: Bearer`, WebSocket'te `cc.auth.<jeton>` alt protokolü) yürür. Ayrıntı: `docs/ios.md`. |
 | `COOKIE_SECURE` | — | `1` = çerez `Secure` olur. HTTPS arkasında **zorunludur**. |
 | `TRUST_PROXY` | — | `1` = istemci IP'si `X-Forwarded-For` başlığından alınır. Yalnızca kendi vekilinizin arkasında kullanın. |
 | `STATIC_DIR` | varsa `dist/` | Sunulacak istemci derlemesi |
