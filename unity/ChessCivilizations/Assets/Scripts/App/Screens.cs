@@ -11,12 +11,6 @@ namespace ChessCiv.App
         // exit), the hall painting across the upper two thirds, and a stone dock below with a crown cap,
         // five mode cards, PLAY in the centre, Profile on the left and the civilization chip above Settings.
         static readonly Color Ivory = Theme.Hex("#f1e8d6"), Parchment = Theme.Hex("#e4d9c3"), GoldHi = Theme.Hex("#e6c98d");
-        internal static readonly Dictionary<Civ, string> Born = new Dictionary<Civ, string>
-        {
-            { Civ.Turkish, "Born of the Steppe." }, { Civ.Japanese, "Born of the Rising Sun." },
-            { Civ.Egyptian, "Born of the Nile." }, { Civ.Roman, "Born of the Seven Hills." },
-        };
-
 
         // the five modes, in the order of the web menu; playing a friend needs the game server (Settings → Online server)
         static readonly (string title, string sub, string icon, bool open)[] Modes =
@@ -249,7 +243,8 @@ namespace ChessCiv.App
     /// <summary>First steps: 1 Civilization → 2 Identity, in the window design.</summary>
     public class OnboardingScreen : ScreenBase
     {
-        int step;
+        // as on the web: a new player only picks a name and a portrait; the civilization (Turkish by
+        // default) and the look are changed later in the profile
         Civ civ = Civ.Turkish;
         string username = "";
         int avatar = 1;
@@ -260,70 +255,8 @@ namespace ChessCiv.App
         void Paint()
         {
             Ui.Clear(root);
-            var f = Win.Build(root, Lang.T("First steps"), Lang.T("Create your profile") + "  ·  " + Lang.F("Step {0} of {1}", step + 1, 2), Lang.T(step == 0 ? "Choose your civilization" : "Create your identity"), null, tagline: Lang.T("One identity. A world of civilizations."));
-            Stepper(f.Aside);
-            if (step == 0) CivStep(f); else IdentityStep(f);
-        }
-
-        void Stepper(RectTransform aside)
-        {
-            string[] names = { Lang.T("Civilization"), Lang.T("Identity") };
-            for (int i = 0; i < 2; i++)
-            {
-                bool on = i == step, done = i < step;
-                float x = -250 + i * 250;
-                var dot = Ui.Image(aside, "Step" + i, on || done ? Win.GoldHi : Theme.Hex("#2a2330"), Theme.Circle);
-                dot.rectTransform.At(x - 90, 0, 30, 30, 1, 0.5f);
-                if (done) { var tk = Ui.Picture(dot.transform, "Tick", Theme.Icon("check")); tk.color = Win.Ink; tk.rectTransform.Fill(6, 6, 6, 6); }
-                else { var n = Ui.Label(dot.transform, "No", (i + 1).ToString(), Theme.BodyBold, 15, on ? Win.Ink : Win.Muted, TextAnchor.MiddleCenter); n.rectTransform.Fill(); }
-                var l = Ui.Label(aside, "StepName" + i, Ui.Spaced(Lang.Upper(names[i]), 1), Theme.BodyBold, 14, on ? Win.Ivory : Win.Muted, TextAnchor.MiddleLeft);
-                l.rectTransform.At(x + 40, 0, 170, 26, 1, 0.5f);
-            }
-            var line = Ui.Image(aside, "Line", Win.Line);
-            line.rectTransform.At(-268, 0, 40, 1.5f, 1, 0.5f);
-        }
-
-        void CivStep(Win.Frame f)
-        {
-            var help = Ui.Label(f.Body, "Help", Lang.T("Civilizations change the look, never the rules. You can switch civilization later in your profile."), Theme.Name, 21, Theme.Hex("#cdbb9c"), TextAnchor.MiddleCenter);
-            help.rectTransform.At(0, -34, 1400, 30, 0.5f, 1);
-            float cw = (1680 - 88 - 60) / 4f;
-            for (int i = 0; i < 4; i++)
-            {
-                var c = Catalog.Civs[i];
-                var id = c.Id;
-                bool sel = id == civ;
-                var card = Win.Choice(f.Body, "Civ" + c.Key, sel, () => { civ = id; avatar = 1; Paint(); });
-                card.GetComponent<RectTransform>().At(44 + i * (cw + 20), -70, cw, 286, 0, 1);
-                var flag = Ui.Picture(card.transform, "Banner", Theme.Banner(id));
-                flag.rectTransform.At(0, -14, 120, 190, 0.5f, 1);
-                var n = Ui.Label(card.transform, "Name", Ui.Spaced(Lang.Upper(Lang.T(c.Name)), 1), Theme.Display, 24, Win.Ivory, TextAnchor.MiddleCenter);
-                n.rectTransform.At(0, 52, cw - 20, 32, 0.5f, 0);
-                var tg = Ui.Label(card.transform, "Tag", Lang.T(c.Tag), Theme.Name, 17, Win.Muted, TextAnchor.MiddleCenter);
-                tg.rectTransform.At(0, 24, cw - 20, 24, 0.5f, 0);
-                if (sel) Win.Check(card.transform);
-            }
-            // the chosen civilization's real pieces
-            var well = Win.Well(f.Body, "Pieces");
-            well.rectTransform.At(44, -380, 1680 - 88, 210, 0, 1);
-            var def = Catalog.Get(civ);
-            var nm = Ui.Label(well.transform, "Civ", Ui.Spaced(Lang.Upper(Lang.T(def.Name)), 1), Theme.Display, 30, Win.Ivory, TextAnchor.MiddleLeft);
-            nm.rectTransform.At(30, -28, 400, 40, 0, 1);
-            var tag = Ui.Label(well.transform, "Tag", Lang.T(def.Tag) + "  ·  " + Lang.T(MenuScreen.Born[civ]), Theme.Name, 19, Theme.Hex("#cdbb9c"), TextAnchor.MiddleLeft);
-            tag.rectTransform.At(30, -66, 400, 26, 0, 1);
-            Win.Caption(well.transform, "PiecesLabel", Lang.T("Civilization pieces"), 30, -110, 300);
-            var types = new[] { PieceType.King, PieceType.Queen, PieceType.Bishop, PieceType.Knight, PieceType.Rook, PieceType.Pawn };
-            for (int i = 0; i < 6; i++)
-                for (int s = 0; s < 2; s++)
-                {
-                    var side = s == 0 ? Side.White : Side.Black;
-                    var sq = Ui.Image(well.transform, $"Sq{i}{s}", (i + s) % 2 == 0 ? Theme.Hex("#e6dcc6") : Theme.Hex("#4a3f36"));
-                    sq.rectTransform.At(470 + i * 176 + s * 82, 0, 80, 80, 0, 0.5f);
-                    var pc = Ui.Picture(sq.transform, "P", Theme.Piece(civ, side, types[i]));
-                    pc.rectTransform.Fill(2, 2, 2, 2);
-                }
-            Win.Status(f, Lang.T("Create your profile"), Lang.T("Choose the army you will lead. You can change it later."));
-            Win.Actions(f, (Lang.T("Continue"), true, () => { step = 1; Paint(); }));
+            var f = Win.Build(root, Lang.T("First steps"), Lang.T("Create your profile"), Lang.T("Create your identity"), null, tagline: Lang.T("One identity. A world of civilizations."));
+            IdentityStep(f);
         }
 
         void IdentityStep(Win.Frame f)
@@ -366,7 +299,7 @@ namespace ChessCiv.App
             later.rectTransform.At(0, 26, 480, 44, 0.5f, 0);
 
             Win.Status(f, Lang.T("Create your profile"), Lang.T("Your name and portrait appear in every match."));
-            Win.Actions(f, (Lang.T("Back"), false, () => { step = 0; error = ""; Paint(); }), (Lang.T("Create profile"), true, Create));
+            Win.Actions(f, (Lang.T("Create profile"), true, Create));
         }
 
         void Create()
@@ -463,7 +396,7 @@ namespace ChessCiv.App
         void PositionField(RectTransform aside)
         {
             var cap = Ui.Label(aside, "PosLabel", Ui.Spaced(Lang.Upper(Lang.T("Start position")), 1), Theme.BodyBold, 14, Win.Muted, TextAnchor.MiddleLeft);
-            cap.rectTransform.At(-720, 40, 700, 22, 1, 0.5f);
+            cap.rectTransform.At(-20, 40, 700, 22, 1, 0.5f);   // right-anchored: its left edge lines up with the field
             var input = Win.Field(aside, "Position", app.TrainingText, Lang.T("Empty = standard position. Or paste a FEN or a PGN."), 8000);
             input.GetComponent<RectTransform>().At(0, 2, 720, 52, 1, 0.5f);
             input.lineType = UnityEngine.UI.InputField.LineType.MultiLineNewline;
@@ -471,7 +404,7 @@ namespace ChessCiv.App
             ((UnityEngine.UI.Text)input.placeholder).fontSize = 17;
             input.onValueChanged.AddListener(v => app.TrainingText = v);
             var err = Ui.Label(aside, "PosError", positionError.Length > 0 ? Lang.T(PositionMessage(positionError)) : "", Theme.Name, 16, Theme.Danger, TextAnchor.MiddleLeft);
-            err.rectTransform.At(-720, -40, 700, 22, 1, 0.5f);
+            err.rectTransform.At(-20, -40, 700, 22, 1, 0.5f);
         }
 
         static string PositionMessage(string code) => code switch

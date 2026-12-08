@@ -97,7 +97,7 @@ namespace ChessCiv.App
 
         Text DeskTab(RectTransform bar, string name, string text, ref float x, UnityEngine.Events.UnityAction act)
         {
-            var t = Ui.Label(bar, name, Ui.Spaced(Lang.Upper(text), 1), Theme.Name, 16, WMuted, TextAnchor.MiddleCenter);
+            var t = Ui.Label(bar, name, Ui.Track(Lang.Upper(text), 0.2f), Theme.Name, 16, WMuted, TextAnchor.MiddleCenter);
             t.horizontalOverflow = HorizontalWrapMode.Overflow;
             float w = t.preferredWidth + 32;
             t.rectTransform.At(x, 0, w, TopH, 0, 0.5f);
@@ -217,7 +217,7 @@ namespace ChessCiv.App
             var iconInk = sel ? Theme.Hex("#3a250c") : WGoldHi;
             var icon = Ui.Picture(plate.transform, "Icon", Theme.Icon(m.icon));
             icon.color = iconInk;
-            icon.rectTransform.At(0, -36, 34, 34, 0.5f, 1);
+            icon.rectTransform.At(0, -19, 34, 34, 0.5f, 1);   // web column: icon 34, gap 12, title, gap 8, line
             var title = Ui.Label(plate.transform, "Title", Ui.Spaced(Lang.Upper(Lang.T(m.title)), 1), Theme.Display, 18, sel ? Theme.Hex("#2a1a08") : WIvory, TextAnchor.MiddleCenter);
             title.rectTransform.Place(new Vector2(0, 1), new Vector2(1, 1), new Vector2(0.5f, 0.5f), new Vector2(0, -75), new Vector2(-16, 24));
             title.resizeTextForBestFit = true; title.resizeTextMinSize = 11; title.resizeTextMaxSize = 18;
@@ -250,7 +250,7 @@ namespace ChessCiv.App
             plate.type = Image.Type.Sliced;
             plate.pixelsPerUnitMultiplier = 16f / 13f;
             plate.rectTransform.Fill();
-            var text = Ui.Label(plate.transform, "Label", Ui.Spaced(Lang.Upper(label), 1), Theme.Display, 26, PlateInk, TextAnchor.MiddleLeft);
+            var text = Ui.Label(plate.transform, "Label", Ui.Track(Lang.Upper(label), 0.2f), Theme.Display, 26, PlateInk, TextAnchor.MiddleLeft);
             text.horizontalOverflow = HorizontalWrapMode.Overflow;
             Shade(text, 0.45f, 1, new Color(1, 0.89f, 0.67f));
             float iconSize = 18, gap = 14, tw = Mathf.Min(320, text.preferredWidth), total = iconSize + gap + tw;

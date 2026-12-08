@@ -219,39 +219,45 @@ namespace ChessCiv.App
 
             // the civilization's symbol, in its own colours
             var sym = Ui.Picture(c, "Symbol", Theme.Art($"Civ/{def.Key}/symbol"));
-            sym.rectTransform.At(0, -100 * S, ClothW * 0.5f, 112, 0.5f, 1);
-            // portrait inside a laurel ring: the player's avatar, or the king of that side's set
-            var wrap = Ui.Rect("Portrait", c).At(0, -100 * S - 124, 196, 218, 0.5f, 1);
+            sym.rectTransform.At(0, -8, ClothW * 0.5f, 76, 0.5f, 1);
+            // portrait inside a laurel ring: the player's avatar, or the bust of that civilization's king (as the web)
+            var wrap = Ui.Rect("Portrait", c).At(0, -84, 180, 200, 0.5f, 1);
             var back = Ui.Image(wrap, "Back", Theme.Hex("#241614"), Theme.Circle);
-            back.rectTransform.Fill(17, 19, 17, 19);
+            back.rectTransform.Fill(16, 17, 16, 17);
             back.gameObject.AddComponent<UnityEngine.UI.Mask>().showMaskGraphic = true;
-            var face = Ui.Image(back.transform, "Face", Color.white, ai || Store.Profile.avatar == 0 || Store.Profile.Civ != civ ? Theme.Piece(pieceSet, side, PieceType.King, "bust/") : Theme.Avatar(civ, Store.Profile.avatar));
+            var face = Ui.Image(back.transform, "Face", Color.white, ai || Store.Profile.avatar == 0 || Store.Profile.Civ != civ ? Theme.Piece(civ, side, PieceType.King, "bust/") : Theme.Avatar(civ, Store.Profile.avatar));
             face.preserveAspect = false;
             face.rectTransform.Fill();
             var laurel = Ui.Picture(wrap, "Laurel", Theme.Art("Ui/laurel-ring"));
             laurel.color = metal;
             laurel.rectTransform.Fill();
-            var turn = Ui.Label(wrap, "Turn", "", Theme.BodyBold, 14, ink.Rank, TextAnchor.MiddleCenter);
-            turn.rectTransform.At(0, -6, 160, 22, 0.5f, 0);
+            // the web's turn badge: a dark pill with a gold rim on the ring's lower edge (shown while it has text)
+            var pill = Ui.Image(wrap, "Pill", Theme.Hex("#120c08", 0.92f), Theme.Rounded);
+            pill.rectTransform.At(0, 0, 128, 24, 0.5f, 0);
+            var rim = pill.gameObject.AddComponent<UnityEngine.UI.Outline>();
+            rim.effectColor = Theme.Hex("#c99a4e", 0.8f); rim.effectDistance = new Vector2(1, -1);
+            var turn = Ui.Label(pill.transform, "Turn", "", Theme.BodyBold, 13, ink.Rank, TextAnchor.MiddleCenter);
+            turn.rectTransform.Fill(8, 0, 8, 0);
+            pill.enabled = false;
             if (ai) aiFlag = turn; else playerFlag = turn;
 
             string name = !ai ? (Store.Profile.DisplayName.Length > 0 ? Store.Profile.DisplayName : Lang.T("You"))
                 : Online ? OpponentName : Hotseat ? Lang.T("Guest") : mode == MatchMode.Lesson ? Lang.T("Lesson") : def.AiNames[(int)level];
             var n = Ui.Label(c, "Name", name, Theme.Name, 22, ink.Name, TextAnchor.MiddleCenter);
-            n.rectTransform.At(0, -392, ClothW - 50, 32, 0.5f, 1);
+            n.rectTransform.At(0, -287, ClothW - 50, 32, 0.5f, 1);
             n.horizontalOverflow = HorizontalWrapMode.Wrap; n.resizeTextForBestFit = true; n.resizeTextMinSize = 14; n.resizeTextMaxSize = 22;
             string meta = $"{Lang.T(def.Name)} · {Lang.T(side == Side.White ? "White" : "Black")}";
             if (Hotseat) meta = Lang.T(ai ? "Guest" : "Profile") + " · " + meta;
             var m = Ui.Label(c, "Meta", meta, Theme.Name, 17, ink.Meta, TextAnchor.MiddleCenter);
-            m.rectTransform.At(0, -424, ClothW - 50, 24, 0.5f, 1);
+            m.rectTransform.At(0, -314, ClothW - 50, 24, 0.5f, 1);
 
             var titleId = ai ? AiRank[(int)level] : Store.Profile.RankOf(civ).titleId;
             var title = Catalog.Title(titleId);
             var ins = Ui.Picture(c, "Insignia", Theme.Art("Ranks/" + title.Id));
             ins.color = metal;
-            ins.rectTransform.At(0, -456, 70, 70, 0.5f, 1);
+            ins.rectTransform.At(0, -348, 62, 62, 0.5f, 1);
             var rn = Ui.Label(c, "Rank", Ui.Spaced(Lang.Upper(Lang.T(title.Name)), 1), Theme.Display, 17, ink.Rank, TextAnchor.MiddleCenter);
-            rn.rectTransform.At(0, -530, ClothW - 50, 24, 0.5f, 1);
+            rn.rectTransform.At(0, -416, ClothW - 50, 24, 0.5f, 1);   // above the hem (it starts at -445), as on the web
 
             // seal in the V point: the symbol on the cloth colour inside a thin ring (Egypt: inside a laurel wreath)
             float sealD = ClothW * 0.27f;
@@ -271,6 +277,14 @@ namespace ChessCiv.App
             clk.gameObject.SetActive(clocked);
             if (ai) aiClock = clk; else playerClock = clk;
             return holder;
+        }
+
+        /// <summary>A banner's turn badge shows its pill only while it says something.</summary>
+        static void ShowPill(UnityEngine.UI.Text flag)
+        {
+            if (flag == null || flag.transform.parent == null) return;
+            var pill = flag.transform.parent.GetComponent<UnityEngine.UI.Image>();
+            if (pill != null && pill.name == "Pill") pill.enabled = flag.text.Length > 0;
         }
 
         /// <summary>The banner of the side at the top of the board hangs on the left, the bottom side's on the right.</summary>
@@ -707,10 +721,19 @@ namespace ChessCiv.App
             statusSub.text = over ? ReasonText() : Lang.F("{0} to move · Move {1}", side, board.FullmoveNumber);
             if (lesson != null && !over) statusSub.text = lessonMistakes > 0 ? Lang.F("{0} wrong moves", lessonMistakes) : lesson.Title;
             if (reviewing) { status.text = Ui.Spaced(Lang.Upper(Lang.T("Reviewing")), 1); status.color = Theme.Hex("#e6cf9c"); statusSub.text = Lang.T("Live:") + " " + statusSub.text; }
+            if (!Compact)
+            {
+                // the line after the status starts where the status ends (Turkish "HAMLE SIRASI SENDE" is twice as long)
+                float sw = Mathf.Min(status.preferredWidth + 4, 300), sx = 330 + sw + 14;
+                status.rectTransform.sizeDelta = new Vector2(sw, status.rectTransform.sizeDelta.y);
+                statusSub.rectTransform.anchoredPosition = new Vector2(sx, statusSub.rectTransform.anchoredPosition.y);
+                statusSub.rectTransform.sizeDelta = new Vector2(700 - sx, statusSub.rectTransform.sizeDelta.y);
+            }
             var guestSide = Piece.Other(playerSide);
             aiFlag.text = over ? "" : Hotseat || Online ? (board.Turn == guestSide ? Lang.Upper(Lang.T("To move")) : "") : !playerTurn && VsAi ? Lang.Upper(Lang.T("Thinking…")) : "";
             if (Online && !over && !oppOnline) aiFlag.text = Lang.Upper(Lang.T("Offline"));
             playerFlag.text = !over && (playerTurn || Online) && board.Turn == playerSide ? Lang.Upper(Lang.T("To move")) : "";
+            ShowPill(aiFlag); ShowPill(playerFlag);
             bool tools = !clocked && lesson == null;   // no take-backs in lessons or clocked games
             takeBackBtn.interactable = tools && !over && timeline.CanTakeBack;
             redoBtn.interactable = tools && !over && aiTask == null && timeline.CanRedo;

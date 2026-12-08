@@ -226,7 +226,7 @@ namespace ChessCiv.Core
             ["Progress is saved after every match."] = "İlerleme her maçtan sonra kaydedilir.",
             ["Promote your pawn"] = "Piyonunu terfi ettir",
             ["pts"] = "puan",
-            ["pts to next level"] = "puan sonraki seviyeye",
+            ["{0} points to level {1}"] = "{1}. seviyeye {0} puan",
             ["Queen"] = "Vezir",
             ["Queen of the Nile"] = "Nil Kraliçesi",
             ["Quit"] = "Çık",

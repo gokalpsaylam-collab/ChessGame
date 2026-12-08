@@ -79,10 +79,12 @@ namespace ChessCiv.App
             // app bar
             var bar = Ui.Rect("AppBar", root);
             bar.Place(new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0.5f, 1), Vector2.zero, new Vector2(width, BarH));
-            var brand = Link(bar, "Brand", "CHESS   CIVILIZATIONS", 24, GoldHi, home, true);
-            brand.GetComponent<RectTransform>().At(0, 0, 460, 50, 0, 0.5f);
-            var crown = Ui.Picture(brand.transform, "Crown", Theme.Art("Ui/crown"));
-            crown.rectTransform.At(-18, 0, 22, 30, 0, 0.5f);
+            // the web's brand: a line crown, then the name in spaced capitals (0.12 em)
+            var brand = Link(bar, "Brand", Ui.Track("CHESS CIVILIZATIONS", 0.12f), 24, GoldHi, home, true);
+            brand.GetComponent<RectTransform>().At(36, 0, 440, 50, 0, 0.5f);
+            var crown = Ui.Picture(brand.transform, "Crown", Theme.Icon("crown"));
+            crown.color = GoldHi;
+            crown.rectTransform.At(-36, 1, 24, 24, 0, 0.5f);
             var sec = Ui.Label(bar, "Section", Ui.Spaced(Lang.Upper(section), 1), Theme.Display, barTitle == null ? 15 : 13, barTitle == null ? Muted : Gold, TextAnchor.MiddleCenter);
             sec.rectTransform.At(0, barTitle == null ? 0 : 15, 600, 24);
             if (barTitle != null)

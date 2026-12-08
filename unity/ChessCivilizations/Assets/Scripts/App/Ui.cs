@@ -253,10 +253,11 @@ namespace ChessCiv.App
         {
             var rt = Rect(name, parent);
             var t = rt.gameObject.AddComponent<UnityEngine.UI.Text>();
-            t.text = text; t.font = font; t.fontSize = size; t.color = color; t.alignment = align; t.fontStyle = style;
+            t.text = TightenTitle(text, size); t.font = font; t.fontSize = size; t.color = color; t.alignment = align; t.fontStyle = style;
             t.horizontalOverflow = HorizontalWrapMode.Wrap; t.verticalOverflow = VerticalWrapMode.Overflow;
             t.raycastTarget = false;
             t.supportRichText = true;
+            TextFit.Queue(t);
             return t;
         }
 
@@ -326,14 +327,30 @@ namespace ChessCiv.App
             return b;
         }
 
-        /// <summary>Wide display lettering for legacy Text (no letter-spacing): letters split by
-        /// <paramref name="gap"/> spaces, words by three times as many.</summary>
-        public static string Spaced(string s, int gap)
+        /// <summary>Letter-spaced capitals for legacy Text, which has no letter-spacing: thin (1/8 em) and
+        /// hair (1/40 em) spaces of the game's typeface between the letters, as the web's CSS letter-spacing.
+        /// <paramref name="gap"/> 1 is the labels' 0.15 em; a label of 26 pt or more (a title) is tightened to
+        /// the web titles' 0.075 em by <see cref="Label"/>.</summary>
+        public static string Spaced(string s, int gap) => Track(s, 0.15f * gap);
+
+        public const char Thin = '\u2009', Hair = '\u200A';
+
+        /// <summary>Letters of <paramref name="s"/> spread by about <paramref name="em"/> (in steps of 1/40 em).</summary>
+        public static string Track(string s, float em)
         {
-            string letterGap = new string(' ', gap), wordGap = new string(' ', gap * 3);
+            int steps = Mathf.Max(0, Mathf.RoundToInt(em / 0.025f));
+            string letterGap = new string(Thin, steps / 5) + new string(Hair, steps % 5);
+            string wordGap = " " + letterGap;
             var words = s.Split(' ');
             for (int i = 0; i < words.Length; i++) words[i] = string.Join(letterGap, words[i].ToCharArray());
             return string.Join(wordGap, words);
+        }
+
+        /// <summary>Spaced capitals of a large title: the web's titles are tracked 0.08 em, its labels 0.12–0.2 em.</summary>
+        static string TightenTitle(string s, int size)
+        {
+            if (size < 26 || s == null || s.IndexOf(Thin) < 0) return s;
+            return System.Text.RegularExpressions.Regex.Replace(s, "\u2009\u200A(?!\u200A)", "\u200A\u200A\u200A");
         }
 
         /// <summary>A background that touches a screen edge runs on past the safe area (behind a notch or the home

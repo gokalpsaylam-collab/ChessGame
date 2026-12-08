@@ -117,7 +117,7 @@ namespace ChessCiv.App
             var mask = Ui.Image(ring.transform, "Mask", Theme.Hex("#241614"), Theme.Circle);
             mask.rectTransform.Fill(2.5f, 2.5f, 2.5f, 2.5f);
             mask.gameObject.AddComponent<UnityEngine.UI.Mask>().showMaskGraphic = true;
-            var face = Ui.Image(mask.transform, "Face", Color.white, ai || Store.Profile.avatar == 0 || Store.Profile.Civ != civ ? Theme.Piece(pieceSet, side, PieceType.King, "bust/") : Theme.Avatar(civ, Store.Profile.avatar));
+            var face = Ui.Image(mask.transform, "Face", Color.white, ai || Store.Profile.avatar == 0 || Store.Profile.Civ != civ ? Theme.Piece(civ, side, PieceType.King, "bust/") : Theme.Avatar(civ, Store.Profile.avatar));
             face.rectTransform.Fill();
             string name = !ai ? (Store.Profile.DisplayName.Length > 0 ? Store.Profile.DisplayName : Lang.T("You"))
                 : Online ? OpponentName : Hotseat ? Lang.T("Guest") : mode == MatchMode.Lesson ? Lang.T("Lesson") : def.AiNames[(int)level];

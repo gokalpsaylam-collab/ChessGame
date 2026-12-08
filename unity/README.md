@@ -169,7 +169,11 @@ CC_TEST_SERVER=http://127.0.0.1:4192 dotnet run -c Release
   upper part, and a stone dock with a crown cap, the five mode cards, PLAY (vs Computer) in the centre, Profile on the
   left and the civilization chip above Settings. On phones the menu uses the compact form ([PHONE-LAYOUT.md](PHONE-LAYOUT.md)). In a
   WebGL build the exit button shows a notice to close the tab; on iOS it is hidden. The match screen's title carries the same pawn mark.
-- Onboarding keeps the civilization step (the web game chooses it later in the profile).
+- Onboarding is one step, as on the web: a name and a portrait (Turkish until the civilization is changed in the profile).
+- Text (`App/TextFit.cs`): every label made by `Ui.Label` is fitted once laid out. A one-line label gets a box at least
+  one Spectral line (1.52 em) tall, never wraps and shrinks (down to 62 %) only when it is wider than its box; spaced
+  capitals (`Ui.Spaced` / `Ui.Track`: thin and hair spaces, 0.15 em for labels, 0.075 em for titles of 26 pt and more,
+  as the web's letter-spacing) never break between their letters and close up when even the smallest size is too wide.
 - Every menu uses the same window design as the web game (`App/Window.cs`: app bar, framed
   window, stone/gold plates, foot bar). The Player Profile window shows the active civilization's
   banner, name and tag in its head and has the PROFILE / APPEARANCE / ACHIEVEMENTS / YOUR ARMY toggle; the

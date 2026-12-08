@@ -117,13 +117,9 @@ namespace ChessCiv.App
             bar.rectTransform.At(0, -128, 246, 6, 0.5f, 1);
             var fill = Ui.Image(bar.transform, "Fill", Win.GoldHi, Theme.Rounded).rectTransform;
             fill.Place(Vector2.zero, new Vector2(Mathf.Clamp01((pts - start) / (float)Mathf.Max(1, end - start)), 1), new Vector2(0, 0.5f), Vector2.zero, Vector2.zero);
-            // the number has its own fixed box (right-aligned, display figures) so the text never shifts
-            var nextN = Ui.Label(card.transform, "NextXp", (end - pts).ToString(), Theme.Display, 16, Win.GoldHi, TextAnchor.MiddleRight);
-            nextN.rectTransform.At(22, -152, 40, 22, 0, 1);
-            var next = Ui.Label(card.transform, "Next", Lang.T("pts to next level"), Theme.Name, 15, Win.Muted, TextAnchor.MiddleLeft);
-            next.rectTransform.At(68, -152, 140, 22, 0, 1);
-            var lv2 = Ui.Label(card.transform, "NextLevel", Ui.Spaced(Lang.Upper(Lang.F("Level {0}", Two(draft.Level + 1))), 1), Theme.BodyBold, 12, Win.Muted, TextAnchor.MiddleRight);
-            lv2.rectTransform.At(-22, -152, 120, 22, 1, 1);
+            // one line, as the web: "50 points to level 02" (the number in gold)
+            var next = Ui.Label(card.transform, "Next", Lang.F("{0} points to level {1}", $"<color=#e6c98d>{end - pts}</color>", Two(draft.Level + 1)), Theme.Name, 15, Win.Muted, TextAnchor.MiddleLeft);
+            next.rectTransform.At(22, -152, 246, 22, 0, 1);
 
         }
 
@@ -358,7 +354,7 @@ namespace ChessCiv.App
             var p = draft.progress;
             int done = Achievements.All.Count(a => ProgressEngine.State(p, a).Complete);
             float y = Win.SectionHead(main, Lang.T("Goals"), Lang.T("Achievements"), Lang.F("{0} of {1} complete · {2} achievement points", done, Achievements.All.Length, p.achievementPoints), -22);
-            var content = Win.Scroll(main, "AchList", 44, y, 1340 - 88, -y - 12, out var scroll);
+            var content = Win.Scroll(main, "AchList", 44, y, 1340 - 88, Mathf.Max(200, main.rect.height + y - 12), out var scroll);
             float cy = -4, cw = (1340 - 88 - 24 - 16) / 2f;
             foreach (var fam in Achievements.FamilyOrder)
             {
@@ -636,8 +632,11 @@ namespace ChessCiv.App
             var body = f.Body;
 
             // audio column
-            float y = Win.SectionHead(body, "", Lang.T("Audio"), Lang.T("Music, effects and the voice of your army."), -26);
             var colW = 760f;
+            // the heading's note sits at the right of the audio column, not of the whole window
+            var audio = Ui.Rect("Audio", body);
+            audio.Place(new Vector2(0, 0), new Vector2(0, 1), new Vector2(0, 0.5f), new Vector2(0, 0), new Vector2(colW + 88, 0));
+            float y = Win.SectionHead(audio, "", Lang.T("Audio"), Lang.T("Music, effects and the voice of your army."), -26);
             Row(body, Lang.T("Effects volume"), "", 44, y, colW);
             var sliderBg = Ui.Image(body, "Slider", Theme.Hex("#120d0a"), Theme.Rounded, true);
             sliderBg.rectTransform.At(44 + colW - 250, y - 22, 240, 8, 0, 1);
@@ -699,7 +698,7 @@ namespace ChessCiv.App
             // online server (Play a Friend, Ranked): the game server's address; empty = online play off
             if (Net.Supported)
             {
-                Row(gameplay, Lang.T("Online server"), Lang.T("The game server's address, e.g. https://chess.example.com"), 44, gy - 290, gw);
+                Row(gameplay, Lang.T("Online server"), Lang.T("The game server's address, e.g. https://chess.example.com"), 44, gy - 290, gw, gw);
                 var field = Win.Field(gameplay, "Server", s.onlineServer, "https://…", 200);
                 field.GetComponent<RectTransform>().At(44, gy - 352, gw - 150, 56, 0, 1);
                 field.textComponent.fontSize = 20;
@@ -715,7 +714,10 @@ namespace ChessCiv.App
             }
 
             // phone layout: automatic on small screens; can be forced (e.g. to check it on a desktop)
-            Row(gameplay, Lang.T("Phone layout"), Lang.T("Larger board, text and buttons for small screens."), 44, gy - 420, gw);
+            // the three choices sit on the label's line; the hint runs under them across the column
+            Row(gameplay, Lang.T("Phone layout"), "", 44, gy - 420, gw, gw - 410);
+            var phoneHint = Ui.Label(gameplay, "HPhone", Lang.T("Larger board, text and buttons for small screens."), Theme.Name, 18, Win.Muted, TextAnchor.MiddleLeft);
+            phoneHint.rectTransform.At(44, gy - 480, gw, 24, 0, 1);
             string[] forms = { Lang.T("Auto"), Lang.T("On"), Lang.T("Off") };
             for (int i = 0; i < 3; i++)
             {
@@ -728,14 +730,18 @@ namespace ChessCiv.App
             Win.Actions(f, (Lang.T("Back"), true, () => app.Show(ScreenId.Menu)));
         }
 
-        static void Row(Transform t, string label, string hint, float x, float y, float w)
+        /// <summary>A setting's label and hint; <paramref name="textW"/> is the room left of its controls.</summary>
+        static void Row(Transform t, string label, string hint, float x, float y, float w, float textW = 0)
         {
+            if (textW <= 0) textW = w - 150;
             var l = Ui.Label(t, "L" + label, Ui.Spaced(Lang.Upper(label), 1), Theme.BodyBold, 17, Win.Ivory, TextAnchor.MiddleLeft);
-            l.rectTransform.At(x, y, w - 280, 26, 0, 1);
+            l.rectTransform.At(x, y, Mathf.Min(w - 280, textW), 26, 0, 1);
             if (hint.Length > 0)
             {
-                var h = Ui.Label(t, "H" + label, hint, Theme.Name, 18, Win.Muted, TextAnchor.MiddleLeft);
-                h.rectTransform.At(x, y - 28, w - 150, 24, 0, 1);
+                // two lines when the hint is longer than the room beside the controls
+                var h = Ui.Label(t, "H" + label, hint, Theme.Name, 18, Win.Muted, TextAnchor.UpperLeft);
+                h.rectTransform.At(x, y - 28, textW, 52, 0, 1);
+                h.lineSpacing = 0.85f;
             }
             var rule = Ui.Image(t, "R" + label, Win.LineSoft);
             rule.rectTransform.At(x, y + 14, w, 1, 0, 1);

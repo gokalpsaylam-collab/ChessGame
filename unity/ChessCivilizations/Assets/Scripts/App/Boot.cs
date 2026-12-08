@@ -134,6 +134,9 @@ namespace ChessCiv.App
 
         void Start() => Show(Store.Profile.onboarded ? ScreenId.Menu : ScreenId.Onboarding);
 
+        // new labels are fitted once their boxes are set, before the frame is drawn
+        void LateUpdate() => TextFit.Process();
+
         void Update()
         {
             Fit();
