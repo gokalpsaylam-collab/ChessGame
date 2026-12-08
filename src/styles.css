@@ -1910,7 +1910,8 @@ body:not([data-screen="menu"]):not([data-screen="game"]) { background-color: var
 .screen-game .match-bar { position: relative; width: var(--layout-w); max-width: 100%; min-height: var(--bar-h); justify-content: center; }
 .screen-game .match-brand { gap: 12px; font: 600 clamp(18px, 1.6vw, 26px)/1 var(--f-display); letter-spacing: 0.14em; color: var(--m-gold-hi); text-shadow: 0 2px 8px rgba(0, 0, 0, 0.7); }
 /* the game's pawn mark, the same as in the main menu: transparent, no frame */
-.match-brand .mb-mark { width: 1.6em; height: 1.6em; flex: none; object-fit: contain; display: block; margin-block: -0.3em; }
+.match-brand .mb-mark { display: grid; place-items: center; width: 1.2em; height: 1.2em; flex: none; margin-block: -0.1em; }
+.match-brand .mb-mark .icon { width: 100%; height: 100%; }
 .mb-line { display: block; width: clamp(30px, 5vw, 80px); height: 1px; background: linear-gradient(90deg, transparent, var(--m-gold)); }
 .mb-line:first-child { margin-right: 6px; }
 .mb-line:last-child { transform: scaleX(-1); margin-left: 6px; }
@@ -1952,16 +1953,16 @@ body:not([data-screen="menu"]):not([data-screen="game"]) { background-color: var
 /* contents on the cloth: between the tabs and the V band, inside the poles */
 .mb-content { position: absolute; top: calc(100 * var(--s)); bottom: calc(300 * var(--s)); left: calc(34 * var(--s)); right: calc(34 * var(--s)); display: flex; flex-direction: column; align-items: center; justify-content: space-between; }
 .mb-symbol { flex: none; width: calc(var(--side-w) * 0.5); height: min(calc(var(--mh) * 0.15), calc(var(--side-w) * 0.46)); max-width: 80%; object-fit: contain; filter: drop-shadow(0 3px 4px rgba(0, 0, 0, 0.55)); }
-.mb-portrait-wrap { position: relative; flex: none; width: min(calc(var(--side-w) * 0.78), calc(var(--mh) * 0.27)); aspect-ratio: 0.9; filter: drop-shadow(0 8px 12px rgba(0, 0, 0, 0.55)); }
-.screen-game .mb-portrait { position: absolute; inset: 9%; width: auto; height: auto; padding: 0; border-radius: 50%; background: #1e130f; box-shadow: none; }
-.screen-game .mb-portrait img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; background: radial-gradient(circle at 50% 35%, #5a3f30, #1e130f); }
+.mb-portrait-wrap { position: relative; flex: none; width: min(calc(var(--side-w) * 0.78), calc(var(--mh) * 0.27)); aspect-ratio: 0.955; filter: drop-shadow(0 8px 12px rgba(0, 0, 0, 0.55)); }
+.screen-game .mb-portrait { position: absolute; inset: 0; width: auto; height: auto; padding: 0; border-radius: 0; background: none; box-shadow: none; }
+.screen-game .mb-portrait img.mb-face { width: 100%; height: 100%; border-radius: 0; object-fit: contain; background: none; }
 .mb-laurel { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; filter: var(--b-metal-filter); }
 .screen-game .mb-side .strip-text { flex: none; align-items: center; gap: 3px; width: 100%; }
-.screen-game .mb-side .strip-name, .screen-game .mb-side .strip-name.uname { max-width: 100%; font: 600 clamp(14px, calc(var(--side-w) * 0.074), 22px)/1.1 var(--f-display) !important; letter-spacing: 0.06em; text-transform: uppercase; color: var(--b-name); text-shadow: var(--b-shadow); }
+.screen-game .mb-side .strip-name, .screen-game .mb-side .strip-name.uname { max-width: 100%; font: 700 clamp(15px, calc(var(--side-w) * 0.088), 26px)/1.1 var(--f-display) !important; letter-spacing: 0.06em !important; text-transform: uppercase !important; color: var(--b-name); text-shadow: var(--b-shadow); }
 .screen-game .mb-side .strip-meta { justify-content: center; gap: 5px; font: 500 clamp(12px, calc(var(--side-w) * 0.056), 16px)/1.2 var(--f-name); color: var(--b-meta); text-shadow: var(--b-shadow); white-space: nowrap; }
 .screen-game .mb-side .strip-meta .side-chip { display: none; }
 .mb-rank { display: flex; flex-direction: column; align-items: center; gap: 2px; }
-.mb-rank .mb-insignia { width: min(calc(var(--side-w) * 0.36), calc(var(--mh) * 0.095)); height: auto; filter: var(--b-metal-filter) drop-shadow(0 4px 6px rgba(0, 0, 0, 0.6)); }
+.mb-rank .mb-insignia { width: min(calc(var(--side-w) * 0.46), calc(var(--mh) * 0.12)); height: auto; filter: var(--b-metal-filter) drop-shadow(0 4px 6px rgba(0, 0, 0, 0.6)); }
 .mb-rank-name { font: 600 clamp(12px, calc(var(--side-w) * 0.062), 18px)/1 var(--f-display); letter-spacing: 0.1em; text-transform: uppercase; color: var(--b-rank); text-shadow: var(--b-shadow); }
 /* whose turn: a small mark on the portrait's foot (the same place on both banners) */
 .screen-game .mb-side .turn-flag { position: absolute; left: 50%; bottom: -2%; translate: -50% 0; display: inline-flex; visibility: hidden; margin: 0; white-space: nowrap; background: rgba(20, 12, 10, 0.82); color: var(--metal-hi); box-shadow: inset 0 0 0 1px var(--metal); }
@@ -2174,17 +2175,17 @@ body:not([data-screen="menu"]):not([data-screen="game"]) { background-color: var
   .screen-game .match-col:not(.flipped) .strip-ai .mb-flag, .screen-game .match-col.flipped .strip-player .mb-flag { left: calc(-153 * var(--u)); right: auto; }
   .screen-game .match-col:not(.flipped) .strip-player .mb-flag, .screen-game .match-col.flipped .strip-ai .mb-flag { right: calc(-153 * var(--u)); left: auto; }
   /* the same column on every banner: symbol · oval portrait · name · civilization · side · rank · seal */
-  .screen-game .mb-content { top: calc(56 * var(--u)); bottom: auto; left: calc(18 * var(--u)); right: calc(18 * var(--u)); height: calc(470 * var(--u)); justify-content: flex-start; }
-  .screen-game .mb-symbol { width: calc(150 * var(--u)); height: calc(78 * var(--u)); max-width: none; }
-  .screen-game .mb-portrait-wrap { width: calc(198 * var(--u)); margin-top: calc(4 * var(--u)); aspect-ratio: 0.9; }
-  .screen-game .mb-side .strip-text { margin-top: calc(9 * var(--u)); gap: calc(2 * var(--u)); }
+  .screen-game .mb-content { top: calc(40 * var(--u)); bottom: auto; left: calc(18 * var(--u)); right: calc(18 * var(--u)); height: calc(470 * var(--u)); justify-content: flex-start; }
+  .screen-game .mb-symbol { width: calc(150 * var(--u)); height: calc(84 * var(--u)); max-width: none; }
+  .screen-game .mb-portrait-wrap { width: calc(226 * var(--u)); margin-top: 0; aspect-ratio: 0.955; }
+  .screen-game .mb-side .strip-text { margin-top: calc(4 * var(--u)); gap: calc(2 * var(--u)); }
   .screen-game .mb-side .strip-name, .screen-game .mb-side .strip-name.uname { display: block; max-width: calc(219 * var(--u)); overflow: hidden; overflow: clip visible; text-overflow: ellipsis; white-space: nowrap;
-    font-size: max(13px, calc(21 * var(--u))) !important; line-height: calc(26 * var(--u)) !important; }
-  .screen-game .mb-side[data-len="m"] .strip-name { font-size: max(12px, calc(17.5 * var(--u))) !important; letter-spacing: 0.04em; }
-  .screen-game .mb-side[data-len="l"] .strip-name { font-size: max(11px, calc(15 * var(--u))) !important; letter-spacing: 0.02em; }
+    font-size: max(13px, calc(25 * var(--u))) !important; line-height: calc(30 * var(--u)) !important; font-weight: 700; }
+  .screen-game .mb-side[data-len="m"] .strip-name { font-size: max(12px, calc(20 * var(--u))) !important; letter-spacing: 0.04em !important; }
+  .screen-game .mb-side[data-len="l"] .strip-name { font-size: max(11px, calc(17 * var(--u))) !important; letter-spacing: 0.02em !important; }
   .screen-game .mb-side .strip-meta { font-size: max(12px, calc(16 * var(--u))); line-height: calc(20 * var(--u)); }
   .screen-game .mb-rank { margin-top: calc(4 * var(--u)); gap: calc(6 * var(--u)); }
-  .screen-game .mb-rank .mb-insignia { width: auto; height: calc(80 * var(--u)); }
+  .screen-game .mb-rank .mb-insignia { width: auto; height: calc(88 * var(--u)); }
   .screen-game .mb-rank-name { font-size: max(12px, calc(17 * var(--u))); line-height: calc(20 * var(--u)); }
   .screen-game .mb-seal { bottom: calc(70 * var(--u)); width: calc(60 * var(--u)); height: calc(60 * var(--u)); }
   .screen-game .mb-side .turn-flag { font-size: max(10px, calc(12 * var(--u))); }
@@ -2193,7 +2194,7 @@ body:not([data-screen="menu"]):not([data-screen="game"]) { background-color: var
     grid-template-columns: calc(763 * var(--u)) calc(310 * var(--u)) minmax(0, 1fr); padding: calc(14 * var(--u)) calc(20 * var(--u)); overflow: hidden; }
   .screen-game .mp-section { padding: 0 calc(20 * var(--u)); min-height: 0; overflow: hidden; }
   .screen-game .mp-section:first-child { padding-left: calc(18 * var(--u)); }
-  .screen-game .mp-title { font-size: max(11px, calc(15 * var(--u))); }
+  .screen-game .mp-title { font-size: max(11px, calc(17 * var(--u))); }
   .screen-game .mp-status-title { font-size: max(11px, calc(14 * var(--u))); }
   .screen-game .mp-status-sub { font-size: max(12px, calc(15 * var(--u))); }
   .screen-game .move-list { max-height: calc(54 * var(--u)); }
@@ -2320,6 +2321,8 @@ body:not([data-screen="menu"]):not([data-screen="game"]) { background-color: var
   background: linear-gradient(180deg, rgba(12, 9, 7, 0.42), rgba(12, 9, 7, 0) 22%),
     radial-gradient(ellipse 75% 70% at 50% 46%, rgba(10, 8, 6, 0) 55%, rgba(10, 8, 6, 0.5) 100%); }
 .match-backdrop .mbd-haze::after { content: ''; position: absolute; inset: 0; background: var(--bd-base) center / cover no-repeat; mix-blend-mode: screen; opacity: 0.35; }
+/* the chosen hall only glows faintly through the smoke: the match itself stays in a dark room */
+.match-backdrop .mbd-haze::before { content: ''; position: absolute; inset: 0; z-index: -1; background: var(--bd-hall) center / cover no-repeat; opacity: 0.16; }
 @media (min-width: 1000px) and (min-aspect-ratio: 1251/1000) {
   .screen-game > .match-backdrop { --cu: var(--u); --cloak-top: calc(50% - 670.5 * var(--u)); }
 }
@@ -2884,3 +2887,6 @@ body[data-screen="menu"] { background-color: var(--w-page); }
 .col-theme .col-card-prog { font: 400 11px/1.25 var(--f-body); color: #bfae92; }
 .col-area[data-area="theme"] > .col-cond { margin: -2px 0 8px; font-size: 12.5px; }
 @media (max-width: 520px) { .col-tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* Redo only shows while there is a move to bring back */
+.screen-game [data-role="redo"]:disabled { display: none; }

@@ -400,7 +400,7 @@ try {
     const dock = document.querySelector('.match-panel').getBoundingClientRect(), frame = document.querySelector('.board-frame').getBoundingClientRect();
     return {
       flags: [ai, me].every((b) => loaded(b.querySelector('.mb-flag')) && /civilizations\/\w+\/banner-cloth\.webp$/.test(b.querySelector('.mb-flag').getAttribute('src'))),
-      emblems: [ai, me].every((b) => loaded(b.querySelector('.mb-symbol')) && /civilizations\/\w+\/symbol\.webp$/.test(b.querySelector('.mb-symbol').getAttribute('src')) && loaded(b.querySelector('.mb-laurel'))),
+      emblems: [ai, me].every((b) => loaded(b.querySelector('.mb-symbol')) && /civilizations\/\w+\/symbol\.webp$/.test(b.querySelector('.mb-symbol').getAttribute('src')) && loaded(b.querySelector('.mb-face'))),
       // both banners mirror each other: same size, same heights for every part, flags on the outer side under one rod
       mirror: (() => {
         const fr = document.querySelector('.board-frame').getBoundingClientRect();
@@ -420,7 +420,7 @@ try {
       titles: [...document.querySelectorAll('.match-panel .mp-title')].map((e) => e.firstChild.textContent.trim()).join('|'),
     };
   });
-  check('match banners: own civilization banner and symbol in the match colours, laurel portrait, rank insignia (AI by difficulty, player = Recruit), mirrored, flags on the same rod', banner.flags && banner.emblems && banner.insignia && banner.mirror === true && ['Tactician', 'Regent', 'Sovereign'].includes(banner.ranks[0]) && banner.ranks[1] === 'Recruit', JSON.stringify(banner));
+  check('match banners: own civilization banner and symbol in the match colours, laurel-framed portrait, rank insignia (AI by difficulty, player = Recruit), mirrored, flags on the same rod', banner.flags && banner.emblems && banner.insignia && banner.mirror === true && ['Tactician', 'Regent', 'Sovereign'].includes(banner.ranks[0]) && banner.ranks[1] === 'Recruit', JSON.stringify(banner));
   check('the classic hall around the match: classic theme, no civilization cloaks', banner.theme === true, JSON.stringify(banner.theme));
   check('dock under the board: Move history | Captured | Undo, Redo, Hint, Flip board', banner.dockBelow && banner.tools === 'Undo|Redo|Hint|Flip board' && /^Move history/.test(banner.titles) && /Captured/.test(banner.titles), JSON.stringify(banner));
 
@@ -587,10 +587,10 @@ try {
       starter: pieces.filter((i) => i.closest('.piece').classList.contains('starter') && i.getAttribute('src').includes(`/pieces/${SET}/`) && loaded(i)).length,
       kings: [...document.querySelectorAll('.board .piece')].filter((e) => /king/.test(e.querySelector('img').getAttribute('src'))).map((e) => e.querySelector('img').getAttribute('src')),
       knights: [...new Set([...document.querySelectorAll('.board .piece img')].map((i) => i.getAttribute('src')).filter((s) => /knight/.test(s)))],
-      portraits: [...document.querySelectorAll('.strip-avatar img')].filter((i) => /\/(pieces\/\w+\/(white|black)\/bust|avatars)\//.test(i.getAttribute('src')) && loaded(i)).length,
+      portraits: [...document.querySelectorAll('.strip-avatar img')].filter((i) => /\/civilizations\/\w+\/portrait-(man|woman)\.webp$/.test(i.getAttribute('src')) && loaded(i)).length,
     };
   }, SET);
-  check('board uses the chosen starter set on all 32 pieces; player strips show the avatar or a bust', art.pieces === 32 && art.starter === 32 && art.portraits === 2, JSON.stringify(art));
+  check('board uses the chosen starter set on all 32 pieces; both banners show their civilization portrait', art.pieces === 32 && art.starter === 32 && art.portraits === 2, JSON.stringify(art));
   check('match king and knight are the same images as the picker preview (both colours)', art.kings.includes(pickerArt.wk) && art.kings.includes(pickerArt.bk) && art.knights.includes(pickerArt.wn) && art.knights.includes(pickerArt.bn), JSON.stringify({ art, pickerArt }));
   // Statistics come from the real result above (abandoned games are not counted).
   await page.evaluate(() => window.__chess.game.abandon());

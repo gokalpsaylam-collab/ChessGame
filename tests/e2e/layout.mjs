@@ -68,7 +68,7 @@ const measure = (page) =>
       frame: r(q('.board-frame')), board: r(q('.board')), dock: r(q('.match-panel')), bar: r(q('.match-bar')),
       squares: new Set([...document.querySelectorAll('.square')].map((s) => Math.round(s.getBoundingClientRect().width * 4))).size,
       left: side(left), right: side(right),
-      tools: [...document.querySelectorAll('.mp-tools .tool-btn:not([hidden])')].map(r),
+      tools: [...document.querySelectorAll('.mp-tools .tool-btn:not([hidden])')].map(r).filter((t) => t.w > 0),   // Redo is not shown until there is a move to bring back
       actions: [...document.querySelectorAll('.match-actions .icon-btn')].map(r),
       cloaks: [...document.querySelectorAll('.mbd-cloak')].map(r),
     };
@@ -109,9 +109,9 @@ try {
   check('board frame at 490,70 (690²), squares 628² in equal cells', near(g.frame.x, 490) && near(g.frame.y, 70) && near(g.frame.w, 690) && near(g.frame.h, 690) && near(g.board.w, 628) && near(g.board.h, 628) && g.squares === 1, JSON.stringify([g.frame, g.board, g.squares]));
   check('banners 175–430 and 1242–1497, rod at 66, fringe at 760', near(g.left.box.x, 175) && near(g.left.box.w, 255) && near(g.right.box.x, 1242) && near(g.left.box.y, 66) && near(g.left.box.y + g.left.box.h, 760), JSON.stringify([g.left.box, g.right.box]));
   const gaps = g.tools.slice(1).map((t, i) => t.x - (g.tools[i].x + g.tools[i].w));
-  check('the four tools (undo, redo, hint, flip) share one height and width with even gaps (≈ x1016–1599, y812–871)', g.tools.length === 4 && g.tools.every((t) => near(t.w, g.tools[0].w) && near(t.h, 59) && near(t.y, 812)) && gaps.every((x) => near(x, gaps[0], 1)) && near(g.tools[0].x, 1016, 4) && near(g.tools[3].x + g.tools[3].w, 1599, 4), JSON.stringify(g.tools));
+  check('the tools at the start (undo, hint, flip; Redo waits for a move to bring back) share one height and width with even gaps, packed right (≈ x1165–1599, y812–871)', g.tools.length === 3 && g.tools.every((t) => near(t.w, g.tools[0].w) && near(t.h, 59) && near(t.y, 812)) && gaps.every((x) => near(x, gaps[0], 1)) && near(g.tools[0].x, 1165, 4) && near(g.tools[2].x + g.tools[2].w, 1599, 4), JSON.stringify(g.tools));
   check('cloak pieces sit on the grid behind the banners (left -300…500, right 1172…1972, top -200; 800 × 976, not stretched), click-through', near(g.cloaks[0].x, -300, 3) && near(g.cloaks[0].y, -200, 3) && near(g.cloaks[1].x, 1172, 3) && g.cloaks.every((c) => near(c.w, 800, 3) && near(c.h, 976, 3)), JSON.stringify(g.cloaks));
-  check('dock at 52,786, 1568 × 110, with four tools inside it', near(g.dock.x, 52) && near(g.dock.y, 786) && near(g.dock.w, 1568) && near(g.dock.h, 110) && g.tools.length === 4 && g.tools.every((t) => t.y >= g.dock.y && t.y + t.h <= g.dock.y + g.dock.h), JSON.stringify(g.dock));
+  check('dock at 52,786, 1568 × 110, with its tools inside it', near(g.dock.x, 52) && near(g.dock.y, 786) && near(g.dock.w, 1568) && near(g.dock.h, 110) && g.tools.length === 3 && g.tools.every((t) => t.y >= g.dock.y && t.y + t.h <= g.dock.y + g.dock.h), JSON.stringify(g.dock));
   check('both banners mirror each other around the board', near(g.left.box.x + g.left.box.w / 2 + (g.right.box.x + g.right.box.w / 2), 2 * (g.frame.x + g.frame.w / 2), 2) && g.left.column.every((p, i) => near(p.y, g.right.column[i].y, 1.5)), '');
   const key = (m) => JSON.stringify([m.frame, m.board, m.dock, m.left.box, m.right.box, m.left.banner, m.left.flag, m.right.flag, m.left.column.map((p) => [p.y, p.h]), m.tools, m.actions, m.cloaks]);
   const same = (a, b) => (typeof a === 'number' ? Math.abs(a - b) <= 1 : Array.isArray(a) ? a.length === b.length && a.every((v, i) => same(v, b[i])) : a && typeof a === 'object' ? Object.keys(a).every((k) => same(a[k], b[k])) : a === b);

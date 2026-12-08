@@ -34,7 +34,7 @@ import { profiles, cleanUsername, civRank, rankedSummary } from '../profile/Prof
 import { rankInsignia } from './ranks';
 import { AVATARS, TITLES, findById } from '../profile/catalog';
 import { boardLook } from '../profile/boardLook';
-import { isCivSet, pieceAsset, pieceBust, preloadPieceSets, ROLE, type PieceStyle } from '../board/pieceArt';
+import { isCivSet, pieceAsset, preloadPieceSets, ROLE, type PieceStyle } from '../board/pieceArt';
 import { hallBackdrop, lookCivs, pieceSetName, pieceStyle } from '../profile/looks';
 import { LESSONS, lessonById, type Lesson } from '../progress/lessons';
 import { moveStats, nextUnlock, recordOf, type Report, type ResultEvent } from '../progress/progress';
@@ -1193,7 +1193,7 @@ export class UIManager {
             <span class="mb-banner" aria-hidden="true"></span>
             <div class="mb-content">
               <img class="mb-symbol" src="${symbol}" alt="" draggable="false">
-              <span class="mb-portrait-wrap"><span class="strip-avatar mb-portrait" data-role="avatar-${who}"></span><img class="mb-laurel" src="${laurel}" alt="" draggable="false">
+              <span class="mb-portrait-wrap"><span class="strip-avatar mb-portrait" data-role="avatar-${who}"></span>
                 <span class="turn-flag" data-role="turn-${who}">${icon('play')}<span>${esc(t('game.toMoveShort'))}</span></span></span>
               <span class="strip-text">
                 <span class="strip-name uname" title="${esc(name)}">${esc(name)}</span>
@@ -1219,7 +1219,7 @@ export class UIManager {
     el.style.setProperty('--tool-grain', `url('${new URL(art('ui/match/tool-grain.webp'), document.baseURI).href}')`);
     el.innerHTML = `
       <header class="match-bar">
-        <div class="match-brand"><i class="mb-line" aria-hidden="true"></i><img class="mb-mark" src="${BRAND_MARK}" width="36" height="36" alt="" draggable="false"><span lang="en">Chess Civilizations</span><i class="mb-line" aria-hidden="true"></i></div>
+        <div class="match-brand"><i class="mb-line" aria-hidden="true"></i><span class="mb-mark" aria-hidden="true">${icon('crown')}</span><span lang="en">Chess Civilizations</span><i class="mb-line" aria-hidden="true"></i></div>
         <div class="match-actions">
           ${iconBtn('settings', t('menu.settings'), 'settings')}
           <div class="match-menu-wrap">
@@ -1232,7 +1232,7 @@ export class UIManager {
           </div>
         </div>
       </header>
-      <div class="match-backdrop" aria-hidden="true" data-cloak="${cloak}" style="--bd-base:${hall ? absUrl(hall.soft) : abs('ui/match/backdrop-base.webp')};${hall ? `--cloak-l:${abs(`ui/match/cloak-left-${cloak}.webp`)};--cloak-r:${abs(`ui/match/cloak-right-${cloak}.webp`)}` : ''}">
+      <div class="match-backdrop" aria-hidden="true" data-cloak="${cloak}" style="--bd-base:${abs('ui/match/backdrop-base.webp')};--bd-hall:${hall ? absUrl(hall.soft) : 'none'};${hall ? `--cloak-l:${abs(`ui/match/cloak-left-${cloak}.webp`)};--cloak-r:${abs(`ui/match/cloak-right-${cloak}.webp`)}` : ''}">
         <i class="mbd-cloak mbd-cloak-l"></i><i class="mbd-cloak mbd-cloak-r"></i><i class="mbd-haze"></i>
       </div>
       <div class="match-layout match-col">
@@ -1284,11 +1284,10 @@ export class UIManager {
       el.querySelector('.mp-moves')!.classList.add('collapsed');
       el.querySelector('[data-act="toggle-moves"]')!.setAttribute('aria-expanded', 'false');
     }
-    // Strips: the player's avatar, or the king of that side's set as a bust.
-    const avatarImg = (civ: CivilizationId, alt: string, color: Color) => `<img class="strip-bust strip-bust-${color}" style="${civStyle(civ)}" src="${pieceBust(civ, 'k', color)}" alt="${esc(alt)}">`;
-    el.querySelector('[data-role="avatar-ai"]')!.innerHTML = avatarImg(cfg.aiCiv, t(civilizations.get(cfg.aiCiv).nameKey), aiColor);
-    const playerAvatar = pp.civ === cfg.playerCiv && pp.avatarId && findById(AVATARS, pp.avatarId) ? assets.avatar(pp.avatarId) : null;
-    el.querySelector('[data-role="avatar-player"]')!.innerHTML = playerAvatar ? `<img src="${playerAvatar}" alt="">` : avatarImg(cfg.playerCiv, '', cfg.playerColor);
+    // Banners: each side's civilization portrait in its own laurel oval (the left banner a man, the right a woman).
+    const portrait = (civ: CivilizationId, g: 'man' | 'woman', alt: string) => `<img class="mb-face" src="${art(`civilizations/${civ}/portrait-${g}.webp`)}" alt="${esc(alt)}" draggable="false">`;
+    el.querySelector('[data-role="avatar-ai"]')!.innerHTML = portrait(cfg.aiCiv, 'man', t(civilizations.get(cfg.aiCiv).nameKey));
+    el.querySelector('[data-role="avatar-player"]')!.innerHTML = portrait(cfg.playerCiv, 'woman', '');
     const q = (r: string) => el.querySelector<HTMLElement>(`[data-role="${r}"]`)!;
     this.gameEls = {
       col: el.querySelector('.match-col')!,

@@ -152,7 +152,7 @@ namespace ChessCiv.App
             NewGame();
         }
 
-        /// <summary>Centred title (with the pawn mark) between gold rules; the match menu on the right.</summary>
+        /// <summary>Centred title (with the crown) between gold rules; the match menu on the right.</summary>
         void TopBar()
         {
             string head = mode == MatchMode.Lesson ? Lang.F("Lesson {0} · {1}", System.Array.IndexOf(Lessons.All, lesson) + 1, lesson.Title)
@@ -160,9 +160,9 @@ namespace ChessCiv.App
                 : Online ? Lang.T(ov?.Kind == "queue" ? "Ranked Online" : "Play a Friend") + (ov != null ? " · " + ov.TcId : "") : "Chess Civilizations";
             var brand = Ui.Label(root, "Brand", Ui.Spaced(Lang.Upper(head), 1), Theme.Display, 30, Win.GoldHi, TextAnchor.MiddleCenter);
             brand.rectTransform.At(16, -38, 760, 44, 0.5f, 1);
-            var mark = Ui.Picture(root, "Mark", Theme.Art("Ui/pawn-mark"));
-            mark.preserveAspect = true;
-            mark.rectTransform.At(-brand.preferredWidth / 2 - 18, -38, 40, 40, 0.5f, 1);
+            var mark = Ui.Picture(root, "Mark", Theme.Icon("crown"));
+            mark.color = Win.GoldHi;
+            mark.rectTransform.At(-brand.preferredWidth / 2 - 14, -42, 30, 30, 0.5f, 1);
             for (int i = -1; i <= 1; i += 2)
             {
                 var line = Ui.Image(root, "Rule", Color.white, Theme.Gradient(false, 0, new Color(0.79f, 0.6f, 0.3f, 0), Theme.Hex("#c99a4e")));
@@ -219,18 +219,11 @@ namespace ChessCiv.App
 
             // the civilization's symbol, in its own colours
             var sym = Ui.Picture(c, "Symbol", Theme.Art($"Civ/{def.Key}/symbol"));
-            sym.rectTransform.At(0, -8, ClothW * 0.5f, 76, 0.5f, 1);
-            // portrait inside a laurel ring: the player's avatar, or the bust of that civilization's king (as the web)
-            var wrap = Ui.Rect("Portrait", c).At(0, -84, 180, 200, 0.5f, 1);
-            var back = Ui.Image(wrap, "Back", Theme.Hex("#241614"), Theme.Circle);
-            back.rectTransform.Fill(16, 17, 16, 17);
-            back.gameObject.AddComponent<UnityEngine.UI.Mask>().showMaskGraphic = true;
-            var face = Ui.Image(back.transform, "Face", Color.white, ai || Store.Profile.avatar == 0 || Store.Profile.Civ != civ ? Theme.Piece(civ, side, PieceType.King, "bust/") : Theme.Avatar(civ, Store.Profile.avatar));
-            face.preserveAspect = false;
+            sym.rectTransform.At(0, -6, ClothW * 0.5f, 66, 0.5f, 1);
+            // the civilization's portrait in its own laurel oval (as the web): a man on the opponent's banner, a woman on the player's
+            var wrap = Ui.Rect("Portrait", c).At(0, -72, 200, 210, 0.5f, 1);
+            var face = Ui.Picture(wrap, "Face", Theme.Art($"Civ/{def.Key}/portrait-{(ai ? "man" : "woman")}"));
             face.rectTransform.Fill();
-            var laurel = Ui.Picture(wrap, "Laurel", Theme.Art("Ui/laurel-ring"));
-            laurel.color = metal;
-            laurel.rectTransform.Fill();
             // the web's turn badge: a dark pill with a gold rim on the ring's lower edge (shown while it has text)
             var pill = Ui.Image(wrap, "Pill", Theme.Hex("#120c08", 0.92f), Theme.Rounded);
             pill.rectTransform.At(0, 0, 128, 24, 0.5f, 0);
@@ -243,21 +236,22 @@ namespace ChessCiv.App
 
             string name = !ai ? (Store.Profile.DisplayName.Length > 0 ? Store.Profile.DisplayName : Lang.T("You"))
                 : Online ? OpponentName : Hotseat ? Lang.T("Guest") : mode == MatchMode.Lesson ? Lang.T("Lesson") : def.AiNames[(int)level];
-            var n = Ui.Label(c, "Name", name, Theme.Name, 22, ink.Name, TextAnchor.MiddleCenter);
-            n.rectTransform.At(0, -287, ClothW - 50, 32, 0.5f, 1);
+            var n = Ui.Label(c, "Name", Ui.Track(Lang.Upper(name), 0.06f), Theme.Display, 22, ink.Name, TextAnchor.MiddleCenter);
+            n.fontStyle = FontStyle.Bold;
+            n.rectTransform.At(0, -283, ClothW - 40, 32, 0.5f, 1);
             n.horizontalOverflow = HorizontalWrapMode.Wrap; n.resizeTextForBestFit = true; n.resizeTextMinSize = 14; n.resizeTextMaxSize = 22;
             string meta = $"{Lang.T(def.Name)} · {Lang.T(side == Side.White ? "White" : "Black")}";
             if (Hotseat) meta = Lang.T(ai ? "Guest" : "Profile") + " · " + meta;
             var m = Ui.Label(c, "Meta", meta, Theme.Name, 17, ink.Meta, TextAnchor.MiddleCenter);
-            m.rectTransform.At(0, -314, ClothW - 50, 24, 0.5f, 1);
+            m.rectTransform.At(0, -312, ClothW - 50, 24, 0.5f, 1);
 
             var titleId = ai ? AiRank[(int)level] : Store.Profile.RankOf(civ).titleId;
             var title = Catalog.Title(titleId);
             var ins = Ui.Picture(c, "Insignia", Theme.Art("Ranks/" + title.Id));
             ins.color = metal;
-            ins.rectTransform.At(0, -348, 62, 62, 0.5f, 1);
+            ins.rectTransform.At(0, -338, 74, 74, 0.5f, 1);
             var rn = Ui.Label(c, "Rank", Ui.Spaced(Lang.Upper(Lang.T(title.Name)), 1), Theme.Display, 17, ink.Rank, TextAnchor.MiddleCenter);
-            rn.rectTransform.At(0, -416, ClothW - 50, 24, 0.5f, 1);   // above the hem (it starts at -445), as on the web
+            rn.rectTransform.At(0, -414, ClothW - 50, 24, 0.5f, 1);   // above the hem (it starts at -445), as on the web
 
             // seal in the V point: the symbol on the cloth colour inside a thin ring (Egypt: inside a laurel wreath)
             float sealD = ClothW * 0.27f;
@@ -363,9 +357,25 @@ namespace ChessCiv.App
             hintBtn = Win.Plate(t, "Hint", Lang.T("Hint"), false, Hint, 16, "bulb");
             var flip = Win.Plate(t, "Flip", Lang.T("Flip"), false, () => { view.SetBottom(Piece.Other(view.Bottom)); PlaceBanners(); }, 16, "flip");
             hintBtn.gameObject.SetActive(!Hotseat && !Online);   // no engine help between two people
-            var tools = Hotseat || Online ? new[] { takeBackBtn, redoBtn, flip } : new[] { takeBackBtn, redoBtn, hintBtn, flip };
-            tw = (W - tx - 24 - (tools.Length - 1) * 10) / tools.Length;
-            for (int i = 0; i < tools.Length; i++) tools[i].GetComponent<RectTransform>().At(tx + i * (tw + 10), 0, tw, 66, 0, 0.5f);
+            toolRow = Hotseat || Online ? new[] { takeBackBtn, redoBtn, flip } : new[] { takeBackBtn, redoBtn, hintBtn, flip };
+            toolW = (W - tx - 24 - (toolRow.Length - 1) * 10) / toolRow.Length;
+            LayoutTools();
+        }
+
+        UnityEngine.UI.Button[] toolRow;
+        float toolW;
+
+        /// <summary>The shown tools, packed against the dock's right edge in a fixed width each.</summary>
+        void LayoutTools()
+        {
+            if (toolRow == null) return;
+            float x = -24;
+            for (int i = toolRow.Length - 1; i >= 0; i--)
+            {
+                if (!toolRow[i].gameObject.activeSelf) continue;
+                toolRow[i].GetComponent<RectTransform>().At(x, 0, toolW, 66, 1, 0.5f);
+                x -= toolW + 10;
+            }
         }
 
         /// <summary>The review strip above the board: step back / forward through the record and return to the live match.</summary>
@@ -744,6 +754,9 @@ namespace ChessCiv.App
                 redoBtn.SetLabel(Lang.T(OfferedToMe ? "Accept draw" : OfferedByMe ? "Draw offered" : "Offer draw"));
             }
             hintBtn.interactable = canMove && hintTask == null;
+            // Redo only shows while there is a move to bring back (as the web); online it is the draw offer and stays
+            bool showRedo = Online || Compact || redoBtn.interactable;   // the phone icon row keeps its fixed slots
+            if (redoBtn.gameObject.activeSelf != showRedo) { redoBtn.gameObject.SetActive(showRedo); LayoutTools(); }
 
             // claims
             Ui.Clear(claimRow);
