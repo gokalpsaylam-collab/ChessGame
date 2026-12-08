@@ -83,7 +83,14 @@ namespace ChessCiv.App
         static readonly Color SilverTint = Theme.Hex("#d9d7d3");
 
         /// <summary>The civilization's plain banner as a 9-slice: rod and top above, V point and fringe below stay unstretched.</summary>
+        static readonly Dictionary<string, Sprite> bannerArt = new Dictionary<string, Sprite>();
         static Sprite BannerArt(string key)
+        {
+            if (bannerArt.TryGetValue(key, out var cached) && cached != null) return cached;
+            return bannerArt[key] = MakeBannerArt(key);
+        }
+
+        static Sprite MakeBannerArt(string key)
         {
             var tex = Resources.Load<Texture2D>($"Art/Civ/{key}/banner-plain");
             if (tex == null) { Debug.LogWarning("[Chess Civilizations] missing art: banner-plain " + key); return Theme.Rounded; }
@@ -111,13 +118,11 @@ namespace ChessCiv.App
             var look = Store.Profile.look;
             pieceSet = Looks.PieceSet(look);
             // backdrop: the chosen hall's soft painting; with the classic hall, the smoky hall with two worn warrior cloaks
-            // behind the banners, dyed for the host (the profile's player): navy, charcoal, faded bordeaux or teal (cover-fit)
+            // behind the banners, dyed for the host (the profile's player): navy, charcoal, faded bordeaux or teal.
+            // It is the app's background (cover-fit to the whole display, also behind a notch).
             var cloak = playerCiv switch { Civ.Japanese => "navy", Civ.Roman => "charcoal", Civ.Egyptian => "teal", _ => "crimson" };
-            var back = Ui.Image(root, "Backdrop", Color.white, look.hall != Looks.Classic ? Theme.Hall(look.hall, true) : Theme.Art("Ui/match-backdrop-" + cloak));
-            back.rectTransform.anchorMin = back.rectTransform.anchorMax = new Vector2(0.5f, 0.5f);
-            back.rectTransform.sizeDelta = new Vector2(1920, 1080);
-            var fit = back.gameObject.AddComponent<UnityEngine.UI.AspectRatioFitter>();
-            fit.aspectMode = UnityEngine.UI.AspectRatioFitter.AspectMode.EnvelopeParent; fit.aspectRatio = 16f / 9f;
+            if (look.hall != Looks.Classic) app.SetBackdrop(Theme.Hall(look.hall, true), "match:" + look.hall);
+            else app.SetBackdrop(Theme.Art("Ui/match-backdrop-" + cloak), "match:" + cloak);
             TopBar();
 
             boardHolder = Ui.Rect("BoardHolder", root).At(0, BoardY, BoardSize, BoardSize);
@@ -505,6 +510,7 @@ namespace ChessCiv.App
 
         void Applied(PlayedMove pm, bool byPlayer)
         {
+            Boot.KeepAwake();
             PressClock(pm.Side);
             if (Hotseat) byPlayer = pm.Side == playerSide;
             if (!timeline.Reviewing) view.ApplyMove(pm, board);   // while reviewing, the record grows but the board keeps the reviewed position

@@ -17,13 +17,60 @@ Turkish interface. Online play (Play a Friend, Ranked) and Stockfish stay in the
 
 Build for Windows/macOS/Linux from *File → Build Profiles*.
 
+## iOS and Android
+
+The project is prepared for both stores; the phone layout itself is still to come (see
+[PHONE-LAYOUT.md](PHONE-LAYOUT.md) for the plan). Tablets already work well.
+
+Already in the project:
+
+- **Safe area and every aspect ratio.** `Boot.Fit()` scales the 1920 × 1080 design box to fit
+  `Screen.safeArea` (notch, Dynamic Island, home bar, punch-hole). The box is centred, with extra room above and
+  below on 4:3 iPads and at the sides on wide phones. Backgrounds, the menu bars and window shades extend past the
+  safe area to the screen edges (`Ui.Bleed`). A rotation or resize is picked up every frame, with no rebuild.
+- **Texture memory.** The art importer gives Android and iOS **ASTC 6×6** (about 1/9 of the uncompressed size).
+  It is 2048 for the full-screen halls and match backdrops and 1024 for everything else. After every screen change,
+  sprites the new screen does not use are released (`Theme.ClearCache` + `Resources.UnloadUnusedAssets`).
+- **Battery.** On phones and tablets the game runs at 60 fps while something moves (a touch, a move, a piece
+  sliding) and drops to 30 fps when idle. The screen stays on during a match only.
+- **Player Settings** (`Assets/Scripts/Editor/MobileSetup.cs`). These are applied on the first open and from
+  *Chess Civilizations → Apply Mobile Player Settings*:
+  - product name;
+  - bundle id `com.chesscivilizations.game`, which you must **change it to your own** in `MobileSetup.BundleId`;
+  - landscape left and right only, status bar hidden;
+  - IL2CPP, ARM64 only;
+  - Android min API 24 and target "highest installed";
+  - iOS 13+;
+  - the app icon `Assets/Branding/app-icon.png` (1024 × 1024, the gold pawn).
+- **Platform rules.** On iOS there is no Exit button (Apple's guidelines). On Android the system Back key on the
+  main menu asks to quit. `Assets/Plugins/iOS/PrivacyInfo.xcprivacy` declares no tracking, no collected data and
+  the UserDefaults reason CA92.1 (PlayerPrefs holds the save).
+
+Still needed on your side:
+
+- **iOS:**
+  - a Mac with Xcode;
+  - an Apple Developer account (signing team in *Player Settings → iOS*);
+  - build the Xcode project from Unity, then archive and upload from Xcode.
+- **Android:**
+  - the Android Build Support module (SDK, NDK and JDK) in Unity Hub;
+  - a keystore (*Player Settings → Publishing Settings*);
+  - a Google Play Console account;
+  - build an **AAB**.
+- **Both:**
+  - store screenshots, store texts and a privacy policy URL;
+  - a test on real devices (small phone, notch phone, iPad).
+- The editor scripts (`ProjectSetup.cs`, `MobileSetup.cs`) were written against the Unity 6 API but could not be
+  compiled outside Unity here. If Unity reports an error in one of them on first open, fix that line, or set the
+  same values by hand in Player Settings.
+
 ## What is inside
 
 | Folder | Content |
 |---|---|
 | `Assets/Scripts/Core` | Engine-independent C#: rules (`ChessBoard`), AI (`ChessAI`), synthesized sound packs (`SoundSynth`), catalog and profile (`Catalog`), game points and levels (`Balance`), achievements (`Achievements`, `ProgressEngine`), lessons (`Lessons`), looks and menu themes (`Looks`), FEN/PGN start positions (`PositionInput`), interface language (`Lang`, `Strings`) |
 | `Assets/Scripts/App` | Unity layer: `Boot` (camera, canvas, screens, match mode), `BoardView`, `GameScreen` (all four modes), `LessonsScreen`, menus, profile, settings, `Ui` and `Window` helpers, `Services` (save data, sound) |
-| `Assets/Scripts/Editor` | Imports art as sprites, creates the scene |
+| `Assets/Scripts/Editor` | Imports art as sprites (ASTC on mobile), creates the scene, applies the mobile Player Settings |
 | `Assets/Resources/Art` | Pieces (four civilization sets and three starter sets, each with busts and minis), boards, halls and menu-theme paintings, banners, emblems, avatars (PNG/JPG converted from the web assets) |
 | `Assets/Resources/Fonts` | Spectral Regular, Medium, SemiBold – the one typeface of the game, full Turkish + English letters (SIL Open Font License, see `Assets/Licenses`) |
 
@@ -95,8 +142,8 @@ migration of old XP saves, and the Turkish texts (placeholders, case endings in 
 - Main menu: the same panoramic layout as the web game: a thin top bar (pawn mark `Ui/pawn-mark`, the Play tab
   with its gold underline, the player's avatar, name, level and points, exit), the menu theme's painting across the
   upper part, and a stone dock with a crown cap, the five mode cards, PLAY (vs Computer) in the centre, Profile on the
-  left and the civilization chip above Settings. There is no keyboard focus ring and no narrow (phone) layout. In a
-  WebGL build the exit button shows a notice to close the tab. The match screen's title carries the same pawn mark.
+  left and the civilization chip above Settings. There is no keyboard focus ring and no phone layout yet ([plan](PHONE-LAYOUT.md)). In a
+  WebGL build the exit button shows a notice to close the tab; on iOS it is hidden. The match screen's title carries the same pawn mark.
 - Onboarding keeps the civilization step (the web game chooses it later in the profile).
 - Every menu uses the same window design as the web game (`App/Window.cs`: app bar, framed
   window, stone/gold plates, foot bar). The Player Profile window shows the active civilization's

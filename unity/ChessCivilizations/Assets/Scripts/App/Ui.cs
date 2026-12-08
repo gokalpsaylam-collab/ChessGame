@@ -49,6 +49,8 @@ namespace ChessCiv.App
         }
 
         static readonly Dictionary<string, Sprite> sprites = new Dictionary<string, Sprite>();
+        /// <summary>Forgets the loaded art (Boot then unloads what no screen shows; Resources.Load returns the same asset while it is in use).</summary>
+        public static void ClearCache() => sprites.Clear();
         public static Sprite Art(string path)
         {
             if (sprites.TryGetValue(path, out var s)) return s;
@@ -332,6 +334,31 @@ namespace ChessCiv.App
             var words = s.Split(' ');
             for (int i = 0; i < words.Length; i++) words[i] = string.Join(letterGap, words[i].ToCharArray());
             return string.Join(wordGap, words);
+        }
+
+        /// <summary>A background that touches a screen edge runs on past the safe area (behind a notch or the home
+        /// indicator): a copy of the image is laid under it, extended on the edges it touches, and the original turns
+        /// transparent (it keeps its children, layout and clicks inside the safe area).</summary>
+        public static UnityEngine.UI.Image Bleed(this UnityEngine.UI.Image img)
+        {
+            var inset = Boot.Inset;
+            if (inset == Vector3.zero) return img;
+            var rt = img.rectTransform;
+            var copy = Image(rt.parent, img.name + "Bleed", img.color, img.sprite);
+            copy.type = img.type;
+            copy.transform.SetSiblingIndex(rt.GetSiblingIndex());
+            var c = copy.rectTransform;
+            c.anchorMin = rt.anchorMin; c.anchorMax = rt.anchorMax; c.pivot = rt.pivot;
+            c.offsetMin = rt.offsetMin; c.offsetMax = rt.offsetMax;
+            const float eps = 0.5f;
+            var min = c.offsetMin; var max = c.offsetMax;
+            if (rt.anchorMin.x <= 0 && Mathf.Abs(rt.offsetMin.x) < eps) min.x -= inset.x;
+            if (rt.anchorMax.x >= 1 && Mathf.Abs(rt.offsetMax.x) < eps) max.x += inset.x;
+            if (rt.anchorMin.y <= 0 && Mathf.Abs(rt.offsetMin.y) < eps) min.y -= inset.y;
+            if (rt.anchorMax.y >= 1 && Mathf.Abs(rt.offsetMax.y) < eps) max.y += inset.z;
+            c.offsetMin = min; c.offsetMax = max;
+            img.color = new Color(1, 1, 1, 0);
+            return img;
         }
 
         public static void Clear(Transform t)

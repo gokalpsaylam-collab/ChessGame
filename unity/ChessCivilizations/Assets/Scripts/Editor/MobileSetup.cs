@@ -1,0 +1,63 @@
+// Editor-only: Player Settings for the iOS and Android builds.
+// Runs once automatically (while the bundle id is still Unity's default) and again on demand from
+// the menu "Chess Civilizations/Apply Mobile Player Settings".
+// Change BundleId to your own reverse-domain id before publishing.
+using UnityEditor;
+using UnityEditor.Build;
+using UnityEngine;
+
+namespace ChessCiv.EditorTools
+{
+    [InitializeOnLoad]
+    public static class MobileSetup
+    {
+        public const string BundleId = "com.chesscivilizations.game";
+        const string IconPath = "Assets/Branding/app-icon.png";
+
+        static MobileSetup()
+        {
+            EditorApplication.delayCall += () =>
+            {
+                var id = PlayerSettings.GetApplicationIdentifier(NamedBuildTarget.Android);
+                if (string.IsNullOrEmpty(id) || id.StartsWith("com.DefaultCompany") || id.StartsWith("com.Company"))
+                    Apply();
+            };
+        }
+
+        [MenuItem("Chess Civilizations/Apply Mobile Player Settings")]
+        public static void Apply()
+        {
+            PlayerSettings.companyName = "Chess Civilizations";
+            PlayerSettings.productName = "Chess Civilizations";
+            PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.Android, BundleId);
+            PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.iOS, BundleId);
+            if (string.IsNullOrEmpty(PlayerSettings.bundleVersion) || PlayerSettings.bundleVersion == "0.1")
+                PlayerSettings.bundleVersion = "1.0.0";
+
+            // Landscape only, either way up.
+            PlayerSettings.defaultInterfaceOrientation = UIOrientation.AutoRotation;
+            PlayerSettings.allowedAutorotateToPortrait = false;
+            PlayerSettings.allowedAutorotateToPortraitUpsideDown = false;
+            PlayerSettings.allowedAutorotateToLandscapeLeft = true;
+            PlayerSettings.allowedAutorotateToLandscapeRight = true;
+            PlayerSettings.statusBarHidden = true;
+
+            // 64-bit IL2CPP is required by both stores.
+            PlayerSettings.SetScriptingBackend(NamedBuildTarget.Android, ScriptingImplementation.IL2CPP);
+            PlayerSettings.SetScriptingBackend(NamedBuildTarget.iOS, ScriptingImplementation.IL2CPP);
+            PlayerSettings.Android.targetArchitectures = AndroidArchitecture.ARM64;
+            PlayerSettings.Android.minSdkVersion = (AndroidSdkVersions)24;          // Android 7.0
+            PlayerSettings.Android.targetSdkVersion = AndroidSdkVersions.AndroidApiLevelAuto; // highest installed
+            PlayerSettings.iOS.targetOSVersionString = "13.0";
+
+            var icon = AssetDatabase.LoadAssetAtPath<Texture2D>(IconPath);
+            if (icon != null)
+                PlayerSettings.SetIcons(NamedBuildTarget.Unknown, new[] { icon }, IconKind.Any);
+            else
+                Debug.LogWarning("Chess Civilizations: app icon not found at " + IconPath);
+
+            AssetDatabase.SaveAssets();
+            Debug.Log("Chess Civilizations: mobile Player Settings applied (bundle id " + BundleId + ").");
+        }
+    }
+}

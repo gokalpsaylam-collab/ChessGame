@@ -195,6 +195,7 @@ namespace ChessCiv.App
 
         IEnumerator SlideRoutine(RectTransform p, Vector2 target)
         {
+            Boot.KeepAwake(1f);
             Vector2 start = p.anchoredPosition;
             const float dur = 0.2f;
             for (float t = 0; t < dur; t += Time.unscaledDeltaTime)

@@ -28,6 +28,17 @@ namespace ChessCiv.App
         public RectTransform CanvasRoot { get; private set; }
         public RectTransform ScreenLayer { get; private set; }
         public RectTransform ModalLayer { get; private set; }
+        /// <summary>Notices (toasts), kept in the safe area above the dialogs.</summary>
+        public RectTransform ToastLayer { get; private set; }
+        /// <summary>Space outside the safe area (notch, rounded corners, home indicator) in canvas units:
+        /// x = each side (the larger of left and right, so a rotation does not matter), y = bottom, z = top.
+        /// Screen backgrounds that run to the edge extend by it; their content stays inside the safe area.</summary>
+        public static Vector3 Inset;
+        /// <summary>The canvas area the layout is made for: every screen fits in it at the largest scale.</summary>
+        public const float RefW = 1920, RefH = 1080;
+        UnityEngine.UI.CanvasScaler scaler;
+        Rect lastSafe;
+        Vector2Int lastSize;
         ScreenBase current;
         UnityEngine.UI.Image background;
         string backgroundId;
@@ -50,6 +61,7 @@ namespace ChessCiv.App
         void Awake()
         {
             Application.targetFrameRate = 60;
+            QualitySettings.vSyncCount = 0;   // targetFrameRate rules (desktop); phones and tablets sync to the display anyway
             Theme.Load();
             Store.Load();
             Lang.Set(Store.Settings.language);
@@ -73,11 +85,10 @@ namespace ChessCiv.App
             var canvasGo = new GameObject("Canvas", typeof(RectTransform));
             var canvas = canvasGo.AddComponent<Canvas>();
             canvas.renderMode = RenderMode.ScreenSpaceOverlay;
-            var scaler = canvasGo.AddComponent<UnityEngine.UI.CanvasScaler>();
-            scaler.uiScaleMode = UnityEngine.UI.CanvasScaler.ScaleMode.ScaleWithScreenSize;
-            scaler.referenceResolution = new Vector2(1920, 1080);
-            scaler.screenMatchMode = UnityEngine.UI.CanvasScaler.ScreenMatchMode.MatchWidthOrHeight;
-            scaler.matchWidthOrHeight = 0.5f;
+            // the scale is set by Fit(): the 1920 × 1080 layout fills the safe area as large as it fits, on any aspect
+            // (wide phones get room at the sides, 4:3 tablets and 16:10 screens room above and below)
+            scaler = canvasGo.AddComponent<UnityEngine.UI.CanvasScaler>();
+            scaler.uiScaleMode = UnityEngine.UI.CanvasScaler.ScaleMode.ConstantPixelSize;
             canvasGo.AddComponent<UnityEngine.UI.GraphicRaycaster>();
             CanvasRoot = (RectTransform)canvasGo.transform;
 
@@ -87,6 +98,8 @@ namespace ChessCiv.App
             background.rectTransform.Fill();
             ScreenLayer = Ui.Rect("Screen", CanvasRoot).Fill();
             ModalLayer = Ui.Rect("Modal", CanvasRoot).Fill();
+            ToastLayer = Ui.Rect("Toasts", CanvasRoot).Fill();
+            Fit();
 
             MatchPlayerCiv = Store.Profile.Civ;
             MatchAiCiv = Store.Profile.Civ == Civ.Roman ? Civ.Turkish : Civ.Roman;
@@ -96,12 +109,52 @@ namespace ChessCiv.App
 
         void Update()
         {
+            Fit();
+            Pace();
             current?.Tick();
+            // Esc, and the Android back button (Unity reports it as Escape)
             if (Input.GetKeyDown(KeyCode.Escape))
             {
                 if (ModalLayer.childCount > 0) { CloseModal(); return; }
                 if (current != null && !current.OnEscape() && !(current is MenuScreen) && !(current is OnboardingScreen)) Show(ScreenId.Menu);
+                else if (current is MenuScreen && Application.platform == RuntimePlatform.Android)
+                    Confirm(Lang.T("Quit Chess Civilizations?"), Lang.T("Quit"), Application.Quit);
             }
+        }
+
+        /// <summary>Scale and safe area: the screens and notices sit in Screen.safeArea, the background runs to the edges.</summary>
+        void Fit()
+        {
+            var size = new Vector2Int(Screen.width, Screen.height);
+            var sa = Screen.safeArea;
+            if (sa == lastSafe && size == lastSize) return;
+            lastSafe = sa; lastSize = size;
+            if (size.x <= 0 || size.y <= 0) return;
+            if (sa.width <= 0 || sa.height <= 0) sa = new Rect(0, 0, size.x, size.y);
+            float scale = Mathf.Max(0.01f, Mathf.Min(sa.width / RefW, sa.height / RefH));
+            scaler.scaleFactor = scale;
+            var min = new Vector2(sa.xMin / size.x, sa.yMin / size.y);
+            var max = new Vector2(sa.xMax / size.x, sa.yMax / size.y);
+            foreach (var layer in new[] { ScreenLayer, ToastLayer })
+            {
+                layer.anchorMin = min; layer.anchorMax = max;
+                layer.offsetMin = layer.offsetMax = Vector2.zero;
+            }
+            Inset = new Vector3(Mathf.Max(sa.xMin, size.x - sa.xMax), sa.yMin, size.y - sa.yMax) / scale;
+        }
+
+        // ───────── frame pacing (phones and tablets) ─────────
+        static float awakeUntil;
+        /// <summary>Keeps the full frame rate for a while (moves, animations, the AI's reply).</summary>
+        public static void KeepAwake(float seconds = 1.5f) => awakeUntil = Mathf.Max(awakeUntil, Time.unscaledTime + seconds);
+
+        /// <summary>On phones and tablets the game drops to 30 frames per second while nothing moves, to save battery.</summary>
+        static void Pace()
+        {
+            if (!Application.isMobilePlatform) return;
+            if (Input.touchCount > 0 || Input.anyKeyDown) KeepAwake();
+            int want = Time.unscaledTime < awakeUntil ? 60 : 30;
+            if (Application.targetFrameRate != want) Application.targetFrameRate = want;
         }
 
         public void Show(ScreenId id)
@@ -122,19 +175,32 @@ namespace ChessCiv.App
             var root = Ui.Rect(id.ToString(), ScreenLayer).Fill();
             current.Attach(this, root);
             SetBackground(MenuArt, id != ScreenId.Menu && id != ScreenId.Onboarding);
+            // the screen stays on during a match (a clock may run); elsewhere the system setting applies
+            Screen.sleepTimeout = id == ScreenId.Game ? SleepTimeout.NeverSleep : SleepTimeout.SystemSetting;
             current.Build();
+            KeepAwake();
+            StartCoroutine(ReleaseArt());
+        }
+
+        /// <summary>After a screen change (once the old screen is gone): drop the art no screen shows any more.</summary>
+        System.Collections.IEnumerator ReleaseArt()
+        {
+            yield return null;
+            Theme.ClearCache();
+            yield return Resources.UnloadUnusedAssets();
         }
 
         /// <summary>The painting of the player's menu theme.</summary>
         public static string MenuArt => Looks.Theme(Looks.EffectiveTheme(Store.Profile.menuThemeId, Store.Profile.progress)).Art;
 
         /// <summary>The menu theme's painting behind every screen: the painting on the menu, a soft dark copy elsewhere.</summary>
-        public void SetBackground(string hallId, bool dim)
+        public void SetBackground(string hallId, bool dim) => SetBackdrop(Theme.Hall(hallId, dim), hallId + (dim ? "-soft" : ""), dim);
+
+        /// <summary>Any picture behind the screen, cover-fit to the whole display (also outside the safe area).</summary>
+        public void SetBackdrop(Sprite sprite, string key, bool dim = false)
         {
-            string key = hallId + (dim ? "-soft" : "");
             if (key == backgroundId) return;
             backgroundId = key;
-            var sprite = Theme.Hall(hallId, dim);
             background.sprite = sprite;
             background.color = dim ? new Color(0.75f, 0.75f, 0.75f) : Color.white;
             var fit = background.GetComponent<UnityEngine.UI.AspectRatioFitter>();
@@ -179,7 +245,7 @@ namespace ChessCiv.App
         public void Toast(string message)
         {
             // in the game's own type: ivory serif on dark leather in a thin gold frame
-            var p = Ui.Panel(CanvasRoot, "Toast", Theme.Hex("#241a14", 0.98f));
+            var p = Ui.Panel(ToastLayer, "Toast", Theme.Hex("#241a14", 0.98f));
             float h = message.Length > 80 ? 92 : 60;
             p.rectTransform.At(0, 40, 760, h, 0.5f, 0);
             var o = p.gameObject.AddComponent<UnityEngine.UI.Outline>();

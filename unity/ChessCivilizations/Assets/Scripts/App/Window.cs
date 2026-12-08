@@ -74,6 +74,7 @@ namespace ChessCiv.App
             tagline = tagline != null ? Lang.T(tagline) : null;
             var page = Ui.Image(root, "Page", Page, null, true);
             page.rectTransform.Fill();
+            page.Bleed();
 
             // app bar
             var bar = Ui.Rect("AppBar", root);

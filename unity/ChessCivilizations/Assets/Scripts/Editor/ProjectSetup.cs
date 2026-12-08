@@ -24,7 +24,25 @@ namespace ChessCiv.EditorTools
             ti.filterMode = FilterMode.Bilinear;
             ti.maxTextureSize = 2048;
             ti.npotScale = TextureImporterNPOTScale.None;
+
+            // Phones and tablets: ASTC 6x6 (~3.6 bits per pixel instead of 32). Only the
+            // full-screen halls and match backdrops keep 2048; everything else is ≤1024 already.
+            bool large = assetPath.Contains("/Halls/") && !assetPath.Contains("-soft")
+                      || assetPath.Contains("/Ui/match-backdrop-");
+            foreach (var platform in new[] { "Android", "iPhone" })
+            {
+                var ps = ti.GetPlatformTextureSettings(platform);
+                ps.overridden = true;
+                ps.maxTextureSize = large ? 2048 : 1024;
+                ps.format = TextureImporterFormat.ASTC_6x6;
+                ps.textureCompression = TextureImporterCompression.Compressed;
+                ps.compressionQuality = 50;
+                ti.SetPlatformTextureSettings(ps);
+            }
         }
+
+        // Bump when the rules above change so Unity reimports the art.
+        public override uint GetVersion() => 2;
     }
 
     [InitializeOnLoad]

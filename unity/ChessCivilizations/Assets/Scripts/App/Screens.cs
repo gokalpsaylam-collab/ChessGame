@@ -50,10 +50,13 @@ namespace ChessCiv.App
         }
 
         // ───────── top bar ─────────
+        static bool HasQuit => Application.platform != RuntimePlatform.IPhonePlayer;
+
         void BuildTopBar(Profile p)
         {
             var bar = Ui.Image(root, "TopBar", Color.white, Theme.Gradient(true, 0, Theme.Hex("#0b0c10", 0.92f), Theme.Hex("#14151b", 0.86f)));
             bar.rectTransform.Place(new Vector2(0, 1), new Vector2(1, 1), new Vector2(0.5f, 1), Vector2.zero, new Vector2(0, BarH));
+            bar.Bleed();
             var rule = Ui.Image(bar.transform, "Rule", Theme.Hex("#c9a35a", 0.35f));
             rule.rectTransform.Place(new Vector2(0, 0), new Vector2(1, 0), new Vector2(0.5f, 0), Vector2.zero, new Vector2(0, 1.5f));
 
@@ -72,7 +75,7 @@ namespace ChessCiv.App
 
             // player: avatar + name (opens the profile), then exit
             var player = Ui.Rect("Player", bar.transform);
-            player.Place(new Vector2(1, 0.5f), new Vector2(1, 0.5f), new Vector2(1, 0.5f), new Vector2(-84, 0), new Vector2(320, 52));
+            player.Place(new Vector2(1, 0.5f), new Vector2(1, 0.5f), new Vector2(1, 0.5f), new Vector2(HasQuit ? -84 : -28, 0), new Vector2(320, 52));
             var hit = Ui.Image(player, "Hit", new Color(0, 0, 0, 0), null, true);
             hit.rectTransform.Fill();
             Medallion(player, "Avatar", Theme.Avatar(p.Civ, p.avatar), 46).At(-2, 0, 46, 46, 1, 0.5f);
@@ -88,6 +91,8 @@ namespace ChessCiv.App
             Hover(pb, Ivory, GoldHi);
             pb.onClick.AddListener(() => { Sfx.Play(SoundName.Select); app.Show(ScreenId.Profile); });
 
+            // iOS apps have no quit button (Apple's guidelines): the system closes them
+            if (!HasQuit) return;
             var quit = Ui.Button(bar.transform, "Exit", "", Ui.ButtonKind.Quiet, () =>
             {
                 if (Application.platform == RuntimePlatform.WebGLPlayer) app.Toast(Lang.T("To leave the game, close this browser tab."));
@@ -104,6 +109,7 @@ namespace ChessCiv.App
         {
             var dock = Ui.Image(root, "Dock", Color.white, Theme.Gradient(true, 0, Theme.Hex("#2a2622", 0.97f), Theme.Hex("#16130f", 0.99f)), true);
             dock.rectTransform.Place(new Vector2(0, 0), new Vector2(1, 0), new Vector2(0.5f, 0), Vector2.zero, new Vector2(0, DockH));
+            dock.Bleed();
             var edge = Ui.Image(dock.transform, "Edge", Theme.Hex("#c9a35a", 0.55f));
             edge.rectTransform.Place(new Vector2(0, 1), new Vector2(1, 1), new Vector2(0.5f, 1), Vector2.zero, new Vector2(0, 2));
 
