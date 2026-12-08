@@ -164,7 +164,7 @@ CC_TEST_SERVER=http://127.0.0.1:4192 dotnet run -c Release
 - Keyboard: arrows move a square cursor on the board and Enter / Space picks and moves (Esc drops the
   picked piece); Tab / Shift+Tab move between controls with a gold focus ring.
 - Stockfish only on desktop (see Rules and AI).
-- Main menu: the same panoramic layout as the web game: a thin top bar (pawn mark `Ui/pawn-mark`, the Play tab
+- Main menu (`App/MenuDesk.cs`): the web menu's sizes at 1920 × 1080 – a 64-unit top bar, a 328-unit stone dock with the crown crest, five carved mode cards (one selected; PLAY starts it, a double click starts a card), PLAY, the Profile and Settings links and the civilization selector; the Ranked tab shows the rating and record in the dock and PLAY becomes Find Match. Earlier description: a thin top bar (pawn mark `Ui/pawn-mark`, the Play tab
   with its gold underline, the player's avatar, name, level and points, exit), the menu theme's painting across the
   upper part, and a stone dock with a crown cap, the five mode cards, PLAY (vs Computer) in the centre, Profile on the
   left and the civilization chip above Settings. On phones the menu uses the compact form ([PHONE-LAYOUT.md](PHONE-LAYOUT.md)). In a
