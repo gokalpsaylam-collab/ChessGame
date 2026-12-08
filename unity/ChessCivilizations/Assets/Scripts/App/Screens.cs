@@ -19,12 +19,12 @@ namespace ChessCiv.App
 
         const float BarH = 64, DockH = 372;
 
-        // the five modes, in the order of the web menu; playing a friend needs the game server (web game only)
+        // the five modes, in the order of the web menu; playing a friend needs the game server (Settings → Online server)
         static readonly (string title, string sub, string icon, bool open)[] Modes =
         {
             ("Play vs Computer", "Challenge the computer", "play", true),
             ("Local Match", "Two players on one device", "swap", true),
-            ("Play a Friend", "Online only", "user", false),
+            ("Play a Friend", "Invite a friend to a private match", "user", true),
             ("Lessons", "Learn the rules, starting with castling", "bulb", true),
             ("Custom Position", "Set up the board and play without rewards", "edit", true),
         };
@@ -35,6 +35,7 @@ namespace ChessCiv.App
             {
                 case 0: app.Mode = MatchMode.Single; app.Show(ScreenId.MatchSetup); break;
                 case 1: app.Mode = MatchMode.Hotseat; app.Show(ScreenId.MatchSetup); break;
+                case 2: LobbyScreen.Kind = LobbyKind.Friend; app.Show(ScreenId.Lobby); break;
                 case 3: app.Show(ScreenId.Lessons); break;
                 case 4: app.Mode = MatchMode.Training; app.Show(ScreenId.MatchSetup); break;
             }
@@ -47,6 +48,20 @@ namespace ChessCiv.App
             low.rectTransform.Place(new Vector2(0, 0), new Vector2(1, 0), new Vector2(0.5f, 0), new Vector2(0, DockH - 40), new Vector2(0, 220));
             BuildTopBar(p);
             BuildDock(p);
+            // online: refresh the rating; a game still running on the server can be resumed
+            if (Net.Configured)
+            {
+                Net.Client.Welcome += OnWelcome;
+                Net.Connect();
+            }
+        }
+
+        public override void Leave() { if (Net.Configured) Net.Client.Welcome -= OnWelcome; }
+
+        void OnWelcome(PlayerInfo me, MatchView m, string queued, OnlineRating rating)
+        {
+            if (m == null || !m.Active || root == null) return;
+            app.Confirm(Lang.T("Your online game is still running."), Lang.T("Return to match"), () => { Net.Live = m; app.Mode = MatchMode.Online; app.Show(ScreenId.Game); });
         }
 
         // ───────── top bar ─────────
@@ -67,11 +82,18 @@ namespace ChessCiv.App
             var name = Ui.Label(bar.transform, "Brand", Ui.Spaced("CHESS CIVILIZATIONS", 1), Theme.Display, 20, Ivory, TextAnchor.MiddleLeft);
             name.rectTransform.At(92, 0, 360, 40, 0, 0.5f);
 
-            // the Play tab (the only tab of this build) with its gold underline
+            // the Play tab with its gold underline; Ranked opens the rated lobby (rating, record, Find opponent)
             var tab = Ui.Label(bar.transform, "TabPlay", Ui.Spaced(Lang.Upper(Lang.T("Play")), 1), Theme.Display, 18, GoldHi, TextAnchor.MiddleCenter);
             tab.rectTransform.At(470, 0, 120, BarH, 0, 0.5f);
             var under = Ui.Image(tab.transform, "Underline", Theme.Gold);
             under.rectTransform.Place(new Vector2(0.15f, 0), new Vector2(0.85f, 0), new Vector2(0.5f, 0), new Vector2(0, 2), new Vector2(0, 3));
+            var ranked = Ui.Label(bar.transform, "TabRanked", Ui.Spaced(Lang.Upper(Lang.T("Ranked")), 1), Theme.Display, 18, Theme.Hex("#e4d9c3", 0.75f), TextAnchor.MiddleCenter);
+            ranked.rectTransform.At(600, 0, 150, BarH, 0, 0.5f);
+            ranked.raycastTarget = true;
+            var rb = ranked.gameObject.AddComponent<UnityEngine.UI.Button>();
+            rb.targetGraphic = ranked;
+            Hover(rb, Theme.Hex("#e4d9c3", 0.75f), GoldHi);
+            rb.onClick.AddListener(() => { Sfx.Play(SoundName.Select); LobbyScreen.Kind = LobbyKind.Queue; app.Show(ScreenId.Lobby); });
 
             // player: avatar + name (opens the profile), then exit
             var player = Ui.Rect("Player", bar.transform);
@@ -123,7 +145,7 @@ namespace ChessCiv.App
             crown.preserveAspect = true;
             crown.rectTransform.At(0, 2, 40, 40);
 
-            // five mode cards (vs Computer highlighted; Play a Friend is online only)
+            // five mode cards (vs Computer highlighted)
             const float cardW = 300, cardH = 132, gap = 22;
             float x0 = -(Modes.Length * cardW + (Modes.Length - 1) * gap) / 2 + cardW / 2;
             for (int i = 0; i < Modes.Length; i++)

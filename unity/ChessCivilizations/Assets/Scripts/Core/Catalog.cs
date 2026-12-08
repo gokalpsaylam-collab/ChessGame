@@ -122,8 +122,10 @@ namespace ChessCiv.Core
     [Serializable]
     public class MatchRecord
     {
-        /// <summary>"single" (vs computer) or "vsLocal" (same device).</summary>
+        /// <summary>"single" (vs computer), "vsLocal" (same device), "ranked" or "friend" (online).</summary>
         public string mode = "single";
+        /// <summary>Online games: the opponent's name.</summary>
+        public string opponentName = "";
         public string outcome; public string reason; public int opponentCiv; public int difficulty; public int color; public int moves;
         /// <summary>Game points this match earned.</summary>
         public int points;
@@ -274,5 +276,7 @@ namespace ChessCiv.Core
         public bool animations = true;
         /// <summary>Interface language: "en" (default) or "tr".</summary>
         public string language = "en";
+        /// <summary>Online server address, e.g. https://chess.example.com (empty = no online play).</summary>
+        public string onlineServer = "";
     }
 }

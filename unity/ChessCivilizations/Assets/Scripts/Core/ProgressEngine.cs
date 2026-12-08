@@ -1,5 +1,5 @@
 // Progress engine – game points per mode, achievement progress and awards (same rules as the web
-// game's src/progress/progress.ts, without the ranked rating: this build is offline).
+// game's src/progress/progress.ts), and the ranked rating as last confirmed by the server.
 //
 // Every finished lesson or match is one ResultEvent with a unique id. Apply() records the id; the same
 // id a second time changes nothing, so points and awards are written once.
@@ -12,6 +12,17 @@ namespace ChessCiv.Core
     [Serializable] public class Counter { public string key; public int value; }
     [Serializable] public class NamedSet { public string key; public List<string> values = new List<string>(); }
     [Serializable] public class Award { public string achievementId; public int tier; public int points; public string at; }
+
+    /// <summary>The ranked rating as the server last reported it (games = 0: no ranked contact yet).</summary>
+    [Serializable]
+    public class RatingMirror
+    {
+        public int mmr, peak, games;
+        /// <summary>The server's rated record; hasRecord false until the server sent one.</summary>
+        public bool hasRecord;
+        public int wins, losses, draws;
+        public RatingMirror Clone() => (RatingMirror)MemberwiseClone();
+    }
 
     /// <summary>The player's progress (stored inside the profile; lists only, so JsonUtility can save it).</summary>
     [Serializable]
@@ -30,6 +41,10 @@ namespace ChessCiv.Core
         public List<string> processed = new List<string>();
         /// <summary>Cosmetic categories whose unlock notice was shown.</summary>
         public List<string> unlocksSeen = new List<string>();
+        /// <summary>Ranked rating as last reported by the server (hasRating false until the first ranked contact).</summary>
+        public bool hasRating;
+        public RatingMirror rating = new RatingMirror();
+        public int Peak => hasRating ? rating.peak : 0;
 
         public int Total => tutorial + single + vs;
         public int Level => Balance.LevelFromPoints(Total);
@@ -61,6 +76,7 @@ namespace ChessCiv.Core
             p.lessons = lessons.Select(c => new Counter { key = c.key, value = c.value }).ToList();
             p.processed = new List<string>(processed);
             p.unlocksSeen = new List<string>(unlocksSeen);
+            p.rating = (rating ?? new RatingMirror()).Clone();
             return p;
         }
 
@@ -76,6 +92,10 @@ namespace ChessCiv.Core
             processed = (processed ?? new List<string>());
             if (processed.Count > ProgressEngine.ProcessedLimit) processed = processed.Skip(processed.Count - ProgressEngine.ProcessedLimit).ToList();
             unlocksSeen = (unlocksSeen ?? new List<string>()).Distinct().ToList();
+            rating ??= new RatingMirror();
+            rating.mmr = Math.Max(0, rating.mmr); rating.games = Math.Max(0, rating.games);
+            rating.peak = Math.Max(rating.peak, rating.mmr);
+            if (!hasRating) rating = new RatingMirror();
         }
     }
 
@@ -112,7 +132,7 @@ namespace ChessCiv.Core
     /// <summary>Civilizations of the cosmetics equipped during the match (null = classic or shared).</summary>
     public struct LookCivs { public Civ? Board, Hall, Pieces; }
 
-    public enum ResultKind { Lesson, Single, VsLocal }
+    public enum ResultKind { Lesson, Single, VsLocal, Ranked }
 
     /// <summary>One finished lesson or match.</summary>
     public class ResultEvent
@@ -130,6 +150,9 @@ namespace ChessCiv.Core
         public MoveStats Stats = new MoveStats();
         public LookCivs Look;
         public Difficulty Difficulty;
+        // ranked: the player's rating after the game and this match's own before / after (from the server)
+        public RatingMirror Rating;
+        public int ChangeBefore = -1, ChangeAfter = -1;
     }
 
     public class PointsLine { public Mode Mode; public int Amount; public string Source; }
@@ -145,6 +168,8 @@ namespace ChessCiv.Core
         public List<AdvanceLine> Advanced = new List<AdvanceLine>();
         public int LevelBefore, LevelAfter;
         public List<CosmeticCategory> Unlocked = new List<CosmeticCategory>();
+        /// <summary>Ranked: the rating before and after this match (null otherwise).</summary>
+        public RatingMirror RatingBefore, RatingAfter;
         public int PointsTotal => Points.Sum(l => l.Amount);
     }
 
@@ -163,7 +188,7 @@ namespace ChessCiv.Core
                 case "lessons.flawless": return p.SetOf("lessonsFlawless").Count;
                 case "single.difficultiesWon": return p.SetOf("single.difficultiesWon").Count;
                 case "ranked.colorsWon": return p.SetOf("ranked.colorsWon").Count;
-                case "rating.peak": return 0;
+                case "rating.peak": return p.Peak;
                 case "points.total": return p.Total;
                 case "points.tutorial": return p.tutorial;
                 case "points.single": return p.single;
@@ -187,9 +212,9 @@ namespace ChessCiv.Core
             return new AchievementState { Value = value, Target = next.Target, TiersDone = done, Complete = complete, NextPoints = complete ? 0 : next.Points };
         }
 
-        /// <summary>Categories open at a player level (see Balance.CosmeticLevel).</summary>
-        public static List<CosmeticCategory> UnlockedCategories(int level) => Balance.Categories.Where(c => level >= Balance.CosmeticLevel(c)).ToList();
-        public static bool IsCategoryUnlocked(Progress p, CosmeticCategory c) => p.Level >= Balance.CosmeticLevel(c);
+        /// <summary>Categories open at the highest MMR reached (see Balance.CosmeticMmr).</summary>
+        public static List<CosmeticCategory> UnlockedCategories(int peak) => Balance.Categories.Where(c => peak >= Balance.CosmeticMmr(c)).ToList();
+        public static bool IsCategoryUnlocked(Progress p, CosmeticCategory c) => p.Peak >= Balance.CosmeticMmr(c);
         /// <summary>The next category to open (null when all are open).</summary>
         public static CosmeticCategory? NextUnlock(Progress p) { foreach (var c in Balance.Categories) if (!IsCategoryUnlocked(p, c)) return c; return null; }
 
@@ -256,7 +281,7 @@ namespace ChessCiv.Core
             p.processed.Add(ev.Id);
             if (p.processed.Count > ProcessedLimit) p.processed.RemoveAt(0);
             var before = Achievements.All.ToDictionary(a => a.Id, a => ConditionValue(p, a));
-            var unlockedBefore = UnlockedCategories(p.Level);
+            var unlockedBefore = UnlockedCategories(p.Peak);
             var lines = report.Points;
 
             if (ev.Kind == ResultKind.Lesson)
@@ -291,6 +316,21 @@ namespace ChessCiv.Core
                     }
                     else lines.Add(new PointsLine { Mode = Mode.Single, Amount = 0, Source = "short" });
                 }
+                else if (ev.Kind == ResultKind.Ranked)
+                {
+                    p.Inc("ranked.games");
+                    if (won) { p.Inc("ranked.wins"); p.AddTo("ranked.colorsWon", ev.Side == Side.White ? "w" : "b"); }
+                    if (ev.Outcome == Outcome.Draw) p.Inc("ranked.draws");
+                    Earn(p, lines, Mode.Vs, won ? Balance.RankedWin : ev.Outcome == Outcome.Draw ? Balance.RankedDraw : Balance.RankedLoss, SourceOf(ev.Outcome));
+                    if (ev.Rating != null)
+                    {
+                        // the match's own before / after from the server; the local mirror may already hold the new rating
+                        var rBefore = ev.ChangeBefore >= 0 ? WithMmr(ev.Rating, ev.ChangeBefore) : p.hasRating ? p.rating.Clone() : null;
+                        report.RatingBefore = rBefore;
+                        report.RatingAfter = ev.ChangeAfter >= 0 ? WithMmr(ev.Rating, ev.ChangeAfter) : ev.Rating.Clone();
+                        ApplyRating(p, ev.Rating);
+                    }
+                }
                 else
                 {
                     p.Inc("vsLocal.games");
@@ -311,8 +351,32 @@ namespace ChessCiv.Core
                 if (st.Value > before[a.Id]) report.Advanced.Add(new AdvanceLine { Achievement = a, Value = st.Value, Target = st.Target });
             }
             report.LevelAfter = p.Level;
-            report.Unlocked = UnlockedCategories(p.Level).Where(c => !unlockedBefore.Contains(c)).ToList();
+            report.Unlocked = UnlockedCategories(p.Peak).Where(c => !unlockedBefore.Contains(c)).ToList();
             return (p, report);
+        }
+
+        static RatingMirror WithMmr(RatingMirror r, int mmr) { var c = r.Clone(); c.mmr = mmr; return c; }
+
+        static void ApplyRating(Progress p, RatingMirror r)
+        {
+            var old = p.hasRating ? p.rating : null;
+            var n = r.Clone();
+            n.peak = Math.Max(Math.Max(r.peak, r.mmr), old?.peak ?? 0);
+            n.games = Math.Max(r.games, old?.games ?? 0);
+            if (!r.hasRecord && old != null && old.hasRecord) { n.hasRecord = true; n.wins = old.wins; n.losses = old.losses; n.draws = old.draws; }
+            p.rating = n;
+            p.hasRating = true;
+        }
+
+        /// <summary>The server's latest rating for this player (e.g. on connect): opens categories and MMR achievements.</summary>
+        public static (Progress progress, List<CosmeticCategory> unlocked, List<AwardLine> awards) SyncRating(Progress prev, RatingMirror r, string now = null)
+        {
+            now ??= DateTime.UtcNow.ToString("o");
+            var p = prev.Clone();
+            var opened = UnlockedCategories(p.Peak);
+            ApplyRating(p, r);
+            var awards = Settle(p, now);
+            return (p, UnlockedCategories(p.Peak).Where(c => !opened.Contains(c)).ToList(), awards);
         }
     }
 }

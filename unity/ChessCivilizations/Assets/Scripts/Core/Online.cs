@@ -1,0 +1,199 @@
+// Online protocol – the server's messages as typed objects (same shapes as the web game's
+// src/online/OnlineClient.ts), the time controls, invite codes, the reconciliation of the local
+// board with the server's committed move list, and the ranked result event built only from the
+// server's final record (web: src/progress/matchEvents.ts).
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace ChessCiv.Core
+{
+    public class PlayerInfo
+    {
+        public string Id, Name, Civ;
+        public bool Online;
+        public static PlayerInfo From(Dictionary<string, object> o) => o == null ? null : new PlayerInfo
+        {
+            Id = Json.Str(o, "id"), Name = Json.Str(o, "name") ?? "Guest", Civ = Json.Str(o, "civ") ?? "turkish", Online = Json.Bool(o, "online"),
+        };
+        /// <summary>The civilization by its server key (turkish, japanese, roman, egyptian).</summary>
+        public Civ CivEnum => Catalog.Civs.FirstOrDefault(c => c.Key == Civ)?.Id ?? Core.Civ.Turkish;
+    }
+
+    public class OnlineRating
+    {
+        public int Mmr, Peak, Games;
+        public bool HasRecord;
+        public int Wins, Losses, Draws;
+        public static OnlineRating From(Dictionary<string, object> o)
+        {
+            if (o == null) return null;
+            var r = new OnlineRating { Mmr = Json.Int(o, "mmr"), Peak = Json.Int(o, "peak"), Games = Json.Int(o, "games") };
+            if (Json.Has(o, "wins") && Json.Has(o, "losses") && Json.Has(o, "draws")) { r.HasRecord = true; r.Wins = Json.Int(o, "wins"); r.Losses = Json.Int(o, "losses"); r.Draws = Json.Int(o, "draws"); }
+            return r;
+        }
+        public RatingMirror Mirror() => new RatingMirror { mmr = Mmr, peak = Math.Max(Peak, Mmr), games = Games, hasRecord = HasRecord, wins = Wins, losses = Losses, draws = Draws };
+    }
+
+    /// <summary>One match as the server shows it to this player.</summary>
+    public class MatchView
+    {
+        public string Id, Kind, Status, Role, StartFen, Fen, Reason, Result, InviteCode, NextMatchId;
+        public int Version;
+        public string TcId; public long InitialMs, IncrementMs;
+        public Side? You;
+        public PlayerInfo Creator, Opponent;
+        public bool ReadyYou, ReadyOpponent, RematchYou, RematchOpponent, Rated;
+        public List<(string uci, string san)> Moves = new List<(string, string)>();
+        public Side Turn;
+        public long ClockW, ClockB; public Side? Running;
+        public long ServerNow, InviteExpiresAt;
+        public Side? DrawOffer;
+        public List<string> Claims = new List<string>();
+        /// <summary>Rated and finished: both ratings before / after; RatingAborted when it ended before both sides moved.</summary>
+        public bool HasRating, RatingAborted;
+        public int WBefore, WAfter, BBefore, BAfter;
+        public OnlineRating MyRating;
+
+        static Side? SideOf(string s) => s == "w" ? Side.White : s == "b" ? Side.Black : (Side?)null;
+
+        public static MatchView From(Dictionary<string, object> o)
+        {
+            if (o == null) return null;
+            var v = new MatchView
+            {
+                Id = Json.Str(o, "id"), Kind = Json.Str(o, "kind"), Status = Json.Str(o, "status"), Role = Json.Str(o, "role"),
+                Version = Json.Int(o, "version"), You = SideOf(Json.Str(o, "you")),
+                Creator = PlayerInfo.From(Json.Obj(o, "creator")), Opponent = PlayerInfo.From(Json.Obj(o, "opponent")),
+                StartFen = Json.Str(o, "startFen") ?? ChessBoard.StartFen, Fen = Json.Str(o, "fen"),
+                Turn = Json.Str(o, "turn") == "b" ? Side.Black : Side.White,
+                ServerNow = Json.Long(o, "serverNow"), DrawOffer = SideOf(Json.Str(o, "drawOffer")),
+                Result = Json.Str(o, "result"), Reason = Json.Str(o, "reason"), NextMatchId = Json.Str(o, "nextMatchId"),
+                Rated = Json.Bool(o, "rated"), InviteCode = Json.Str(o, "inviteCode"), InviteExpiresAt = Json.Long(o, "inviteExpiresAt"),
+                MyRating = OnlineRating.From(Json.Obj(o, "myRating")),
+            };
+            var tc = Json.Obj(o, "tc");
+            v.TcId = Json.Str(tc, "id") ?? ""; v.InitialMs = Json.Long(tc, "initialMs"); v.IncrementMs = Json.Long(tc, "incrementMs");
+            var ready = Json.Obj(o, "ready"); v.ReadyYou = Json.Bool(ready, "you"); v.ReadyOpponent = Json.Bool(ready, "opponent");
+            var re = Json.Obj(o, "rematch"); v.RematchYou = Json.Bool(re, "you"); v.RematchOpponent = Json.Bool(re, "opponent");
+            foreach (var m in Json.Arr(o, "moves") ?? new List<object>()) v.Moves.Add((Json.Str(m, "uci"), Json.Str(m, "san")));
+            var cl = Json.Obj(o, "clocks"); v.ClockW = Json.Long(cl, "w"); v.ClockB = Json.Long(cl, "b"); v.Running = SideOf(Json.Str(cl, "running"));
+            foreach (var c in Json.Arr(o, "claims") ?? new List<object>()) if (c is string s) v.Claims.Add(s);
+            var r = Json.Obj(o, "rating");
+            if (r != null)
+            {
+                if (Json.Bool(r, "aborted")) v.RatingAborted = true;
+                else if (Json.Obj(r, "w") != null && Json.Obj(r, "b") != null)
+                {
+                    v.HasRating = true;
+                    v.WBefore = Json.Int(Json.Obj(r, "w"), "before"); v.WAfter = Json.Int(Json.Obj(r, "w"), "after");
+                    v.BBefore = Json.Int(Json.Obj(r, "b"), "before"); v.BAfter = Json.Int(Json.Obj(r, "b"), "after");
+                }
+            }
+            return v;
+        }
+
+        public PlayerInfo OpponentInfo => Role == "creator" ? Opponent : Creator;
+        public long ClockOf(Side s) => s == Side.White ? ClockW : ClockB;
+        public bool Active => Status == "active";
+        public bool Finished => Status == "finished";
+        /// <summary>Winner from the result string (null: a draw or not finished).</summary>
+        public Side? Winner => Result == "1-0" ? Side.White : Result == "0-1" ? Side.Black : (Side?)null;
+    }
+
+    public class Ack
+    {
+        public string RequestId, Error;
+        public bool Ok;
+        public MatchView Match;
+        public string Queued;
+        public OnlineRating Rating;
+        public static Ack From(Dictionary<string, object> o) => new Ack
+        {
+            RequestId = Json.Str(o, "requestId"), Ok = Json.Bool(o, "ok"), Error = Json.Str(o, "error"),
+            Match = MatchView.From(Json.Obj(o, "match")), Queued = Json.Str(o, "queued"), Rating = OnlineRating.From(Json.Obj(o, "rating")),
+        };
+        public static Ack Failed(string error) => new Ack { Ok = false, Error = error };
+    }
+
+    public static class OnlineRules
+    {
+        /// <summary>Private rooms (Play a Friend) and the automatic pairing (ranked) time controls.</summary>
+        public static readonly string[] FriendTcs = { "3+2", "5+3", "10+0", "15+10" };
+        public static readonly string[] QueueTcs = { "5+3", "10+0" };
+        public const string InviteAlphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+
+        /// <summary>"abcd-2345" and "ABCD2345" are the same code; null when it cannot be one.</summary>
+        public static string NormalizeInvite(string code)
+        {
+            if (code == null) return null;
+            var c = code.Trim().ToUpperInvariant().Replace("-", "").Replace(" ", "");
+            if (c.Length != 8 || c.Any(ch => InviteAlphabet.IndexOf(ch) < 0)) return null;
+            return c;
+        }
+
+        public static string FormatInvite(string code) => code != null && code.Length == 8 ? code.Substring(0, 4) + "-" + code.Substring(4) : code ?? "";
+
+        /// <summary>A request id the server accepts ([A-Za-z0-9_-]{8,64}).</summary>
+        public static string NewRequestId() => "r" + Guid.NewGuid().ToString("N");
+
+        public static string ReasonCode(GameOverReason r) => r switch
+        {
+            GameOverReason.Checkmate => "checkmate", GameOverReason.Stalemate => "stalemate", GameOverReason.InsufficientMaterial => "insufficient_material",
+            GameOverReason.FivefoldRepetition => "fivefold_repetition", GameOverReason.SeventyFiveMoves => "seventyfive_moves",
+            GameOverReason.ThreefoldRepetition => "threefold_repetition", GameOverReason.FiftyMoves => "fifty_moves", _ => "",
+        };
+    }
+
+    /// <summary>What a server state means for the local board (the server's committed moves are the truth).</summary>
+    public enum SyncStep { Same, KeepPending, OneMore, Rebuild }
+
+    public static class OnlineSync
+    {
+        /// <summary>Compares the local move list with the server's: nothing new, our move still on its way,
+        /// exactly one new move to play, or anything else (rebuild from the server).</summary>
+        public static SyncStep Compare(IReadOnlyList<string> local, IReadOnlyList<string> server, bool moveInFlight)
+        {
+            bool Same(int n) { for (int i = 0; i < n; i++) if (server[i] != local[i]) return false; return true; }
+            if (server.Count == local.Count && Same(server.Count)) return SyncStep.Same;
+            if (moveInFlight && server.Count == local.Count - 1 && Same(server.Count)) return SyncStep.KeepPending;
+            if (server.Count == local.Count + 1 && Same(local.Count)) return SyncStep.OneMore;
+            return SyncStep.Rebuild;
+        }
+
+        /// <summary>The server's game replayed from its start position (stops at the first move it cannot play).</summary>
+        public static ChessBoard Replay(string startFen, IEnumerable<string> ucis)
+        {
+            var b = new ChessBoard(startFen);
+            foreach (var u in ucis) if (b.TryPlayUci(u) == null) break;
+            return b;
+        }
+
+        public static Outcome OutcomeFor(string result, Side you) =>
+            result == "1/2-1/2" ? Outcome.Draw : (result == "1-0") == (you == Side.White) ? Outcome.Victory : Outcome.Defeat;
+
+        /// <summary>A ranked result for the viewer, or null when the match gives no rewards: not rated, not finished,
+        /// aborted before both sides moved, or without the server's rating. The id is the match id, so it applies once.</summary>
+        public static ResultEvent RankedEvent(MatchView v, LookCivs look)
+        {
+            if (v == null || !v.Rated || !v.Finished || v.You == null || string.IsNullOrEmpty(v.Result) || !v.HasRating) return null;
+            var you = v.You.Value;
+            var outcome = OutcomeFor(v.Result, you);
+            var history = Replay(v.StartFen, v.Moves.Select(m => m.uci)).History;
+            bool mated = v.Reason == "checkmate" && outcome == Outcome.Victory;
+            return new ResultEvent
+            {
+                Kind = ResultKind.Ranked,
+                Id = "ranked:" + v.Id,
+                Outcome = outcome,
+                Side = you,
+                Reason = v.Reason ?? "",
+                Stats = MoveStats.Of(history, you, mated),
+                Look = look,
+                Rating = v.MyRating?.Mirror(),
+                ChangeBefore = you == Side.White ? v.WBefore : v.BBefore,
+                ChangeAfter = you == Side.White ? v.WAfter : v.BAfter,
+            };
+        }
+    }
+}

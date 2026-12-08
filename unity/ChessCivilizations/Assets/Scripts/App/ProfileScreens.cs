@@ -50,7 +50,7 @@ namespace ChessCiv.App
             if (error.Length > 0) Win.Status(f, Lang.T(error), Lang.T("Fix the name to save your changes."), Theme.Danger);
             else if (Dirty) Win.Status(f, Lang.T("Unsaved changes"), Lang.T("Save to keep them, or cancel to discard them."), Win.GoldHi);
             else if (mode == Mode.Appearance) Win.Status(f, Lang.T("Your appearance is up to date"), Lang.T("Looks never change the rules; the classic look is always available."));
-            else if (mode == Mode.Achievements) Win.Status(f, Lang.T("Achievements"), Lang.T("Ranked achievements need online play (web game)."));
+            else if (mode == Mode.Achievements) Win.Status(f, Lang.T("Achievements"), Lang.T("Ranked achievements need online play."));
             else if (mode == Mode.Army) Win.Status(f, Lang.T("Your army"), Lang.T("Every civilization plays by the same rules."));
             else Win.Status(f, Lang.T("Your profile is up to date"), Lang.T("Statistics and history are recorded after every match."));
             var acts = Win.Actions(f, (Lang.T("Cancel"), false, Close), (Lang.T("Save changes"), true, Save));
@@ -243,7 +243,8 @@ namespace ChessCiv.App
                 {
                     var it = items[i];
                     bool open = Looks.IsOpen(it, draft.progress);
-                    int need = it.Level > 0 ? it.Level : it.Free ? 0 : Balance.CosmeticLevel(cat);
+                    // starter sets ask for a player level; civilization items for the highest ranked MMR
+                    string need = it.Level > 0 ? Lang.F("Level {0}", it.Level) : it.Free ? "" : "MMR " + Balance.CosmeticMmr(cat);
                     string cur = cat == CosmeticCategory.Board ? look.board : cat == CosmeticCategory.Hall ? look.hall : look.pieces;
                     Sprite art; bool pieceArt = false;
                     if (cat == CosmeticCategory.Board) art = Theme.LookBoardThumb(it.Id);
@@ -270,7 +271,7 @@ namespace ChessCiv.App
             for (int i = 0; i < Looks.Themes.Length; i++)
             {
                 var t = Looks.Themes[i];
-                Tile(main, "Theme" + t.Id, Theme.Hall(t.Art, true), false, t.Name, t.Id == theme, Looks.IsThemeOpen(t, draft.progress), t.Level, 44 + i * (thw + 12), ty - 26, thw, 92, () => { draft.menuThemeId = t.Id; Paint(); });
+                Tile(main, "Theme" + t.Id, Theme.Hall(t.Art, true), false, t.Name, t.Id == theme, Looks.IsThemeOpen(t, draft.progress), Lang.F("Level {0}", t.Level), 44 + i * (thw + 12), ty - 26, thw, 92, () => { draft.menuThemeId = t.Id; Paint(); });
             }
         }
 
@@ -279,7 +280,7 @@ namespace ChessCiv.App
         static Sprite ClassicHall => classicHall != null ? classicHall : classicHall = Theme.Gradient(true, 0, Theme.Hex("#1b1714"), Theme.Hex("#4a3a2c"), Theme.Hex("#1b1714"));
 
         /// <summary>A collection tile: art, its name, gold edge when selected; a lock and the level it needs while closed.</summary>
-        void Tile(RectTransform parent, string id, Sprite art, bool pieceArt, string name, bool selected, bool open, int level, float x, float y, float w, float h, System.Action pick)
+        void Tile(RectTransform parent, string id, Sprite art, bool pieceArt, string name, bool selected, bool open, string lockText, float x, float y, float w, float h, System.Action pick)
         {
             var card = Ui.Image(parent, "Tile" + id, selected ? Win.GoldHi : Theme.Hex("#55432f"), null, true);
             card.rectTransform.At(x, y, w, h, 0, 1);
@@ -306,7 +307,7 @@ namespace ChessCiv.App
                 var lk = Ui.Picture(dim.transform, "Lock", Theme.Icon("lock"));
                 lk.color = Win.GoldHi;
                 lk.rectTransform.At(0, 14, 22, 22);
-                var lv = Ui.Label(dim.transform, "Level", Lang.F("Level {0}", level), Theme.BodyBold, 14, Win.GoldHi, TextAnchor.MiddleCenter);
+                var lv = Ui.Label(dim.transform, "Level", lockText, Theme.BodyBold, 14, Win.GoldHi, TextAnchor.MiddleCenter);
                 lv.rectTransform.At(0, -10, w - 8, 20);
             }
             else if (selected) Win.Check(card.transform, -5, -5, 20);
@@ -315,7 +316,7 @@ namespace ChessCiv.App
             b.onClick.AddListener(() =>
             {
                 Sfx.Play(SoundName.Select);
-                if (open) pick(); else app.Toast(Lang.F("Opens at level {0}", level) + " · " + Lang.F("Your level {0} / {1}", draft.Level, level));
+                if (open) pick(); else app.Toast(lockText);
             });
         }
 
@@ -355,12 +356,12 @@ namespace ChessCiv.App
             card.rectTransform.At(x, y, w, 94, 0, 1);
             var o = card.gameObject.AddComponent<Outline>();
             o.effectColor = st.Complete ? Win.Gold : Win.LineSoft; o.effectDistance = new Vector2(1, -1);
-            var star = Ui.Label(card.transform, "Star", st.Complete ? "★" : a.OnlineOnly ? "◌" : "☆", Theme.Name, 30, st.Complete ? Win.GoldHi : Win.Muted, TextAnchor.MiddleCenter);
+            var star = Ui.Label(card.transform, "Star", st.Complete ? "★" : "☆", Theme.Name, 30, st.Complete ? Win.GoldHi : Win.Muted, TextAnchor.MiddleCenter);
             star.rectTransform.At(12, 0, 40, 40, 0, 0.5f);
             string tiers = a.Tiers.Length > 1 ? $"  <size=14><color=#bfae92>{st.TiersDone}/{a.Tiers.Length}</color></size>" : "";
             var n = Ui.Label(card.transform, "Name", a.Name + tiers, Theme.Display, 19, Win.Ivory, TextAnchor.MiddleLeft);
             n.rectTransform.At(62, -12, w - 200, 26, 0, 1);
-            var d = Ui.Label(card.transform, "Desc", a.Desc + (a.OnlineOnly ? "  ·  " + Lang.T("Online only") : ""), Theme.Name, 15, a.OnlineOnly ? Theme.Hex("#9a8f86") : Win.Muted, TextAnchor.UpperLeft);
+            var d = Ui.Label(card.transform, "Desc", a.Desc + (a.OnlineOnly ? "  ·  " + Lang.T("Ranked") : ""), Theme.Name, 15, Win.Muted, TextAnchor.UpperLeft);
             d.rectTransform.At(62, -40, w - 80, 22, 0, 1);
             d.horizontalOverflow = HorizontalWrapMode.Wrap; d.resizeTextForBestFit = true; d.resizeTextMinSize = 11; d.resizeTextMaxSize = 15;
             var pts = Ui.Label(card.transform, "Pts", st.Complete ? Lang.T("Complete") : $"+{st.NextPoints} {Lang.T("pts")}", Theme.BodyBold, 14, st.Complete ? Win.GoldHi : Win.Text, TextAnchor.MiddleRight);
@@ -560,9 +561,9 @@ namespace ChessCiv.App
         /// <summary>One line of the match history: date, mode, result, opponent, reason, moves and points.</summary>
         static string HistoryLine(MatchRecord r)
         {
-            string mode = Lang.T(r.mode == "vsLocal" ? "Local Match" : "vs Computer");
+            string mode = Lang.T(r.mode == "vsLocal" ? "Local Match" : r.mode == "ranked" ? "VS · ranked" : r.mode == "friend" ? "Play a Friend" : "vs Computer");
             string res = Lang.Upper(Lang.T(r.outcome == "victory" ? "Victory" : r.outcome == "defeat" ? "Defeat" : "Draw"));
-            string opp = r.mode == "vsLocal" ? Lang.T("Guest") : $"{Lang.T(Catalog.Get((Civ)r.opponentCiv).Name)} · {Lang.T(((Difficulty)r.difficulty).ToString())}";
+            string opp = r.mode == "vsLocal" ? Lang.T("Guest") : r.mode == "ranked" || r.mode == "friend" ? $"{r.opponentName} · {Lang.T(Catalog.Get((Civ)r.opponentCiv).Name)}" : $"{Lang.T(Catalog.Get((Civ)r.opponentCiv).Name)} · {Lang.T(((Difficulty)r.difficulty).ToString())}";
             string reward = r.points > 0 ? $"+{r.points} {Lang.T("pts")}" : r.xp > 0 ? $"+{r.xp} XP" : "";
             return $"{r.date}   <b>{res}</b>   {mode}  ·  {opp}  ·  {Lang.F("{0} moves", r.moves)}{(reward.Length > 0 ? "  ·  " + reward : "")}";
         }
@@ -664,6 +665,24 @@ namespace ChessCiv.App
                 bool on = Lang.Code == code;
                 var b = Win.Plate(gameplay, "Lang" + code, names[i], on, () => { s.language = code; Lang.Set(code); Store.SaveSettings(); Paint(); }, 15);
                 b.GetComponent<RectTransform>().At(44 + gw - 250 + i * 130, gy - 194, 120, 50, 0, 1);
+            }
+
+            // online server (Play a Friend, Ranked): the game server's address; empty = online play off
+            if (Net.Supported)
+            {
+                Row(gameplay, Lang.T("Online server"), Lang.T("The game server's address, e.g. https://chess.example.com"), 44, gy - 290, gw);
+                var field = Win.Field(gameplay, "Server", s.onlineServer, "https://…", 200);
+                field.GetComponent<RectTransform>().At(44, gy - 352, gw - 150, 56, 0, 1);
+                field.textComponent.fontSize = 20;
+                ((UnityEngine.UI.Text)field.placeholder).fontSize = 20;
+                var save = Win.Plate(gameplay, "SaveServer", Lang.T("Save"), true, () =>
+                {
+                    s.onlineServer = field.text.Trim();
+                    Store.SaveSettings();
+                    app.Toast(s.onlineServer.Length > 0 ? Lang.T("Online server saved") : Lang.T("Online play is off"));
+                    if (Net.Configured) Net.Connect();
+                }, 15);
+                save.GetComponent<RectTransform>().At(44 + gw - 136, gy - 355, 136, 50, 0, 1);
             }
 
             Win.Status(f, Lang.T("Changes are saved instantly"), Lang.T("They apply to every match and every civilization."));

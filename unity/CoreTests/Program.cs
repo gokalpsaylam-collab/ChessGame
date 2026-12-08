@@ -306,8 +306,9 @@ Check("position: a finished PGN is over", PositionInput.Parse("1. f3 e5 2. g4 Qh
     Check("starter sets: Ivory & Ebony open, Cut Stone at 3, Palace Seal at 5", Looks.IsOpen(Looks.Choice(CosmeticCategory.Pieces, "ivory-ebony"), fresh) && !Looks.IsOpen(Looks.Choice(CosmeticCategory.Pieces, "cut-stone"), fresh) && Looks.Choice(CosmeticCategory.Pieces, "cut-stone").Level == 3 && Looks.Choice(CosmeticCategory.Pieces, "palace-seal").Level == 5);
     var lv3 = new Progress { single = 150 };
     Check("level 3 opens Cut Stone but not Palace Seal", Looks.IsOpen(Looks.Choice(CosmeticCategory.Pieces, "cut-stone"), lv3) && !Looks.IsOpen(Looks.Choice(CosmeticCategory.Pieces, "palace-seal"), lv3));
-    Check("civilization items: boards at 2, halls at 4, pieces at 6", !Looks.IsOpen(Looks.Choice(CosmeticCategory.Board, "roman-silver"), fresh) && Looks.IsOpen(Looks.Choice(CosmeticCategory.Board, "roman-silver"), new Progress { single = 50 }) && !Looks.IsOpen(Looks.Choice(CosmeticCategory.Pieces, "roman"), new Progress { single = 300 }) && Looks.IsOpen(Looks.Choice(CosmeticCategory.Pieces, "roman"), new Progress { single = 750 }));
-    var rich = new Progress { single = 15000 };
+    Progress Peak(int mmr, int single = 0) => new Progress { single = single, hasRating = true, rating = new RatingMirror { mmr = mmr, peak = mmr, games = 10 } };
+    Check("civilization items open with the highest MMR: boards 1060, halls 1120, pieces 1200", !Looks.IsOpen(Looks.Choice(CosmeticCategory.Board, "roman-silver"), new Progress { single = 15000 }) && Looks.IsOpen(Looks.Choice(CosmeticCategory.Board, "roman-silver"), Peak(1060)) && !Looks.IsOpen(Looks.Choice(CosmeticCategory.Hall, "forum-night"), Peak(1119)) && !Looks.IsOpen(Looks.Choice(CosmeticCategory.Pieces, "roman"), Peak(1199)) && Looks.IsOpen(Looks.Choice(CosmeticCategory.Pieces, "roman"), Peak(1200)));
+    var rich = Peak(1300, 15000);
     var valid = Looks.Valid(new Look { board = "turkish-velvet", hall = "forum-night", pieces = "roman" }, rich, Civ.Roman);
     Check("another civilization's items fall back to classic", valid.board == Looks.Classic && valid.hall == "forum-night" && valid.pieces == "roman");
     Check("menu themes open with the level", Looks.EffectiveTheme("last-stand", fresh) == Looks.DefaultTheme && Looks.EffectiveTheme("last-stand", rich) == "last-stand" && Looks.EffectiveTheme("storm-of-kings", rich) == "before-the-storm");
@@ -315,7 +316,7 @@ Check("position: a finished PGN is over", PositionInput.Parse("1. f3 e5 2. g4 Qh
     var prof = new Profile { civ = (int)Civ.Roman, boardId = "roman-silver", hallId = "steppe-dawn", xp = 700, titleId = "squire" };
     prof.Normalize();
     Check("old save: XP becomes single game points at half its value", prof.progress.single == 350 && prof.Level == 4 && prof.progressVersion == 1, $"{prof.progress.single} L{prof.Level}");
-    Check("old save: title kept (renamed), board kept, another civilization's hall dropped", prof.titleId == "novice" && prof.look.board == "roman-silver" && prof.look.hall == Looks.Classic, $"{prof.titleId} {prof.look.board} {prof.look.hall}");
+    Check("old save: title kept (renamed); civilization items wait for ranked MMR", prof.titleId == "novice" && prof.look.board == Looks.Classic && prof.look.hall == Looks.Classic, $"{prof.titleId} {prof.look.board} {prof.look.hall}");
     var shared = new Profile { hallId = "clockwork-board", xp = 2000 };
     shared.Normalize();
     Check("old save: a shared hall becomes the matching menu theme once open", shared.menuThemeId == "heart-of-the-board", shared.menuThemeId);
@@ -350,6 +351,127 @@ Check("refusal reason in Turkish", trCastle.Text != null && trCastle.Text.Contai
 var trHint = HintExplainer.Explain(new ChessBoard("6k1/5ppp/8/8/8/8/5PPP/R5K1 w - - 0 1"), 0, 56);
 Check("hint reason in Turkish (square case ending)", trHint.Text == "Kale a8'e gidince şah çeker.");
 Lang.Set("en");
+
+// ───────── online: JSON, the server's match view, reconciliation, ranked rewards ─────────
+{
+    var j = Json.Parse("{\"a\":[1,2.5,-3e2,true,false,null],\"s\":\"q\\\"\\\\\\n\\u00e7\",\"o\":{}}");
+    Check("JSON reads numbers, literals, escapes", Json.Arr(j, "a").Count == 6 && (double)Json.Arr(j, "a")[2] == -300 && Json.Str(j, "s") == "q\"\\\nç" && Json.Obj(j, "o") != null);
+    var w = Json.Write(new System.Collections.Generic.Dictionary<string, object> { ["type"] = "match.move", ["version"] = 3, ["s"] = "a\"b\n" });
+    Check("JSON writes and reads back", w == "{\"type\":\"match.move\",\"version\":3,\"s\":\"a\\\"b\\n\"}" && Json.Str(Json.Parse(w), "s") == "a\"b\n");
+    bool threw = false; try { Json.Parse("{\"a\":1} x"); } catch (FormatException) { threw = true; }
+    Check("JSON refuses trailing text", threw);
+
+    Check("invite codes: case, dash and ambiguous letters", OnlineRules.NormalizeInvite(" abcd-2345 ") == "ABCD2345" && OnlineRules.NormalizeInvite("ABCD0O11") == null && OnlineRules.FormatInvite("ABCD2345") == "ABCD-2345");
+    Check("request ids fit the server's pattern", System.Text.RegularExpressions.Regex.IsMatch(OnlineRules.NewRequestId(), "^[A-Za-z0-9_-]{8,64}$"));
+
+    var l = new System.Collections.Generic.List<string> { "e2e4", "e7e5" };
+    Check("sync: same list", OnlineSync.Compare(l, new[] { "e2e4", "e7e5" }, false) == SyncStep.Same);
+    Check("sync: our move still on its way", OnlineSync.Compare(l, new[] { "e2e4" }, true) == SyncStep.KeepPending);
+    Check("sync: the same gap without a move in flight rebuilds", OnlineSync.Compare(l, new[] { "e2e4" }, false) == SyncStep.Rebuild);
+    Check("sync: one new move", OnlineSync.Compare(l, new[] { "e2e4", "e7e5", "g1f3" }, false) == SyncStep.OneMore);
+    Check("sync: a different history rebuilds", OnlineSync.Compare(l, new[] { "d2d4", "e7e5" }, false) == SyncStep.Rebuild);
+
+    string Finished(string result, string reason, string you, bool rated, string rating) => "{\"id\":\"m1\",\"kind\":\"queue\",\"status\":\"finished\",\"version\":9,\"tc\":{\"id\":\"5+3\",\"initialMs\":300000,\"incrementMs\":3000},"
+        + $"\"you\":\"{you}\",\"role\":\"creator\",\"creator\":{{\"id\":\"p1\",\"name\":\"Ada\",\"civ\":\"turkish\",\"online\":true}},\"opponent\":{{\"id\":\"p2\",\"name\":\"Bo\",\"civ\":\"japanese\",\"online\":false}},"
+        + "\"ready\":{\"you\":true,\"opponent\":true},\"startFen\":\"rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1\","
+        + "\"moves\":[{\"uci\":\"f2f3\",\"san\":\"f3\"},{\"uci\":\"e7e5\",\"san\":\"e5\"},{\"uci\":\"g2g4\",\"san\":\"g4\"},{\"uci\":\"d8h4\",\"san\":\"Qh4#\"}],"
+        + $"\"fen\":\"x\",\"turn\":\"w\",\"clocks\":{{\"w\":1000,\"b\":2000,\"running\":null}},\"serverNow\":5,\"drawOffer\":null,\"claims\":[],\"result\":\"{result}\",\"reason\":\"{reason}\","
+        + $"\"rematch\":{{\"you\":false,\"opponent\":true}},\"nextMatchId\":null,\"rated\":{(rated ? "true" : "false")},\"rating\":{rating},\"myRating\":{{\"mmr\":1016,\"peak\":1016,\"games\":1,\"wins\":1,\"losses\":0,\"draws\":0}}}}";
+    var v = MatchView.From((System.Collections.Generic.Dictionary<string, object>)Json.Parse(Finished("0-1", "checkmate", "b", true, "{\"w\":{\"before\":1000,\"after\":984},\"b\":{\"before\":1000,\"after\":1016}}")));
+    Check("match view: players, clocks, moves, rating", v.You == Side.Black && v.OpponentInfo.Name == "Bo" && v.OpponentInfo.CivEnum == Civ.Japanese && !v.OpponentInfo.Online
+        && v.ClockB == 2000 && v.Running == null && v.Moves.Count == 4 && v.HasRating && v.BAfter == 1016 && v.RematchOpponent && v.Winner == Side.Black && v.TcId == "5+3");
+    var ev = OnlineSync.RankedEvent(v, new LookCivs());
+    Check("ranked event from the server's record", ev != null && ev.Id == "ranked:m1" && ev.Outcome == Outcome.Victory && ev.Side == Side.Black && ev.ChangeBefore == 1000 && ev.ChangeAfter == 1016 && ev.Stats.Mated);
+    var aborted = MatchView.From((System.Collections.Generic.Dictionary<string, object>)Json.Parse(Finished("0-1", "resignation", "b", true, "{\"aborted\":true}")));
+    Check("aborted or unrated games give no ranked event", OnlineSync.RankedEvent(aborted, new LookCivs()) == null && aborted.RatingAborted
+        && OnlineSync.RankedEvent(MatchView.From((System.Collections.Generic.Dictionary<string, object>)Json.Parse(Finished("0-1", "resignation", "b", false, "null"))), new LookCivs()) == null);
+
+    var prof = new Profile(); prof.Normalize();
+    var rep = prof.Apply(ev, new MatchRecord { mode = "ranked", outcome = "victory" });
+    Check("ranked win: points, counters, rating mirror", rep.PointsTotal == Balance.RankedWin,
+        $"points {rep.PointsTotal}");
+    Check("ranked win: rating before / after and the mirror", rep.RatingBefore?.mmr == 1000 && rep.RatingAfter?.mmr == 1016 && prof.progress.hasRating && prof.progress.rating.mmr == 1016 && ProgressEngine.Metric(prof.progress, "ranked.wins") == 1);
+    Check("the same ranked game counts once", prof.Apply(ev, new MatchRecord { mode = "ranked", outcome = "victory" }).Duplicate && prof.matches == 1);
+    var (synced, opened, _) = ProgressEngine.SyncRating(prof.progress, new RatingMirror { mmr = 1130, peak = 1130, games = 5 });
+    Check("a higher peak opens board and hall cosmetics", opened.Contains(CosmeticCategory.Board) && opened.Contains(CosmeticCategory.Hall) && !opened.Contains(CosmeticCategory.Pieces) && synced.Peak == 1130);
+    var (_, again, _) = ProgressEngine.SyncRating(synced, new RatingMirror { mmr = 1090, peak = 1130, games = 6 });
+    Check("a lower MMR keeps the peak and opens nothing new", again.Count == 0);
+}
+
+// ───────── online: the real server (set CC_TEST_SERVER, e.g. http://127.0.0.1:4192, with APP_ORIGINS=app://chess-civilizations) ─────────
+var server = Environment.GetEnvironmentVariable("CC_TEST_SERVER");
+if (string.IsNullOrEmpty(server)) Console.WriteLine("SKIP  online integration (CC_TEST_SERVER not set)");
+else OnlineIntegration(server).GetAwaiter().GetResult();
+
+async System.Threading.Tasks.Task OnlineIntegration(string url)
+{
+    string tokA = "", tokB = "";
+    var a = new NetClient(() => tokA, t => tokA = t);
+    var b = new NetClient(() => tokB, t => tokB = t);
+    a.SetServer(url); b.SetServer(url);
+    MatchView lastA = null, lastB = null;
+    a.State += m => lastA = m; b.State += m => lastB = m;
+    async System.Threading.Tasks.Task<bool> Until(Func<bool> ok, int ms = 8000)
+    {
+        var sw = Stopwatch.StartNew();
+        while (!ok() && sw.ElapsedMilliseconds < ms) await System.Threading.Tasks.Task.Delay(30);
+        return ok();
+    }
+    System.Collections.Generic.Dictionary<string, object> F(params (string k, object v)[] kv) { var d = new System.Collections.Generic.Dictionary<string, object>(); foreach (var (k, v) in kv) d[k] = v; return d; }
+
+    await a.Connect("Ada", "turkish"); await b.Connect("Bo", "japanese");
+    Check("integration: both clients get a session and a socket", await Until(() => a.Status == NetStatus.Online && b.Status == NetStatus.Online) && tokA.Length > 0 && tokB.Length > 0 && a.Me?.Name == "Ada");
+
+    // Play a Friend: room, join by code, ready, moves, resign
+    var created = await a.Send("room.create", F(("tc", "5+3"), ("color", "w")));
+    Check("integration: room created with an invite code", created.Ok && created.Match?.Status == "open" && OnlineRules.NormalizeInvite(created.Match.InviteCode) != null, created.Error ?? "");
+    var joined = await b.Send("room.join", F(("code", OnlineRules.FormatInvite(created.Match.InviteCode).ToLowerInvariant())));
+    Check("integration: the friend joins with a lower-case, dashed code", joined.Ok && joined.Match?.Status == "pending" && joined.Match.Role == "opponent", $"{joined.Error} {joined.Match?.Status}");
+    var id = created.Match.Id;
+    await Until(() => lastA != null && lastA.Id == id && lastA.Status == "pending");
+    var ra = await a.Send("match.ready", F(("matchId", id), ("version", lastA.Version)));
+    await Until(() => lastB != null && lastB.Version >= ra.Match.Version);
+    var rb = await b.Send("match.ready", F(("matchId", id), ("version", lastB.Version)));
+    Check("integration: both ready → the game starts, creator white as chosen", rb.Ok && rb.Match?.Active == true && rb.Match.Rated == false && rb.Match.You == Side.Black, rb.Error ?? "");
+    var mv = await a.Send("match.move", F(("matchId", id), ("version", rb.Match.Version), ("from", "e2"), ("to", "e4")));
+    Check("integration: white's move is committed", mv.Ok && mv.Match.Moves.Count == 1 && mv.Match.Moves[0].uci == "e2e4");
+    Check("integration: black sees it through a state push", await Until(() => lastB != null && lastB.Moves.Count == 1 && lastB.Turn == Side.Black));
+    var stale = await b.Send("match.move", F(("matchId", id), ("version", 1), ("from", "e7"), ("to", "e5")));
+    Check("integration: a move on an old version is refused with the current state", !stale.Ok && stale.Error == "stale_version");
+    var illegal = await b.Send("match.move", F(("matchId", id), ("version", lastB.Version), ("from", "e7"), ("to", "e3")));
+    Check("integration: an illegal move is refused", !illegal.Ok && illegal.Error == "illegal_move");
+    var res = await b.Send("match.resign", F(("matchId", id), ("version", lastB.Version)));
+    Check("integration: resign ends the game for both", res.Ok && res.Match.Finished && res.Match.Result == "1-0" && res.Match.Reason == "resignation" && await Until(() => lastA.Finished));
+    Check("integration: a friend game gives no ranked event", OnlineSync.RankedEvent(lastA, new LookCivs()) == null);
+
+    // Ranked: the queue pairs both, they get ready, play a move each, black resigns → rated
+    var qa = await a.Send("queue.join", F(("tc", "10+0")));
+    var qb = await b.Send("queue.join", F(("tc", "10+0")));
+    Check("integration: both join the ranked queue", qa.Ok && qb.Ok, (qa.Error ?? "") + (qb.Error ?? ""));
+    Check("integration: the queue pairs them", await Until(() => lastA != null && lastA.Kind == "queue" && lastB != null && lastB.Kind == "queue" && lastA.Id == lastB.Id));
+    var qid = lastA.Id;
+    await a.Send("match.ready", F(("matchId", qid), ("version", lastA.Version)));
+    await Until(() => lastB.ReadyOpponent);
+    await b.Send("match.ready", F(("matchId", qid), ("version", lastB.Version)));
+    Check("integration: the rated game starts", await Until(() => lastA.Id == qid && lastA.Active && lastA.Rated), $"{lastA.Status} {lastA.Rated} {lastA.ReadyYou}/{lastA.ReadyOpponent} {lastB.Status}");
+    var white = lastA.You == Side.White ? a : b; var black = white == a ? b : a;
+    MatchView W() => white == a ? lastA : lastB; MatchView B() => white == a ? lastB : lastA;
+    await white.Send("match.move", F(("matchId", qid), ("version", W().Version), ("from", "d2"), ("to", "d4")));
+    await Until(() => B().Moves.Count == 1);
+    await black.Send("match.move", F(("matchId", qid), ("version", B().Version), ("from", "d7"), ("to", "d5")));
+    await Until(() => W().Moves.Count == 2);
+    await black.Send("match.resign", F(("matchId", qid), ("version", B().Version)));
+    Check("integration: the server rates the result", await Until(() => W().Finished && W().HasRating && B().HasRating) && W().WAfter > W().WBefore && B().BAfter < B().BBefore);
+    var wev = OnlineSync.RankedEvent(W(), new LookCivs());
+    var p = new Profile(); p.Normalize();
+    var r = p.Apply(wev, new MatchRecord { mode = "ranked", outcome = "victory" });
+    Check("integration: the winner's ranked reward and MMR", wev != null && wev.Outcome == Outcome.Victory && r.PointsTotal == Balance.RankedWin && p.progress.rating.mmr == W().WAfter, $"points {r.PointsTotal}");
+
+    // a dropped socket reconnects with the same session and gets its state back
+    var sync = await a.Send("session.sync");
+    Check("integration: session.sync answers", sync.Ok);
+    a.Disconnect(); b.Disconnect();
+}
 
 Console.WriteLine(fails == 0 ? "\nall passed" : $"\n{fails} failed");
 return fails == 0 ? 0 : 1;

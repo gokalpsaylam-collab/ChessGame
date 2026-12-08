@@ -1,6 +1,6 @@
 // Balance – every number of the progression in one place (same values as the web game's
 // src/core/balance.ts): game points per mode and result, the level curve, the starter piece set
-// levels and what opens the civilization cosmetics in this offline build.
+// levels, the ranked rating rules and the MMR that opens the civilization cosmetics.
 using System;
 using System.Collections.Generic;
 
@@ -22,6 +22,10 @@ namespace ChessCiv.Core
         public const int SingleMinPlayerMoves = 5;
         /// <summary>Same-device game, for the profile's side only.</summary>
         public const int LocalWin = 6, LocalDraw = 4, LocalLoss = 2, LocalMinPlayerMoves = 10;
+        /// <summary>Ranked online game, from the server's final result.</summary>
+        public const int RankedWin = 30, RankedDraw = 15, RankedLoss = 8;
+        /// <summary>The server's rating floor and the rating of a new player (Elo, rated on the server only).</summary>
+        public const int RatingStart = 1000;
 
         /// <summary>Level L needs LevelStep·(L−1)·L game points (50, 150, 300, 500 …).</summary>
         public const int LevelStep = 25;
@@ -29,11 +33,8 @@ namespace ChessCiv.Core
         /// <summary>Starter piece sets that ask for a player level; Ivory &amp; Ebony is open from the start.</summary>
         public static readonly Dictionary<string, int> StarterSetLevels = new Dictionary<string, int> { ["cut-stone"] = 3, ["palace-seal"] = 5 };
 
-        /// <summary>
-        /// Civilization cosmetics. The web game opens them with the highest ranked MMR (1060 / 1120 / 1200);
-        /// this build has no ranked play, so they open with the player level instead, in the same order.
-        /// </summary>
-        public static int CosmeticLevel(CosmeticCategory c) => c switch { CosmeticCategory.Board => 2, CosmeticCategory.Hall => 4, _ => 6 };
+        /// <summary>Civilization cosmetics open with the highest ranked MMR reached (as in the web game).</summary>
+        public static int CosmeticMmr(CosmeticCategory c) => c switch { CosmeticCategory.Board => 1060, CosmeticCategory.Hall => 1120, _ => 1200 };
         public static readonly CosmeticCategory[] Categories = { CosmeticCategory.Board, CosmeticCategory.Hall, CosmeticCategory.Pieces };
 
         public static int PointsForLevel(int level) { int n = Math.Max(0, level - 1); return LevelStep * n * (n + 1); }

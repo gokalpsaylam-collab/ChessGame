@@ -4,7 +4,7 @@
 // battle-cry captions on the player's checks and the result dialog.
 // Modes (MatchMode): against the computer, two people on one device (optional clock; the profile's side earns the
 // rewards), a lesson (only the learner moves; a legal move that is not the answer is refused and counted) and
-// training from a custom position (against the computer, no rewards).
+// training from a custom position (against the computer, no rewards) and online play (GameScreen.Online.cs).
 using System.Collections.Generic;
 using System.Text;
 using System.Threading.Tasks;
@@ -13,7 +13,7 @@ using UnityEngine;
 
 namespace ChessCiv.App
 {
-    public class GameScreen : ScreenBase
+    public partial class GameScreen : ScreenBase
     {
         MoveTimeline timeline;   // the match record: undo / redo and history review
         ChessBoard board;        // the live position (timeline.Board)
@@ -113,6 +113,7 @@ namespace ChessCiv.App
             var clock = Boot.Clocks[Mathf.Clamp(app.HotseatClock, 0, Boot.Clocks.Length - 1)];
             clocked = Hotseat && clock.minutes > 0;
             clockInc = clock.increment;
+            if (mode == MatchMode.Online) OnlineSetup();
             timeline = new MoveTimeline(playerSide, startFen, Hotseat);
             board = timeline.Board;
             var look = Store.Profile.look;
@@ -147,7 +148,8 @@ namespace ChessCiv.App
         void TopBar()
         {
             string head = mode == MatchMode.Lesson ? Lang.F("Lesson {0} · {1}", System.Array.IndexOf(Lessons.All, lesson) + 1, lesson.Title)
-                : mode == MatchMode.Hotseat ? Lang.T("Same device") : mode == MatchMode.Training ? Lang.T("Custom position") : "Chess Civilizations";
+                : mode == MatchMode.Hotseat ? Lang.T("Same device") : mode == MatchMode.Training ? Lang.T("Custom position")
+                : Online ? Lang.T(ov?.Kind == "queue" ? "Ranked Online" : "Play a Friend") + (ov != null ? " · " + ov.TcId : "") : "Chess Civilizations";
             var brand = Ui.Label(root, "Brand", Ui.Spaced(Lang.Upper(head), 1), Theme.Display, 30, Win.GoldHi, TextAnchor.MiddleCenter);
             brand.rectTransform.At(16, -38, 760, 44, 0.5f, 1);
             var mark = Ui.Picture(root, "Mark", Theme.Art("Ui/pawn-mark"));
@@ -165,7 +167,8 @@ namespace ChessCiv.App
             mi.color = Win.GoldHi; mi.rectTransform.At(0, 0, 26, 26);
             menuPop = Ui.Panel(root, "MatchMenuItems", Theme.Hex("#241912", 0.97f)).rectTransform;
             menuPop.At(-30, -74, 250, 196, 1, 1);
-            var items = new (string, UnityEngine.Events.UnityAction)[] { (Lang.T("Restart"), Restart), (Lang.T("Copy PGN"), CopyPgn), (Lang.T("Main menu"), LeaveToMenu) };
+            var items = Online ? new (string, UnityEngine.Events.UnityAction)[] { (Lang.T("Copy PGN"), CopyPgn), (Lang.T("Main menu"), LeaveToMenu) }
+                : new (string, UnityEngine.Events.UnityAction)[] { (Lang.T("Restart"), Restart), (Lang.T("Copy PGN"), CopyPgn), (Lang.T("Main menu"), LeaveToMenu) };
             for (int i = 0; i < items.Length; i++)
             {
                 var it = items[i];
@@ -225,7 +228,7 @@ namespace ChessCiv.App
             if (ai) aiFlag = turn; else playerFlag = turn;
 
             string name = !ai ? (Store.Profile.DisplayName.Length > 0 ? Store.Profile.DisplayName : Lang.T("You"))
-                : Hotseat ? Lang.T("Guest") : mode == MatchMode.Lesson ? Lang.T("Lesson") : def.AiNames[(int)level];
+                : Online ? OpponentName : Hotseat ? Lang.T("Guest") : mode == MatchMode.Lesson ? Lang.T("Lesson") : def.AiNames[(int)level];
             var n = Ui.Label(c, "Name", name, Theme.Name, 22, ink.Name, TextAnchor.MiddleCenter);
             n.rectTransform.At(0, -392, ClothW - 50, 32, 0.5f, 1);
             n.horizontalOverflow = HorizontalWrapMode.Wrap; n.resizeTextForBestFit = true; n.resizeTextMinSize = 14; n.resizeTextMaxSize = 22;
@@ -330,13 +333,14 @@ namespace ChessCiv.App
             Divider(t, histW + capW);
 
             float tx = histW + capW + 24, tw = (W - tx - 24 - 3 * 10) / 4;
-            takeBackBtn = Win.Plate(t, "TakeBack", Lang.T("Undo"), false, TakeBack, 16, "undo");
-            redoBtn = Win.Plate(t, "Redo", Lang.T("Redo"), false, Redo, 16, "undo");
-            redoBtn.transform.Find("Icon").localScale = new Vector3(-1, 1, 1);   // the undo arrow, mirrored
+            // online: Resign and the draw offer in place of Undo and Redo (no take-backs, no engine help)
+            takeBackBtn = Online ? Win.Plate(t, "Resign", Lang.T("Resign"), false, Resign, 16, "exit") : Win.Plate(t, "TakeBack", Lang.T("Undo"), false, TakeBack, 16, "undo");
+            redoBtn = Online ? Win.Plate(t, "Draw", Lang.T("Offer draw"), false, DrawButton, 16, "swap") : Win.Plate(t, "Redo", Lang.T("Redo"), false, Redo, 16, "undo");
+            if (!Online) redoBtn.transform.Find("Icon").localScale = new Vector3(-1, 1, 1);   // the undo arrow, mirrored
             hintBtn = Win.Plate(t, "Hint", Lang.T("Hint"), false, Hint, 16, "bulb");
             var flip = Win.Plate(t, "Flip", Lang.T("Flip"), false, () => { view.SetBottom(Piece.Other(view.Bottom)); PlaceBanners(); }, 16, "flip");
-            hintBtn.gameObject.SetActive(!Hotseat);   // no engine help between two people
-            var tools = Hotseat ? new[] { takeBackBtn, redoBtn, flip } : new[] { takeBackBtn, redoBtn, hintBtn, flip };
+            hintBtn.gameObject.SetActive(!Hotseat && !Online);   // no engine help between two people
+            var tools = Hotseat || Online ? new[] { takeBackBtn, redoBtn, flip } : new[] { takeBackBtn, redoBtn, hintBtn, flip };
             tw = (W - tx - 24 - (tools.Length - 1) * 10) / tools.Length;
             for (int i = 0; i < tools.Length; i++) tools[i].GetComponent<RectTransform>().At(tx + i * (tw + 10), 0, tw, 66, 0, 0.5f);
         }
@@ -448,6 +452,7 @@ namespace ChessCiv.App
         // ───────── flow ─────────
         void NewGame()
         {
+            if (Online) { OnlineRebuild(); return; }
             session++;
             CancelThinking();
             timeline = new MoveTimeline(playerSide, startFen, Hotseat);
@@ -468,7 +473,7 @@ namespace ChessCiv.App
             AfterMove();
         }
 
-        bool PlayerTurn() => !over && board.Turn == Mover && aiTask == null;
+        bool PlayerTurn() => !over && board.Turn == Mover && aiTask == null && (!Online || ov.Active && !moveInFlight);
         static PieceType PromoOf(char c) => c == 'r' ? PieceType.Rook : c == 'b' ? PieceType.Bishop : c == 'n' ? PieceType.Knight : PieceType.Queen;
         static char PromoChar(PieceType t) => t == PieceType.Rook ? 'r' : t == PieceType.Bishop ? 'b' : t == PieceType.Knight ? 'n' : 'q';
         /// <summary>The player may move: their turn on the live position (not while reviewing the history).</summary>
@@ -505,7 +510,9 @@ namespace ChessCiv.App
             }
             var pm = timeline.Play(from, to, promo);
             if (pm == null) { Sfx.Play(SoundName.Illegal); view.SetPosition(board); MarkLive(); return; }
+            if (Online) moveInFlight = true;   // before Applied: the board waits for the server
             Applied(pm, true);
+            if (Online) SendMove(pm);
         }
 
         void Applied(PlayedMove pm, bool byPlayer)
@@ -523,6 +530,7 @@ namespace ChessCiv.App
         {
             PositionChanged();
             if (!timeline.Reviewing) MarkLive();
+            if (Online) { Refresh(); return; }   // the server ends the game
             if (lesson != null && board.History.Count > 0) { CompleteLesson(); return; }
             var end = board.AutomaticEnd();
             if (end != GameOverReason.None) { Finish(end); return; }
@@ -592,7 +600,7 @@ namespace ChessCiv.App
         /// <summary>After a move: charge the mover, add the increment, start the other side (the clock starts with the first move).</summary>
         void PressClock(Side mover)
         {
-            if (!clocked || over) return;
+            if (!clocked || over || Online) return;
             float now = Time.unscaledTime;
             if (clockSince >= 0) { clocks[Ix(mover)] -= now - clockSince; clocks[Ix(mover)] += clockInc; }
             clockSince = now;
@@ -609,6 +617,7 @@ namespace ChessCiv.App
 
         void TickClock()
         {
+            if (Online) { TickOnlineClock(); return; }
             if (!clocked) return;
             var guest = Piece.Other(playerSide);
             playerClock.text = ClockText(ClockLeft(playerSide));
@@ -680,6 +689,7 @@ namespace ChessCiv.App
             if (over) { status.text = overReason == GameOverReason.Checkmate ? Lang.T("Checkmate") : winner == null ? Lang.T("Draw") : Lang.T("Game over"); }
             else if (check) { status.text = Lang.T("Check!"); status.color = Theme.Danger; }
             else if (Hotseat) status.text = Lang.F("{0} to move", side);
+            else if (Online) status.text = !ov.Active ? Lang.T("Game over") : board.Turn == playerSide ? Lang.T("Your move") : Lang.T("Opponent's move");
             else { status.text = playerTurn ? Lang.T("Your move") : Lang.T("Opponent thinking…"); }
             if (!check || over) status.color = Theme.Hex("#f3e3c0");
             status.text = Ui.Spaced(Lang.Upper(status.text), 1);
@@ -687,17 +697,36 @@ namespace ChessCiv.App
             if (lesson != null && !over) statusSub.text = lessonMistakes > 0 ? Lang.F("{0} wrong moves", lessonMistakes) : lesson.Title;
             if (reviewing) { status.text = Ui.Spaced(Lang.Upper(Lang.T("Reviewing")), 1); status.color = Theme.Hex("#e6cf9c"); statusSub.text = Lang.T("Live:") + " " + statusSub.text; }
             var guestSide = Piece.Other(playerSide);
-            aiFlag.text = over ? "" : Hotseat ? (board.Turn == guestSide ? Lang.Upper(Lang.T("To move")) : "") : !playerTurn && VsAi ? Lang.Upper(Lang.T("Thinking…")) : "";
-            playerFlag.text = !over && playerTurn && board.Turn == playerSide ? Lang.Upper(Lang.T("To move")) : "";
+            aiFlag.text = over ? "" : Hotseat || Online ? (board.Turn == guestSide ? Lang.Upper(Lang.T("To move")) : "") : !playerTurn && VsAi ? Lang.Upper(Lang.T("Thinking…")) : "";
+            if (Online && !over && !oppOnline) aiFlag.text = Lang.Upper(Lang.T("Offline"));
+            playerFlag.text = !over && (playerTurn || Online) && board.Turn == playerSide ? Lang.Upper(Lang.T("To move")) : "";
             bool tools = !clocked && lesson == null;   // no take-backs in lessons or clocked games
             takeBackBtn.interactable = tools && !over && timeline.CanTakeBack;
             redoBtn.interactable = tools && !over && aiTask == null && timeline.CanRedo;
+            if (Online)
+            {
+                takeBackBtn.interactable = !over && ov.Active;
+                redoBtn.interactable = !over && ov.Active && !OfferedByMe;
+                redoBtn.SetLabel(Lang.T(OfferedToMe ? "Accept draw" : OfferedByMe ? "Draw offered" : "Offer draw"));
+            }
             hintBtn.interactable = canMove && hintTask == null;
 
             // claims
             Ui.Clear(claimRow);
             bool claims = false;
-            if (canMove)
+            if (canMove && Online)
+            {
+                // the server says which claims it accepts now
+                float x = 0;
+                foreach (var c in OnlineClaims())
+                {
+                    var claim = c;
+                    var b = Ui.Button(claimRow, claim, Lang.T(claim == "fifty_moves" ? "Claim draw (50 moves)" : "Claim draw (threefold)"), Ui.ButtonKind.Secondary, () => Claim(claim), 17);
+                    b.GetComponent<RectTransform>().Place(Vector2.zero, Vector2.zero, Vector2.zero, new Vector2(x, 0), new Vector2(200, 40));
+                    x += 210; claims = true;
+                }
+            }
+            else if (canMove)
             {
                 claims = board.CanClaimThreefold || board.CanClaimFifty;
                 float x = 0;
@@ -847,8 +876,8 @@ namespace ChessCiv.App
         void CopyPgn()
         {
             string me = Store.Profile.DisplayName.Length > 0 ? Store.Profile.DisplayName : "You";
-            string ai = Hotseat ? "Guest" : lesson != null ? "Coach" : Catalog.Get(aiCiv).AiNames[(int)level];
-            string result = !over ? "*" : winner == Side.White ? "1-0" : winner == Side.Black ? "0-1" : "1/2-1/2";
+            string ai = Online ? OpponentName : Hotseat ? "Guest" : lesson != null ? "Coach" : Catalog.Get(aiCiv).AiNames[(int)level];
+            string result = Online && ov.Finished && !string.IsNullOrEmpty(ov.Result) ? ov.Result : !over ? "*" : winner == Side.White ? "1-0" : winner == Side.Black ? "0-1" : "1/2-1/2";
             var headers = new Dictionary<string, string>
             {
                 ["Event"] = "Chess Civilizations", ["Site"] = "Chess Civilizations", ["Date"] = System.DateTime.Now.ToString("yyyy.MM.dd"),
@@ -861,13 +890,20 @@ namespace ChessCiv.App
 
         void LeaveToMenu()
         {
+            if (Online)
+            {
+                // leaving the board does not end an online game: the clock keeps running
+                if (!over && ov.Active) app.Confirm(Lang.T("Leave the board? The game goes on and your clock keeps running."), Lang.T("Leave"), () => app.Show(ScreenId.Menu));
+                else app.Show(ScreenId.Menu);
+                return;
+            }
             var to = lesson != null ? ScreenId.Lessons : ScreenId.Menu;
             if (!over && board.History.Count > startMoves.Count && lesson == null) app.Confirm(Lang.T("Leave this match? It will not be counted."), Lang.T("Leave"), () => { CancelThinking(); app.Show(to); });
             else { CancelThinking(); app.Show(to); }
         }
 
         public override bool OnEscape() { if (timeline.Reviewing) ReturnToMatch(); else LeaveToMenu(); return true; }
-        public override void Leave() => CancelThinking();
+        public override void Leave() { CancelThinking(); OnlineLeave(); }
 
         // ───────── battle cry ─────────
         void BattleCry()
@@ -906,6 +942,7 @@ namespace ChessCiv.App
         // ───────── result ─────────
         string ReasonText()
         {
+            if (Online && over && OnlineReasonText() != null) return OnlineReasonText();
             if (timedOut) return Lang.T(winner == null ? "Time out · insufficient material" : "Time out");
             return overReason switch
             {

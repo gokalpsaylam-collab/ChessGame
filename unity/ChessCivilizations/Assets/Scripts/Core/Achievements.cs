@@ -23,7 +23,7 @@ namespace ChessCiv.Core
         public string NameEn, NameTr, DescEn, DescTr;
         public string Name => Lang.Tr ? NameTr : NameEn;
         public string Desc => Lang.Tr ? DescTr : DescEn;
-        /// <summary>Needs ranked online play (not in this build): shown, but cannot progress here.</summary>
+        /// <summary>Needs ranked online play (an online server).</summary>
         public bool OnlineOnly => Metric != null && (Metric.StartsWith("ranked.") || Metric == "rating.peak");
     }
 

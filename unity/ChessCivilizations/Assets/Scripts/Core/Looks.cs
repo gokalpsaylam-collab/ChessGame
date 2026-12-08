@@ -2,7 +2,7 @@
 // the board, the hall (the painting behind the match) and the piece set. Board and hall have a
 // classic choice that is always open; the piece set has three free starter sets (Ivory & Ebony is
 // the default, Cut Stone opens at level 3, Palace Seal at level 5); the civilization choices open by
-// category (Balance.CosmeticLevel) and are shown only while playing that civilization.
+// category with the highest ranked MMR (Balance.CosmeticMmr) and are shown only while playing that civilization.
 // Also the main-menu themes (web: src/profile/menuThemes.ts).
 using System;
 using System.Collections.Generic;

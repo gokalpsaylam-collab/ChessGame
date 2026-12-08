@@ -1,0 +1,259 @@
+// NetClient – the guest session, the WebSocket and the command protocol of the online server
+// (web: src/online/OnlineClient.ts). Plain .NET (HttpClient + ClientWebSocket), so it also runs in the
+// tests outside Unity; in Unity the awaits resume on the main thread.
+//
+// The app is not a web page, so it authenticates like the iOS app: the server lists its origin in
+// APP_ORIGINS, gives a token in the body of POST /api/session, and the token comes back as
+// "Authorization: Bearer …" and as the WebSocket subprotocol "cc.auth.<token>" next to "cc.v1".
+// Every command carries a unique request id; one sent while the socket is down is re-sent with the
+// SAME id after reconnecting, so the server's idempotency turns a retry into the same result.
+using System;
+using System.Collections.Generic;
+using System.Net.Http;
+using System.Net.WebSockets;
+using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
+
+namespace ChessCiv.Core
+{
+    public enum NetStatus { Idle, Connecting, Online, Reconnecting, Unavailable }
+
+    public class NetClient
+    {
+        /// <summary>The origin the app sends; the server must list it in APP_ORIGINS.</summary>
+        public const string AppOrigin = "app://chess-civilizations";
+        public const int CommandTimeoutMs = 15000;
+
+        public NetStatus Status { get; private set; } = NetStatus.Idle;
+        public PlayerInfo Me { get; private set; }
+        public string BaseUrl { get; private set; } = "";
+
+        public event Action<NetStatus> StatusChanged;
+        /// <summary>On every (re)connect: the player, their live match (or null), the queue they wait in (or null), their rating.</summary>
+        public event Action<PlayerInfo, MatchView, string, OnlineRating> Welcome;
+        public event Action<MatchView> State;
+        public event Action<string, bool> Presence;
+
+        readonly Func<string> loadToken;
+        readonly Action<string> saveToken;
+        static readonly HttpClient http = new HttpClient { Timeout = TimeSpan.FromSeconds(12) };
+        ClientWebSocket ws;
+        CancellationTokenSource life;
+        bool wanted;
+        int retry;
+        Task<bool> pending;
+        string name = "Guest", civ = "turkish";
+        readonly SemaphoreSlim sendLock = new SemaphoreSlim(1, 1);
+        readonly Dictionary<string, (string payload, TaskCompletionSource<Ack> done)> inflight = new Dictionary<string, (string, TaskCompletionSource<Ack>)>();
+
+        public NetClient(Func<string> loadToken, Action<string> saveToken) { this.loadToken = loadToken; this.saveToken = saveToken; }
+
+        /// <summary>Normalizes and stores the server address ("" = online play off).</summary>
+        public void SetServer(string url)
+        {
+            url = (url ?? "").Trim().TrimEnd('/');
+            if (url.Length > 0 && !url.Contains("://")) url = "https://" + url;
+            if (url == BaseUrl) return;
+            Disconnect();
+            BaseUrl = url;
+        }
+
+        public bool Configured => BaseUrl.Length > 0;
+        bool Open => ws != null && ws.State == WebSocketState.Open;
+
+        /// <summary>Creates (or refreshes) the guest session, then opens the socket.</summary>
+        public Task<bool> Connect(string playerName, string playerCiv)
+        {
+            name = playerName; civ = playerCiv;
+            wanted = true;
+            if (ws != null && (ws.State == WebSocketState.Open || ws.State == WebSocketState.Connecting)) return Task.FromResult(true);
+            if (pending != null && !pending.IsCompleted) return pending;
+            return pending = Guarded();
+        }
+
+        // async all the way, so in Unity every continuation stays on the main thread (no ContinueWith on the pool)
+        async Task<bool> Guarded()
+        {
+            try { return await DoConnect(); }
+            catch { return false; }
+            finally { pending = null; }
+        }
+
+        async Task<bool> DoConnect()
+        {
+            SetStatus(Status == NetStatus.Idle || Status == NetStatus.Unavailable ? NetStatus.Connecting : NetStatus.Reconnecting);
+            if (!Configured) { SetStatus(NetStatus.Unavailable); return false; }
+            string token = loadToken?.Invoke();
+            try
+            {
+                var req = new HttpRequestMessage(HttpMethod.Post, BaseUrl + "/api/session")
+                {
+                    Content = new StringContent(Json.Write(new Dictionary<string, object> { ["name"] = name, ["civ"] = civ }), Encoding.UTF8, "application/json"),
+                };
+                req.Headers.TryAddWithoutValidation("Origin", AppOrigin);
+                if (!string.IsNullOrEmpty(token)) req.Headers.TryAddWithoutValidation("Authorization", "Bearer " + token);
+                var res = await http.SendAsync(req);
+                if (!res.IsSuccessStatusCode) throw new Exception(((int)res.StatusCode).ToString());
+                var body = Json.Parse(await res.Content.ReadAsStringAsync());
+                Me = PlayerInfo.From(Json.Obj(body, "player"));
+                var fresh = Json.Str(body, "token");
+                if (!string.IsNullOrEmpty(fresh)) { token = fresh; saveToken?.Invoke(fresh); }
+            }
+            catch
+            {
+                SetStatus(NetStatus.Unavailable);
+                ScheduleReconnect();
+                return false;
+            }
+            if (string.IsNullOrEmpty(token)) { SetStatus(NetStatus.Unavailable); return false; }
+            return await OpenSocket(token);
+        }
+
+        async Task<bool> OpenSocket(string token)
+        {
+            var socket = new ClientWebSocket();
+            socket.Options.AddSubProtocol("cc.v1");
+            socket.Options.AddSubProtocol("cc.auth." + token);
+            socket.Options.SetRequestHeader("Origin", AppOrigin);
+            var uri = new Uri((BaseUrl.StartsWith("https") ? "wss" + BaseUrl.Substring(5) : "ws" + BaseUrl.Substring(4)) + "/ws");
+            life?.Cancel();
+            life = new CancellationTokenSource();
+            try { await socket.ConnectAsync(uri, life.Token); }
+            catch
+            {
+                socket.Dispose();
+                SetStatus(NetStatus.Reconnecting);
+                ScheduleReconnect();
+                return false;
+            }
+            ws = socket;
+            _ = ReceiveLoop(socket, life.Token);
+            return true;
+        }
+
+        async Task ReceiveLoop(ClientWebSocket socket, CancellationToken ct)
+        {
+            var buf = new byte[16384];
+            var msg = new StringBuilder();
+            try
+            {
+                while (socket.State == WebSocketState.Open && !ct.IsCancellationRequested)
+                {
+                    var r = await socket.ReceiveAsync(new ArraySegment<byte>(buf), ct);
+                    if (r.MessageType == WebSocketMessageType.Close) break;
+                    msg.Append(Encoding.UTF8.GetString(buf, 0, r.Count));
+                    if (!r.EndOfMessage) continue;
+                    var text = msg.ToString();
+                    msg.Clear();
+                    try { Handle(Json.Parse(text)); } catch { /* a malformed message is ignored */ }
+                }
+            }
+            catch { /* dropped */ }
+            if (ws != socket) return;
+            ws = null;
+            socket.Dispose();
+            if (!wanted) return;
+            SetStatus(NetStatus.Reconnecting);
+            ScheduleReconnect();
+        }
+
+        void Handle(object m)
+        {
+            switch (Json.Str(m, "type"))
+            {
+                case "welcome":
+                    retry = 0;
+                    Me = PlayerInfo.From(Json.Obj(m, "you")) ?? Me;
+                    SetStatus(NetStatus.Online);
+                    Welcome?.Invoke(Me, MatchView.From(Json.Obj(m, "match")), Json.Str(m, "queued"), OnlineRating.From(Json.Obj(m, "rating")));
+                    // anything sent while offline goes out again with its original request id
+                    List<string> again;
+                    lock (inflight) { again = new List<string>(); foreach (var f in inflight.Values) again.Add(f.payload); }
+                    foreach (var p in again) _ = Raw(p);
+                    break;
+                case "ack":
+                {
+                    var ack = Ack.From((Dictionary<string, object>)m);
+                    (string payload, TaskCompletionSource<Ack> done) f;
+                    lock (inflight)
+                    {
+                        if (ack.RequestId == null || !inflight.TryGetValue(ack.RequestId, out f)) return;
+                        inflight.Remove(ack.RequestId);
+                    }
+                    f.done.TrySetResult(ack);
+                    if (ack.Match != null) State?.Invoke(ack.Match);
+                    break;
+                }
+                case "state":
+                    var v = MatchView.From(Json.Obj(m, "match"));
+                    if (v != null) State?.Invoke(v);
+                    break;
+                case "presence":
+                    Presence?.Invoke(Json.Str(m, "matchId"), Json.Bool(m, "online"));
+                    break;
+            }
+        }
+
+        /// <summary>Sends a command; resolves with the server's ack (re-sent after a reconnect with the same id;
+        /// Ack.Failed("timeout") after 15 s).</summary>
+        public async Task<Ack> Send(string type, Dictionary<string, object> fields = null)
+        {
+            var id = OnlineRules.NewRequestId();
+            var cmd = new Dictionary<string, object> { ["type"] = type };
+            if (fields != null) foreach (var kv in fields) cmd[kv.Key] = kv.Value;
+            cmd["requestId"] = id;
+            var payload = Json.Write(cmd);
+            var done = new TaskCompletionSource<Ack>();
+            lock (inflight) inflight[id] = (payload, done);
+            if (Open) _ = Raw(payload);
+            var first = await Task.WhenAny(done.Task, Task.Delay(CommandTimeoutMs));
+            if (first == done.Task) return done.Task.Result;
+            lock (inflight) inflight.Remove(id);
+            return Ack.Failed("timeout");
+        }
+
+        async Task Raw(string payload)
+        {
+            var socket = ws;
+            if (socket == null || socket.State != WebSocketState.Open) return;
+            await sendLock.WaitAsync();
+            try { await socket.SendAsync(new ArraySegment<byte>(Encoding.UTF8.GetBytes(payload)), WebSocketMessageType.Text, true, CancellationToken.None); }
+            catch { /* the receive loop notices the drop */ }
+            finally { sendLock.Release(); }
+        }
+
+        void ScheduleReconnect()
+        {
+            if (!wanted) return;
+            int delay = Math.Min(8000, 500 * (1 << Math.Min(retry++, 5))) + new Random().Next(300);
+            _ = Later(delay);
+        }
+
+        async Task Later(int delay)
+        {
+            await Task.Delay(delay);
+            if (wanted && !Open) await Connect(name, civ);
+        }
+
+        public void Disconnect()
+        {
+            wanted = false;
+            life?.Cancel();
+            var socket = ws;
+            ws = null;
+            if (socket != null)
+            {
+                try { _ = socket.CloseAsync(WebSocketCloseStatus.NormalClosure, "bye", CancellationToken.None); } catch { }
+            }
+            SetStatus(NetStatus.Idle);
+        }
+
+        void SetStatus(NetStatus s)
+        {
+            if (Status == s) return;
+            Status = s;
+            StatusChanged?.Invoke(s);
+        }
+    }
+}

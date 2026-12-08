@@ -6,10 +6,11 @@ using UnityEngine.EventSystems;
 
 namespace ChessCiv.App
 {
-    public enum ScreenId { Onboarding, Menu, MatchSetup, Game, Profile, Settings, Lessons }
+    public enum ScreenId { Onboarding, Menu, MatchSetup, Game, Profile, Settings, Lessons, Lobby }
 
-    /// <summary>How a match is played: against the computer, two people on one device, a lesson, or from a custom position (training, no rewards).</summary>
-    public enum MatchMode { Single, Hotseat, Lesson, Training }
+    /// <summary>How a match is played: against the computer, two people on one device, a lesson, from a custom position
+    /// (training, no rewards), or online against another player (the server's match, Net.Live).</summary>
+    public enum MatchMode { Single, Hotseat, Lesson, Training, Online }
 
     /// <summary>A screen builds itself under the root it is given.</summary>
     public abstract class ScreenBase
@@ -170,6 +171,7 @@ namespace ChessCiv.App
                 ScreenId.Game => new GameScreen(),
                 ScreenId.Profile => new ProfileScreen(),
                 ScreenId.Lessons => new LessonsScreen(),
+                ScreenId.Lobby => new LobbyScreen(),
                 _ => (ScreenBase)new SettingsScreen(),
             };
             var root = Ui.Rect(id.ToString(), ScreenLayer).Fill();
