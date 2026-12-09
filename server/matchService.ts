@@ -58,6 +58,17 @@ export interface PlayerInfo {
   civ: string;
 }
 
+/** One leaderboard row: the player's public name, civilization id and score. */
+export interface BoardRow {
+  name: string;
+  civ: string;
+  score: number;
+}
+export interface Leaderboard {
+  ranked: BoardRow[];
+  achievement: BoardRow[];
+}
+
 /** A player's ranked rating: current MMR, the highest ever reached and the number of rated games. */
 export interface Rating {
   mmr: number;
@@ -254,6 +265,22 @@ export class MatchService {
     const r = await this.db.query<PlayerInfo>('UPDATE players SET name = $2, civ = $3 WHERE id = $1 RETURNING id, name, civ', [id, name, civ]);
     this.players.set(id, r.rows[0]);
     return r.rows[0];
+  }
+
+  /** The player's achievement points, as the game counted them (never more than the catalog holds). */
+  async setAchievementPoints(id: string, points: number): Promise<void> {
+    await this.db.query('UPDATE players SET ach_points = $2 WHERE id = $1', [id, points]);
+  }
+
+  /** The main menu's two boards: the ten best ratings (rated players only) and the ten highest achievement totals.
+   *  Only the public name, civilization and score leave the server – never an id or a token. */
+  async leaderboard(limit = 10): Promise<Leaderboard> {
+    const q = (sql: string) => this.db.query<BoardRow>(sql, [limit]).then((r) => r.rows.map((x) => ({ name: x.name, civ: x.civ, score: Number(x.score) })));
+    const [ranked, achievement] = await Promise.all([
+      q('SELECT name, civ, mmr AS score FROM players WHERE rated_games > 0 ORDER BY mmr DESC, rated_games DESC, created_at ASC LIMIT $1'),
+      q('SELECT name, civ, ach_points AS score FROM players WHERE ach_points > 0 ORDER BY ach_points DESC, created_at ASC LIMIT $1'),
+    ]);
+    return { ranked, achievement };
   }
 
   /** A socket of this player connected; returns the welcome payload. */

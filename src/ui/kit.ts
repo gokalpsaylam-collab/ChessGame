@@ -6,6 +6,7 @@ import { civilizations, type CivilizationId } from '../civ/CivilizationManager';
 import { assets } from '../assets/AssetManager';
 import { icon, type IconName } from './icons';
 import { AVATARS, FRAMES, findById } from '../profile/catalog';
+import { t } from '../i18n/i18n';
 
 export const isDesktopShell = () => /Electron/i.test(navigator.userAgent) || 'electronAPI' in window;
 
@@ -84,3 +85,21 @@ export function civStyle(civ: CivilizationId): string {
 
 export type { IconName };
 export { icon };
+
+/**
+ * A civilization's name and flag from the game's own catalog: the name as the active language writes it,
+ * the flag as the civilization's own square cloth (assets/civilizations/<civ>/emblem), never cropped.
+ * The menu's civilization selector and both leaderboards read it from here, so one civilization always looks
+ * the same in each. An id the catalog does not know gives null: the field stays empty, nothing is guessed.
+ */
+export function civFlag(id: string): { id: CivilizationId; name: string; flag: string | null } | null {
+  if (!civilizations.isValid(id)) return null;
+  return { id, name: t(civilizations.get(id).nameKey), flag: assets.civImage(id, 'emblem') };
+}
+
+/** The flag and name side by side (empty for an unknown civilization). */
+export function civFlagHtml(id: string, cls = 'civ-flag'): string {
+  const c = civFlag(id);
+  if (!c) return `<span class="${cls} is-empty"></span>`;
+  return `<span class="${cls}" data-civ="${c.id}">${c.flag ? `<img class="civ-flag-img" src="${c.flag}" alt="" draggable="false">` : ''}<span class="civ-flag-name">${esc(c.name)}</span></span>`;
+}

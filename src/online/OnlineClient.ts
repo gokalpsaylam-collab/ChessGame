@@ -93,6 +93,17 @@ export type ClientEvent =
 const newRequestId = (): string =>
   typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : `r${Date.now().toString(36)}${Math.random().toString(36).slice(2, 12)}`;
 
+/** One row of a main-menu board: the player's public name, civilization id and score. */
+export interface BoardRow {
+  name: string;
+  civ: string;
+  score: number;
+}
+export interface Boards {
+  ranked: BoardRow[];
+  achievement: BoardRow[];
+}
+
 export class OnlineClient {
   status: NetStatus = 'idle';
   me: PlayerInfo | null = null;
@@ -148,6 +159,7 @@ export class OnlineClient {
       if (!res.ok) throw new Error(String(res.status));
       const body = await res.json();
       this.me = body.player;
+      this.noSession = false;
       if (this.tokenAuth && typeof body.token === 'string') this.token = body.token;
     } catch {
       this.setStatus('unavailable');
@@ -156,6 +168,43 @@ export class OnlineClient {
     }
     this.open();
     return true;
+  }
+
+  /** The main menu's boards from the server (null while it cannot be reached). */
+  async leaderboard(): Promise<Boards | null> {
+    try {
+      if (this.tokenAuth && !this.base) return null;
+      const res = await fetch(`${this.base}/api/leaderboard`, { credentials: 'omit' });
+      if (!res.ok) return null;
+      const body = (await res.json()) as Boards;
+      const rows = (v: unknown): BoardRow[] =>
+        Array.isArray(v) ? v.filter((r): r is BoardRow => !!r && typeof r.name === 'string' && typeof r.civ === 'string' && Number.isFinite(r.score)) : [];
+      return { ranked: rows(body?.ranked), achievement: rows(body?.achievement) };
+    } catch {
+      return null;
+    }
+  }
+
+  private reportedPoints: number | null = null;
+  private noSession = false;
+  /** Sends the profile's achievement points for the board. Only a player who already has an online
+   *  session is listed: this never creates one. Unchanged totals are not sent again. */
+  async reportAchievementPoints(points: number): Promise<void> {
+    if (this.noSession || this.reportedPoints === points || (this.tokenAuth && (!this.base || !this.token))) return;
+    try {
+      const headers: Record<string, string> = { 'content-type': 'application/json' };
+      if (this.tokenAuth) headers.authorization = `Bearer ${this.token}`;
+      const res = await fetch(`${this.base}/api/progress`, {
+        method: 'POST',
+        credentials: this.tokenAuth ? 'omit' : 'same-origin',
+        headers,
+        body: JSON.stringify({ achievementPoints: points }),
+      });
+      if (res.status === 401) this.noSession = true;
+      if (res.ok) this.reportedPoints = points;
+    } catch {
+      /* offline: sent again next time */
+    }
   }
 
   disconnect(): void {

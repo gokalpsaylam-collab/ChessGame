@@ -44,6 +44,20 @@ tarayıcı ──HTTP──▶ POST /api/session   (misafir oturumu, HttpOnly ç
 - WebSocket yükseltmesi çerezle doğrulanır. `Origin` başlığı kontrol edilir (`ALLOWED_ORIGINS`, verilmediyse aynı host).
 - Oturum tarayıcı yenilense de kalır.
 
+### Ana menü sıralamaları
+
+- `GET /api/leaderboard` herkese açıktır ve iki listeyi birlikte döndürür:
+  - `ranked`: derecelendirmeli maçı olan oyuncular, güncel derecelendirme puanına (`mmr`) göre
+  - `achievement`: toplanan başarım puanına (`ach_points`) göre
+  - Her listede en fazla 10 satır vardır. Satırlarda yalnızca `name`, `civ` ve `score` bulunur; kimlik, belirteç ya da oturum bilgisi yoktur.
+  - Yanıt sunucuda 10 saniye önbellekte tutulur. İstemci menü açıkken her 20 saniyede bir ve sekmeye dönüldüğünde yeniden ister.
+- `POST /api/progress` (`{ achievementPoints }`) profilin başarım puanı toplamını bildirir.
+  - Yalnızca var olan bir oturumla çalışır (web'de çerez, uygulamada bearer). Oturum yoksa `401` döner ve yeni oyuncu oluşturulmaz.
+  - İzin verilmeyen `Origin` için `403` döner.
+  - Değer 0 ile başarım kataloğunun en yüksek toplamı arasında bir tam sayı olmalıdır; değilse `400 bad_points` döner.
+  - Puan istemcide hesaplanır. Sunucu yalnızca biçimini ve üst sınırını doğrular. Bu yüzden Başarım tablosu yalnızca çevrim içi oturumu olan oyuncuları listeler.
+- Veritabanı değişiklikleri `server/migrations/003_leaderboard.sql` içindedir: `players.ach_points` sütunu ve iki tablo için kısmi indeksler.
+
 ### Komutlar
 
 - Her komutun benzersiz bir `requestId` alanı vardır. Maç komutları ayrıca beklenen `version` değerini taşır.

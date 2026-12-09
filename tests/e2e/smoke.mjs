@@ -163,7 +163,7 @@ try {
   await page.screenshot({ path: `${OUT}/01-menu.png` });
 
   // ── Player Profile window: points, achievements, collection with locked previews ──
-  await page.click('.mm-player');
+  await page.click('.mm-player .pframe');
   await page.waitForSelector('.screen-profile .pf-window');
   const win = await page.evaluate(() => ({
     title: document.querySelector('.w-appbar .w-section-title b')?.textContent,
@@ -242,7 +242,7 @@ try {
   await page.waitForSelector('.screen-menu');
   await page.waitForTimeout(600);
   check('1059 MMR: no unlock notice', (await page.locator('.unlock-notice').count()) === 0);
-  await page.click('[data-act="profile"]');
+  await page.click('.mm-player .pframe');
   await mode('appearance');
   check('1059 MMR: the Japanese board still locked (1 MMR to go)', (await page.locator('.col-item.locked[data-cat="board"]').count()) === 1);
   await page.click('[data-act="close"]');
@@ -599,7 +599,7 @@ try {
   const leave = page.locator('.modal [data-v="1"]');
   if (await leave.count()) await leave.click();
   await page.waitForSelector('.screen-menu');
-  await page.click('[data-act="profile"]');
+  await page.click('.mm-player .pframe');
   await mode('stats');
   await page.waitForSelector('.pf-stats');
   const stats = await page.evaluate(() => Object.fromEntries([...document.querySelectorAll('[data-stat]')].map((e) => [e.dataset.stat, e.querySelector('b').textContent])));
@@ -621,7 +621,7 @@ try {
   for (const [w, hgt] of sizes) {
     await page.setViewportSize({ width: w, height: hgt });
     for (const where of ['menu', 'profile']) {
-      if (where === 'profile') { await page.click('[data-act="profile"]'); await page.click('.w-toggle [data-mode="appearance"]'); }
+      if (where === 'profile') { await page.click('.mm-player .pframe'); await page.click('.w-toggle [data-mode="appearance"]'); }
       await page.waitForTimeout(250);
       const o = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
       if (o > 0) overflowing.push(`${w}x${hgt} ${where} +${o}`);
@@ -632,7 +632,7 @@ try {
   await page.setViewportSize({ width: 1366, height: 860 });
 
   // Reset wipes the profile and restarts the first-time flow.
-  await page.click('[data-act="profile"]');
+  await page.click('.mm-player .pframe');
   await page.click('[data-act="reset"]');
   await page.click('.modal [data-v="1"]');
   await page.waitForSelector('.setup-flow');

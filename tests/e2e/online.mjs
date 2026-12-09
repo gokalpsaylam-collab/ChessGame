@@ -306,7 +306,7 @@ try {
   check('a refresh after the ranked game gives no second reward', pw2.points.vs === pw.points.vs && pw2.achievementPoints === pw.achievementPoints && pw2.rating.mmr === 1020, JSON.stringify({ before: pw.points.vs, after: pw2.points.vs }));
   await white.page.goto(URL);
   await white.page.waitForSelector('.screen-menu');
-  await white.page.click('[data-act="profile"]');
+  await white.page.click('.mm-player .pframe');
   await white.page.click('.w-toggle [data-mode="stats"]');
   await white.page.waitForSelector('.pts-grid');
   const ptsW = (await white.page.locator('.pts-grid').textContent()).replace(/\s+/g, ' ');

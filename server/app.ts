@@ -24,6 +24,11 @@ import { MatchService, type ServiceOptions } from './matchService';
 import { RateLimiter } from './rateLimit';
 import { parseCommand, cleanName, cleanCiv } from './validate';
 import { log } from './log';
+import { ACHIEVEMENTS } from '../src/progress/achievements';
+
+/** The most achievement points the catalog can give: a reported total above it is refused. */
+const MAX_ACH_POINTS = ACHIEVEMENTS.reduce((s, a) => s + a.tiers.reduce((t, x) => t + x.points, 0), 0);
+const BOARD_TTL_MS = 10_000;
 
 export interface AppOptions extends ServiceOptions {
   db: Db;
@@ -92,6 +97,7 @@ export interface App {
 export function createApp(opts: AppOptions): App {
   const service = new MatchService(opts.db, opts);
   const sessionLimit = new RateLimiter(10, 10 / 60); // per IP: 10 sessions, refills 10/min
+  let board: { at: number; data: Awaited<ReturnType<MatchService['leaderboard']>> } | null = null;
   const cmdLimit = new RateLimiter(20, 10); // per player: burst 20, 10 commands/s
   const joinLimit = new RateLimiter(8, 8 / 60); // per player: invite code attempts
   const sockets = new Map<string, Set<WebSocket>>();
@@ -185,6 +191,45 @@ export function createApp(opts: AppOptions): App {
         return json(res, 200, { player: p }, { 'set-cookie': cookieHeader(fresh) });
       }
       return json(res, 405, { error: 'method' }, cors);
+    }
+    if (url.pathname === '/api/leaderboard') {
+      const cors = corsHeaders(req);
+      if (req.method === 'OPTIONS') {
+        if (!fromApp(req)) return json(res, 403, { error: 'bad_origin' });
+        res.writeHead(204, { ...cors, 'access-control-allow-methods': 'GET', 'access-control-max-age': '600' });
+        return void res.end();
+      }
+      if (req.method !== 'GET') return json(res, 405, { error: 'method' }, cors);
+      // one query per few seconds however many menus are open
+      const t = Date.now();
+      if (!board || t - board.at > BOARD_TTL_MS) board = { at: t, data: await service.leaderboard() };
+      return json(res, 200, board.data, { ...cors, 'cache-control': 'no-store' });
+    }
+    if (url.pathname === '/api/progress') {
+      const app = fromApp(req);
+      const cors = corsHeaders(req);
+      if (req.method === 'OPTIONS') {
+        if (!app) return json(res, 403, { error: 'bad_origin' });
+        res.writeHead(204, { ...cors, 'access-control-allow-methods': 'POST', 'access-control-allow-headers': 'content-type, authorization', 'access-control-max-age': '600' });
+        return void res.end();
+      }
+      if (req.method !== 'POST') return json(res, 405, { error: 'method' }, cors);
+      if (req.headers.origin && !app && !sameOrigin(req)) return json(res, 403, { error: 'bad_origin' }, cors);
+      // only an existing session reports its points: this never creates a player
+      const token = app ? bearer(req) : readCookie(req, COOKIE);
+      const p = token ? await service.playerByToken(token) : null;
+      if (!p) return json(res, 401, { error: 'no_session' }, cors);
+      let body: Record<string, unknown>;
+      try {
+        body = (await readBody(req)) as Record<string, unknown>;
+      } catch {
+        return json(res, 400, { error: 'bad_body' }, cors);
+      }
+      const pts = body?.achievementPoints;
+      if (typeof pts !== 'number' || !Number.isInteger(pts) || pts < 0 || pts > MAX_ACH_POINTS) return json(res, 400, { error: 'bad_points' }, cors);
+      await service.setAchievementPoints(p.id, pts);
+      board = null;
+      return json(res, 200, { ok: true }, cors);
     }
     if (opts.staticDir && (req.method === 'GET' || req.method === 'HEAD')) return serveStatic(opts.staticDir, url.pathname, res);
     json(res, 404, { error: 'not_found' });

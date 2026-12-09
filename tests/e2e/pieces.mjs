@@ -57,7 +57,8 @@ try {
   const errors = [];
   const failedRequests = [];
   page.on('pageerror', (e) => errors.push(String(e)));
-  page.on('console', (m) => (m.type() === 'error' || /missing piece image/.test(m.text())) && errors.push(m.text()));
+  // the menu asks the game server for its leaderboards; this test runs without one, so those calls may fail
+  page.on('console', (m) => (m.type() === 'error' || /missing piece image/.test(m.text())) && !/\/api\//.test(m.location()?.url ?? '') && errors.push(m.text()));
   page.on('requestfailed', (r) => failedRequests.push(r.url()));
   page.on('response', (r) => r.status() >= 400 && /pieces\//.test(r.url()) && failedRequests.push(`${r.status()} ${r.url()}`));
   await page.addInitScript(() => localStorage.setItem('chess-civilizations.settings.v1', JSON.stringify({ language: 'en' })));

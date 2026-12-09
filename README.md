@@ -94,7 +94,18 @@ Stockfish GPL-3.0 olduğu için proje de **GPL-3.0-or-later** ile lisanslanmış
 - **Oyun simgesi:** onaylı piyon simgesi `public/assets/brand/piyon.png` (olduğu gibi). `python3 -I scripts/build-brand-icons.py` bundan sekme simgesi `favicon-32.png` dosyasını ve ana menünün üst çubuğu için piyonun antrasit zeminden ayrıldığı şeffaf `piyon-mark.png` dosyasını (168 px, kare) üretir; piyon çubukta çerçevesiz, zeminsiz ve gölgesiz durur. Web manifesti ya da mağaza paketi henüz yok.
 - **Logo:** kabartmalı, cilalı çelik yüz, kademeli derinlik gölgesi, ince kenar yansıması ve yavaş bir parlama geçişi.
 - **Butonlar:** tüm butonlar mat, kabartmalı metal plakalardır: `primary` eskitilmiş altın, `secondary` gunmetal, `ghost` koyu gunmetal; ikon butonları da gunmetal. Oyma yazı, kalın bevel, parlama yok; üzerine gelince hafifçe yükselir, basınca çöker.
-- **Ana menü (panoramik):** salon görseli (profilin menü teması) tüm genişliğe yayılır, yüzen altın şah ortada görünür kalır. Üstte ekranın ~%6'sı kadar koyu çubuk: piyon + CHESS CIVILIZATIONS, PLAY / RANKED sekmeleri (etkin sekmede ince altın çizgi), sağda oyuncunun avatarı, adı ve çıkış düğmesi (masaüstü kabuğunda pencereyi kapatır, tarayıcıda sekmeyi kapatmayı söyler). Altta tam genişlikte taş dokulu, ince altın hatlı panel ve üst kenarında taç: beş eşit mod kartı (Bilgisayara Karşı, Yerel Maç, Arkadaşla Oyna, Dersler, Özel Pozisyon; seçili kart altın yüzeyli, koyu yazılı), altında ekranın ortasında Play, solda Profil, sağda medeniyet seçicisi ve altında Ayarlar. Ranked sekmesinde kartların yerine derece ve galibiyet/mağlubiyet/kazanma oranı görünür, ana düğme Maç Bul olur. Dar ekranlarda kartlar alt alta liste olur; yatay telefonlarda açıklamalar gizlenir. Ok tuşları kartlar arasında seçimi taşır, Enter seçili modu açar.
+- **Ana menü (panoramik):** salon görseli (profilin menü teması) tüm genişliğe yayılır, yüzen altın şah ve ışık halkaları ortada görünür kalır.
+  - **Üst çubuk** (ekranın ~%6'sı): piyon + CHESS CIVILIZATIONS, PLAY / RANKED sekmeleri. Sağda oyuncunun avatarı ve adı, adın hemen altında medeniyet seçicisi (katalogdaki bayrak ve ad; tıklanınca medeniyet seçimi açılır) ve çıkış düğmesi.
+  - **Sıralama tabloları:** üst çubuğun hemen altında, iki flamanın iç kenarına bitişik iki gömme çerçeve vardır: solda Ranked (güncel derecelendirme puanı), sağda Achievement (toplanan başarım puanı).
+    - Her tablo ilk 10 oyuncuyu sıra, ad, medeniyet bayrağı ve adı, puan düzeninde gösterir.
+    - Satırlar `GET /api/leaderboard` yanıtından doldurulur ve menü açıkken her 20 saniyede bir yenilenir.
+    - Medeniyet adı ve bayrağı, seçicideki gibi oyunun kataloğundan gelir (`civFlagHtml`, `src/ui/kit.ts`). Bayrak kırpılmaz. Katalogda olmayan bir medeniyetin hücresi boş kalır.
+    - Flamalar `public/assets/ui/menu/banner-ranked.webp` ve `banner-achievement.webp` dosyalarıdır.
+    - Tablolar 1100 px'ten dar ya da 620 px'ten alçak ekranlarda gizlenir.
+  - **Mod plakası:** beş mod (Bilgisayara Karşı, Yerel Maç, Arkadaşla Oyna, Dersler, Özel Pozisyon) tek bir eskitilmiş bronz plaka üzerindedir. Modları oyulmuş ince çapraz çizgiler ayırır; seçili mod kehribar ışığıyla belirtilir.
+  - **Alt plaka:** altında zemine gömülü tek bir plaka vardır: ortada kazınmış yaylarla büyük altın PLAY, solda Profil, sağda Ayarlar.
+  - **Ranked sekmesi:** modların yerine derece ve galibiyet/mağlubiyet/kazanma oranı görünür; ana düğme Maç Bul olur ve yeri değişmez.
+  - **Dar ekranlar ve klavye:** dar ekranlarda modlar alt alta liste olur. Ok tuşları modlar arasında seçimi taşır, Enter seçili modu açar.
 - **Dil:** varsayılan İngilizce. Ayarlar → Language bölümünden Türkçe seçilebilir; seçim kaydedilir ve hemen uygulanır. Tüm arayüz metinleri `src/i18n/en.ts` ve `src/i18n/tr.ts` içindedir; katalog adları (avatar, tahta, salon, çerçeve, rütbe) `cat.<id>` anahtarlarıyla çevrilir, çevirisi olmayan dil İngilizce adı kullanır. Oyunun adı (Chess Civilizations) her dilde aynıdır.
 
 ## Kurulum ve çalıştırma
@@ -189,7 +200,7 @@ python3 -I scripts/extract-civ-assets.py
 ```
 
 - Bir dosya eksikse arayüz düz bir yedek çizer (bayrak için renk bloğu); dosyayı aynı adla `.png` veya `.webp` olarak koymak yeterlidir, kod değişikliği gerekmez (`.png` önceliklidir).
-- Kullanım yerleri: ana menüdeki medeniyet seçicisinde arma (`emblem`); profildeki ve ilk açılıştaki medeniyet seçiminde bayrak; maçta sancaklar (kumaş, sembol) ve medeniyetin taş seti.
+- Kullanım yerleri: ana menünün sağ üstteki medeniyet seçicisinde ve sıralama tablolarında bayrak (`emblem`, kırpılmadan); profildeki ve ilk açılıştaki medeniyet seçiminde bayrak; maçta sancaklar (kumaş, sembol) ve medeniyetin taş seti.
 - Medeniyet adları referanstaki gibidir: **Turkish, Japan, Egypt, Rome**.
 
 ### Diğer isteğe bağlı dosyalar
@@ -218,7 +229,7 @@ public/assets/
 
 ## Ana menü ve oyuncu profili (v2.0)
 
-- **Ana menü:** Play ve Ranked sekmeleri; Play'de beş mod kartı ve ortada Play düğmesi, solda Profil, sağda medeniyet seçicisi ve Ayarlar (ayrıntılar yukarıda, "Ana menü (panoramik)").
+- **Ana menü:** Play ve Ranked sekmeleri; Play'de beş mod ve ortada Play düğmesi, solda Profil, sağda Ayarlar; medeniyet seçicisi sağ üstte oyuncu adının altında, iki yanda Ranked ve Achievement sıralamaları (ayrıntılar yukarıda, "Ana menü (panoramik)").
 - **İlk kurulum** (`src/ui/SetupView.ts`, iki adım):
   1. *Choose your civilization*: dört eşit kart (sancak, ad, tek satırlık slogan). Altta ortak bir detay alanı seçili medeniyetin gerçek oyun taşlarını açık ve koyu karelerde, küçük bir tahta önizlemesiyle gösterir. Symbol, Architecture ve Colours isteğe bağlı açılır bölümdedir.
   2. *Create your identity*: üstte kullanıcı adı (hata ve yardım alanın altında, yer kaydırmadan), altta avatarlar, sağda canlı kompakt profil kartı.

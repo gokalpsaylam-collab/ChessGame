@@ -8,7 +8,7 @@ import { isNativeIOS } from '../platform/native';
 import type { Color, GameOverReason, MoveResult, PieceType, PromotionPiece, Square } from '../core/ChessEngine';
 import { GameManager, type GameConfig, type GameEvent, type GameResult } from '../game/GameManager';
 import type { MatchController } from '../game/MatchController';
-import { online, type MatchView, type Rating } from '../online/OnlineClient';
+import { online, type Boards, type MatchView, type Rating } from '../online/OnlineClient';
 import { OnlineMatch, type OnlineNotice } from '../online/OnlineMatch';
 import { LobbyView, type LobbyKind } from './LobbyView';
 import { parsePosition } from '../core/positionInput';
@@ -26,7 +26,7 @@ import { DEFAULT_THEME, findTheme, themeImage } from '../profile/menuThemes';
 import { prefersReducedMotion, showWallpaper, wallpaperMotion } from './wallpaper';
 import { applyLanguage, getLanguage, LANGUAGE_NAMES, t, type Lang } from '../i18n/i18n';
 import { icon, type IconName } from './icons';
-import { h, esc, btn, iconBtn, sceneVar, bannerImg, heading, isDesktopShell, identity, civStyle } from './kit';
+import { h, esc, btn, iconBtn, sceneVar, bannerImg, heading, isDesktopShell, identity, civStyle, civFlag, civFlagHtml } from './kit';
 import { ProfileView, type ProfileTab } from './ProfileView';
 import { SetupView } from './SetupView';
 import { installUiArt, appBar, windowHead, sectionHead, footBar, plate, toolButton } from './window';
@@ -62,6 +62,10 @@ const PLAY_MODES: { id: PlayMode; icon: IconName }[] = [
 const HOTSEAT_CLOCKS: ({ minutes: number; increment: number } | null)[] = [null, { minutes: 5, increment: 0 }, { minutes: 10, increment: 5 }];
 const MODE_KEY = 'cc.playMode';
 type MenuTab = 'play' | 'ranked';
+type BoardKind = 'ranked' | 'achievement';
+/** Rows on each main-menu board, and how often an open menu asks the server again. */
+const BOARD_ROWS = 10;
+const BOARD_REFRESH_MS = 20_000;
 type RankedState = 'loading' | 'ready' | 'offline';
 /** Set once this browser has a guest session on the game server (so a refresh can reconnect). */
 const ONLINE_KEY = 'cc.online';
@@ -626,19 +630,19 @@ export class UIManager {
   private menuScreen(): HTMLElement {
     const el = h('section', 'mm3');
     const p = profiles.get();
-    const civ = civilizations.get(p.civ);
     const name = cleanUsername(p.username);
     const base = import.meta.env?.BASE_URL ?? './';
     const art = (f: string) => `url('${new URL(`${base}assets/ui/menu/${f}`, document.baseURI).href}')`;
     // the stage shows the profile's main-menu theme (a wallpaper)
     const theme = findTheme(p.menuThemeId) ?? findTheme(DEFAULT_THEME)!;
     const scene = themeImage(theme);
-    const emblem = assets.civImage(p.civ, 'emblem');
+    // the civilization's name and flag come from the catalog – the same source the boards use
+    const civName = civFlag(p.civ)?.name ?? '';
     const size = { width: 1672, height: 941 };
     el.dataset.civ = p.civ;
     el.dataset.theme = theme.id;
     el.dataset.tab = this.menuTab;
-    el.setAttribute('style', `--mm-stone:${art('stone-tile.webp')};--sw:${size.width};--sh:${size.height};${civStyle(p.civ)}`);
+    el.setAttribute('style', `--mm-stone:${art('stone-tile.webp')};--mm-grain:url('${new URL(`${base}assets/ui/match/tool-grain.webp`, document.baseURI).href}');--sw:${size.width};--sh:${size.height};${civStyle(p.civ)}`);
     el.innerHTML = `
       <div class="mm-stage" aria-hidden="true">
         <div class="mm-scene">
@@ -654,24 +658,31 @@ export class UIManager {
             .map((id) => `<button class="mm-tab" role="tab" id="mm-tab-${id}" data-tab="${id}" aria-controls="mm-panel" aria-selected="${this.menuTab === id}" tabindex="${this.menuTab === id ? 0 : -1}">${esc(t(`menu.tab.${id}`))}</button>`)
             .join('')}
         </div>
-        <button class="mm-player" data-act="profile" aria-label="${esc(t('menu.profile'))}: ${esc(name)}">
-          ${identity(p, 'sm')}<b class="uname">${esc(name)}</b>
-        </button>
-        ${isNativeIOS() ? '' /* iOS apps have no quit button (Apple's guidelines) */ : `<button class="mm-exit" data-act="exit" aria-label="${esc(t('menu.exitGame'))}" title="${esc(t('menu.exitGame'))}">${icon('exit')}</button>`}
+        <div class="mm-who">
+          <button class="mm-player" data-act="profile" aria-label="${esc(t('menu.profile'))}: ${esc(name)}">
+            ${identity(p, 'sm')}<b class="uname">${esc(name)}</b>
+          </button>
+          <button class="mm-civsel" data-act="change-civ" aria-label="${esc(civName ? `${civName} – ${t('menu.changeCiv')}` : t('menu.changeCiv'))}" title="${esc(t('menu.changeCiv'))}">
+            ${civFlagHtml(p.civ, 'civ-flag mm-civsel-flag')}${icon('down')}
+          </button>
+        </div>
+        ${isNativeIOS() ? '' /* iOS apps have no quit button (Apple's guidelines) */ : `<i class="mm-sep" aria-hidden="true"></i><button class="mm-exit" data-act="exit" aria-label="${esc(t('menu.exitGame'))}" title="${esc(t('menu.exitGame'))}">${icon('exit')}</button>`}
       </header>
+      <div class="mm-boards">
+        ${this.boardMarkup('ranked', `${base}assets/ui/menu/banner-ranked.webp`)}
+        ${this.boardMarkup('achievement', `${base}assets/ui/menu/banner-achievement.webp`)}
+      </div>
       <section class="mm-panel mm-dock" id="mm-panel" role="tabpanel" aria-labelledby="mm-tab-${this.menuTab}">
-        <span class="mm-crest" aria-hidden="true"><img src="${base}assets/ui/menu/crown.webp" alt="" draggable="false"></span>
         <h2 class="mm-panel-title sr-only"></h2>
         <div class="mm-panel-body"></div>
         <nav class="mm-band" aria-label="${esc(t('menu.title'))}">
           <button class="mm-btn mm-link mm-profile" data-act="profile" aria-label="${esc(t('menu.profile'))}">${icon('user')}<span>${esc(t('menu.profile'))}</span></button>
-          <button class="plate gold mm-btn mm-main" data-act="play"></button>
-          <button class="mm-civsel" data-act="change-civ" aria-label="${esc(`${t(civ.nameKey)} – ${t('menu.changeCiv')}`)}">
-            <span class="mm-civsel-icon">${emblem ? `<img src="${emblem}" alt="" draggable="false">` : ''}</span>
-            <span class="mm-civsel-text"><b>${esc(t(civ.nameKey))}</b><small>${esc(t('menu.changeCiv'))}</small></span>
-            ${icon('next')}
-          </button>
+          <button class="mm-btn mm-main" data-act="play"></button>
           <button class="mm-btn mm-link mm-settings" data-act="settings" aria-label="${esc(t('menu.settings'))}">${icon('settings')}<span>${esc(t('menu.settings'))}</span></button>
+          <svg class="mm-band-arcs" viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+            <path d="M120 74 Q500 -14 880 74" /><path d="M200 86 Q500 14 800 86" /><path d="M300 92 Q500 46 700 92" />
+          </svg>
+          <span class="mm-band-star" aria-hidden="true"></span>
         </nav>
       </section>`;
     this.menuEl = el;
@@ -747,7 +758,14 @@ export class UIManager {
       }
       if (act === 'toggle-motion') settings.update({ backgroundMotion: !settings.get().backgroundMotion });
     });
+    // the boards: filled from the server now, then kept current while the menu is open
+    this.refreshBoards(true);
+    const boardTimer = window.setInterval(() => this.refreshBoards(), BOARD_REFRESH_MS);
+    const onVisible = () => document.visibilityState === 'visible' && this.refreshBoards();
+    document.addEventListener('visibilitychange', onVisible);
     this.screenCleanup = () => {
+      clearInterval(boardTimer);
+      document.removeEventListener('visibilitychange', onVisible);
       offMotion();
       reduce?.removeEventListener?.('change', onReduce);
       this.menuEl = null;
@@ -755,6 +773,65 @@ export class UIManager {
       this.rankedOff = null;
     };
     return el;
+  }
+
+  /** One sunken leaderboard beside its pennant: a title, the column names and ten rows (filled by paintBoard). */
+  private boardMarkup(kind: BoardKind, pennant: string): string {
+    const head = `<img class="mm-pennant-img" src="${pennant}" alt="" draggable="false">`;
+    const rows = Array.from({ length: BOARD_ROWS }, (_, i) => `<tr data-row="${i}"><td class="mm-b-rank">${i + 1}</td><td class="mm-b-name"></td><td class="mm-b-civ"></td><td class="mm-b-score"></td></tr>`).join('');
+    return `<section class="mm-board mm-board-${kind}" data-board="${kind}" aria-labelledby="mm-board-${kind}-h">
+        ${kind === 'ranked' ? head : ''}
+        <div class="mm-niche">
+          <h2 class="mm-board-title" id="mm-board-${kind}-h">${esc(t(`board.${kind}`))}</h2>
+          <table class="mm-board-table" aria-describedby="mm-board-${kind}-note">
+            <thead><tr><th scope="col" class="mm-b-rank">#</th><th scope="col" class="mm-b-name">${esc(t('board.player'))}</th><th scope="col" class="mm-b-civ">${esc(t('board.civ'))}</th><th scope="col" class="mm-b-score">${esc(t(kind === 'ranked' ? 'board.elo' : 'board.points'))}</th></tr></thead>
+            <tbody>${rows}</tbody>
+          </table>
+          <p class="mm-board-note" id="mm-board-${kind}-note" role="status"></p>
+        </div>
+        ${kind === 'achievement' ? head : ''}
+      </section>`;
+  }
+
+  /** Asks the server for both boards (after sending this profile's achievement points) and repaints them. */
+  private refreshBoards(first = false): void {
+    if (!this.menuEl) return;
+    if (first && !this.boards) this.paintBoards('loading');
+    void online
+      .reportAchievementPoints(profiles.get().progress.achievementPoints)
+      .then(() => online.leaderboard())
+      .then((b) => {
+        if (!this.menuEl) return;
+        if (b) this.boards = b;
+        this.paintBoards(b ? 'ready' : 'offline');
+      });
+  }
+
+  private boards: Boards | null = null;
+
+  /** Writes the rows: highest score first, ten at most; an unknown civilization leaves its cell empty. */
+  private paintBoards(state: 'loading' | 'ready' | 'offline'): void {
+    const el = this.menuEl;
+    if (!el) return;
+    for (const kind of ['ranked', 'achievement'] as const) {
+      const box = el.querySelector<HTMLElement>(`.mm-board-${kind}`);
+      if (!box) continue;
+      const rows = [...(this.boards?.[kind] ?? [])].sort((a, b) => b.score - a.score).slice(0, BOARD_ROWS);
+      box.dataset.state = state === 'ready' || rows.length ? (rows.length ? 'ready' : 'empty') : state;
+      box.setAttribute('aria-busy', String(state === 'loading'));
+      box.querySelectorAll<HTMLTableRowElement>('tbody tr').forEach((tr, i) => {
+        const r = rows[i];
+        tr.classList.toggle('is-empty', !r);
+        const [, nameCell, civCell, scoreCell] = tr.cells;
+        const name = r ? cleanUsername(r.name) : '';
+        nameCell.textContent = name;
+        nameCell.title = name;
+        civCell.innerHTML = r ? civFlagHtml(r.civ) : '';
+        scoreCell.textContent = r ? r.score.toLocaleString(getLanguage(), { useGrouping: false }) : '';
+      });
+      const note = box.querySelector<HTMLElement>('.mm-board-note')!;
+      note.textContent = rows.length ? '' : t(state === 'loading' ? 'board.loading' : state === 'offline' ? 'board.offline' : 'board.empty');
+    }
   }
 
   /** Fills the left panel for the open tab. The panel frame and the action block never move. */
@@ -774,7 +851,7 @@ export class UIManager {
     const body = el.querySelector<HTMLElement>('.mm-panel-body')!;
     if (tab === 'play') {
       main.dataset.act = 'play';
-      main.innerHTML = `${icon('play')}<span>${esc(t('menu.play'))}</span><span class="sr-only" id="mm-play-mode">${esc(t(`mode.${this.playMode}`))}</span>`;
+      main.innerHTML = `<span>${esc(t('menu.play'))}</span><span class="sr-only" id="mm-play-mode">${esc(t(`mode.${this.playMode}`))}</span>`;
       main.setAttribute('aria-describedby', 'mm-play-mode');
       body.innerHTML = `<div class="mm-modes" role="radiogroup" aria-label="${esc(t('mode.label'))}">${PLAY_MODES.map(
         (m) => `<button class="mm-mode ${this.playMode === m.id ? 'selected gold' : ''}" role="radio" aria-checked="${this.playMode === m.id}" tabindex="${this.playMode === m.id ? 0 : -1}" data-mode="${m.id}">
@@ -784,7 +861,7 @@ export class UIManager {
       this.rankedOff = null;
     } else {
       main.dataset.act = 'find-match';
-      main.innerHTML = `${icon('swords')}<span>${esc(t('menu.findMatch'))}</span>`;
+      main.innerHTML = `<span>${esc(t('menu.findMatch'))}</span>`;
       main.removeAttribute('aria-describedby');
       body.innerHTML = '<div class="mm-rk"></div>';
       this.loadRanked();

@@ -2716,11 +2716,6 @@ body[data-screen="menu"] { background-color: var(--w-page); }
   box-shadow: 0 -1px 0 rgba(201, 154, 78, 0.7), 0 -5px 0 rgba(10, 8, 7, 0.85), 0 -6px 0 rgba(201, 154, 78, 0.28), 0 -24px 40px rgba(0, 0, 0, 0.55); }
 .mm3 .mm-dock::before { content: ''; position: absolute; left: var(--mm-pad); right: var(--mm-pad); top: 10px; height: 1px; pointer-events: none;
   background: linear-gradient(90deg, transparent, rgba(201, 154, 78, 0.35) 18%, rgba(201, 154, 78, 0.35) 42%, transparent 46%, transparent 54%, rgba(201, 154, 78, 0.35) 58%, rgba(201, 154, 78, 0.35) 82%, transparent); }
-.mm3 .mm-crest { position: absolute; left: 50%; top: 0; translate: -50% -62%; width: clamp(96px, 8vw, 136px); height: clamp(34px, 4.2vh, 46px); display: flex; align-items: center; justify-content: center; pointer-events: none;
-  background: linear-gradient(180deg, #2a231c, #14110e); clip-path: polygon(14% 0, 86% 0, 100% 100%, 0 100%); }
-.mm3 .mm-crest::before { content: ''; position: absolute; inset: 0; clip-path: polygon(14% 0, 86% 0, 100% 100%, 0 100%, 1.6% calc(100% - 1px), 98.4% calc(100% - 1px), 85% 1px, 15% 1px, 1.6% calc(100% - 1px), 0 100%);
-  background: linear-gradient(90deg, #7c5d26, #e3c287 50%, #7c5d26); }
-.mm3 .mm-crest img { position: relative; height: 74%; width: auto; margin-top: 3px; filter: drop-shadow(0 0 6px rgba(227, 194, 135, 0.45)); }
 .mm3 .mm-panel-body { min-width: 0; min-height: 0; }
 
 /* ── five mode cards, equal widths, one row ── */
@@ -2767,8 +2762,6 @@ body[data-screen="menu"] { background-color: var(--w-page); }
 
 /* ── actions: Profile · Play · civilization over Settings ── */
 .mm3 .mm-band { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); grid-template-rows: auto auto; column-gap: clamp(12px, 2vw, 40px); align-items: center; }
-.mm3 .mm-main.plate { grid-area: 1 / 2 / 3 / 3; justify-self: center; width: clamp(240px, 23vw, 400px); min-height: clamp(54px, 7.2vh, 72px); font-size: clamp(16px, 1.5vw, 26px); letter-spacing: 0.2em; gap: 14px; }
-.mm3 .mm-main .icon { width: 0.7em; height: 0.7em; }
 .mm3 .mm-btn > span { min-width: 0; overflow: hidden; overflow: clip visible; text-overflow: ellipsis; white-space: nowrap; }
 .mm3 .mm-link { display: inline-flex; align-items: center; gap: 12px; min-height: 40px; padding: 4px 8px; border: 0; background: none; cursor: pointer; border-radius: 4px; min-width: 0;
   font: 600 clamp(12px, 0.9vw, 15px)/1 var(--f-display); letter-spacing: 0.2em; text-transform: uppercase; color: var(--w-ivory); }
@@ -2777,23 +2770,9 @@ body[data-screen="menu"] { background-color: var(--w-page); }
 .mm3 .mm-link:focus-visible { outline: 2px solid var(--w-gold-hi); outline-offset: 2px; }
 .mm3 .mm-profile { grid-area: 2 / 1 / 3 / 2; justify-self: start; margin-left: -8px; }
 .mm3 .mm-settings { grid-area: 2 / 3 / 3 / 4; justify-self: end; margin-right: -8px; }
-.mm3 .mm-civsel { grid-area: 1 / 3 / 2 / 4; justify-self: end; position: relative; display: flex; align-items: center; gap: 14px; width: min(100%, clamp(240px, 18vw, 320px)); min-width: 0; padding: 6px 16px 6px 6px; cursor: pointer; text-align: left;
-  border: 1px solid rgba(201, 154, 78, 0.45); border-radius: 999px; color: var(--w-ivory); background: linear-gradient(180deg, rgba(34, 28, 23, 0.92), rgba(16, 13, 11, 0.95));
-  box-shadow: inset 0 1px 0 rgba(255, 230, 180, 0.08), inset 0 -8px 16px rgba(0, 0, 0, 0.35), 0 6px 16px rgba(0, 0, 0, 0.45); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); transition: border-color 160ms, filter 160ms; }
-.mm3 .mm-civsel:hover { border-color: rgba(227, 194, 135, 0.8); filter: brightness(1.08); }
-.mm3 .mm-civsel:hover > .icon { translate: 3px 0; }
-.mm3 .mm-civsel:active { translate: 0 1px; }
-.mm3 .mm-civsel:focus-visible { outline: 2px solid var(--w-gold-hi); outline-offset: 3px; }
-.mm3 .mm-civsel-icon { width: clamp(40px, 3vw, 52px); aspect-ratio: 1; flex: none; border-radius: 50%; overflow: hidden; display: block; background: #1b1511; box-shadow: 0 0 0 2px var(--w-gold), 0 0 0 3px rgba(17, 12, 9, 0.9), 0 3px 8px rgba(0, 0, 0, 0.6); }
-.mm3 .mm-civsel-icon img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.mm3 .mm-civsel-text { flex: 1; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-width: 0; }
-.mm3 .mm-civsel-text b, .mm3 .mm-civsel-text small { max-width: 100%; overflow: hidden; overflow: clip visible; text-overflow: ellipsis; white-space: nowrap; }
-.mm3 .mm-civsel-text b { font: 600 clamp(13px, 1vw, 17px)/1.1 var(--f-display); letter-spacing: 0.16em; text-transform: uppercase; color: var(--w-ivory); }
-.mm3 .mm-civsel-text small { font: 500 clamp(12px, 0.85vw, 14.5px)/1.2 var(--f-name); color: var(--w-muted); }
-.mm3 .mm-civsel > .icon { width: 16px; height: auto; flex: none; color: var(--w-gold); transition: translate 160ms; }
 
 /* wallpaper motion toggle: top right of the hall */
-.mm3 .mm-motion { grid-area: 2 / 1 / 3 / 2; z-index: 2; align-self: start; justify-self: end; margin: 14px var(--mm-pad) 0 0; width: 40px; height: 40px; display: grid; place-items: center; cursor: pointer;
+.mm3 .mm-motion { grid-area: 2 / 1 / 3 / 2; z-index: 2; align-self: end; justify-self: end; margin: 0 var(--mm-pad) 14px 0; width: 40px; height: 40px; display: grid; place-items: center; cursor: pointer;
   border: 1px solid rgba(201, 154, 78, 0.4); border-radius: 50%; background: rgba(12, 10, 8, 0.6); color: var(--w-gold-hi); }
 .mm3 .mm-motion[hidden] { display: none; }
 .mm3 .mm-motion .icon { width: 15px; height: 15px; }
@@ -2835,10 +2814,7 @@ body[data-screen="menu"] { background-color: var(--w-page); }
   .mm3 .mm-rk-note { grid-area: 3 / 1 / 4 / 3; }
   .mm3 .mm-rk-stats dt { font-size: 10px; letter-spacing: 0.08em; }
   .mm3 .mm-band { grid-template-columns: auto minmax(0, 1fr) auto; grid-template-rows: auto auto; row-gap: 10px; column-gap: 8px; }
-  .mm3 .mm-main.plate { grid-area: 1 / 1 / 2 / 4; width: 100%; min-height: 54px; font-size: 17px; }
   .mm3 .mm-profile { grid-area: 2 / 1 / 3 / 2; margin: 0; }
-  .mm3 .mm-civsel { grid-area: 2 / 2 / 3 / 3; justify-self: center; width: min(100%, 300px); padding: 4px 12px 4px 4px; gap: 10px; }
-  .mm3 .mm-civsel-icon { width: 38px; }
   .mm3 .mm-settings { grid-area: 2 / 3 / 3 / 4; margin: 0; }
 }
 /* short portrait phones: the list without the descriptions, so the hall keeps some height */
@@ -2861,9 +2837,6 @@ body[data-screen="menu"] { background-color: var(--w-page); }
   .mm3 .mm-mode-desc { display: none; }
   .mm3 .mm-mode-icon .icon { width: 18px; }
   .mm3 .mm-mode-name { font-size: clamp(10.5px, 1.05vw, 14px); letter-spacing: 0.08em; }
-  .mm3 .mm-main.plate { min-height: 48px; }
-  .mm3 .mm-civsel { padding-block: 3px; }
-  .mm3 .mm-civsel-icon { width: 34px; }
   .mm3 .mm-link { min-height: 30px; }
   .mm3 .mm-rk-crest, .mm3 .mm-rk-name { display: none; }
   .mm3 .mm-rk { grid-template-columns: minmax(0, max-content) minmax(0, 520px); }
@@ -2872,6 +2845,158 @@ body[data-screen="menu"] { background-color: var(--w-page); }
   .mm3 .mm-rk-stats > div { gap: 4px; }
   .mm3 .mm-rk-note { grid-area: 2 / 2 / 3 / 3; margin: 2px 0 0; font-size: 12px; }
   .mm3 .mm-rk-rating b { font-size: 30px; }
+}
+
+/* ═════════ v21 · Main menu: leaderboards beside the pennants, bronze mode plate, sunken Play plate ═════════
+   Top bar: the player's name with the civilization selector (flag + name from the catalog) under it.
+   Under the bar two sunken boards hang beside their pennants – Ranked (rating) on the left, Achievement
+   (achievement points) on the right – on a smoked, slightly see-through surface in an aged-bronze frame.
+   Below the hall: one aged-bronze plate with the five modes (engraved diagonal dividers, amber glow on the
+   chosen one) and under it a plate sunk into the floor: Profile · PLAY · Settings. */
+.mm3 { --brz-hi: #d8ad6c; --brz: #8d6438; --brz-lo: #4b331c; --brz-deep: #241709;
+  --brz-rim: linear-gradient(180deg, #e2bb7c, #9a6d3b 28%, #5a3d21 55%, #a77a43 82%, #4a321b);
+  --brz-face: linear-gradient(180deg, rgba(255, 228, 176, 0.2), rgba(255, 228, 176, 0) 22%, rgba(0, 0, 0, 0) 64%, rgba(0, 0, 0, 0.38)),
+    radial-gradient(ellipse 55% 120% at 18% 0%, rgba(255, 206, 132, 0.16), transparent 70%),
+    radial-gradient(ellipse 40% 90% at 88% 100%, rgba(30, 60, 50, 0.22), transparent 70%),
+    var(--mm-grain) 0 0 / 240px,
+    linear-gradient(180deg, #74522e, #57391f 48%, #3c2715);
+  --brz-blend: normal, screen, multiply, overlay, normal; }
+
+/* ── top bar: name, the civilization under it, a hairline, exit ── */
+.mm3 .mm-who { --av: calc(var(--mm-top-h) - 14px); position: relative; margin-left: auto; align-self: stretch; display: flex; align-items: center; min-width: calc(var(--av) + 150px); }
+.mm3 .mm-who .mm-player { height: 100%; margin: 0; padding: 0; gap: clamp(8px, 0.8vw, 12px); border-radius: 8px; }
+.mm3 .mm-who .mm-player .pframe { width: var(--av); }
+/* the name sits in the upper half, the civilization selector under it */
+.mm3 .mm-who .mm-player b { line-height: 1.15; translate: 0 -0.62em; }
+.mm3 .mm-civsel { position: absolute; z-index: 1; left: calc(var(--av) + clamp(8px, 0.8vw, 12px) - 3px); top: calc(50% + 1px); display: inline-flex; align-items: center; gap: 6px; max-width: 24ch; padding: 1px 4px 1px 3px;
+  border: 0; border-radius: 4px; background: none; cursor: pointer; color: var(--w-ivory); font: 500 clamp(12px, 0.86vw, 14.5px)/1.1 var(--f-name); }
+.mm3 .mm-civsel:hover { color: var(--w-gold-hi); }
+.mm3 .mm-civsel:focus-visible { outline: 2px solid var(--w-gold-hi); outline-offset: 1px; }
+.mm3 .mm-civsel > .icon { width: 12px; height: 12px; flex: none; color: var(--w-gold); }
+.mm3 .mm-sep { flex: none; align-self: center; width: 1px; height: 52%; background: linear-gradient(180deg, transparent, rgba(201, 154, 78, 0.6), transparent); }
+
+/* a civilization's flag and name, as the catalog has them – the flag keeps its own square cloth, uncropped */
+.civ-flag { display: inline-flex; align-items: center; vertical-align: middle; gap: 0.45em; min-width: 0; max-width: 100%; }
+.civ-flag-img { flex: none; height: 1.35em; width: auto; display: block; object-fit: contain; border-radius: 1px; box-shadow: 0 0 0 1px rgba(201, 154, 78, 0.6), 0 1px 3px rgba(0, 0, 0, 0.6); }
+.civ-flag-name { min-width: 0; overflow: hidden; overflow: clip visible; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ── the two boards ── */
+.mm3 .mm-boards { grid-area: 2 / 1 / 3 / 2; position: relative; z-index: 2; pointer-events: none; min-height: 0;
+  --pw: clamp(66px, 5.6vw, 106px); --bw: clamp(300px, 23.6vw, 440px); --bh: clamp(286px, 41.5vh, 480px); --edge: clamp(12px, 2.2vw, 44px); }
+.mm3 .mm-board { position: absolute; top: clamp(6px, 1.4vh, 16px); display: flex; align-items: flex-start; gap: clamp(2px, 0.3vw, 6px); pointer-events: auto; }
+.mm3 .mm-board-ranked { left: var(--edge); }
+.mm3 .mm-board-achievement { right: var(--edge); }
+.mm3 .mm-pennant-img { flex: none; width: var(--pw); height: auto; display: block; margin-top: -2px; filter: drop-shadow(0 12px 14px rgba(0, 0, 0, 0.55)); }
+/* the niche: smoked glass in an aged-bronze frame, arched at the top, sunk into the wall (inner shadow) */
+.mm3 .mm-niche { --arch: clamp(30px, 3.2vw, 56px); position: relative; width: var(--bw); height: var(--bh); box-sizing: border-box; display: flex; flex-direction: column; padding: calc(var(--arch) * 0.42) clamp(14px, 1.3vw, 22px) clamp(10px, 1.2vh, 16px);
+  border-radius: 50% 50% 6px 6px / var(--arch) var(--arch) 6px 6px; background: linear-gradient(180deg, rgba(10, 12, 16, 0.6), rgba(12, 13, 17, 0.7));
+  -webkit-backdrop-filter: blur(1.5px) saturate(0.9); backdrop-filter: blur(1.5px) saturate(0.9);
+  box-shadow: inset 0 14px 22px rgba(0, 0, 0, 0.6), inset 0 0 0 1px rgba(0, 0, 0, 0.7), inset 0 -6px 14px rgba(0, 0, 0, 0.35), 0 14px 28px rgba(0, 0, 0, 0.5); }
+.mm3 .mm-niche::before { content: ''; position: absolute; inset: -7px; border-radius: inherit; padding: 7px; pointer-events: none;
+  background: var(--brz-face); background-blend-mode: var(--brz-blend);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  box-shadow: inset 0 0 0 1px rgba(255, 220, 160, 0.35); }
+.mm3 .mm-niche::after { content: ''; position: absolute; inset: 5px; border-radius: inherit; pointer-events: none; border: 1px solid rgba(216, 173, 108, 0.32); }
+.mm3 .mm-board-title { margin: 0; text-align: center; font: 600 clamp(15px, 1.32vw, 24px)/1.2 var(--f-display); letter-spacing: 0.22em; text-transform: uppercase; color: var(--w-gold-hi); text-shadow: 0 2px 3px rgba(0, 0, 0, 0.8); }
+.mm3 .mm-board-title::after { content: ''; display: block; height: 7px; margin: clamp(4px, 0.7vh, 8px) auto 0; width: 62%;
+  background: radial-gradient(circle at 50% 50%, #e8c27a 0 2.2px, transparent 2.8px), linear-gradient(90deg, transparent, rgba(216, 173, 108, 0.75) 40%, rgba(216, 173, 108, 0.75) 60%, transparent) 0 50% / 100% 1px no-repeat; }
+.mm3 .mm-board-table { flex: 1; width: 100%; margin-top: clamp(4px, 0.8vh, 10px); border-collapse: collapse; table-layout: fixed; font: 500 clamp(12.5px, 0.98vw, 17px)/1.15 var(--f-name); color: var(--w-ivory); font-variant-numeric: tabular-nums; }
+.mm3 .mm-board-table th { padding: 0 0 clamp(4px, 0.6vh, 7px); font: 600 clamp(9.5px, 0.68vw, 12px)/1 var(--f-display); letter-spacing: 0.16em; text-transform: uppercase; color: rgba(233, 214, 175, 0.78); text-align: left; border-bottom: 1px solid rgba(216, 173, 108, 0.4); }
+.mm3 .mm-board-table td { height: 1.8em; padding: 0; line-height: 1.2; vertical-align: middle; white-space: nowrap; overflow: hidden; overflow: clip visible; text-overflow: ellipsis; border-bottom: 1px solid rgba(216, 173, 108, 0.12); text-shadow: 0 1px 2px rgba(0, 0, 0, 0.85); }
+.mm3 .mm-board-table tbody tr:last-child td { border-bottom: 0; }
+.mm3 .mm-board-table .mm-b-rank { width: 9%; color: rgba(233, 214, 175, 0.85); }
+.mm3 .mm-board-table .mm-b-civ { width: 34%; padding-right: 6px; }
+.mm3 .mm-board-table .mm-b-score { width: 16%; text-align: right; color: #f3dfb0; }
+.mm3 .mm-board-table td.mm-b-name { padding-right: 8px; }
+.mm3 .mm-board-table .civ-flag { font-size: 0.92em; color: #e6d8bd; }
+.mm3 .mm-board-note { position: absolute; left: 18px; right: 18px; top: 58%; margin: 0; text-align: center; font: italic 500 clamp(12px, 0.9vw, 15px)/1.35 var(--f-name); color: rgba(233, 214, 175, 0.8); }
+.mm3 .mm-board-note:empty { display: none; }
+.mm3 .mm-board[aria-busy="true"] tbody { opacity: 0.5; }
+
+/* ── bottom: the mode plate and the sunken Play plate ── */
+.mm3 .mm-dock { --mm-band-h: clamp(62px, 9.2vh, 104px); --mm-card-h: clamp(92px, 13vh, 140px); grid-template-rows: var(--mm-card-h) var(--mm-band-h); row-gap: clamp(8px, 1.3vh, 14px); padding: 0 var(--mm-pad) clamp(8px, 1.6vh, 18px);
+  background: none; box-shadow: none; filter: drop-shadow(0 10px 16px rgba(0, 0, 0, 0.6)); }
+.mm3 .mm-dock::before { content: none; }
+.mm3 .mm-panel-body { --cut: clamp(18px, 2.4vw, 46px); position: relative; isolation: isolate; margin-inline: clamp(0px, 3.6vw, 70px); }
+.mm3 .mm-panel-body::before, .mm3 .mm-panel-body::after { content: ''; position: absolute; z-index: -1; pointer-events: none;
+  clip-path: polygon(var(--cut) 0, calc(100% - var(--cut)) 0, 100% 50%, calc(100% - var(--cut)) 100%, var(--cut) 100%, 0 50%); }
+.mm3 .mm-panel-body::before { inset: 0; background: var(--brz-rim); }
+.mm3 .mm-panel-body::after { inset: 3px 4px; background: var(--brz-face); background-blend-mode: var(--brz-blend); box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.5); }
+.mm3 .mm-modes { gap: 0; padding-inline: calc(var(--cut) * 0.55); }
+.mm3 .mm-mode { isolation: isolate; border: 0; border-image: none; background: none; box-shadow: none; padding: 4px clamp(6px, 0.9vw, 16px); }
+.mm3 .mm-mode + .mm-mode::before { content: ''; position: absolute; left: -1px; top: 12%; bottom: 12%; width: 3px; transform: skewX(-17deg); pointer-events: none;
+  background: linear-gradient(90deg, rgba(18, 10, 4, 0.8) 0 1.5px, rgba(255, 214, 150, 0.32) 1.5px 3px); }
+.mm3 .mm-mode-name { color: #f1e3c4; }
+.mm3 .mm-mode-desc { color: #e5d6b8; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.75); white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; text-wrap: balance; }
+.mm3 .mm-mode-icon { color: #f0cf86; filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.7)); }
+.mm3 .mm-mode:hover { filter: brightness(1.12); }
+.mm3 .mm-mode:focus-visible { outline-offset: -6px; }
+/* the chosen mode: a soft amber light inside its own slanted field */
+.mm3 .mm-mode.selected { border-image: none; box-shadow: none; color: var(--w-ivory); }
+.mm3 .mm-mode.selected::after { content: ''; position: absolute; z-index: -1; inset: 9% 3%; transform: skewX(-17deg); border-radius: 3px; pointer-events: none;
+  background: radial-gradient(ellipse 70% 80% at 50% 50%, rgba(255, 196, 104, 0.55), rgba(226, 150, 58, 0.3) 55%, rgba(170, 104, 34, 0.12) 85%);
+  box-shadow: inset 0 0 0 1px rgba(255, 214, 150, 0.4), 0 0 22px rgba(255, 176, 80, 0.3); }
+.mm3 .mm-mode.selected .mm-mode-name { color: #fff1cf; text-shadow: 0 0 10px rgba(255, 196, 110, 0.55), 0 1px 2px rgba(0, 0, 0, 0.8); }
+.mm3 .mm-mode.selected .mm-mode-desc { color: #fbecd0; }
+.mm3 .mm-mode.selected .mm-mode-icon { color: #ffe2a6; }
+
+/* the sunken plate: Profile · PLAY · Settings; its top inner edge throws a shadow down into it */
+.mm3 .mm-band { --cut: clamp(26px, 3.4vw, 64px); position: relative; isolation: isolate; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); align-items: center;
+  margin-inline: clamp(0px, 1.2vw, 24px); padding-inline: calc(var(--cut) + clamp(8px, 2vw, 40px)); }
+.mm3 .mm-band::before, .mm3 .mm-band::after { content: ''; position: absolute; z-index: -2; pointer-events: none; clip-path: polygon(var(--cut) 0, calc(100% - var(--cut)) 0, 100% 100%, 0 100%); }
+.mm3 .mm-band::before { inset: 0; background: linear-gradient(180deg, #2c1d0f, #7b5730 70%, #b0844a); }
+.mm3 .mm-band::after { inset: 3px 3px 0; z-index: -1;
+  background: linear-gradient(180deg, rgba(0, 0, 0, 0.72), rgba(0, 0, 0, 0.25) 26%, rgba(0, 0, 0, 0) 48%), var(--brz-face); background-blend-mode: normal, var(--brz-blend);
+  filter: brightness(0.72); }
+.mm3 .mm-profile { grid-area: 1 / 1 / 2 / 2; justify-self: start; margin: 0; }
+.mm3 .mm-settings { grid-area: 1 / 3 / 2 / 4; justify-self: end; margin: 0; }
+.mm3 .mm-band .mm-link { color: #eadbbd; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8); }
+.mm3 .mm-band .mm-link .icon { color: #e3bf7f; }
+.mm3 .mm-main { grid-area: 1 / 2 / 2 / 3; position: relative; z-index: 1; justify-self: center; display: inline-flex; align-items: center; justify-content: center; min-height: 100%; width: clamp(220px, 30vw, 520px); white-space: nowrap;
+  padding: 0 clamp(14px, 2vw, 40px); border: 0; background: none; cursor: pointer; font: 700 clamp(28px, 3.3vw, 58px)/1 var(--f-display); letter-spacing: 0.16em; text-transform: uppercase;
+  filter: drop-shadow(0 2px 1px rgba(0, 0, 0, 0.75)) drop-shadow(0 0 14px rgba(255, 186, 92, 0.22)); transition: filter 160ms; }
+.mm3 .mm-main > span:not(.sr-only) { padding-left: 0.16em; color: transparent; -webkit-background-clip: text; background-clip: text;
+  background-image: linear-gradient(180deg, #fff3cf 8%, #f0cf86 38%, #c18b3e 70%, #f4d690 92%); }
+/* the longer Ranked label steps down so the plate keeps one size on both tabs */
+.mm3 .mm-main[data-act="find-match"] > span:not(.sr-only) { font-size: 0.62em; letter-spacing: 0.12em; }
+.mm3 .mm-main:hover { filter: drop-shadow(0 2px 1px rgba(0, 0, 0, 0.75)) drop-shadow(0 0 20px rgba(255, 196, 104, 0.45)) brightness(1.08); }
+.mm3 .mm-main:active { translate: 0 1px; }
+.mm3 .mm-main:focus-visible { outline: 2px solid var(--w-gold-hi); outline-offset: -2px; border-radius: 6px; }
+/* fine arcs cut into the plate around PLAY, a small star on its top edge */
+.mm3 .mm-band-arcs { position: absolute; z-index: 0; left: 50%; top: 8%; width: clamp(340px, 44vw, 780px); height: 86%; translate: -50% 0; pointer-events: none; fill: none; stroke: rgba(226, 186, 120, 0.42); stroke-width: 1.2; vector-effect: non-scaling-stroke; overflow: visible; }
+.mm3 .mm-band-arcs path { vector-effect: non-scaling-stroke; }
+.mm3 .mm-band-star { position: absolute; z-index: 1; left: 50%; top: 0; width: clamp(18px, 1.6vw, 28px); aspect-ratio: 1; translate: -50% -50%; pointer-events: none;
+  background: radial-gradient(circle, #fff2c6, #e7bd6e 60%); clip-path: polygon(50% 0, 60% 40%, 100% 50%, 60% 60%, 50% 100%, 40% 60%, 0 50%, 40% 40%); filter: drop-shadow(0 0 6px rgba(255, 200, 110, 0.7)); }
+
+/* the ranked record on the bronze plate: light lettering, everything inside the plate */
+.mm3 .mm-rk { padding: clamp(4px, 0.8vh, 10px) calc(var(--cut) * 1.1); row-gap: 2px; }
+.mm3 .mm-rk-rating .w-label { color: #f0dcb2; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8); }
+.mm3 .mm-rk-rating b { font-size: clamp(26px, 2.5vw, 46px); }
+.mm3 .mm-rk-stats.w-well { padding: clamp(4px, 0.9vh, 10px) 4px; background: rgba(16, 11, 6, 0.55); box-shadow: inset 0 2px 8px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(255, 214, 150, 0.18); }
+.mm3 .mm-rk-stats dt { color: #e6d2a8; }
+.mm3 .mm-rk-note { margin: 0; font-size: clamp(12px, 0.85vw, 14px); color: #f1e2c2; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.85); }
+.mm3 .mm-rk-note .mm-link { color: #ffe3a8; }
+
+/* the hall reads between the boards; a little more shade at the top for the bar */
+.mm3 .mm-shade { background: linear-gradient(180deg, rgba(8, 7, 6, 0.62), transparent 16%), linear-gradient(0deg, rgba(8, 7, 6, 0.55), transparent 34%), radial-gradient(ellipse 80% 70% at 50% 34%, transparent 55%, rgba(8, 7, 6, 0.3)); }
+
+/* boards need room beside the king: below these sizes they step out of the hall */
+@media (max-width: 1099px), (max-height: 620px) {
+  .mm3 .mm-boards { display: none; }
+}
+@media (max-width: 900px) and (min-height: 621px) {
+  .mm3 .mm-civsel .civ-flag-name { display: none; }
+  .mm3 .mm-who { min-width: calc(var(--av) + 46px); }
+  .mm3 .mm-who .mm-player b { display: none; }
+  .mm3 .mm-civsel { top: 50%; translate: 0 -50%; }
+  .mm3 .mm-dock { grid-template-rows: auto auto; }
+  .mm3 .mm-panel-body { --cut: 14px; margin-inline: 0; padding-block: 8px; }
+  .mm3 .mm-modes { padding-inline: 18px; }
+  .mm3 .mm-mode + .mm-mode::before { left: 4%; right: 4%; top: 0; bottom: auto; width: auto; height: 2px; transform: none; background: linear-gradient(180deg, rgba(18, 10, 4, 0.8) 0 1px, rgba(255, 214, 150, 0.3) 1px 2px); }
+  .mm3 .mm-mode.selected::after { inset: 6% 2%; transform: none; }
+  .mm3 .mm-band { --cut: 16px; grid-template-columns: auto minmax(0, 1fr) auto; padding: 6px 24px 8px; }
+  .mm3 .mm-main { grid-area: 1 / 2 / 2 / 3; justify-self: stretch; width: auto; min-width: 0; padding-inline: 4px; font-size: 30px; }
+  .mm3 .mm-band-arcs { width: 70%; }
 }
 
 /* ═════════ Main-menu theme gallery (collection → Menu Theme) ═════════ */
