@@ -102,9 +102,9 @@ Stockfish GPL-3.0 olduğu için proje de **GPL-3.0-or-later** ile lisanslanmış
     - Medeniyet adı ve bayrağı, seçicideki gibi oyunun kataloğundan gelir (`civFlagHtml`, `src/ui/kit.ts`). Bayrak kırpılmaz. Katalogda olmayan bir medeniyetin hücresi boş kalır.
     - Flamalar `public/assets/ui/menu/banner-ranked.webp` ve `banner-achievement.webp` dosyalarıdır.
     - Tablolar 1100 px'ten dar ya da 620 px'ten alçak ekranlarda gizlenir.
-  - **Mod plakası:** beş mod (Bilgisayara Karşı, Yerel Maç, Arkadaşla Oyna, Dersler, Özel Pozisyon) tek bir eskitilmiş bronz plaka üzerindedir. Modları oyulmuş ince çapraz çizgiler ayırır; seçili mod kehribar ışığıyla belirtilir.
-  - **Alt plaka:** altında zemine gömülü tek bir plaka vardır: ortada kazınmış yaylarla büyük altın PLAY, solda Profil, sağda Ayarlar.
-  - **Ranked sekmesi:** modların yerine derece ve galibiyet/mağlubiyet/kazanma oranı görünür; ana düğme Maç Bul olur ve yeri değişmez.
+  - **Mod şeridi:** alt panelin hemen üstünde, zemine gömülü ince bir füme cam şerit. Beş mod (Bilgisayara Karşı, Yerel Maç, Arkadaşla Oyna, Dersler, Özel Pozisyon) tek satırda ikon ve adla yer alır, açıklama yoktur (açıklama fareyle üzerine gelince ipucu olarak görünür). Modları ince çapraz ayraçlar ayırır; seçili modu yumuşak bir kehribar ışığı izler.
+  - **Eylem plakası:** tek koyu gömme plaka: ortada geniş kehribar PLAY (seçili modu başlatır), iki yanda antrasit Profil ve Ayarlar. Telefonlarda Profil ve Ayarlar yalnızca ikonla görünür.
+  - **Ranked sekmesi:** şeritte modların yerine tek satırda derece ve galibiyet/mağlubiyet/kazanma oranı görünür; ana düğme Maç Bul olur, yeri ve boyu değişmez.
   - **Dar ekranlar ve klavye:** dar ekranlarda modlar alt alta liste olur. Ok tuşları modlar arasında seçimi taşır, Enter seçili modu açar.
 - **Dil:** varsayılan İngilizce. Ayarlar → Language bölümünden Türkçe seçilebilir; seçim kaydedilir ve hemen uygulanır. Tüm arayüz metinleri `src/i18n/en.ts` ve `src/i18n/tr.ts` içindedir; katalog adları (avatar, tahta, salon, çerçeve, rütbe) `cat.<id>` anahtarlarıyla çevrilir, çevirisi olmayan dil İngilizce adı kullanır. Oyunun adı (Chess Civilizations) her dilde aynıdır.
 
@@ -229,7 +229,7 @@ public/assets/
 
 ## Ana menü ve oyuncu profili (v2.0)
 
-- **Ana menü:** Play ve Ranked sekmeleri; Play'de beş mod ve ortada Play düğmesi, solda Profil, sağda Ayarlar; medeniyet seçicisi sağ üstte oyuncu adının altında, iki yanda Ranked ve Achievement sıralamaları (ayrıntılar yukarıda, "Ana menü (panoramik)").
+- **Ana menü:** Play ve Ranked sekmeleri; Play'de ince cam şeritte beş mod, altında ortada Play düğmesi, solda Profil, sağda Ayarlar; medeniyet seçicisi sağ üstte oyuncu adının altında, iki yanda Ranked ve Achievement sıralamaları (ayrıntılar yukarıda, "Ana menü (panoramik)").
 - **İlk kurulum** (`src/ui/SetupView.ts`, iki adım):
   1. *Choose your civilization*: dört eşit kart (sancak, ad, tek satırlık slogan). Altta ortak bir detay alanı seçili medeniyetin gerçek oyun taşlarını açık ve koyu karelerde, küçük bir tahta önizlemesiyle gösterir. Symbol, Architecture ve Colours isteğe bağlı açılır bölümdedir.
   2. *Create your identity*: üstte kullanıcı adı (hata ve yardım alanın altında, yer kaydırmadan), altta avatarlar, sağda canlı kompakt profil kartı.

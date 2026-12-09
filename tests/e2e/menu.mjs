@@ -145,23 +145,23 @@ try {
       return { top: r('.mm-top'), dock: r('.mm-dock'), main: r('.mm-main'), profile: r('.mm-profile'), settings: r('.mm-settings'), civsel: r('.mm-civsel'), name: r('.mm-player .uname'), scene: r('.mm-scene'),
         cards: [...document.querySelectorAll('.mm-mode')].map((c) => { const b = c.getBoundingClientRect(); return { l: b.left, t: b.top, w: b.width, h: b.height }; }),
         modes: [...document.querySelectorAll('.mm-mode')].map((c) => c.dataset.mode), names: [...document.querySelectorAll('.mm-mode-name')].map((c) => c.textContent),
-        icons: [...document.querySelectorAll('.mm-mode')].map((c) => !!c.querySelector('.mm-mode-icon .icon') && !!c.querySelector('.mm-mode-desc')?.textContent),
+        icons: [...document.querySelectorAll('.mm-mode')].map((c) => { const i = c.querySelector('.mm-mode-icon')?.getBoundingClientRect(), n = c.querySelector('.mm-mode-name')?.getBoundingClientRect(); return !!c.querySelector('.mm-mode-icon .icon') && !c.querySelector('.mm-mode-desc') && i.right <= n.left && Math.abs((i.top + i.bottom) / 2 - (n.top + n.bottom) / 2) < 3; }),
         mark: { src: mark.getAttribute('src'), alt: mark.getAttribute('alt'), w: mark.getBoundingClientRect().width, bg: mc.backgroundColor, shadow: mc.boxShadow, border: mc.borderTopWidth, radius: mc.borderTopLeftRadius, fit: mc.objectFit, next: mark.nextElementSibling?.textContent },
-        sel: [...document.querySelectorAll('.mm-mode')].map((c) => c.getAttribute('aria-checked')), selColor: getComputedStyle(document.querySelector('.mm-mode.selected .mm-mode-name')).color,
+        sel: [...document.querySelectorAll('.mm-mode')].map((c) => c.getAttribute('aria-checked')), glow: [...document.querySelectorAll('.mm-mode')].map((c) => getComputedStyle(c, '::after').opacity), frames: [...document.querySelectorAll('.mm-mode')].map((c) => getComputedStyle(c).borderTopWidth), selColor: getComputedStyle(document.querySelector('.mm-mode.selected .mm-mode-name')).color,
         otherColor: getComputedStyle(document.querySelector('.mm-mode:not(.selected) .mm-mode-name')).color, player: document.querySelector('.mm-player .uname')?.textContent, exit: !!document.querySelector('.mm-top .mm-exit') };
     });
     const mid = (b) => (b.l + b.r) / 2;
     check('16:9: dark top bar about 6% of the height', Math.abs(L.top.h / 941 - 0.06) < 0.012, String(L.top.h));
-    check('16:9: the hall between the bar and the dock takes about two thirds of the height', Math.abs((L.dock.t - L.top.b) / 941 - 2 / 3) < 0.05, String(L.dock.t - L.top.b));
+    check('16:9: the hall between the bar and the dock takes about three quarters of the height (thin mode strip)', Math.abs((L.dock.t - L.top.b) / 941 - 0.76) < 0.05, String(L.dock.t - L.top.b));
     check('16:9: the hall spans the full width, no left menu', L.scene.l <= 0 && L.scene.r >= 1672 && L.dock.l === 0 && L.dock.r === 1672);
     check('pawn mark: transparent PNG straight on the bar (no frame, ground or shadow), empty alt, the name next to it',
       L.mark.src.endsWith('assets/brand/piyon-mark.png') && L.mark.alt === '' && L.mark.bg === 'rgba(0, 0, 0, 0)' && L.mark.shadow === 'none' && L.mark.border === '0px' && L.mark.radius === '0px' && L.mark.fit === 'contain' && L.mark.next === 'Chess Civilizations', JSON.stringify(L.mark));
     check('top bar: the player name from the profile and an exit button', L.player === 'Gökalp' && L.exit);
     check('five cards in order: Computer, Local, Friend, Lessons, Custom position', L.modes.join() === 'local,hotseat,friend,lesson,training' && L.names.join() === 'Play vs Computer,Local Match,Play a Friend,Lessons,Custom Position', L.names.join());
-    check('five cards: one row, equal widths, aligned, each with an icon, name and description',
+    check('five modes: one row, equal widths, aligned, each only an icon left of its name on one line (no description)',
       L.cards.every((c) => Math.abs(c.t - L.cards[0].t) < 1 && Math.abs(c.w - L.cards[0].w) < 1 && Math.abs(c.h - L.cards[0].h) < 1) && L.cards.every((c, i) => !i || c.l >= L.cards[i - 1].l + L.cards[i - 1].w - 1) && L.icons.every(Boolean), JSON.stringify(L.cards));
     check('the cards fill the dock width evenly', Math.abs(L.cards[0].l - (1672 - (L.cards[4].l + L.cards[4].w))) < 2);
-    check('the selected card: dark text on gold; the others ivory', L.sel.filter((x) => x === 'true').length === 1 && L.selColor !== L.otherColor, `${L.selColor} / ${L.otherColor}`);
+    check('the selected mode: a soft amber light under it, the others plain; no frames around single modes', L.sel.filter((x) => x === 'true').length === 1 && L.selColor !== L.otherColor && same(L.glow, L.sel.map((x) => (x === 'true' ? '1' : '0'))) && L.frames.every((f) => f === '0px'), JSON.stringify({ c: [L.selColor, L.otherColor], g: L.glow, f: L.frames }));
     check('Play is centred on the screen, below the cards', Math.abs(mid(L.main) - 836) <= 1 && L.main.t > L.cards[0].t + L.cards[0].h, String(mid(L.main)));
     check('one sunken plate under the modes: Profile left of Play, Settings right; the civilization selector top right, under the player name',
       L.profile.r < L.main.l && L.settings.l > L.main.r && Math.abs((L.profile.t + L.profile.b) / 2 - (L.settings.t + L.settings.b) / 2) < 1 && L.main.t > L.cards[0].t + L.cards[0].h && L.civsel.t >= L.name.b - 2 && L.civsel.b <= L.top.b && L.civsel.l > 1672 / 2, JSON.stringify({ p: L.profile, s: L.settings, c: L.civsel, n: L.name }));
@@ -170,7 +170,9 @@ try {
     check('the floating king sits in the middle of the hall, in view', Math.abs(king.x - 836) < 30 && king.y > L.top.b + 40 && king.y < L.dock.t - 200, JSON.stringify(king));
     // clicking a card selects it; keyboard: arrows move the selection, the focus ring shows, Enter starts it
     await page.click('.mm-mode[data-mode="friend"]');
-    check('clicking a card selects it', (await page.getAttribute('.mm-mode[data-mode="friend"]', 'aria-checked')) === 'true' && (await page.locator('.mm-mode.selected').count()) === 1);
+    await page.waitForTimeout(300);
+    const glow = await page.evaluate(() => [...document.querySelectorAll('.mm-mode')].map((c) => getComputedStyle(c, '::after').opacity).join());
+    check('clicking a mode selects it and the amber light follows', (await page.getAttribute('.mm-mode[data-mode="friend"]', 'aria-checked')) === 'true' && (await page.locator('.mm-mode.selected').count()) === 1 && glow === '0,0,1,0,0', glow);
     await page.focus('.mm-mode[data-mode="friend"]');
     await page.keyboard.press('ArrowRight');
     const kb = await page.evaluate(() => ({ focus: document.activeElement?.dataset.mode, checked: document.querySelector('.mm-mode[aria-checked="true"]')?.dataset.mode, ring: getComputedStyle(document.activeElement).outlineStyle }));
@@ -306,6 +308,22 @@ try {
         }
         if (lng === 'tr') await page.screenshot({ path: `${OUT}/menu-boards-tr.png` });
       }
+      // pick another civilization from the top-right selector: the selector follows the catalog, the boards keep each player's own
+      const pick = ids.find((id) => id !== ids[ids.length - 1]);
+      await page.click('.mm-civsel');
+      await page.waitForSelector('.screen-profile .pf-civ[data-civ-pick]');
+      await page.click(`.pf-civ[data-civ-pick="${pick}"]`);
+      await page.click('[data-act="save"]');
+      await page.waitForSelector('.toast');
+      await page.click('[data-act="close"]');
+      await page.waitForSelector('.mm-board-ranked[data-state="ready"]');
+      const picked = await page.evaluate(() => {
+        const f = (el) => ({ src: el?.querySelector('.civ-flag-img')?.getAttribute('src'), name: el?.querySelector('.civ-flag-name')?.textContent });
+        return { sel: f(document.querySelector('.mm-civsel .civ-flag')), rows: [...document.querySelectorAll('.mm-board tbody tr')].map((tr) => ({ player: tr.cells[1].textContent, ...f(tr.cells[2].querySelector('.civ-flag')) })) };
+      });
+      const civOf = (n) => data.ranked.find((r) => r.name === n)?.civ;
+      check(`${lng}: after choosing ${pick} in the selector it shows the catalog name "${lang[lng][keys[pick]]}" and flag`, picked.sel.src?.endsWith(`civilizations/${pick}/emblem.webp`) && picked.sel.name === lang[lng][keys[pick]], JSON.stringify(picked.sel));
+      check(`${lng}: after the change every board row still shows its player's own civilization`, picked.rows.every((r) => (ids.includes(civOf(r.player)) ? r.src?.endsWith(`civilizations/${civOf(r.player)}/emblem.webp`) && r.name === lang[lng][keys[civOf(r.player)]] : !r.src && !r.name)), JSON.stringify(picked.rows.slice(0, 4)));
       // a score changes → the order follows on the next refresh
       data = { ranked: data.ranked.map((r) => (r.name === 'Kaan' ? { ...r, score: 3000 } : r)), achievement: data.achievement };
       await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));

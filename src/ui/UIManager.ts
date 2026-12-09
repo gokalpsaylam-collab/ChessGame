@@ -679,10 +679,6 @@ export class UIManager {
           <button class="mm-btn mm-link mm-profile" data-act="profile" aria-label="${esc(t('menu.profile'))}">${icon('user')}<span>${esc(t('menu.profile'))}</span></button>
           <button class="mm-btn mm-main" data-act="play"></button>
           <button class="mm-btn mm-link mm-settings" data-act="settings" aria-label="${esc(t('menu.settings'))}">${icon('settings')}<span>${esc(t('menu.settings'))}</span></button>
-          <svg class="mm-band-arcs" viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true" focusable="false">
-            <path d="M120 74 Q500 -14 880 74" /><path d="M200 86 Q500 14 800 86" /><path d="M300 92 Q500 46 700 92" />
-          </svg>
-          <span class="mm-band-star" aria-hidden="true"></span>
         </nav>
       </section>`;
     this.menuEl = el;
@@ -851,17 +847,17 @@ export class UIManager {
     const body = el.querySelector<HTMLElement>('.mm-panel-body')!;
     if (tab === 'play') {
       main.dataset.act = 'play';
-      main.innerHTML = `<span>${esc(t('menu.play'))}</span><span class="sr-only" id="mm-play-mode">${esc(t(`mode.${this.playMode}`))}</span>`;
+      main.innerHTML = `${icon('play')}<span>${esc(t('menu.play'))}</span><span class="sr-only" id="mm-play-mode">${esc(t(`mode.${this.playMode}`))}</span>`;
       main.setAttribute('aria-describedby', 'mm-play-mode');
       body.innerHTML = `<div class="mm-modes" role="radiogroup" aria-label="${esc(t('mode.label'))}">${PLAY_MODES.map(
-        (m) => `<button class="mm-mode ${this.playMode === m.id ? 'selected gold' : ''}" role="radio" aria-checked="${this.playMode === m.id}" tabindex="${this.playMode === m.id ? 0 : -1}" data-mode="${m.id}">
-            <span class="mm-mode-icon">${icon(m.icon)}</span><span class="mm-mode-text"><b class="mm-mode-name">${esc(t(`mode.${m.id}`))}</b><small class="mm-mode-desc">${esc(t(`mode.${m.id}.desc`))}</small></span></button>`,
+        (m) => `<button class="mm-mode ${this.playMode === m.id ? 'selected gold' : ''}" role="radio" aria-checked="${this.playMode === m.id}" tabindex="${this.playMode === m.id ? 0 : -1}" data-mode="${m.id}" title="${esc(t(`mode.${m.id}.desc`))}">
+            <span class="mm-mode-icon">${icon(m.icon)}</span><span class="mm-mode-text"><b class="mm-mode-name">${esc(t(`mode.${m.id}`))}</b></span></button>`,
       ).join('')}</div>`;
       this.rankedOff?.();
       this.rankedOff = null;
     } else {
       main.dataset.act = 'find-match';
-      main.innerHTML = `<span>${esc(t('menu.findMatch'))}</span>`;
+      main.innerHTML = `${icon('play')}<span>${esc(t('menu.findMatch'))}</span>`;
       main.removeAttribute('aria-describedby');
       body.innerHTML = '<div class="mm-rk"></div>';
       this.loadRanked();
