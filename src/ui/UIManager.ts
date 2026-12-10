@@ -638,8 +638,6 @@ export class UIManager {
     const scene = themeImage(theme);
     // the civilization's name and flag come from the catalog – the same source the boards use
     const civName = civFlag(p.civ)?.name ?? '';
-    // the game's own pennant of the player's civilization (its cut-out banner cloth), on both sides
-    const pennant = civilizations.isValid(p.civ) ? assets.civImage(p.civ, 'cloth') : null;
     const size = { width: 1672, height: 941 };
     el.dataset.civ = p.civ;
     el.dataset.theme = theme.id;
@@ -671,8 +669,9 @@ export class UIManager {
         ${isNativeIOS() ? '' /* iOS apps have no quit button (Apple's guidelines) */ : `<i class="mm-sep" aria-hidden="true"></i><button class="mm-exit" data-act="exit" aria-label="${esc(t('menu.exitGame'))}" title="${esc(t('menu.exitGame'))}">${icon('exit')}</button>`}
       </header>
       <div class="mm-boards">
-        ${this.boardMarkup('ranked', pennant)}
-        ${this.boardMarkup('achievement', pennant)}
+        <div class="mm-arcade" aria-hidden="true"><i class="mm-arcade-star"></i></div>
+        ${this.boardMarkup('ranked', `${base}assets/ui/menu/banner-ranked.webp`)}
+        ${this.boardMarkup('achievement', `${base}assets/ui/menu/banner-achievement.webp`)}
       </div>
       <section class="mm-panel mm-dock" id="mm-panel" role="tabpanel" aria-labelledby="mm-tab-${this.menuTab}">
         <h2 class="mm-panel-title sr-only"></h2>
@@ -780,6 +779,7 @@ export class UIManager {
     return `<section class="mm-board mm-board-${kind}" data-board="${kind}" aria-labelledby="mm-board-${kind}-h">
         ${kind === 'ranked' ? head : ''}
         <div class="mm-niche">
+          <i class="mm-niche-key" aria-hidden="true"></i>
           <h2 class="mm-board-title" id="mm-board-${kind}-h">${esc(t(`board.${kind}`))}</h2>
           <table class="mm-board-table" aria-describedby="mm-board-${kind}-note">
             <thead><tr><th scope="col" class="mm-b-rank">#</th><th scope="col" class="mm-b-name">${esc(t('board.player'))}</th><th scope="col" class="mm-b-civ">${esc(t('board.civ'))}</th><th scope="col" class="mm-b-score">${esc(t(kind === 'ranked' ? 'board.elo' : 'board.points'))}</th></tr></thead>

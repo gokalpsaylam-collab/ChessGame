@@ -2883,7 +2883,7 @@ body[data-screen="menu"] { background-color: var(--w-page); }
 
 /* ── the two boards ── */
 .mm3 .mm-boards { grid-area: 2 / 1 / 3 / 2; position: relative; z-index: 2; pointer-events: none; min-height: 0;
-  --pw: clamp(76px, 7.6vw, 146px); --bw: clamp(300px, 23.6vw, 440px); --bh: clamp(286px, 41.5vh, 480px); --edge: clamp(12px, 2.2vw, 44px); }
+  --pw: clamp(66px, 5.6vw, 106px); --bw: clamp(300px, 23.6vw, 440px); --bh: clamp(286px, 41.5vh, 480px); --edge: clamp(12px, 2.2vw, 44px); }
 .mm3 .mm-board { position: absolute; top: clamp(6px, 1.4vh, 16px); display: flex; align-items: flex-start; gap: clamp(2px, 0.3vw, 6px); pointer-events: auto; }
 .mm3 .mm-board-ranked { left: var(--edge); }
 .mm3 .mm-board-achievement { right: var(--edge); }
@@ -3027,6 +3027,52 @@ body[data-screen="menu"] { background-color: var(--w-page); }
   .mm3 .mm-main { font-size: 24px; }
   .mm3 .mm-rk-stats dt { font-size: 10px; letter-spacing: 0.08em; }
 }
+
+/* ═════════ v23 · Main menu after the amber–smoke reference ═════════
+   The hall is lit brighter. The two boards sit in stone niches built from the hall's own stone tile: a
+   round arch, worn-gold hairlines inside and out, a star keystone, a navy-smoke glass the hall shows
+   through. A stone architrave with a star joins them under the bar, leaving the king and his rings in the
+   open. The mode strip is warm amber glass; the action plate is the hall's dark stone. */
+.mm3 .mm-scene-img { filter: brightness(1.08) saturate(1.1); }
+.mm3 .mm-shade { background: linear-gradient(180deg, rgba(8, 7, 6, 0.5), transparent 11%), linear-gradient(0deg, rgba(8, 7, 6, 0.42), transparent 24%); }
+.mm3 .mm-top { box-shadow: 0 1px 0 rgba(216, 173, 108, 0.55), 0 6px 14px rgba(0, 0, 0, 0.45); }
+
+.mm3 .mm-boards { --pw: clamp(62px, 5.3vw, 102px); --bw: clamp(310px, 25.5vw, 476px); --bh: clamp(290px, 44vh, 500px); --edge: clamp(12px, 2vw, 40px); --ring: clamp(9px, 0.8vw, 14px); }
+.mm3 .mm-board { top: clamp(16px, 2.6vh, 28px); gap: clamp(6px, 0.6vw, 12px); }
+/* architrave: a stone beam between the pennants, worn-gold edges, a star at its middle */
+.mm3 .mm-arcade { position: absolute; top: clamp(4px, 0.7vh, 8px); left: calc(var(--edge) + var(--pw) * 0.5); right: calc(var(--edge) + var(--pw) * 0.5); height: clamp(9px, 1.1vh, 13px);
+  background: linear-gradient(180deg, rgba(236, 222, 200, 0.14), rgba(14, 12, 10, 0.45)), var(--mm-stone) 0 0 / 150px; filter: brightness(1.25);
+  box-shadow: inset 0 1px 0 rgba(232, 196, 130, 0.55), inset 0 -1px 0 rgba(160, 118, 56, 0.6), 0 4px 10px rgba(0, 0, 0, 0.55); }
+.mm3 .mm-arcade-star { position: absolute; left: 50%; top: 50%; width: clamp(26px, 2.2vw, 40px); aspect-ratio: 1; translate: -50% -42%;
+  background: radial-gradient(circle, #fff6d8 0 12%, #f3c978 34%, #c48a3a 70%); clip-path: polygon(50% 0, 58% 42%, 100% 50%, 58% 58%, 50% 100%, 42% 58%, 0 50%, 42% 42%); filter: drop-shadow(0 0 8px rgba(255, 196, 110, 0.85)); }
+
+/* the niche: a round stone arch, gold hairline inside and out, navy-smoke glass */
+.mm3 .mm-niche { --arch: clamp(34px, 3.4vw, 62px); border-radius: 50% 50% 5px 5px / var(--arch) var(--arch) 5px 5px; padding: calc(var(--arch) * 0.48) clamp(16px, 1.4vw, 26px) clamp(10px, 1.3vh, 18px);
+  background: linear-gradient(180deg, rgba(20, 34, 54, 0.62), rgba(12, 22, 36, 0.74) 60%, rgba(10, 16, 26, 0.8));
+  -webkit-backdrop-filter: blur(3px) saturate(0.95); backdrop-filter: blur(3px) saturate(0.95);
+  box-shadow: inset 0 16px 24px rgba(0, 0, 0, 0.5), inset 0 0 0 1px rgba(0, 0, 0, 0.6), inset 0 -8px 16px rgba(0, 0, 0, 0.3);
+  outline: 1px solid rgba(222, 182, 112, 0.6); outline-offset: calc(var(--ring) + 1px); margin: calc(var(--ring) + 2px); }
+.mm3 .mm-niche::before { inset: calc(var(--ring) * -1); padding: var(--ring);
+  background: linear-gradient(180deg, rgba(236, 222, 200, 0.16), rgba(120, 110, 98, 0.08) 40%, rgba(10, 9, 8, 0.4)), linear-gradient(90deg, rgba(0, 0, 0, 0.25), transparent 18%, transparent 82%, rgba(0, 0, 0, 0.25)), var(--mm-stone) 0 0 / 150px;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.55); filter: brightness(1.35) contrast(1.05) drop-shadow(0 10px 18px rgba(0, 0, 0, 0.55)); }
+.mm3 .mm-niche::after { inset: 4px; border: 1px solid rgba(222, 182, 112, 0.42); }
+.mm3 .mm-niche-key { position: absolute; z-index: 1; left: 50%; top: calc(var(--ring) * -1 - 2px); width: clamp(16px, 1.3vw, 24px); aspect-ratio: 1; translate: -50% -50%; pointer-events: none;
+  background: radial-gradient(circle, #fff3cc 0 14%, #e6bb6c 40%, #a87634 80%); clip-path: polygon(50% 0, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0 50%, 38% 38%); filter: drop-shadow(0 0 5px rgba(255, 200, 120, 0.8)); }
+.mm3 .mm-board-title { font-weight: 600; letter-spacing: 0.24em; color: #f2cf86; text-shadow: 0 0 12px rgba(242, 180, 90, 0.35), 0 2px 3px rgba(0, 0, 0, 0.85); }
+.mm3 .mm-board-table th { color: rgba(236, 220, 186, 0.82); border-bottom-color: rgba(222, 182, 112, 0.45); }
+.mm3 .mm-board-table td { border-bottom-color: rgba(170, 190, 220, 0.12); }
+.mm3 .mm-board-table .mm-b-rank { color: rgba(242, 207, 134, 0.9); }
+.mm3 .mm-board-table .mm-b-score { color: #f6e2b4; }
+
+/* the mode strip: warm amber glass set into the floor */
+.mm3 .mm-panel-body::before { background: linear-gradient(180deg, rgba(62, 42, 22, 0.6), rgba(36, 25, 14, 0.68)); box-shadow: inset 0 6px 10px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(242, 169, 74, 0.3), inset 0 -1px 0 rgba(242, 169, 74, 0.3); }
+.mm3 .mm-mode::after { background: radial-gradient(ellipse 70% 95% at 50% 60%, rgba(242, 169, 74, 0.42), rgba(242, 169, 74, 0.14) 60%, transparent 88%); }
+
+/* the action plate: the hall's dark stone, rounded recessed boxes */
+.mm3 .mm-dock::before { background: linear-gradient(180deg, rgba(22, 20, 18, 0.78), rgba(12, 11, 10, 0.9)), var(--mm-stone) 0 0 / 220px; background-blend-mode: normal; }
+.mm3 .mm-band { border-radius: 8px; background: linear-gradient(180deg, rgba(8, 7, 6, 0.75), rgba(20, 18, 16, 0.6)), var(--mm-stone) 0 0 / 220px; }
+.mm3 .mm-band .mm-btn { border-radius: 7px; }
+.mm3 .mm-band .mm-link { background: linear-gradient(180deg, rgba(44, 41, 38, 0.92), rgba(24, 22, 20, 0.95)); box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.6), inset 0 0 0 1px rgba(0, 0, 0, 0.4), 0 1px 0 rgba(255, 220, 170, 0.06); }
 
 /* ═════════ Main-menu theme gallery (collection → Menu Theme) ═════════ */
 .pf-theme-stage { background: #15110d; }
