@@ -659,12 +659,13 @@ export class UIManager {
             .join('')}
         </div>
         <div class="mm-who">
-          <button class="mm-player" data-act="profile" aria-label="${esc(t('menu.profile'))}: ${esc(name)}">
-            ${identity(p, 'sm')}<b class="uname">${esc(name)}</b>
-          </button>
-          <button class="mm-civsel" data-act="change-civ" aria-label="${esc(civName ? `${civName} – ${t('menu.changeCiv')}` : t('menu.changeCiv'))}" title="${esc(t('menu.changeCiv'))}">
-            ${civFlagHtml(p.civ, 'civ-flag mm-civsel-flag')}${icon('down')}
-          </button>
+          <button class="mm-avatar" data-act="profile" tabindex="-1" aria-hidden="true">${identity(p, 'sm')}</button>
+          <div class="mm-who-text">
+            <button class="mm-player" data-act="profile" aria-label="${esc(t('menu.profile'))}: ${esc(name)}"><b class="uname">${esc(name)}</b></button>
+            <button class="mm-civsel" data-act="change-civ" aria-label="${esc(civName ? `${civName} – ${t('menu.changeCiv')}` : t('menu.changeCiv'))}" title="${esc(t('menu.changeCiv'))}">
+              ${civFlagHtml(p.civ, 'civ-flag mm-civsel-flag')}${icon('down')}
+            </button>
+          </div>
         </div>
         ${isNativeIOS() ? '' /* iOS apps have no quit button (Apple's guidelines) */ : `<i class="mm-sep" aria-hidden="true"></i><button class="mm-exit" data-act="exit" aria-label="${esc(t('menu.exitGame'))}" title="${esc(t('menu.exitGame'))}">${icon('exit')}</button>`}
       </header>

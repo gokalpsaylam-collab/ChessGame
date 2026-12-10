@@ -3221,6 +3221,31 @@ body[data-screen="menu"] { background-color: var(--w-page); }
   .mm3 .mm-mode-name { font-size: clamp(11px, 1.1vw, 18px); letter-spacing: 0.1em; }
 }
 
+/* ═════════ v26 · Top right: one tidy nameplate ═════════
+   The avatar in a thin gold ring on the left; beside it two lines on one left edge, centred as a block on
+   the avatar: the player name, and under it the civilization selector (flag, name, a small chevron). */
+.mm3 .mm-who { --av: calc(var(--mm-top-h) - 16px); position: static; margin-left: auto; align-self: center; display: flex; align-items: center; gap: clamp(10px, 0.9vw, 14px); min-width: 0; }
+.mm3 .mm-avatar { flex: none; display: block; width: var(--av); height: var(--av); padding: 0; border: 0; border-radius: 50%; background: none; cursor: pointer;
+  box-shadow: 0 0 0 1px rgba(226, 186, 116, 0.75), 0 0 0 3px rgba(12, 10, 8, 0.9), 0 0 0 4px rgba(226, 186, 116, 0.25), 0 3px 8px rgba(0, 0, 0, 0.6); }
+.mm3 .mm-avatar .pframe { width: 100%; height: 100%; }
+.mm3 .mm-avatar:hover { box-shadow: 0 0 0 1px #f0cf8a, 0 0 0 3px rgba(12, 10, 8, 0.9), 0 0 0 4px rgba(240, 207, 138, 0.45), 0 0 12px rgba(240, 190, 110, 0.35); }
+.mm3 .mm-who-text { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 3px; min-width: 0; }
+.mm3 .mm-who .mm-player { display: block; height: auto; max-width: 20ch; margin: 0; padding: 0 2px; gap: 0; border: 0; border-radius: 3px; background: none; color: var(--w-ivory); text-align: left; }
+.mm3 .mm-who .mm-player b { display: block; translate: none; font: 600 clamp(14px, 1.02vw, 17px)/1.15 var(--f-name); letter-spacing: 0.02em; overflow: clip visible; text-overflow: ellipsis; white-space: nowrap; }
+.mm3 .mm-who .mm-player:hover { color: var(--w-gold-hi); }
+.mm3 .mm-civsel { position: static; left: auto; top: auto; translate: none; display: inline-flex; align-items: center; gap: 5px; max-width: 22ch; margin: 0; padding: 1px 2px; border: 0; border-radius: 3px; background: none;
+  color: #d9c39a; font: 500 clamp(12px, 0.86vw, 14px)/1.15 var(--f-name); }
+.mm3 .mm-civsel .civ-flag { gap: 6px; }
+.mm3 .mm-civsel .civ-flag-img { height: 1.25em; }
+.mm3 .mm-civsel > .icon { width: 10px; height: 10px; color: #c99a4e; translate: 0 1px; }
+.mm3 .mm-civsel:hover { color: var(--w-gold-hi); }
+.mm3 .mm-sep { height: 46%; margin-left: clamp(6px, 1vw, 18px); }
+@media (max-width: 900px) and (min-height: 621px) {
+  .mm3 .mm-who { gap: 8px; min-width: 0; }
+  .mm3 .mm-who .mm-player { display: none; }
+  .mm3 .mm-civsel { top: auto; translate: none; }
+}
+
 /* ═════════ Main-menu theme gallery (collection → Menu Theme) ═════════ */
 .pf-theme-stage { background: #15110d; }
 .pf-theme-stage .pf-theme-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }

@@ -95,7 +95,7 @@ Stockfish GPL-3.0 olduğu için proje de **GPL-3.0-or-later** ile lisanslanmış
 - **Logo:** kabartmalı, cilalı çelik yüz, kademeli derinlik gölgesi, ince kenar yansıması ve yavaş bir parlama geçişi.
 - **Butonlar:** tüm butonlar mat, kabartmalı metal plakalardır: `primary` eskitilmiş altın, `secondary` gunmetal, `ghost` koyu gunmetal; ikon butonları da gunmetal. Oyma yazı, kalın bevel, parlama yok; üzerine gelince hafifçe yükselir, basınca çöker.
 - **Ana menü (panoramik):** salon görseli (profilin menü teması) tüm genişliğe yayılır, yüzen altın şah ve ışık halkaları ortada görünür kalır.
-  - **Üst çubuk** (ekranın ~%6'sı): piyon + CHESS CIVILIZATIONS, PLAY / RANKED sekmeleri. Sağda oyuncunun avatarı ve adı, adın hemen altında medeniyet seçicisi (katalogdaki bayrak ve ad; tıklanınca medeniyet seçimi açılır) ve çıkış düğmesi.
+  - **Üst çubuk** (ekranın ~%6'sı): piyon + CHESS CIVILIZATIONS, PLAY / RANKED sekmeleri. Sağda kimlik alanı: altın halkalı yuvarlak avatar, yanında aynı sol kenara hizalı iki satır — üstte kullanıcı adı, altta medeniyet seçicisi (katalogdaki bayrak, ad ve açılır ok; tıklanınca medeniyet seçimi açılır). Ardından ince ayraç ve çıkış düğmesi. Telefonda ad gizlenir, avatar ve bayrak kalır.
   - **Sıralama tabloları:** üst çubuğun hemen altında, iki flamanın iç kenarına bitişik iki gömme çerçeve vardır: solda Ranked (güncel derecelendirme puanı), sağda Achievement (toplanan başarım puanı).
     - Her tablo ilk 10 oyuncuyu sıra, ad, medeniyet bayrağı ve adı, puan düzeninde gösterir.
     - Satırlar `GET /api/leaderboard` yanıtından doldurulur ve menü açıkken her 20 saniyede bir yenilenir.
