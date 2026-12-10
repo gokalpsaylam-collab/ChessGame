@@ -46,7 +46,8 @@ const menu = async (page) => {
   return page.evaluate(() => ({ theme: document.querySelector('.screen-menu').dataset.theme, src: document.querySelector('.mm-scene-img').getAttribute('src'), flags: document.querySelectorAll('.mm-flag').length, hall: document.querySelector('.hall')?.dataset.hallBg }));
 };
 const gallery = async (page) => {
-  await page.click('.mm-civsel');
+  await page.click('.mm-avatar');
+  await page.click('[data-mode="appearance"]');
   await page.waitForSelector('.screen-profile .col-tabs');
   await page.click('[data-col-cat="theme"]');
   await page.waitForSelector('.col-area[data-area="theme"]');

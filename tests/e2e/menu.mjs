@@ -78,7 +78,7 @@ const state = (page) =>
       civ: document.querySelector('.screen-menu').dataset.civ,
       scene: src('.mm-scene-img'), flag: src('.mm-flag'), pennant: src('.mm-pennant'), icon: src('.mm-civsel .civ-flag-img'),
       flags: document.querySelectorAll('.mm-flag').length, pennants: [...document.querySelectorAll('.mm-pennant-img')].map((i) => ({ src: i.getAttribute('src'), ratio: Math.round((i.naturalWidth / i.naturalHeight) * 1000) / 1000, box: i.getBoundingClientRect().width ? Math.round((i.getBoundingClientRect().width / i.getBoundingClientRect().height) * 1000) / 1000 : null })),
-      imgs: [...document.querySelectorAll('.screen-menu img')].filter((i) => !i.closest('.mm-boards')).map((i) => i.getAttribute('src')),
+      imgs: [...document.querySelectorAll('.screen-menu img')].filter((i) => !i.closest('.mm-boards, .mm-civmenu')).map((i) => i.getAttribute('src')),
       civName: document.querySelector('.mm-civsel .civ-flag-name')?.textContent, civSub: document.querySelector('.mm-civsel')?.getAttribute('title'), top: r('.mm-top'),
       panel: r('.mm-panel'), main: r('.mm-main'), sub: r('.mm-band'), civsel: r('.mm-civsel'), stats: r('.mm-rk-stats'), body: r('.mm-panel-body'),
       cols: [...document.querySelectorAll('.mm-rk-stats > div')].map((d) => Math.round(d.getBoundingClientRect().width)),
@@ -122,8 +122,8 @@ try {
       check(`${tag}: Play → Ranked → Play keeps ${list ? '' : 'the dock edge and '}the main button in place`, (list || (same(play.panel, ranked.panel) && same(play.panel, back.panel))) && same(play.main, ranked.main) && same(play.sub, ranked.sub) && same(play.main, back.main),
         JSON.stringify({ p: play.panel, r: ranked.panel, pm: play.main, rm: ranked.main }));
       check(`${tag}: Play runs the modes (Play), Ranked the matchmaking (Find Match)`, play.act === 'play' && play.mainText === 'Play' && ranked.act === 'find-match' && ranked.mainText === 'Find Match');
-      check(`${tag}: Ranked – rating, Wins / Losses / Win Rate (draws count), no Level or MMR`,
-        ranked.rating === '1042' && same(ranked.labels, ['Wins', 'Losses', 'Win Rate']) && same(ranked.values, ['4', '2', '57.1%']) && ranked.name === 'Gökalp' && !/Level|MMR/i.test(ranked.panelText),
+      check(`${tag}: Ranked – rating, Wins / Losses / Win Rate (draws count), MMR label, no Level`,
+        ranked.rating === '1042' && same(ranked.labels, ['Wins', 'Losses', 'Win Rate']) && same(ranked.values, ['4', '2', '57.1%']) && ranked.name === 'Gökalp' && !/Level/i.test(ranked.panelText) && /MMR/.test(ranked.panelText),
         JSON.stringify({ r: ranked.rating, l: ranked.labels, v: ranked.values, n: ranked.name }));
       check(`${tag}: three equal stat columns inside the panel`, ranked.cols.length === 3 && Math.max(...ranked.cols) - Math.min(...ranked.cols) <= 1 && inside(ranked.stats, ranked.panel), JSON.stringify(ranked.cols));
       check(`${tag}: no clipped text, no horizontal scroll, the selector under the player name in the top bar`,
@@ -232,16 +232,28 @@ try {
     const setBg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
     await page.click('[data-act="back"]');
     await page.waitForSelector('.screen-menu .mm-panel');
-    await page.click('.mm-civsel');
-    await page.waitForSelector('.screen-profile .pf-civ[data-civ-pick]');
+    await page.click('.mm-avatar');
+    await page.waitForSelector('.screen-profile .pf-window');
     const profBg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
     check('profile and settings: same page colour', setBg === profBg, `${setBg} / ${profBg}`);
-    check('the selector opens the civilization choice', (await page.locator('.pf-civ[data-civ-pick]').count()) === 4);
-    await page.click('.pf-civ[data-civ-pick="egyptian"]');
-    await page.click('[data-act="save"]');
-    await page.waitForSelector('.toast');
     await page.click('[data-act="close"]');
     await page.waitForSelector('.screen-menu .mm-panel');
+    // the selector opens a short list right under it: four civilizations, yours ticked; Escape closes it again
+    await page.click('.mm-civsel');
+    await page.waitForSelector('.mm-civmenu:not([hidden])');
+    const menu = await page.evaluate(() => {
+      const r = (s) => document.querySelector(s).getBoundingClientRect();
+      return { n: document.querySelectorAll('.mm-civopt').length, sel: document.querySelector('.mm-civopt[aria-selected="true"]')?.dataset.civChoose, expanded: document.querySelector('.mm-civsel').getAttribute('aria-expanded'),
+        under: r('.mm-civmenu').top >= r('.mm-civsel').bottom - 1, inView: r('.mm-civmenu').right <= innerWidth && r('.mm-civmenu').left >= 0, focus: document.activeElement?.classList.contains('mm-civopt') };
+    });
+    check('the selector opens a list of the four civilizations right under it, the current one ticked and focused', menu.n === 4 && menu.sel === 'turkish' && menu.expanded === 'true' && menu.under && menu.inView && menu.focus, JSON.stringify(menu));
+    await page.keyboard.press('Escape');
+    check('Escape closes the list', await page.locator('.mm-civmenu').isHidden());
+    await page.click('.mm-civsel');
+    await page.click('.mm-civopt[data-civ-choose="egyptian"]');
+    await page.waitForSelector('.toast');
+    await page.waitForSelector('.screen-menu .mm-panel');
+    check('choosing from the list saves the civilization at once', await page.evaluate(() => JSON.parse(localStorage.getItem('chess-civilizations.profile.v1')).civ) === 'egyptian');
     await page.waitForFunction(() => document.querySelector('.mm-rk')?.getAttribute('aria-busy') === 'false', null, { timeout: 15000 });
     const after = await state(page);
     check('after the change: still on the Ranked tab', after.tab === 'ranked' && after.act === 'find-match');
@@ -399,11 +411,8 @@ try {
       // pick another civilization from the top-right selector: the selector follows the catalog, the boards keep each player's own
       const pick = ids.find((id) => id !== ids[ids.length - 1]);
       await page.click('.mm-civsel');
-      await page.waitForSelector('.screen-profile .pf-civ[data-civ-pick]');
-      await page.click(`.pf-civ[data-civ-pick="${pick}"]`);
-      await page.click('[data-act="save"]');
+      await page.click(`.mm-civopt[data-civ-choose="${pick}"]`);
       await page.waitForSelector('.toast');
-      await page.click('[data-act="close"]');
       await page.waitForSelector('.mm-board-ranked[data-state="ready"]');
       const picked = await page.evaluate(() => {
         const f = (el) => ({ src: el?.querySelector('.civ-flag-img')?.getAttribute('src'), name: el?.querySelector('.civ-flag-name')?.textContent });
@@ -423,7 +432,10 @@ try {
     }
     // narrow or short screens: the boards step out so the king and the dock keep their room
     const { ctx, page } = await fresh({ width: 1024, height: 768 });
-    check('1024×768: the boards are hidden', await page.evaluate(() => getComputedStyle(document.querySelector('.mm-boards')).display === 'none'));
+    check('1024×768: both boards side by side at the top of the hall, inside the screen', await page.evaluate(() => {
+      const [a, b] = [...document.querySelectorAll('.mm-board')].map((e) => e.getBoundingClientRect());
+      return getComputedStyle(document.querySelector('.mm-boards')).display !== 'none' && a.width > 300 && Math.abs(a.top - b.top) < 1 && a.right <= b.left && b.right <= innerWidth && a.left >= 0;
+    }));
     await ctx.close();
   }
   check('no page errors', errors.length === 0, errors.join(' | '));

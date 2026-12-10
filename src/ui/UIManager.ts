@@ -29,8 +29,9 @@ import { icon, type IconName } from './icons';
 import { h, esc, btn, iconBtn, sceneVar, bannerImg, heading, isDesktopShell, identity, civStyle, civFlag, civFlagHtml } from './kit';
 import { ProfileView, type ProfileTab } from './ProfileView';
 import { SetupView } from './SetupView';
+import { avatarForCiv } from './civPicker';
 import { installUiArt, appBar, windowHead, sectionHead, footBar, plate, toolButton } from './window';
-import { profiles, cleanUsername, civRank, rankedSummary } from '../profile/ProfileStore';
+import { profiles, normalize, cleanUsername, civRank, rankedSummary } from '../profile/ProfileStore';
 import { rankInsignia } from './ranks';
 import { AVATARS, TITLES, findById } from '../profile/catalog';
 import { boardLook } from '../profile/boardLook';
@@ -107,6 +108,7 @@ export class UIManager {
   /** Open main-menu tab (kept while the player visits the profile / settings and comes back). */
   private menuTab: MenuTab = 'play';
   private menuEl: HTMLElement | null = null;
+  private watchMenuScroll: (() => void) | null = null;
   private rankedState: RankedState = 'loading';
   private rankedOff: (() => void) | null = null;
   /** What the match screen is running right now. */
@@ -375,18 +377,23 @@ export class UIManager {
   private lessonPicker(): void {
     const lang = getLanguage() === 'tr' ? 'tr' : 'en';
     const done = profiles.get().progress.lessons;
+    const count = LESSONS.filter((l) => done[l.id]).length;
+    // the same window as Profile and Settings: kicker + engraved title, a sunken well, the stone foot bar
     const content = h(
       'div',
-      'mode-pick lesson-pick',
-      `${heading(t('lesson.pickTitle'))}<p class="mp-lead">${esc(t('lesson.pickLead'))}</p>
-       <ol class="mode-list">${LESSONS.map(
-         (l, i) => `<li><button class="mode-opt" data-lesson="${l.id}">
-            <span class="mode-no">${i + 1}</span>
-            <span class="mode-text"><b>${esc(l.title[lang])}</b><small>${esc(l.task[lang])}</small></span>
-            <span class="mode-state ${done[l.id] ? 'done' : ''}">${done[l.id] ? `${icon('check')}<span>${esc(t('lesson.done'))}</span>` : `<span>${esc(t('reward.gameShort', { n: GAME_POINTS.tutorial.lessonFirst }))}</span>`}</span>
-          </button></li>`,
-       ).join('')}</ol>
-       <div class="modal-buttons">${plate(t('common.back'), { act: 'close', icon: 'back' })}</div>`,
+      'mode-pick lesson-pick w-lessons',
+      `${windowHead(t('lesson.pickKicker'), t('lesson.pickTitle'))}
+       <div class="w-lessons-body">
+         <p class="mp-lead">${esc(t('lesson.pickLead'))}</p>
+         <ol class="mode-list w-well">${LESSONS.map(
+           (l, i) => `<li><button class="mode-opt" data-lesson="${l.id}">
+              <span class="mode-no">${i + 1}</span>
+              <span class="mode-text"><b>${esc(l.title[lang])}</b><small>${esc(l.task[lang])}</small></span>
+              <span class="mode-state ${done[l.id] ? 'done' : ''}">${done[l.id] ? `${icon('check')}<span>${esc(t('lesson.done'))}</span>` : `<span>${esc(t('reward.gameShort', { n: GAME_POINTS.tutorial.lessonFirst }))}</span>`}</span>
+            </button></li>`,
+         ).join('')}</ol>
+       </div>
+       ${footBar(`<b>${esc(t('lesson.progress', { n: count, total: LESSONS.length }))}</b>`, plate(t('common.back'), { act: 'close', icon: 'back' }))}`,
     );
     content.addEventListener('click', (e) => {
       const b = (e.target as HTMLElement).closest<HTMLElement>('[data-lesson]');
@@ -448,7 +455,7 @@ export class UIManager {
       'result result-victory lesson-result',
       `<div class="result-rays" aria-hidden="true"></div>
        <p class="result-kicker">${esc(t('lesson.kicker', { n: i + 1 }))}</p>
-       <h2>${esc(t('lesson.complete'))}</h2>
+       <h2 style="--len:${[...t('lesson.complete')].length}">${esc(t('lesson.complete'))}</h2>
        <div class="result-divider" aria-hidden="true"></div>
        <p class="result-reason">${esc(l.title[lang])}${this.lessonMistakes ? ` · ${esc(t('lesson.mistakes', { n: this.lessonMistakes }))}` : ` · ${esc(t('lesson.flawless'))}`}</p>
        ${this.rewardHtml(report, 'tutorial')}
@@ -662,9 +669,15 @@ export class UIManager {
           <button class="mm-avatar" data-act="profile" tabindex="-1" aria-hidden="true">${identity(p, 'sm')}</button>
           <div class="mm-who-text">
             <button class="mm-player" data-act="profile" aria-label="${esc(t('menu.profile'))}: ${esc(name)}"><b class="uname">${esc(name)}</b></button>
-            <button class="mm-civsel" data-act="change-civ" aria-label="${esc(civName ? `${civName} – ${t('menu.changeCiv')}` : t('menu.changeCiv'))}" title="${esc(t('menu.changeCiv'))}">
-              ${civFlagHtml(p.civ, 'civ-flag mm-civsel-flag')}${icon('down')}
-            </button>
+            <div class="mm-civwrap">
+              <button class="mm-civsel" data-act="change-civ" aria-haspopup="listbox" aria-expanded="false" aria-controls="mm-civmenu" aria-label="${esc(civName ? `${civName} – ${t('menu.changeCiv')}` : t('menu.changeCiv'))}" title="${esc(t('menu.changeCiv'))}">
+                ${civFlagHtml(p.civ, 'civ-flag mm-civsel-flag')}${icon('down')}
+              </button>
+              <ul class="mm-civmenu" id="mm-civmenu" role="listbox" aria-label="${esc(t('menu.changeCiv'))}" hidden>${civilizations
+                .all()
+                .map((c) => `<li role="option" class="mm-civopt" data-civ-choose="${c.id}" aria-selected="${c.id === p.civ}" tabindex="-1">${civFlagHtml(c.id, 'civ-flag')}<span class="mm-civopt-check">${c.id === p.civ ? icon('check') : ''}</span></li>`)
+                .join('')}</ul>
+            </div>
           </div>
         </div>
         ${isNativeIOS() ? '' /* iOS apps have no quit button (Apple's guidelines) */ : `<i class="mm-sep" aria-hidden="true"></i><button class="mm-exit" data-act="exit" aria-label="${esc(t('menu.exitGame'))}" title="${esc(t('menu.exitGame'))}">${icon('exit')}</button>`}
@@ -686,6 +699,23 @@ export class UIManager {
       </section>`;
     this.menuEl = el;
     this.paintMenuTab();
+    // strips that scroll sideways (the boards on narrow screens, the modes) fade on the side where more is waiting
+    const scrollState = (s: HTMLElement) => {
+      const max = s.scrollWidth - s.clientWidth;
+      if (max <= 2) return void delete s.dataset.scroll;
+      s.dataset.scroll = s.scrollLeft <= 2 ? 'start' : s.scrollLeft >= max - 2 ? 'end' : 'mid';
+    };
+    const watchScroll = () => el.querySelectorAll<HTMLElement>('.mm-boards, .mm-modes').forEach((s) => {
+      scrollState(s);
+      if (!s.dataset.watch) {
+        s.dataset.watch = '1';
+        s.addEventListener('scroll', () => scrollState(s), { passive: true });
+      }
+    });
+    requestAnimationFrame(watchScroll);
+    const ro = new ResizeObserver(watchScroll);
+    ro.observe(el);
+    this.watchMenuScroll = watchScroll;
 
     // the wallpaper plays, or holds its first frame (paused by the player / animations off / reduced motion)
     const sceneImg = el.querySelector<HTMLImageElement>('.mm-scene-img');
@@ -748,7 +778,9 @@ export class UIManager {
       if (act === 'find-match') this.openLobby('queue', true);
       if (act === 'ranked-retry') this.loadRanked(true);
       if (act === 'profile') this.openProfile('profile');
-      if (act === 'change-civ') this.openProfile('appearance');
+      if (act === 'change-civ') return this.toggleCivMenu();
+      const choose = target.closest<HTMLElement>('[data-civ-choose]')?.dataset.civChoose;
+      if (choose) return this.chooseCiv(choose as CivilizationId);
       if (act === 'settings') this.show('settings');
       if (act === 'exit') {
         window.close();
@@ -767,6 +799,8 @@ export class UIManager {
       document.removeEventListener('visibilitychange', onVisible);
       offMotion();
       reduce?.removeEventListener?.('change', onReduce);
+      ro.disconnect();
+      this.watchMenuScroll = null;
       this.menuEl = null;
       this.rankedOff?.();
       this.rankedOff = null;
@@ -862,6 +896,7 @@ export class UIManager {
       ).join('')}</div>`;
       this.rankedOff?.();
       this.rankedOff = null;
+      requestAnimationFrame(() => this.watchMenuScroll?.());
     } else {
       main.dataset.act = 'find-match';
       main.innerHTML = `${icon('play')}<span>${esc(t('menu.findMatch'))}</span>`;
@@ -869,6 +904,63 @@ export class UIManager {
       body.innerHTML = '<div class="mm-rk"></div>';
       this.loadRanked();
     }
+  }
+
+  /** The top-right selector: a short list of the four civilizations right under it (flag, name, a tick on yours). */
+  private toggleCivMenu(open?: boolean): void {
+    const el = this.menuEl;
+    const btn = el?.querySelector<HTMLElement>('.mm-civsel');
+    const list = el?.querySelector<HTMLElement>('.mm-civmenu');
+    if (!btn || !list) return;
+    const show = open ?? list.hidden;
+    list.hidden = !show;
+    btn.setAttribute('aria-expanded', String(show));
+    if (!show) return;
+    list.onkeydown = (e) => {
+      const opts = [...list.querySelectorAll<HTMLElement>('[data-civ-choose]')];
+      const i = opts.indexOf(document.activeElement as HTMLElement);
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        opts[(i + (e.key === 'ArrowDown' ? 1 : opts.length - 1)) % opts.length]?.focus();
+      } else if (e.key === 'Home' || e.key === 'End') {
+        e.preventDefault();
+        opts[e.key === 'Home' ? 0 : opts.length - 1]?.focus();
+      } else if ((e.key === 'Enter' || e.key === ' ') && i >= 0) {
+        e.preventDefault();
+        this.chooseCiv(opts[i].dataset.civChoose as CivilizationId);
+      } else if (e.key === 'Tab') this.toggleCivMenu(false);
+    };
+    (list.querySelector<HTMLElement>('[aria-selected="true"]') ?? list.querySelector<HTMLElement>('[data-civ-choose]'))?.focus();
+    const close = (e: Event) => {
+      if (e instanceof KeyboardEvent ? e.key !== 'Escape' : (e.target as HTMLElement).closest('.mm-civwrap')) return;
+      document.removeEventListener('pointerdown', close, true);
+      document.removeEventListener('keydown', close, true);
+      if (!list.hidden) {
+        this.toggleCivMenu(false);
+        if (e instanceof KeyboardEvent) btn.focus();
+      }
+    };
+    document.addEventListener('pointerdown', close, true);
+    document.addEventListener('keydown', close, true);
+  }
+
+  /** Saves another civilization straight from the menu, with the same rules as the profile's choice
+   *  (an avatar of the old civilization falls back, the old civilization's items fall back to free ones). */
+  private chooseCiv(civ: CivilizationId): void {
+    this.toggleCivMenu(false);
+    const draft = profiles.draft();
+    if (civ === draft.civ) return void this.menuEl?.querySelector<HTMLElement>('.mm-civsel')?.focus();
+    const prevName = t(civilizations.get(draft.civ).nameKey);
+    const civName = t(civilizations.get(civ).nameKey);
+    const avatar = avatarForCiv(civ, draft.avatarId);
+    const next = normalize({ ...draft, civ, avatarId: avatar.avatarId });
+    const lookReset = JSON.stringify(next.look) !== JSON.stringify(draft.look);
+    profiles.save(next);
+    this.show('menu');
+    this.menuEl?.querySelector<HTMLElement>('.mm-civsel')?.focus();
+    if (lookReset) this.toast(t('col.civReset', { civ: prevName, next: civName }));
+    else if (avatar.changed) this.toast(t('setup.avatarSwitched', { avatar: findById(AVATARS, avatar.avatarId)?.name ?? t('setup.emblemAvatar'), civ: civName }));
+    else this.toast(t('menu.civChanged', { civ: civName }));
   }
 
   private pickMode(b: HTMLElement, focus = false): void {
@@ -1366,10 +1458,17 @@ export class UIManager {
       el.querySelector('.mp-moves')!.classList.add('collapsed');
       el.querySelector('[data-act="toggle-moves"]')!.setAttribute('aria-expanded', 'false');
     }
-    // Banners: each side's civilization portrait in its own laurel oval (the left banner a man, the right a woman).
+    // Banners: the opponent's civilization portrait in its laurel oval; your side your own picture in the same ring.
     const portrait = (civ: CivilizationId, g: 'man' | 'woman', alt: string) => `<img class="mb-face" src="${art(`civilizations/${civ}/portrait-${g}.webp`)}" alt="${esc(alt)}" draggable="false">`;
     el.querySelector('[data-role="avatar-ai"]')!.innerHTML = portrait(cfg.aiCiv, 'man', t(civilizations.get(cfg.aiCiv).nameKey));
-    el.querySelector('[data-role="avatar-player"]')!.innerHTML = portrait(cfg.playerCiv, 'woman', '');
+    // your own side shows your profile picture – the chosen avatar of the civilization you play, else that
+    // civilization's emblem – inside the same laurel ring as the opponent's portrait
+    const own = profiles.get();
+    const ownAvatar = findById(AVATARS, own.avatarId);
+    const ownUrl = (ownAvatar && ownAvatar.civ === cfg.playerCiv ? assets.avatar(ownAvatar.id) : null) ?? assets.civImage(cfg.playerCiv, 'emblem');
+    el.querySelector('[data-role="avatar-player"]')!.innerHTML = ownUrl
+      ? `<span class="mb-medal ${ownAvatar && ownAvatar.civ === cfg.playerCiv ? 'is-avatar' : 'is-emblem'}"><img class="mb-face mb-face-own" src="${ownUrl}" alt="" draggable="false"><img class="mb-ring" src="${art('ui/match/laurel-ring.webp')}" alt="" draggable="false"></span>`
+      : portrait(cfg.playerCiv, 'woman', '');
     const q = (r: string) => el.querySelector<HTMLElement>(`[data-role="${r}"]`)!;
     this.gameEls = {
       col: el.querySelector('.match-col')!,
@@ -2048,7 +2147,7 @@ export class UIManager {
       `<div class="result-rays" aria-hidden="true"></div>
        <div class="result-figure" aria-hidden="true"><span class="result-glow"></span><img alt=""></div>
        <p class="result-kicker">${esc(t('game.over'))}</p>
-       <h2>${esc(t(`result.${r.outcome}`))}</h2>
+       <h2 style="--len:${[...t(`result.${r.outcome}`)].length}">${esc(t(`result.${r.outcome}`))}</h2>
        <div class="result-divider" aria-hidden="true"></div>
        <p class="result-reason">${esc(t(`reason.${r.reason}`, { who }))}</p>
        <p class="result-moves">${esc(t('result.moves', { n: r.fullMoves }))}</p>

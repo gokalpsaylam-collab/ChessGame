@@ -178,7 +178,7 @@ try {
   await page.screenshot({ path: `${OUT}/08-profile.png` });
   await mode('stats');
   const pts = await page.evaluate(() => document.querySelector('.pts-grid')?.textContent.replace(/\s+/g, ' ').trim() ?? '');
-  check('points panel: game points with mode shares (Tutorial 20), achievement points, MMR and the next cosmetic with its MMR', /Game points 20/.test(pts) && /Tutorial ?20 ?100%/.test(pts) && /Achievement points \d+/.test(pts) && /No ranked game yet/.test(pts) && /Civilization boards at 1060 MMR/.test(pts), pts);
+  check('points panel: game points with mode shares (Lessons 20), achievement points, MMR and the next cosmetic with its MMR', /Game points 20/.test(pts) && /Lessons ?20 ?100%/.test(pts) && /Achievement points \d+/.test(pts) && /No ranked game yet/.test(pts) && /Civilization boards at 1060 MMR/.test(pts), pts);
   const tiles = await page.locator('.pf-stat').count();
   check('Statistics tab shows the points, stat tiles and the history', tiles === 7 && (await page.locator('.pf-empty, .history-table').count()) === 1, `tiles=${tiles}`);
   const nextPts = await page.evaluate(() => { const b = document.querySelector('.pf-next b'); const s = getComputedStyle(b); return { text: b.parentElement.textContent.trim(), nums: s.fontVariantNumeric }; });
@@ -302,7 +302,7 @@ try {
   await page.waitForSelector('.modal .result', { timeout: 15000 });
   const singleRw = await page.evaluate(() => [...document.querySelectorAll('.modal .reward-list li')].map((l) => l.textContent.replace(/\s+/g, ' ').trim()));
   const afterWin = (await prof()).progress;
-  check('Single win on Easy: "+10 game points" and the checkmate bonus, named as game points', singleRw.some((l) => /Single victory.*\+10 game points/.test(l)) && singleRw.some((l) => /Checkmate bonus.*\+5 game points/.test(l)) && afterWin.points.single === before.points.single + 15, JSON.stringify(singleRw));
+  check('Single win on Easy: "+10 game points" and the checkmate bonus, named as game points', singleRw.some((l) => /Vs computer victory.*\+10 game points/.test(l)) && singleRw.some((l) => /Checkmate bonus.*\+5 game points/.test(l)) && afterWin.points.single === before.points.single + 15, JSON.stringify(singleRw));
   check('the first Single win completes First Victory (+10 achievement points)', singleRw.some((l) => /(First Victory achievement|more achievements).*achievement points/.test(l)) && afterWin.awards.some((a) => a.achievementId === 'single.first-win'), JSON.stringify(singleRw));
   await page.waitForTimeout(800);
   await page.screenshot({ path: `${OUT}/12-single-reward.png` });
@@ -334,7 +334,7 @@ try {
   await page.waitForSelector('.modal .result', { timeout: 15000 });
   const vsRw = await page.evaluate(() => ({ lines: [...document.querySelectorAll('.modal .reward-list li')].map((l) => l.textContent.replace(/\s+/g, ' ').trim()), note: document.querySelector('.modal .reward-note')?.textContent ?? '' }));
   const afterVs = (await prof()).progress;
-  check('VS win for the profile side: "+6 game points" in VS, no MMR', vsRw.lines.some((l) => /VS victory.*\+6 game points/.test(l)) && afterVs.points.vs === beforeVs.points.vs + 6 && !vsRw.lines.some((l) => /MMR/.test(l)) && JSON.stringify(afterVs.rating) === JSON.stringify(beforeVs.rating) && /profile's side/.test(vsRw.note), JSON.stringify(vsRw));
+  check('VS win for the profile side: "+6 game points" in VS, no MMR', vsRw.lines.some((l) => /Vs players victory.*\+6 game points/.test(l)) && afterVs.points.vs === beforeVs.points.vs + 6 && !vsRw.lines.some((l) => /MMR/.test(l)) && JSON.stringify(afterVs.rating) === JSON.stringify(beforeVs.rating) && /profile's side/.test(vsRw.note), JSON.stringify(vsRw));
   await page.waitForTimeout(600);
   await page.screenshot({ path: `${OUT}/13-vs-reward.png` });
   await page.click('.modal [data-act="menu"]').catch(async () => { await page.keyboard.press('Escape'); });
@@ -587,10 +587,11 @@ try {
       starter: pieces.filter((i) => i.closest('.piece').classList.contains('starter') && i.getAttribute('src').includes(`/pieces/${SET}/`) && loaded(i)).length,
       kings: [...document.querySelectorAll('.board .piece')].filter((e) => /king/.test(e.querySelector('img').getAttribute('src'))).map((e) => e.querySelector('img').getAttribute('src')),
       knights: [...new Set([...document.querySelectorAll('.board .piece img')].map((i) => i.getAttribute('src')).filter((s) => /knight/.test(s)))],
-      portraits: [...document.querySelectorAll('.strip-avatar img')].filter((i) => /\/civilizations\/\w+\/portrait-(man|woman)\.webp$/.test(i.getAttribute('src')) && loaded(i)).length,
+      portraits: [...document.querySelectorAll('.strip-avatar img.mb-face, .strip-avatar img:not(.mb-ring)')].filter((i) => /\/(civilizations\/\w+\/(portrait-(man|woman)|emblem)|avatars\/[\w-]+)\.webp$/.test(i.getAttribute('src')) && loaded(i)).length,
+      ring: [...document.querySelectorAll('.strip-avatar img.mb-ring')].filter(loaded).length,
     };
   }, SET);
-  check('board uses the chosen starter set on all 32 pieces; both banners show their civilization portrait', art.pieces === 32 && art.starter === 32 && art.portraits === 2, JSON.stringify(art));
+  check('board uses the chosen starter set on all 32 pieces; both banners show a portrait (yours in the laurel ring)', art.pieces === 32 && art.starter === 32 && art.portraits === 2 && art.ring === 1, JSON.stringify(art));
   check('match king and knight are the same images as the picker preview (both colours)', art.kings.includes(pickerArt.wk) && art.kings.includes(pickerArt.bk) && art.knights.includes(pickerArt.wn) && art.knights.includes(pickerArt.bn), JSON.stringify({ art, pickerArt }));
   // Statistics come from the real result above (abandoned games are not counted).
   await page.evaluate(() => window.__chess.game.abandon());
@@ -607,7 +608,7 @@ try {
   const pNow = await page.evaluate(() => JSON.parse(localStorage.getItem('chess-civilizations.profile.v1')));
   check('statistics record the completed matches (Single win, VS win, one-move win); abandoned games are not counted', stats['stats.matches'] === '3' && stats['stats.victories'] === '3' && stats['stats.checkmates'] === '3' && stats['stats.winRate'] === '100%' && rows === 3, JSON.stringify(stats) + ` rows=${rows}`);
   const modesCol = await page.evaluate(() => [...document.querySelectorAll('.history-table tbody tr')].map((r) => r.textContent.replace(/\s+/g, ' ').trim()));
-  check('history names the mode and the game points of each match', modesCol.some((r) => /Single/.test(r) && /\+15/.test(r)) && modesCol.some((r) => /VS/.test(r) && /\+6/.test(r)), JSON.stringify(modesCol));
+  check('history names the mode and the game points of each match', modesCol.some((r) => /Vs computer/.test(r) && /\+15/.test(r)) && modesCol.some((r) => /Local Match/.test(r) && /\+6/.test(r)), JSON.stringify(modesCol));
   const total = pNow.progress.points.tutorial + pNow.progress.points.single + pNow.progress.points.vs;
   check('game points are kept per mode; the level comes from their total', pNow.progress.points.tutorial === 20 && pNow.progress.points.single === 15 && pNow.progress.points.vs === 6 && pNow.xp === total, JSON.stringify(pNow.progress.points));
   await page.waitForTimeout(400);

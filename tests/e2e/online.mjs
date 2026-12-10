@@ -289,8 +289,8 @@ try {
   await Promise.all([white, black].map((p) => p.page.waitForFunction(() => /MMR/.test(document.querySelector('.modal .reward-list')?.textContent ?? ''), null, { timeout: 10000 }).catch(() => undefined)));
   const rw = await white.page.evaluate(() => [...document.querySelectorAll('.modal .reward-list li')].map((l) => l.textContent.replace(/\s+/g, ' ').trim()));
   const rbk = await black.page.evaluate(() => [...document.querySelectorAll('.modal .reward-list li')].map((l) => l.textContent.replace(/\s+/g, ' ').trim()));
-  check('ranked win: "+30 game points" (VS) and MMR 1000 → 1020 on the winner\'s screen', rw.some((l) => /VS victory.*\+30 game points/.test(l)) && rw.some((l) => /MMR.*1020 \(\+20\)/.test(l)), JSON.stringify(rw));
-  check('ranked loss: "+8 game points" and MMR 1000 → 980 on the loser\'s screen', rbk.some((l) => /VS game played.*\+8 game points/.test(l)) && rbk.some((l) => /MMR.*980 \(-20\)/.test(l)), JSON.stringify(rbk));
+  check('ranked win: "+30 game points" (VS) and MMR 1000 → 1020 on the winner\'s screen', rw.some((l) => /Vs players victory.*\+30 game points/.test(l)) && rw.some((l) => /MMR.*1020 \(\+20\)/.test(l)), JSON.stringify(rw));
+  check('ranked loss: "+8 game points" and MMR 1000 → 980 on the loser\'s screen', rbk.some((l) => /Vs players game played.*\+8 game points/.test(l)) && rbk.some((l) => /MMR.*980 \(-20\)/.test(l)), JSON.stringify(rbk));
   await white.page.screenshot({ path: `${OUT}/online-ranked-result.png` });
   const pw = (await prof(white)).progress, pb = (await prof(black)).progress;
   check('both profiles store the server\'s rating (current, peak, games)', pw.rating.mmr === 1020 && pw.rating.peak === 1020 && pw.rating.games === 1 && pb.rating.mmr === 980 && pb.rating.peak === 1000 && pb.rating.games === 1, JSON.stringify([pw.rating, pb.rating]));

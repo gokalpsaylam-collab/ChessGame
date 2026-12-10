@@ -410,7 +410,7 @@ export class ProfileView {
       ['stats.draws', String(s.draws)],
       ['stats.winRate', `${winRate(s)}%`],
       ['stats.checkmates', String(s.checkmates)],
-      ['stats.level', String(levelProgress(p.xp).level)],
+      ['stats.level', String(levelProgress(p.xp).level).padStart(2, '0')],
     ];
     return `
       ${sectionHead(t('pw.record'), t('pw.stats'), t('pw.recordNote'))}
