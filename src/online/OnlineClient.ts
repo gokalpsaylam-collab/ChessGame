@@ -98,6 +98,8 @@ export interface BoardRow {
   name: string;
   civ: string;
   score: number;
+  /** This row is the asking player (set by the server from the session). */
+  you?: boolean;
 }
 export interface Boards {
   ranked: BoardRow[];
@@ -174,11 +176,12 @@ export class OnlineClient {
   async leaderboard(): Promise<Boards | null> {
     try {
       if (this.tokenAuth && !this.base) return null;
-      const res = await fetch(`${this.base}/api/leaderboard`, { credentials: 'omit' });
+      // the session (cookie on the web, bearer in the app) only lets the server mark this player's own rows
+      const res = await fetch(`${this.base}/api/leaderboard`, this.tokenAuth ? { credentials: 'omit', headers: this.token ? { authorization: `Bearer ${this.token}` } : {} } : { credentials: 'same-origin' });
       if (!res.ok) return null;
       const body = (await res.json()) as Boards;
       const rows = (v: unknown): BoardRow[] =>
-        Array.isArray(v) ? v.filter((r): r is BoardRow => !!r && typeof r.name === 'string' && typeof r.civ === 'string' && Number.isFinite(r.score)) : [];
+        Array.isArray(v) ? v.filter((r): r is BoardRow => !!r && typeof r.name === 'string' && typeof r.civ === 'string' && Number.isFinite(r.score)).map((r) => ({ name: r.name, civ: r.civ, score: r.score, ...(r.you === true ? { you: true } : {}) })) : [];
       return { ranked: rows(body?.ranked), achievement: rows(body?.achievement) };
     } catch {
       return null;

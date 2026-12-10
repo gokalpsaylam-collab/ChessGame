@@ -56,7 +56,7 @@ const PLAY_MODES: { id: PlayMode; icon: IconName }[] = [
   { id: 'hotseat', icon: 'users' },
   { id: 'friend', icon: 'link' },
   { id: 'lesson', icon: 'book' },
-  { id: 'training', icon: 'board' },
+  { id: 'training', icon: 'dice' },
 ];
 /** Same-device clock choices (minutes + increment seconds); null = no clock. */
 const HOTSEAT_CLOCKS: ({ minutes: number; increment: number } | null)[] = [null, { minutes: 5, increment: 0 }, { minutes: 10, increment: 5 }];
@@ -820,6 +820,9 @@ export class UIManager {
       box.querySelectorAll<HTMLTableRowElement>('tbody tr').forEach((tr, i) => {
         const r = rows[i];
         tr.classList.toggle('is-empty', !r);
+        tr.classList.toggle('is-you', !!r?.you);
+        if (r?.you) tr.setAttribute('aria-current', 'true');
+        else tr.removeAttribute('aria-current');
         const [, nameCell, civCell, scoreCell] = tr.cells;
         const name = r ? cleanUsername(r.name) : '';
         nameCell.textContent = name;

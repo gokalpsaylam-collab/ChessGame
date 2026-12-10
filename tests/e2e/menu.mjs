@@ -261,6 +261,60 @@ try {
     await ctx.close();
   }
 
+  // ── one building after the reference: cornice, two symmetric arched bays, the bottom menu ≈ 14 % of the height ──
+  for (const [w, h] of [[1350, 1166], [1672, 941], [1920, 1080]]) {
+    const { ctx, page } = await fresh({ width: w, height: h });
+    const people = ['Atlas', 'Vega', 'Gökalp', 'Lyra', 'Orion', 'Selin', 'Arda', 'Mira', 'Eren', 'Nova'];
+    await page.route('**/api/leaderboard', (r) => r.fulfill({ json: { ranked: people.map((n, i) => ({ name: n, civ: 'roman', score: 2000 - i, ...(n === 'Gökalp' ? { you: true } : {}) })), achievement: people.map((n, i) => ({ name: n, civ: 'roman', score: 900 - i, ...(n === 'Gökalp' ? { you: true } : {}) })) } }));
+    await page.route('**/api/progress', (r) => r.fulfill({ status: 401, json: {} }));
+    await openMenu(page);
+    await page.waitForSelector('.mm-board-ranked[data-state="ready"]');
+    // let the entrance animations finish before measuring
+    await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.effect?.getTiming().iterations !== Infinity).map((a) => a.finished.catch(() => null))));
+    const G = await page.evaluate(() => {
+      const r = (e) => { const b = (typeof e === 'string' ? document.querySelector(e) : e).getBoundingClientRect(); return { l: b.left, t: b.top, r: b.right, b: b.bottom, w: b.width, h: b.height }; };
+      const last = (k) => r(document.querySelector(`.mm-board-${k} tbody tr:last-child`));
+      const you = (k) => [...document.querySelectorAll(`.mm-board-${k} tbody tr`)].map((tr) => tr.classList.contains('is-you') && getComputedStyle(tr.cells[0]).borderTopStyle !== 'none');
+      return { top: r('.mm-top'), cornice: r('.mm-arcade'), rk: r('.mm-board-ranked'), ac: r('.mm-board-achievement'), rn: r('.mm-board-ranked .mm-niche'), an: r('.mm-board-achievement .mm-niche'),
+        rl: last('ranked'), al: last('achievement'), rp: r('.mm-board-ranked .mm-pennant-img'), ap: r('.mm-board-achievement .mm-pennant-img'), king: r('.mm-scene'), dock: r('.mm-dock'), strip: r('.mm-panel-body'), band: r('.mm-band'),
+        main: r('.mm-main'), profile: r('.mm-profile'), settings: r('.mm-settings'), youR: you('ranked'), youA: you('achievement'),
+        rows: [...document.querySelectorAll('.mm-board-ranked tbody tr')].filter((tr) => tr.getBoundingClientRect().height > 8).length,
+        dice: document.querySelector('.mm-mode[data-mode="training"] .mm-mode-icon svg')?.querySelectorAll('circle').length, vw: innerWidth, vh: innerHeight };
+    });
+    const pc = (v, of) => (v / of) * 100;
+    const tag = `${w}×${h} building`;
+    check(`${tag}: a cornice runs the full width right under the bar, both bays hang from it`, G.cornice.l <= 0 && G.cornice.r >= G.vw && Math.abs(G.cornice.t - G.top.b) <= 2 && Math.abs(G.rk.t - G.cornice.b) <= 1 && Math.abs(G.ac.t - G.cornice.b) <= 1, JSON.stringify({ c: G.cornice, rk: G.rk.t }));
+    check(`${tag}: left bay 8–36 %, right 64–92 % of the width, bottom at 44 % of the height, same size`,
+      Math.abs(pc(G.rk.l, G.vw) - 8) < 1 && Math.abs(pc(G.rk.r, G.vw) - 36) < 1 && Math.abs(pc(G.ac.l, G.vw) - 64) < 1 && Math.abs(pc(G.ac.r, G.vw) - 92) < 1 && Math.abs(pc(G.rk.b, G.vh) - 44) < 1 && Math.abs(G.rk.w - G.ac.w) < 1 && Math.abs(G.rk.h - G.ac.h) < 1,
+      JSON.stringify([pc(G.rk.l, G.vw), pc(G.rk.r, G.vw), pc(G.ac.l, G.vw), pc(G.ac.r, G.vw), pc(G.rk.b, G.vh)].map((v) => v.toFixed(1))));
+    check(`${tag}: ten rows inside each bay, the pennants outside the columns`, G.rows === 10 && G.rl.b <= G.rn.b && G.al.b <= G.an.b && G.rp.r <= G.rk.l && G.ap.l >= G.ac.r, JSON.stringify({ rl: G.rl.b, rn: G.rn.b, rp: G.rp, ap: G.ap }));
+    check(`${tag}: the player's own row is outlined on the Ranked board only`, G.youR.filter(Boolean).length === 1 && G.youR[2] && !G.youA.some(Boolean), JSON.stringify({ r: G.youR, a: G.youA }));
+    check(`${tag}: the strip and the base together take about the last 14 % of the height, on the bottom edge`, Math.abs(pc(G.vh - G.strip.t, G.vh) - 14) < 2.2 && G.vh - G.band.b <= 14, (100 - pc(G.strip.t, G.vh)).toFixed(1));
+    check(`${tag}: Profile · Play · Settings on one axis, Play about 20 % wider`, Math.abs((G.main.t + G.main.b) - (G.profile.t + G.profile.b)) < 2 && Math.abs((G.main.t + G.main.b) - (G.settings.t + G.settings.b)) < 2 && Math.abs(G.main.w / G.profile.w - 1.2) < 0.08 && Math.abs(G.profile.w - G.settings.w) < 1, (G.main.w / G.profile.w).toFixed(2));
+    check(`${tag}: Custom Position has the dice icon`, G.dice === 5);
+    if (w === 1350) await page.screenshot({ path: `${OUT}/menu-building-1350.png` });
+    if (w === 1672) {
+      // every mode: Play opens it (Computer / Local / Custom → match setup, Friend → friend lobby, Lessons → the lesson list)
+      const opens = { local: '.screen-setup', hotseat: '.screen-setup', friend: '.screen-lobby', lesson: '.modal', training: '.screen-setup.training-screen' };
+      const got = [];
+      for (const [mode, sel] of Object.entries(opens)) {
+        await openMenu(page);
+        await page.click(`.mm-mode[data-mode="${mode}"]`);
+        await page.click('.mm-main');
+        got.push([mode, await page.waitForSelector(sel, { timeout: 8000 }).then(() => true, () => false)]);
+      }
+      check('Play starts each of the five modes', got.every(([, ok]) => ok), JSON.stringify(got));
+      await openMenu(page);
+      await page.click('.mm-profile');
+      const prof = await page.waitForSelector('.screen-profile', { timeout: 8000 }).then(() => true, () => false);
+      await openMenu(page);
+      await page.click('.mm-settings');
+      const sett = await page.waitForSelector('.st-window', { timeout: 8000 }).then(() => true, () => false);
+      check('Profile and Settings open their screens', prof && sett, JSON.stringify({ prof, sett }));
+    }
+    await ctx.close();
+  }
+
   // ── the bottom menu: one near-full-width strip of modes, right under it the base with Profile · Play · Settings ──
   for (const [w, h] of [[1672, 941], [390, 844]]) {
     const { ctx, page } = await fresh({ width: w, height: h });

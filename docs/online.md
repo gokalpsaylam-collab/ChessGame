@@ -50,6 +50,7 @@ tarayıcı ──HTTP──▶ POST /api/session   (misafir oturumu, HttpOnly ç
   - `ranked`: derecelendirmeli maçı olan oyuncular, güncel derecelendirme puanına (`mmr`) göre
   - `achievement`: toplanan başarım puanına (`ach_points`) göre
   - Her listede en fazla 10 satır vardır. Satırlarda yalnızca `name`, `civ` ve `score` bulunur; kimlik, belirteç ya da oturum bilgisi yoktur.
+  - İstek bir oturumla gelirse (web'de çerez, uygulamada bearer) o oyuncunun kendi satırına `you: true` eklenir. Oyuncu kimliği yalnızca sunucu önbelleğinde kalır, yanıta yazılmaz.
   - Yanıt sunucuda 10 saniye önbellekte tutulur. İstemci menü açıkken her 20 saniyede bir ve sekmeye dönüldüğünde yeniden ister.
 - `POST /api/progress` (`{ achievementPoints }`) profilin başarım puanı toplamını bildirir.
   - Yalnızca var olan bir oturumla çalışır (web'de çerez, uygulamada bearer). Oturum yoksa `401` döner ve yeni oyuncu oluşturulmaz.

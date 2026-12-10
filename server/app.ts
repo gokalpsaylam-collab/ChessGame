@@ -20,7 +20,7 @@ import { readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { WebSocketServer, WebSocket } from 'ws';
 import type { Db } from './db';
-import { MatchService, type ServiceOptions } from './matchService';
+import { MatchService, type Leaderboard, type ServiceOptions } from './matchService';
 import { RateLimiter } from './rateLimit';
 import { parseCommand, cleanName, cleanCiv } from './validate';
 import { log } from './log';
@@ -203,7 +203,11 @@ export function createApp(opts: AppOptions): App {
       // one query per few seconds however many menus are open
       const t = Date.now();
       if (!board || t - board.at > BOARD_TTL_MS) board = { at: t, data: await service.leaderboard() };
-      return json(res, 200, board.data, { ...cors, 'cache-control': 'no-store' });
+      // public fields only; the asking player's own rows (if any) are marked `you` so the menu can light them
+      const token = fromApp(req) ? bearer(req) : readCookie(req, COOKIE);
+      const me = token ? (await service.playerByToken(token))?.id : undefined;
+      const pub = (rows: Leaderboard['ranked']) => rows.map((r) => ({ name: r.name, civ: r.civ, score: r.score, ...(me && r.id === me ? { you: true } : {}) }));
+      return json(res, 200, { ranked: pub(board.data.ranked), achievement: pub(board.data.achievement) }, { ...cors, 'cache-control': 'no-store' });
     }
     if (url.pathname === '/api/progress') {
       const app = fromApp(req);

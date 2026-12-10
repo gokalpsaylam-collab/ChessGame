@@ -40,6 +40,7 @@ const PATHS = {
   link: '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1.2 1.2"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1.2-1.2"/>',
   target: '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.8"/><circle cx="12" cy="12" r="1.2" fill="currentColor"/>',
   users: '<circle cx="8.5" cy="8.5" r="3.2"/><circle cx="16.5" cy="8.5" r="3.2"/><path d="M2.5 19c.8-3.2 3.1-4.8 6-4.8s5.2 1.6 6 4.8"/><path d="M13.4 14.6c.9-.3 2-.4 3.1-.4 2.9 0 5.2 1.6 6 4.8"/>',
+  dice: '<rect x="4" y="4" width="16" height="16" rx="3"/><circle cx="8.5" cy="8.5" r="1.2" fill="currentColor"/><circle cx="15.5" cy="8.5" r="1.2" fill="currentColor"/><circle cx="12" cy="12" r="1.2" fill="currentColor"/><circle cx="8.5" cy="15.5" r="1.2" fill="currentColor"/><circle cx="15.5" cy="15.5" r="1.2" fill="currentColor"/>',
   book: '<path d="M12 6.5C10 5 7.2 4.5 3.5 4.8v13c3.7-.3 6.5.2 8.5 1.7 2-1.5 4.8-2 8.5-1.7v-13C16.8 4.5 14 5 12 6.5z"/><path d="M12 6.5v13"/>',
   board: '<rect x="4" y="4" width="16" height="16" rx="1"/><path d="M4 8h4V4M8 12h4V8h4V4M12 16h4v-4h4M16 20v-4M4 16h4v-4H4M8 20v-4h4v4" fill="none"/><path d="M4 4h4v4H4zM12 4h4v4h-4zM8 8h4v4H8zM16 8h4v4h-4zM4 12h4v4H4zM12 12h4v4h-4zM8 16h4v4H8zM16 16h4v4h-4z" fill="currentColor" stroke="none" opacity=".75"/>',
 } as const;

@@ -61,10 +61,16 @@ describe('leaderboards', () => {
     expect((await report(c, 40, 'https://evil.example')).status).toBe(403);
     expect((await report(c, 40)).status).toBe(200);
     expect((await board()).achievement).toEqual([{ name: 'Ada', civ: 'roman', score: 40 }]);
+    // with its session the board marks the player's own row – only that one, and only for that player
+    const other = await guest('Bo');
+    expect((await report(other, 30)).status).toBe(200);
+    const mine: any = await (await fetch(`${base}/api/leaderboard`, { headers: { cookie: c.cookie! } })).json();
+    expect(mine.achievement).toEqual([{ name: 'Ada', civ: 'roman', score: 40, you: true }, { name: 'Bo', civ: 'roman', score: 30 }]);
+    expect((await board()).achievement.some((r: any) => 'you' in r)).toBe(false);
     // a later total replaces the earlier one, and the board shows it at once
     expect((await report(c, 65)).status).toBe(200);
     expect((await board()).achievement[0].score).toBe(65);
     const count = await db.query('SELECT count(*)::int AS n FROM players');
-    expect(count.rows[0].n).toBe(1);
+    expect(count.rows[0].n).toBe(2);
   });
 });

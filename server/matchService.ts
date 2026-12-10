@@ -64,9 +64,10 @@ export interface BoardRow {
   civ: string;
   score: number;
 }
+/** Leaderboard rows as stored in the server cache: the player id stays on the server (see app.ts). */
 export interface Leaderboard {
-  ranked: BoardRow[];
-  achievement: BoardRow[];
+  ranked: (BoardRow & { id: string })[];
+  achievement: (BoardRow & { id: string })[];
 }
 
 /** A player's ranked rating: current MMR, the highest ever reached and the number of rated games. */
@@ -275,10 +276,10 @@ export class MatchService {
   /** The main menu's two boards: the ten best ratings (rated players only) and the ten highest achievement totals.
    *  Only the public name, civilization and score leave the server – never an id or a token. */
   async leaderboard(limit = 10): Promise<Leaderboard> {
-    const q = (sql: string) => this.db.query<BoardRow>(sql, [limit]).then((r) => r.rows.map((x) => ({ name: x.name, civ: x.civ, score: Number(x.score) })));
+    const q = (sql: string) => this.db.query<BoardRow & { id: string }>(sql, [limit]).then((r) => r.rows.map((x) => ({ id: x.id, name: x.name, civ: x.civ, score: Number(x.score) })));
     const [ranked, achievement] = await Promise.all([
-      q('SELECT name, civ, mmr AS score FROM players WHERE rated_games > 0 ORDER BY mmr DESC, rated_games DESC, created_at ASC LIMIT $1'),
-      q('SELECT name, civ, ach_points AS score FROM players WHERE ach_points > 0 ORDER BY ach_points DESC, created_at ASC LIMIT $1'),
+      q('SELECT id, name, civ, mmr AS score FROM players WHERE rated_games > 0 ORDER BY mmr DESC, rated_games DESC, created_at ASC LIMIT $1'),
+      q('SELECT id, name, civ, ach_points AS score FROM players WHERE ach_points > 0 ORDER BY ach_points DESC, created_at ASC LIMIT $1'),
     ]);
     return { ranked, achievement };
   }
