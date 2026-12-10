@@ -675,12 +675,13 @@ export class UIManager {
         ${this.boardMarkup('achievement', `${base}assets/ui/menu/banner-achievement.webp`)}
       </div>
       <section class="mm-panel mm-dock" id="mm-panel" role="tabpanel" aria-labelledby="mm-tab-${this.menuTab}">
+        <i class="w-gem mm-dock-gem" aria-hidden="true"></i>
         <h2 class="mm-panel-title sr-only"></h2>
         <div class="mm-panel-body"></div>
         <nav class="mm-band" aria-label="${esc(t('menu.title'))}">
-          <button class="mm-btn mm-link mm-profile" data-act="profile" aria-label="${esc(t('menu.profile'))}">${icon('user')}<span>${esc(t('menu.profile'))}</span></button>
-          <button class="mm-btn mm-main" data-act="play"></button>
-          <button class="mm-btn mm-link mm-settings" data-act="settings" aria-label="${esc(t('menu.settings'))}">${icon('settings')}<span>${esc(t('menu.settings'))}</span></button>
+          <button class="plate mm-btn mm-link mm-profile" data-act="profile" aria-label="${esc(t('menu.profile'))}">${icon('user')}<span>${esc(t('menu.profile'))}</span></button>
+          <button class="plate gold mm-btn mm-main" data-act="play"></button>
+          <button class="plate mm-btn mm-link mm-settings" data-act="settings" aria-label="${esc(t('menu.settings'))}">${icon('settings')}<span>${esc(t('menu.settings'))}</span></button>
         </nav>
       </section>`;
     this.menuEl = el;
@@ -856,7 +857,7 @@ export class UIManager {
       main.innerHTML = `${icon('play')}<span>${esc(t('menu.play'))}</span><span class="sr-only" id="mm-play-mode">${esc(t(`mode.${this.playMode}`))}</span>`;
       main.setAttribute('aria-describedby', 'mm-play-mode');
       body.innerHTML = `<div class="mm-modes" role="radiogroup" aria-label="${esc(t('mode.label'))}">${PLAY_MODES.map(
-        (m) => `<button class="mm-mode ${this.playMode === m.id ? 'selected gold' : ''}" role="radio" aria-checked="${this.playMode === m.id}" tabindex="${this.playMode === m.id ? 0 : -1}" data-mode="${m.id}" title="${esc(t(`mode.${m.id}.desc`))}">
+        (m) => `<button class="plate mm-mode ${this.playMode === m.id ? 'selected gold' : ''}" role="radio" aria-checked="${this.playMode === m.id}" tabindex="${this.playMode === m.id ? 0 : -1}" data-mode="${m.id}" title="${esc(t(`mode.${m.id}.desc`))}">
             <span class="mm-mode-icon">${icon(m.icon)}</span><span class="mm-mode-text"><b class="mm-mode-name">${esc(t(`mode.${m.id}`))}</b></span></button>`,
       ).join('')}</div>`;
       this.rankedOff?.();

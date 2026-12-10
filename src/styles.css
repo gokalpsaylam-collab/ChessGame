@@ -3246,6 +3246,66 @@ body[data-screen="menu"] { background-color: var(--w-page); }
   .mm3 .mm-civsel { top: auto; translate: none; }
 }
 
+/* ═════════ v27 · Bottom menu in the window language of Profile and Settings ═════════
+   The dock is the windows' foot bar: the same stone, the gold rule along the top with the diamond in the
+   middle. Row 1 is the segmented tray of the window tabs (a sunken stone well) holding five carved
+   stone plates – the chosen mode is the brushed-gold plate, exactly like the active tab. Row 2 holds the
+   window buttons: Profile and Settings as stone plates (like Cancel), Play as the gold plate (like Save). */
+.mm3 .mm-dock::before { top: 0; bottom: 0; left: 0; right: 0; height: auto; border: 0; border-top: 1px solid #1c1612;
+  background: linear-gradient(180deg, rgba(255, 240, 210, 0.05), rgba(0, 0, 0, 0.25)), var(--ui-stone) 0 0 / 256px 256px, var(--w-well);
+  box-shadow: 0 -12px 26px rgba(0, 0, 0, 0.45); }
+.mm3 .mm-dock::after { content: ''; position: absolute; z-index: 0; left: 0; right: 0; top: -1px; height: 2px; pointer-events: none;
+  background: linear-gradient(90deg, transparent, #7c5d26 12%, #d8b46c 50%, #7c5d26 88%, transparent); }
+.mm3 .mm-dock-gem { z-index: 1; }
+.mm3 .mm-dock { padding-top: clamp(10px, 1.5vh, 16px); }
+@media (min-width: 901px) {
+  .mm3 .mm-dock { --mm-card-h: clamp(50px, 6.2vh, 64px); --mm-band-h: clamp(52px, 6.8vh, 76px); row-gap: clamp(6px, 0.9vh, 10px); padding-bottom: clamp(8px, 1.1vh, 12px); }
+}
+
+/* row 1: the tab tray */
+.mm3 .mm-panel-body::before { clip-path: none; border-radius: 8px; -webkit-backdrop-filter: none; backdrop-filter: none;
+  background: var(--ui-stone) 0 0 / 256px 256px, var(--w-well);
+  box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.55), inset 0 0 0 1px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(120, 95, 70, 0.3); }
+.mm3 .mm-panel-body::after { content: none; }
+.mm3 .mm-modes { gap: 8px; padding: 6px; }
+.mm3 .mm-dock .mm-mode { height: 100%; min-height: 0; padding: 0 14px; gap: 10px; border-style: solid; border-width: 12px; border-image: var(--ui-plate) 16 fill / 12px stretch;
+  background: none; box-shadow: none; color: #e8dfcf; transition: filter 160ms, transform 160ms; }
+.mm3 .mm-dock .mm-mode > * { margin-block: -12px; }
+.mm3 .mm-dock .mm-mode::before, .mm3 .mm-dock .mm-mode::after { content: none; }
+.mm3 .mm-dock .mm-mode .mm-mode-icon { color: var(--w-gold); }
+.mm3 .mm-dock .mm-mode .mm-mode-name { font: 600 clamp(11px, 0.86vw, 14px)/1 var(--f-display); letter-spacing: 0.16em; text-transform: uppercase; color: #e8dfcf; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8); }
+.mm3 .mm-dock .mm-mode.selected { border-image-source: var(--ui-plate-gold); }
+.mm3 .mm-dock .mm-mode.selected .mm-mode-icon { color: #3a250c; }
+.mm3 .mm-dock .mm-mode.selected .mm-mode-name { color: #2f1f0b; text-shadow: 0 1px 0 rgba(255, 228, 170, 0.45); }
+.mm3 .mm-dock .mm-mode:hover { filter: brightness(1.14); }
+.mm3 .mm-dock .mm-mode:focus-visible { outline: 2px solid var(--w-gold-hi); outline-offset: 2px; }
+
+/* row 2: window buttons on the same stone */
+.mm3 .mm-band { background: none; box-shadow: none; border-radius: 0; padding: 0; }
+.mm3 .mm-band .mm-btn.plate { height: 100%; min-height: 0; border-radius: 0; border-style: solid; border-width: 13px; border-image: var(--ui-plate) 16 fill / 13px stretch;
+  background: none; box-shadow: none; filter: none; padding: 0 18px; }
+.mm3 .mm-band .mm-btn.plate > * { margin-block: -13px; }
+.mm3 .mm-band .mm-link.plate { color: #e8dfcf; font: 600 clamp(12px, 1vw, 16px)/1 var(--f-display); letter-spacing: 0.18em; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8); }
+.mm3 .mm-band .mm-link.plate .icon { color: var(--w-gold); }
+.mm3 .mm-band .mm-link.plate:hover { filter: brightness(1.14); color: #fff6e2; box-shadow: none; }
+.mm3 .mm-main.plate.gold { border-image-source: var(--ui-plate-gold); color: #2f1f0b; text-shadow: 0 1px 0 rgba(255, 228, 170, 0.45);
+  font: 700 clamp(20px, 1.9vw, 32px)/1 var(--f-display); letter-spacing: 0.22em; filter: drop-shadow(0 0 14px rgba(232, 180, 90, 0.35)); }
+.mm3 .mm-main.plate.gold::before, .mm3 .mm-main.plate.gold::after { content: none; }
+.mm3 .mm-main.plate.gold > .icon { color: #2f1f0b; }
+.mm3 .mm-main.plate.gold:hover { filter: drop-shadow(0 0 20px rgba(240, 190, 100, 0.55)) brightness(1.08); }
+.mm3 .mm-band .mm-btn.plate:active { transform: translateY(1px); }
+.mm3 .mm-band .mm-btn.plate:focus-visible { outline: 2px solid var(--w-gold-hi); outline-offset: 3px; }
+@media (max-width: 900px) {
+  .mm3 .mm-modes { padding: 5px; gap: 6px; }
+  .mm3 .mm-dock .mm-mode { height: 100%; padding-inline: 14px; }
+  .mm3 .mm-dock .mm-mode .mm-mode-name { font-size: 12px; letter-spacing: 0.1em; }
+  .mm3 .mm-band .mm-btn.plate { padding-inline: 8px; }
+  .mm3 .mm-band .mm-link.plate { letter-spacing: 0.1em; }
+}
+@media (max-width: 480px) {
+  .mm3 .mm-band .mm-link.plate { padding-inline: 0; }
+}
+
 /* ═════════ Main-menu theme gallery (collection → Menu Theme) ═════════ */
 .pf-theme-stage { background: #15110d; }
 .pf-theme-stage .pf-theme-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }

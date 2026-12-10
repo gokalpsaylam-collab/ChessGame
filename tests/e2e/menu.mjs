@@ -1,7 +1,7 @@
 // Browser test for the main menu: one shared panoramic layout for all four civilizations. The hall (the
 // profile's menu theme) spans the width; under the top bar two sunken leaderboards (Ranked, Achievement) sit
-// in stone niches beside the Ranked and Achievement pennants; a smoked-glass strip holds
-// the five modes and a dark sunken plate below it Profile · PLAY · Settings. The civilization selector sits top right under the player name. Every civilization name and flag
+// in stone niches beside the Ranked and Achievement pennants; the window tab tray holds
+// the five modes as stone plates (the chosen one gold) and below it Profile · PLAY · Settings as window plates. The civilization selector sits top right under the player name. Every civilization name and flag
 // in the selector and both boards is compared with the game's own catalog (src/civ + src/i18n), in English
 // and Turkish. Play and Ranked share the dock (the main button never moves); Ranked shows rating + Wins /
 // Losses / Win Rate (loading / no games / offline told apart); changing the civilization keeps the open tab.
@@ -148,7 +148,7 @@ try {
         modes: [...document.querySelectorAll('.mm-mode')].map((c) => c.dataset.mode), names: [...document.querySelectorAll('.mm-mode-name')].map((c) => c.textContent),
         icons: [...document.querySelectorAll('.mm-mode')].map((c) => { const i = c.querySelector('.mm-mode-icon')?.getBoundingClientRect(), n = c.querySelector('.mm-mode-name')?.getBoundingClientRect(); return !!c.querySelector('.mm-mode-icon .icon') && !c.querySelector('.mm-mode-desc') && i.right <= n.left && Math.abs((i.top + i.bottom) / 2 - (n.top + n.bottom) / 2) < 3; }),
         mark: { src: mark.getAttribute('src'), alt: mark.getAttribute('alt'), w: mark.getBoundingClientRect().width, bg: mc.backgroundColor, shadow: mc.boxShadow, border: mc.borderTopWidth, radius: mc.borderTopLeftRadius, fit: mc.objectFit, next: mark.nextElementSibling?.textContent },
-        sel: [...document.querySelectorAll('.mm-mode')].map((c) => c.getAttribute('aria-checked')), glow: [...document.querySelectorAll('.mm-mode')].map((c) => getComputedStyle(c, '::after').opacity), frames: [...document.querySelectorAll('.mm-mode')].map((c) => getComputedStyle(c).borderTopWidth), selColor: getComputedStyle(document.querySelector('.mm-mode.selected .mm-mode-name')).color,
+        sel: [...document.querySelectorAll('.mm-mode')].map((c) => c.getAttribute('aria-checked')), plates: [...document.querySelectorAll('.mm-mode')].map((c) => (getComputedStyle(c).borderImageSource.match(/plate-(gold|dark)-ui/) || [])[1] || 'none'), band: ['.mm-profile', '.mm-main', '.mm-settings'].map((s) => (getComputedStyle(document.querySelector(s)).borderImageSource.match(/plate-(gold|dark)-ui/) || [])[1] || 'none'), selColor: getComputedStyle(document.querySelector('.mm-mode.selected .mm-mode-name')).color,
         otherColor: getComputedStyle(document.querySelector('.mm-mode:not(.selected) .mm-mode-name')).color, player: document.querySelector('.mm-player .uname')?.textContent, exit: !!document.querySelector('.mm-top .mm-exit') };
     });
     const mid = (b) => (b.l + b.r) / 2;
@@ -162,7 +162,8 @@ try {
     check('five modes: one row, equal widths, aligned, each only an icon left of its name on one line (no description)',
       L.cards.every((c) => Math.abs(c.t - L.cards[0].t) < 1 && Math.abs(c.w - L.cards[0].w) < 1 && Math.abs(c.h - L.cards[0].h) < 1) && L.cards.every((c, i) => !i || c.l >= L.cards[i - 1].l + L.cards[i - 1].w - 1) && L.icons.every(Boolean), JSON.stringify(L.cards));
     check('the cards fill the dock width evenly', Math.abs(L.cards[0].l - (1672 - (L.cards[4].l + L.cards[4].w))) < 2);
-    check('the selected mode: a soft amber light under it, the others plain; no frames around single modes', L.sel.filter((x) => x === 'true').length === 1 && L.selColor !== L.otherColor && same(L.glow, L.sel.map((x) => (x === 'true' ? '1' : '0'))) && L.frames.every((f) => f === '0px'), JSON.stringify({ c: [L.selColor, L.otherColor], g: L.glow, f: L.frames }));
+    check('window language: the chosen mode is the gold plate (like the active window tab), the others stone plates', L.sel.filter((x) => x === 'true').length === 1 && L.selColor !== L.otherColor && same(L.plates, L.sel.map((x) => (x === 'true' ? 'gold' : 'dark'))), JSON.stringify({ c: [L.selColor, L.otherColor], p: L.plates }));
+    check('window language: Profile and Settings stone plates (like Cancel), Play the gold plate (like Save)', L.band.join() === 'dark,gold,dark', L.band.join());
     check('Play is centred on the screen, below the cards', Math.abs(mid(L.main) - 836) <= 1 && L.main.t > L.cards[0].t + L.cards[0].h, String(mid(L.main)));
     check('one sunken plate under the modes: Profile left of Play, Settings right; the civilization selector top right, under the player name',
       L.profile.r < L.main.l && L.settings.l > L.main.r && Math.abs((L.profile.t + L.profile.b) / 2 - (L.settings.t + L.settings.b) / 2) < 1 && L.main.t > L.cards[0].t + L.cards[0].h && L.civsel.t >= L.name.b - 2 && L.civsel.b <= L.top.b && L.civsel.l > 1672 / 2, JSON.stringify({ p: L.profile, s: L.settings, c: L.civsel, n: L.name }));
@@ -172,8 +173,8 @@ try {
     // clicking a card selects it; keyboard: arrows move the selection, the focus ring shows, Enter starts it
     await page.click('.mm-mode[data-mode="friend"]');
     await page.waitForTimeout(300);
-    const glow = await page.evaluate(() => [...document.querySelectorAll('.mm-mode')].map((c) => getComputedStyle(c, '::after').opacity).join());
-    check('clicking a mode selects it and the amber light follows', (await page.getAttribute('.mm-mode[data-mode="friend"]', 'aria-checked')) === 'true' && (await page.locator('.mm-mode.selected').count()) === 1 && glow === '0,0,1,0,0', glow);
+    const glow = await page.evaluate(() => [...document.querySelectorAll('.mm-mode')].map((c) => (getComputedStyle(c).borderImageSource.includes('plate-gold') ? 1 : 0)).join());
+    check('clicking a mode selects it and the gold plate follows', (await page.getAttribute('.mm-mode[data-mode="friend"]', 'aria-checked')) === 'true' && (await page.locator('.mm-mode.selected').count()) === 1 && glow === '0,0,1,0,0', glow);
     await page.focus('.mm-mode[data-mode="friend"]');
     await page.keyboard.press('ArrowRight');
     const kb = await page.evaluate(() => ({ focus: document.activeElement?.dataset.mode, checked: document.querySelector('.mm-mode[aria-checked="true"]')?.dataset.mode, ring: getComputedStyle(document.activeElement).outlineStyle }));
