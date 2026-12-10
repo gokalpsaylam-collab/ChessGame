@@ -638,6 +638,8 @@ export class UIManager {
     const scene = themeImage(theme);
     // the civilization's name and flag come from the catalog – the same source the boards use
     const civName = civFlag(p.civ)?.name ?? '';
+    // the game's own pennant of the player's civilization (its cut-out banner cloth), on both sides
+    const pennant = civilizations.isValid(p.civ) ? assets.civImage(p.civ, 'cloth') : null;
     const size = { width: 1672, height: 941 };
     el.dataset.civ = p.civ;
     el.dataset.theme = theme.id;
@@ -669,8 +671,8 @@ export class UIManager {
         ${isNativeIOS() ? '' /* iOS apps have no quit button (Apple's guidelines) */ : `<i class="mm-sep" aria-hidden="true"></i><button class="mm-exit" data-act="exit" aria-label="${esc(t('menu.exitGame'))}" title="${esc(t('menu.exitGame'))}">${icon('exit')}</button>`}
       </header>
       <div class="mm-boards">
-        ${this.boardMarkup('ranked', `${base}assets/ui/menu/banner-ranked.webp`)}
-        ${this.boardMarkup('achievement', `${base}assets/ui/menu/banner-achievement.webp`)}
+        ${this.boardMarkup('ranked', pennant)}
+        ${this.boardMarkup('achievement', pennant)}
       </div>
       <section class="mm-panel mm-dock" id="mm-panel" role="tabpanel" aria-labelledby="mm-tab-${this.menuTab}">
         <h2 class="mm-panel-title sr-only"></h2>
@@ -772,8 +774,8 @@ export class UIManager {
   }
 
   /** One sunken leaderboard beside its pennant: a title, the column names and ten rows (filled by paintBoard). */
-  private boardMarkup(kind: BoardKind, pennant: string): string {
-    const head = `<img class="mm-pennant-img" src="${pennant}" alt="" draggable="false">`;
+  private boardMarkup(kind: BoardKind, pennant: string | null): string {
+    const head = pennant ? `<img class="mm-pennant-img" src="${pennant}" alt="" draggable="false">` : '';
     const rows = Array.from({ length: BOARD_ROWS }, (_, i) => `<tr data-row="${i}"><td class="mm-b-rank">${i + 1}</td><td class="mm-b-name"></td><td class="mm-b-civ"></td><td class="mm-b-score"></td></tr>`).join('');
     return `<section class="mm-board mm-board-${kind}" data-board="${kind}" aria-labelledby="mm-board-${kind}-h">
         ${kind === 'ranked' ? head : ''}

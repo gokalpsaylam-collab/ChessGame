@@ -100,7 +100,7 @@ Stockfish GPL-3.0 olduğu için proje de **GPL-3.0-or-later** ile lisanslanmış
     - Her tablo ilk 10 oyuncuyu sıra, ad, medeniyet bayrağı ve adı, puan düzeninde gösterir.
     - Satırlar `GET /api/leaderboard` yanıtından doldurulur ve menü açıkken her 20 saniyede bir yenilenir.
     - Medeniyet adı ve bayrağı, seçicideki gibi oyunun kataloğundan gelir (`civFlagHtml`, `src/ui/kit.ts`). Bayrak kırpılmaz. Katalogda olmayan bir medeniyetin hücresi boş kalır.
-    - Flamalar `public/assets/ui/menu/banner-ranked.webp` ve `banner-achievement.webp` dosyalarıdır.
+    - Flamalar oyunun kendi dosyalarıdır: oyuncunun seçili medeniyetinin kesilmiş sancak kumaşı (`assets/civilizations/<civ>/banner-cloth.webp`, maçtaki sancakla aynı), iki yanda kendi renkleri, sembolü ve 5:8 oranıyla. Medeniyet değişince flamalar da değişir.
     - Tablolar 1100 px'ten dar ya da 620 px'ten alçak ekranlarda gizlenir.
   - **Mod şeridi:** alt panelin hemen üstünde, zemine gömülü ince bir füme cam şerit. Beş mod (Bilgisayara Karşı, Yerel Maç, Arkadaşla Oyna, Dersler, Özel Pozisyon) tek satırda ikon ve adla yer alır, açıklama yoktur (açıklama fareyle üzerine gelince ipucu olarak görünür). Modları ince çapraz ayraçlar ayırır; seçili modu yumuşak bir kehribar ışığı izler.
   - **Eylem plakası:** tek koyu gömme plaka: ortada geniş kehribar PLAY (seçili modu başlatır), iki yanda antrasit Profil ve Ayarlar. Telefonlarda Profil ve Ayarlar yalnızca ikonla görünür.

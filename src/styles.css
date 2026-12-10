@@ -2883,7 +2883,7 @@ body[data-screen="menu"] { background-color: var(--w-page); }
 
 /* ── the two boards ── */
 .mm3 .mm-boards { grid-area: 2 / 1 / 3 / 2; position: relative; z-index: 2; pointer-events: none; min-height: 0;
-  --pw: clamp(66px, 5.6vw, 106px); --bw: clamp(300px, 23.6vw, 440px); --bh: clamp(286px, 41.5vh, 480px); --edge: clamp(12px, 2.2vw, 44px); }
+  --pw: clamp(76px, 7.6vw, 146px); --bw: clamp(300px, 23.6vw, 440px); --bh: clamp(286px, 41.5vh, 480px); --edge: clamp(12px, 2.2vw, 44px); }
 .mm3 .mm-board { position: absolute; top: clamp(6px, 1.4vh, 16px); display: flex; align-items: flex-start; gap: clamp(2px, 0.3vw, 6px); pointer-events: auto; }
 .mm3 .mm-board-ranked { left: var(--edge); }
 .mm3 .mm-board-achievement { right: var(--edge); }

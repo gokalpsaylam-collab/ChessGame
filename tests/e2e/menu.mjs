@@ -1,7 +1,7 @@
 // Browser test for the main menu: one shared panoramic layout for all four civilizations. The hall (the
 // profile's menu theme) spans the width; under the top bar two sunken leaderboards (Ranked, Achievement) sit
-// beside their pennants; a bronze plate holds the five modes and a sunken plate below it Profile · PLAY ·
-// Settings. The civilization selector sits top right under the player name. Every civilization name and flag
+// beside the game's own pennants of the player's civilization (its banner cloth); a smoked-glass strip holds
+// the five modes and a dark sunken plate below it Profile · PLAY · Settings. The civilization selector sits top right under the player name. Every civilization name and flag
 // in the selector and both boards is compared with the game's own catalog (src/civ + src/i18n), in English
 // and Turkish. Play and Ranked share the dock (the main button never moves); Ranked shows rating + Wins /
 // Losses / Win Rate (loading / no games / offline told apart); changing the civilization keeps the open tab.
@@ -77,7 +77,7 @@ const state = (page) =>
       tab: document.querySelector('.screen-menu').dataset.tab,
       civ: document.querySelector('.screen-menu').dataset.civ,
       scene: src('.mm-scene-img'), flag: src('.mm-flag'), pennant: src('.mm-pennant'), icon: src('.mm-civsel .civ-flag-img'),
-      flags: document.querySelectorAll('.mm-flag').length, pennants: document.querySelectorAll('.mm-pennant').length,
+      flags: document.querySelectorAll('.mm-flag').length, pennants: [...document.querySelectorAll('.mm-pennant-img')].map((i) => ({ src: i.getAttribute('src'), ratio: Math.round((i.naturalWidth / i.naturalHeight) * 1000) / 1000, box: i.getBoundingClientRect().width ? Math.round((i.getBoundingClientRect().width / i.getBoundingClientRect().height) * 1000) / 1000 : null })),
       imgs: [...document.querySelectorAll('.screen-menu img')].filter((i) => !i.closest('.mm-boards')).map((i) => i.getAttribute('src')),
       civName: document.querySelector('.mm-civsel .civ-flag-name')?.textContent, civSub: document.querySelector('.mm-civsel')?.getAttribute('title'), top: r('.mm-top'),
       panel: r('.mm-panel'), main: r('.mm-main'), sub: r('.mm-band'), civsel: r('.mm-civsel'), stats: r('.mm-rk-stats'), body: r('.mm-panel-body'),
@@ -111,9 +111,10 @@ try {
       const back = await state(page);
       const others = CIVS.filter((c) => c !== civ);
       const tag = `${shape} ${civ}`;
-      check(`${tag}: the menu theme's wallpaper (no flags), the civilization's emblem in the selector`,
-        play.scene?.endsWith('wallpapers/main-menu-background-1.png') && play.icon?.endsWith(`civilizations/${civ}/emblem.webp`) && play.flags === 0 && play.pennants === 0,
-        JSON.stringify({ scene: play.scene, icon: play.icon, flags: play.flags }));
+      check(`${tag}: the menu theme's wallpaper, the civilization's flag in the selector, its own pennant (banner cloth, own proportions) beside both boards`,
+        play.scene?.endsWith('wallpapers/main-menu-background-1.png') && play.icon?.endsWith(`civilizations/${civ}/emblem.webp`) && play.flags === 0 &&
+        play.pennants.length === 2 && play.pennants.every((q) => q.src.endsWith(`civilizations/${civ}/banner-cloth.webp`) && q.ratio === 0.625 && (q.box === null || Math.abs(q.box - q.ratio) < 0.02)),
+        JSON.stringify({ scene: play.scene, icon: play.icon, pennants: play.pennants }));
       check(`${tag}: nothing of another civilization on screen`, ![...play.imgs, ...ranked.imgs].some((s) => others.some((o) => s?.includes(`/${o}/`))), JSON.stringify(ranked.imgs));
       check(`${tag}: selector reads "${NAMES[civ]}" / "Change civilization"`, play.civName === NAMES[civ] && play.civSub === 'Change civilization', `${play.civName} / ${play.civSub}`);
       // phones in portrait list the cards, so there the dock is taller on Play; the actions never move
@@ -221,7 +222,7 @@ try {
     await page.route('**/api/session', (route) => route.abort());
     await openMenu(page);
     const first = await state(page);
-    check('a new profile shows the first starter theme (Endless Observatory), without civilization flags', first.scene?.endsWith('wallpapers/main-menu-background-1.png') && first.flags === 0 && first.pennants === 0 && (await page.getAttribute('.screen-menu', 'data-theme')) === 'endless-observatory', JSON.stringify(first.scene));
+    check('a new profile shows the first starter theme (Endless Observatory) with the Turkish pennants beside the boards', first.scene?.endsWith('wallpapers/main-menu-background-1.png') && first.flags === 0 && first.pennants.every((q) => q.src.endsWith('turkish/banner-cloth.webp')) && (await page.getAttribute('.screen-menu', 'data-theme')) === 'endless-observatory', JSON.stringify(first.scene));
     await tab(page, 'ranked');
     const civsel = await page.evaluate(() => { const i = document.querySelector('.mm-civsel .civ-flag-img'), c = getComputedStyle(i); return { fit: c.objectFit, radius: c.borderTopLeftRadius, clip: c.clipPath, ratio: i.naturalWidth / i.naturalHeight, box: i.getBoundingClientRect().width / i.getBoundingClientRect().height }; });
     check('the selector shows the catalog flag whole (no round crop, own proportions)', civsel.fit === 'contain' && !/%/.test(civsel.radius) && parseFloat(civsel.radius) < 4 && civsel.clip === 'none' && Math.abs(civsel.ratio - civsel.box) < 0.05, JSON.stringify(civsel));
@@ -245,6 +246,7 @@ try {
     check('after the change: still on the Ranked tab', after.tab === 'ranked' && after.act === 'find-match');
     check('after the change: emblem and name are Egypt; the menu theme stays the player\'s choice',
       after.civ === 'egyptian' && after.icon.includes('/egyptian/') && after.civName === 'Egypt' && after.scene?.endsWith('wallpapers/main-menu-background-1.png'));
+    check('after the change: the pennants are Egypt\'s own banner', after.pennants.length === 2 && after.pennants.every((q) => q.src.endsWith('egyptian/banner-cloth.webp')), JSON.stringify(after.pennants));
     check('after the change: nothing Turkish left on screen', !after.imgs.some((s) => s.includes('/turkish/')), JSON.stringify(after.imgs));
     check('after the change: the ranked record is unchanged', after.rating === '1042' && same(after.values, ['4', '2', '57.1%']));
     // keyboard: arrows move between the tabs
