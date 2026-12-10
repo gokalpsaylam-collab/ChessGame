@@ -876,7 +876,9 @@ export class UIManager {
     });
     const label = this.menuEl?.querySelector('#mm-play-mode');
     if (label) label.textContent = t(`mode.${this.playMode}`);
-    if (focus) b.focus();
+    if (focus) b.focus({ preventScroll: true });
+    // on narrow screens the strip scrolls sideways: bring the chosen mode fully into view
+    b.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }
 
   /**

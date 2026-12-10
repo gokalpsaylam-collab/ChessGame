@@ -261,6 +261,38 @@ try {
     await ctx.close();
   }
 
+  // ── the bottom menu: one near-full-width strip of modes, right under it the base with Profile · Play · Settings ──
+  for (const [w, h] of [[1672, 941], [390, 844]]) {
+    const { ctx, page } = await fresh({ width: w, height: h });
+    await page.route('**/api/session', (route) => route.abort());
+    await openMenu(page);
+    await tab(page, 'play');
+    const B = await page.evaluate(() => {
+      const r = (e) => { const b = (typeof e === 'string' ? document.querySelector(e) : e).getBoundingClientRect(); return { l: b.left, t: b.top, r: b.right, b: b.bottom, w: b.width, h: b.height }; };
+      const modes = document.querySelector('.mm-modes');
+      return { strip: r('.mm-panel-body'), band: r('.mm-band'), main: r('.mm-main'), profile: r('.mm-profile'), settings: r('.mm-settings'), vh: innerHeight, vw: innerWidth,
+        scroll: modes.scrollWidth > modes.clientWidth + 1, overflow: getComputedStyle(modes).overflowX, names: [...document.querySelectorAll('.mm-mode-name')].map((n) => n.scrollWidth <= n.clientWidth + 1),
+        icons: [...document.querySelectorAll('.mm-mode-icon .icon')].length, mainIcon: !!document.querySelector('.mm-main > .icon'), mainFont: getComputedStyle(document.querySelector('.mm-main')).fontFamily };
+    });
+    const tag = `${w}×${h} bottom menu`;
+    check(`${tag}: the strip spans almost the full width, the base sits right under it on the bottom edge`, B.strip.w >= B.vw * 0.94 && B.band.t - B.strip.b >= 0 && B.band.t - B.strip.b <= 12 && B.vh - B.band.b <= 18, JSON.stringify({ s: B.strip, b: B.band }));
+    check(`${tag}: Profile left, Play in the middle and wider, Settings right; Play has a play icon and the serif face`, B.profile.r <= B.main.l && B.main.r <= B.settings.l && B.main.w > B.profile.w && B.main.w > B.settings.w && B.mainIcon && /Spectral/.test(B.mainFont), JSON.stringify({ p: B.profile.w, m: B.main.w, s: B.settings.w }));
+    check(`${tag}: five gold icons, no name cut; the strip scrolls sideways when the names need room`, B.icons === 5 && B.names.every(Boolean) && B.overflow === 'auto' && (w > 900 ? !B.scroll : B.scroll), JSON.stringify({ scroll: B.scroll, names: B.names }));
+    if (w <= 900) {
+      // keyboard: arrows move the selection to the last mode and it scrolls into view; touch: tapping selects
+      await page.focus('.mm-mode.selected');
+      for (let i = 0; i < 4; i++) await page.keyboard.press('ArrowRight');
+      await page.waitForTimeout(400);
+      const k = await page.evaluate(() => { const m = document.querySelector('.mm-mode[data-mode="training"]'), box = document.querySelector('.mm-modes').getBoundingClientRect(), b = m.getBoundingClientRect(); return { sel: m.getAttribute('aria-checked'), focus: document.activeElement === m, visible: b.left >= box.left - 1 && b.right <= box.right + 1 }; });
+      check(`${tag}: arrow keys reach the last mode and scroll it into view`, k.sel === 'true' && k.focus && k.visible, JSON.stringify(k));
+      await page.tap?.('.mm-mode[data-mode="friend"]').catch(() => page.click('.mm-mode[data-mode="friend"]'));
+      await page.click('.mm-mode[data-mode="friend"]');
+      check(`${tag}: tapping a mode selects it`, (await page.getAttribute('.mm-mode[data-mode="friend"]', 'aria-checked')) === 'true');
+      await page.screenshot({ path: `${OUT}/menu-bottom-${w}.png` });
+    }
+    await ctx.close();
+  }
+
   // ── the two leaderboards and the top-right selector: names and flags straight from the game's own catalog ──
   {
     // the catalog, read from the source: civilization id → name key, then that key in each language table
