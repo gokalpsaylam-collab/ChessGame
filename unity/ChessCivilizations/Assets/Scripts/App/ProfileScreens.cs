@@ -358,7 +358,7 @@ namespace ChessCiv.App
             float cy = -4, cw = (1340 - 88 - 24 - 16) / 2f;
             foreach (var fam in Achievements.FamilyOrder)
             {
-                var famName = Lang.T(fam switch { "tutorial" => "Tutorial", "single" => "Single", "vs" => "VS", "skill" => "Skills", "points" => "Game points", _ => "Civilization collection" });
+                var famName = Lang.T(fam switch { "tutorial" => "Lessons", "single" => "Vs computer", "vs" => "Vs players", "skill" => "Skills", "points" => "Game points", _ => "Civilization collection" });
                 var h = Ui.Label(content, "Fam" + fam, Ui.Spaced(Lang.Upper(famName), 1), Theme.Display, 20, Win.GoldHi, TextAnchor.MiddleLeft);
                 h.rectTransform.At(0, cy, 600, 30, 0, 1);
                 cy -= 38;
@@ -586,7 +586,7 @@ namespace ChessCiv.App
         /// <summary>One line of the match history: date, mode, result, opponent, reason, moves and points.</summary>
         static string HistoryLine(MatchRecord r)
         {
-            string mode = Lang.T(r.mode == "vsLocal" ? "Local Match" : r.mode == "ranked" ? "VS · ranked" : r.mode == "friend" ? "Play a Friend" : "vs Computer");
+            string mode = Lang.T(r.mode == "vsLocal" ? "Local Match" : r.mode == "ranked" ? "Ranked" : r.mode == "friend" ? "Play a Friend" : "Vs computer");
             string res = Lang.Upper(Lang.T(r.outcome == "victory" ? "Victory" : r.outcome == "defeat" ? "Defeat" : "Draw"));
             string opp = r.mode == "vsLocal" ? Lang.T("Guest") : r.mode == "ranked" || r.mode == "friend" ? $"{r.opponentName} · {Lang.T(Catalog.Get((Civ)r.opponentCiv).Name)}" : $"{Lang.T(Catalog.Get((Civ)r.opponentCiv).Name)} · {Lang.T(((Difficulty)r.difficulty).ToString())}";
             string reward = r.points > 0 ? $"+{r.points} {Lang.T("pts")}" : r.xp > 0 ? $"+{r.xp} XP" : "";

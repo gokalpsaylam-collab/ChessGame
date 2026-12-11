@@ -157,8 +157,9 @@ namespace ChessCiv.App
         {
             string head = mode == MatchMode.Lesson ? Lang.F("Lesson {0} · {1}", System.Array.IndexOf(Lessons.All, lesson) + 1, lesson.Title)
                 : mode == MatchMode.Hotseat ? Lang.T("Same device") : mode == MatchMode.Training ? Lang.T("Custom position")
-                : Online ? Lang.T(ov?.Kind == "queue" ? "Ranked Online" : "Play a Friend") + (ov != null ? " · " + ov.TcId : "") : "Chess Civilizations";
-            var brand = Ui.Label(root, "Brand", Ui.Spaced(Lang.Upper(head), 1), Theme.Display, 30, Win.GoldHi, TextAnchor.MiddleCenter);
+                : Online ? Lang.T(ov?.Kind == "queue" ? "Ranked Online" : "Play a Friend") + (ov != null ? " · " + ov.TcId : "") : null;
+            // the brand is a name: invariant capitals, never the Turkish dotted İ
+            var brand = Ui.Label(root, "Brand", Ui.Spaced(head == null ? "CHESS CIVILIZATIONS" : Lang.Upper(head), 1), Theme.Display, 30, Win.GoldHi, TextAnchor.MiddleCenter);
             brand.rectTransform.At(16, -38, 760, 44, 0.5f, 1);
             var mark = Ui.Picture(root, "Mark", Theme.Icon("crown"));
             mark.color = Win.GoldHi;
@@ -220,10 +221,28 @@ namespace ChessCiv.App
             // the civilization's symbol, in its own colours
             var sym = Ui.Picture(c, "Symbol", Theme.Art($"Civ/{def.Key}/symbol"));
             sym.rectTransform.At(0, -6, ClothW * 0.5f, 66, 0.5f, 1);
-            // the civilization's portrait in its own laurel oval (as the web): a man on the opponent's banner, a woman on the player's
+            // the opponent: the civilization's portrait in its laurel oval. Your side: your own picture in the same ring
+            // (Art/Ui/portrait-ring, cut from the portrait; face oval 187 × 197 at 27, 26 of 238 × 245) – the avatar you
+            // chose when you play your profile's civilization, else that civilization's emblem (as the web)
             var wrap = Ui.Rect("Portrait", c).At(0, -72, 200, 210, 0.5f, 1);
-            var face = Ui.Picture(wrap, "Face", Theme.Art($"Civ/{def.Key}/portrait-{(ai ? "man" : "woman")}"));
-            face.rectTransform.Fill();
+            if (ai)
+            {
+                var face = Ui.Picture(wrap, "Face", Theme.Art($"Civ/{def.Key}/portrait-man"));
+                face.rectTransform.Fill();
+            }
+            else
+            {
+                var prof = Store.Profile;
+                var own = prof.Civ == civ ? Theme.Avatar(civ, prof.avatar) : Theme.Emblem(civ);
+                var oval = Ui.Image(wrap, "Oval", Color.white, Theme.Circle);
+                oval.rectTransform.Place(Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
+                oval.rectTransform.anchorMin = new Vector2(27f / 238, 1 - (26f + 197) / 245); oval.rectTransform.anchorMax = new Vector2((27f + 187) / 238, 1 - 26f / 245);
+                oval.gameObject.AddComponent<UnityEngine.UI.Mask>().showMaskGraphic = false;
+                var face = Ui.Image(oval.transform, "Face", Color.white, own);
+                face.rectTransform.Fill();
+                var ring = Ui.Image(wrap, "Ring", Color.white, Theme.Art("Ui/portrait-ring"));
+                ring.rectTransform.Fill();
+            }
             // the web's turn badge: a dark pill with a gold rim on the ring's lower edge (shown while it has text)
             var pill = Ui.Image(wrap, "Pill", Theme.Hex("#120c08", 0.92f), Theme.Rounded);
             pill.rectTransform.At(0, 0, 128, 24, 0.5f, 0);
@@ -1104,7 +1123,7 @@ namespace ChessCiv.App
             else if (r == null || r.Duplicate) lines.Add(Lang.T("Already counted – rewards are given once per game."));
             else
             {
-                string modeName = Lang.T(m == Mode.Tutorial ? "Tutorial" : m == Mode.Single ? "Single" : "VS");
+                string modeName = Lang.T(m == Mode.Tutorial ? "Lessons" : m == Mode.Single ? "Vs computer" : "Vs players");
                 foreach (var l in r.Points) lines.Add(Lang.F("+{0} game points", l.Amount) + $"  <color=#bfae92>· {modeName}{(l.Source == "checkmate" ? " · " + Lang.T("Checkmate") : "")}</color>");
                 if (r.Points.Count == 0) lines.Add(m == Mode.Tutorial ? Lang.T("Replay – the lesson's game points were given on its first completion.")
                     : Lang.T("Too short for game points."));

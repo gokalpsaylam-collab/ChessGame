@@ -9,7 +9,7 @@ namespace ChessCiv.App
     {
         public override void Build()
         {
-            var f = Win.Build(root, Lang.T("Tutorial"), Lang.T("Learn the rules, starting with castling"), Lang.T("Lessons"), () => app.Show(ScreenId.Menu));
+            var f = Win.Build(root, Lang.T("Learn by playing"), Lang.T("Learn the rules, starting with castling"), Lang.T("Lessons"), () => app.Show(ScreenId.Menu));
             var p = Store.Profile.progress;
             var lead = Ui.Label(f.Body, "Lead", Lang.T("Each lesson is one task on a real position. The first completion of a lesson gives game points; you can replay any lesson."), Theme.Name, 20, Theme.Hex("#cdbb9c"), TextAnchor.MiddleLeft, FontStyle.Italic);
             lead.rectTransform.At(44, -22, 1680 - 88, 30, 0, 1);

@@ -183,6 +183,7 @@ namespace ChessCiv.App
             var sh = t.gameObject.AddComponent<Shadow>();
             sh.effectColor = gold ? new Color(1, 0.9f, 0.67f, 0.45f) : new Color(0, 0, 0, 0.8f);
             sh.effectDistance = new Vector2(0, -1.2f);
+            if (gold) img.gameObject.AddComponent<GoldPlateState>().Init(b, img, t, sh);
             if (icon != null)
             {
                 float tw = t.preferredWidth, isz = size + 2;
@@ -341,6 +342,34 @@ namespace ChessCiv.App
             var input = bg.gameObject.AddComponent<InputField>();
             input.textComponent = text; input.placeholder = ph; input.characterLimit = limit; input.text = value;
             return input;
+        }
+    }
+
+    /// <summary>A gold plate that cannot be pressed turns into the stone plate with muted ivory text (as the web's
+    /// .plate.gold:disabled): dark ink on a dimmed gold plate could not be read.</summary>
+    public class GoldPlateState : MonoBehaviour
+    {
+        Button button; Image plate; Text label; Shadow shade; Image icon;
+        bool? shown;
+        static readonly Color Muted = Theme.Hex("#c9bba3");
+
+        public void Init(Button b, Image img, Text t, Shadow s) { button = b; plate = img; label = t; shade = s; Apply(); }
+
+        void LateUpdate() => Apply();
+
+        void Apply()
+        {
+            if (button == null) return;
+            if (icon == null) { var tr = transform.Find("Icon"); if (tr != null) icon = tr.GetComponent<Image>(); }
+            bool on = button.interactable;
+            if (shown == on) return;
+            shown = on;
+            plate.sprite = on ? Win.PlateGold : Win.PlateDark;
+            label.color = on ? Win.Ink : Muted;
+            if (icon != null) icon.color = on ? Win.Ink : Muted;
+            shade.effectColor = on ? new Color(1, 0.9f, 0.67f, 0.45f) : new Color(0, 0, 0, 0.8f);
+            // the stone plate is already dark: no extra dimming on top of it
+            var c = button.colors; c.disabledColor = on ? c.disabledColor : new Color(0.9f, 0.9f, 0.9f, 1); button.colors = c;
         }
     }
 }

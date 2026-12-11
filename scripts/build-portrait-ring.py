@@ -1,9 +1,9 @@
 """Cuts the laurel ring out of a civilization portrait medallion: the face inside becomes transparent,
 so the match banners can show the player's own avatar (or emblem) inside the same gold ring.
-Run: python3 -I scripts/build-laurel-ring.py  ->  public/assets/ui/match/laurel-ring.webp"""
+Run: python3 -I scripts/build-portrait-ring.py  ->  public/assets/ui/match/portrait-ring.webp"""
 from PIL import Image, ImageDraw
 SRC = 'public/assets/civilizations/turkish/portrait-woman.webp'
-OUT = 'public/assets/ui/match/laurel-ring.webp'
+OUT = 'public/assets/ui/match/portrait-ring.webp'
 S = 4  # supersampling for a smooth inner edge
 im = Image.open(SRC).convert('RGBA')
 w, h = im.size

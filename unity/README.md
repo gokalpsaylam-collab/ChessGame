@@ -146,7 +146,7 @@ CC_TEST_SERVER=http://127.0.0.1:4192 dotnet run -c Release
   open by level; each civilization keeps its own chosen title and frame. Old saves: their XP becomes game
   points at half value (once), the old board and civilization hall move to the look, a shared hall becomes the
   menu theme with the same painting.
-- 48 achievements (Tutorial, Single, VS, skills, game points, civilization collection) with tiers and
+- 48 achievements (Lessons, Vs computer, Vs players, skills, game points, civilization collection) with tiers and
   achievement points, shown in the profile's ACHIEVEMENTS tab. The ranked ones are shown as "Online only".
 - Collection (APPEARANCE): board, hall and pieces are chosen separately. Classic board and hall and the
   Ivory & Ebony pieces are open from the start, Cut Stone at level 3, Palace Seal at level 5. A civilization's
@@ -164,11 +164,20 @@ CC_TEST_SERVER=http://127.0.0.1:4192 dotnet run -c Release
 - Keyboard: arrows move a square cursor on the board and Enter / Space picks and moves (Esc drops the
   picked piece); Tab / Shift+Tab move between controls with a gold focus ring.
 - Stockfish only on desktop (see Rules and AI).
-- Main menu (`App/MenuDesk.cs`): the web menu's sizes at 1920 × 1080 – a 64-unit top bar, a 328-unit stone dock with the crown crest, five carved mode cards (one selected; PLAY starts it, a double click starts a card), PLAY, the Profile and Settings links and the civilization selector; the Ranked tab shows the rating and record in the dock and PLAY becomes Find Match. Earlier description: a thin top bar (pawn mark `Ui/pawn-mark`, the Play tab
-  with its gold underline, the player's avatar, name, level and points, exit), the menu theme's painting across the
-  upper part, and a stone dock with a crown cap, the five mode cards, PLAY (vs Computer) in the centre, Profile on the
-  left and the civilization chip above Settings. On phones the menu uses the compact form ([PHONE-LAYOUT.md](PHONE-LAYOUT.md)). In a
-  WebGL build the exit button shows a notice to close the tab; on iOS it is hidden. The match screen's title carries the crown.
+- Main menu (`App/MenuDesk.cs`), the web menu at 1920 × 1080: a 64-unit top bar (pawn mark, Play / Ranked tabs,
+  exit, and the nameplate: avatar, name and a civilization selector that opens a list of the four civilizations
+  with the current one ticked), a gold cornice, two leaderboards in carved arched bays under bronze columns
+  (Ranked by MMR and Achievement by points, ten rows each, the player's row highlighted, with a red and a blue
+  pennant outside the columns) and a stone dock in the window design: the five mode plates in a well (one selected;
+  a double click starts it), then Profile, PLAY and Settings. The boards come from the web server
+  (`GET /api/leaderboard`, refreshed every 20 s; the achievement points are reported first with `POST /api/progress`
+  when signed in) and show a note while loading, when unreachable or empty. The Ranked tab shows the MMR and record
+  in the well and PLAY becomes Find Match. On phones the menu uses the compact form ([PHONE-LAYOUT.md](PHONE-LAYOUT.md)).
+  In a WebGL build the exit button shows a notice to close the tab; on iOS it is hidden. The match screen's title
+  carries the crown.
+- Wording as on the web: Lessons, Vs computer, Vs players, Ranked and MMR (no "Single", "Tutorial" or "Rating").
+- Disabled gold plates turn into dark plates with muted ivory text (`GoldPlateState`), so they stay readable;
+  the selected square has a gold ring with a dark outline as well as its tint.
 - Onboarding is one step, as on the web: a name and a portrait (Turkish until the civilization is changed in the profile).
 - Text (`App/TextFit.cs`): every label made by `Ui.Label` is fitted once laid out. A one-line label gets a box at least
   one Spectral line (1.52 em) tall, never wraps and shrinks (down to 62 %) only when it is wider than its box; spaced
@@ -188,8 +197,9 @@ CC_TEST_SERVER=http://127.0.0.1:4192 dotnet run -c Release
   selected piece is lifted for study.
 - Match screen: each banner is the civilization's own long banner (`Civ/<civ>/banner-plain`, drawn as
   a 9-slice so the rod, the V point and the fringe keep their shape): the civilization's symbol in its
-  own colours (`Civ/<civ>/symbol`), the civilization's painted portrait in its laurel oval (`Civ/<civ>/portrait-man`
-  on the opponent's banner, `portrait-woman` on the player's), the name in capitals, civilization and side, a large rank
+  own colours (`Civ/<civ>/symbol`), the opponent's painted portrait in its laurel oval (`Civ/<civ>/portrait-man`)
+  and on the player's banner the player's own avatar (or the civilization's emblem when playing another
+  civilization) masked into the oval under the laurel ring `Ui/portrait-ring`, the name in capitals, civilization and side, a large rank
   insignia and a seal in the V. The title carries the crown; Redo shows only while there is a move to bring back. Text colours follow the banner (navy on Japan's ivory cloth; Rome's
   laurel and insignia are tinted silver). The civilization's small flag (`banner-cloth`) hangs on its
   own rod outside it, clear of the long rod's ends. The cloaks, dock and metal follow the host (the profile's

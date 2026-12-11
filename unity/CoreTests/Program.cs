@@ -362,6 +362,15 @@ Lang.Set("en");
     Check("JSON refuses trailing text", threw);
 
     Check("invite codes: case, dash and ambiguous letters", OnlineRules.NormalizeInvite(" abcd-2345 ") == "ABCD2345" && OnlineRules.NormalizeInvite("ABCD0O11") == null && OnlineRules.FormatInvite("ABCD2345") == "ABCD-2345");
+    {
+        var rows = new System.Text.StringBuilder("[");
+        for (int i = 0; i < 12; i++) rows.Append((i > 0 ? "," : "") + "{\"name\":\"P" + i + "\",\"civ\":\"roman\",\"score\":" + (1000 + i * 7) + (i == 3 ? ",\"you\":true" : "") + "}");
+        rows.Append(",{\"name\":\"bad\",\"civ\":\"roman\"},{\"civ\":\"turkish\",\"score\":5}]");
+        var bd = Boards.From(Json.Parse("{\"ranked\":" + rows + ",\"achievement\":[]}"));
+        Check("leaderboard: malformed rows dropped, highest first, ten at most, own row marked",
+            bd.Ranked.Count == 10 && bd.Ranked[0].Score == 1077 && bd.Ranked[9].Score == 1014 && bd.Ranked.Count(r => r.You) == 1 && bd.Ranked.First(r => r.You).Name == "P3" && bd.Achievement.Count == 0);
+        Check("leaderboard: a missing body gives two empty boards", Boards.From(null).Ranked.Count == 0 && Boards.From(Json.Parse("{}")).Achievement.Count == 0);
+    }
     Check("request ids fit the server's pattern", System.Text.RegularExpressions.Regex.IsMatch(OnlineRules.NewRequestId(), "^[A-Za-z0-9_-]{8,64}$"));
 
     var l = new System.Collections.Generic.List<string> { "e2e4", "e7e5" };
@@ -500,6 +509,11 @@ async System.Threading.Tasks.Task OnlineIntegration(string url)
     var p = new Profile(); p.Normalize();
     var r = p.Apply(wev, new MatchRecord { mode = "ranked", outcome = "victory" });
     Check("integration: the winner's ranked reward and MMR", wev != null && wev.Outcome == Outcome.Victory && r.PointsTotal == Balance.RankedWin && p.progress.rating.mmr == W().WAfter, $"points {r.PointsTotal}");
+
+    // the menu's leaderboards: the winner is on the ranked board, marked as this client
+    var boards = await a.Leaderboard();
+    Check("integration: the leaderboard lists the rated players", boards != null && boards.Ranked.Count > 0 && boards.Ranked.Count <= Boards.Rows
+        && boards.Ranked.Exists(row => row.You), $"rows {boards?.Ranked.Count}");
 
     // a dropped socket reconnects with the same session and gets its state back
     var sync = await a.Send("session.sync");

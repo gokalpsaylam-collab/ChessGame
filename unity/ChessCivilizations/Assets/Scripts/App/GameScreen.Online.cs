@@ -348,7 +348,7 @@ namespace ChessCiv.App
             }
             if (report != null && !report.Duplicate)
             {
-                foreach (var l in report.Points) lines.Add(Lang.F("+{0} game points", l.Amount) + $"  <color=#bfae92>· {Lang.T("VS")}</color>");
+                foreach (var l in report.Points) lines.Add(Lang.F("+{0} game points", l.Amount) + $"  <color=#bfae92>· {Lang.T("Vs players")}</color>");
                 foreach (var a in report.Awards) lines.Add($"<color=#e2c27e>★</color> {a.Achievement.Name}{(a.Achievement.Tiers.Length > 1 ? " " + Roman(a.Tier + 1) : "")}  <color=#bfae92>+{a.Points} {Lang.T("achievement points")}</color>");
                 if (report.LevelAfter > report.LevelBefore) lines.Add($"<color=#e2c27e>{Lang.F("Level up! Level {0}", report.LevelAfter)}</color>");
                 foreach (var c in report.Unlocked) lines.Add($"<color=#e2c27e>{Lang.F("Unlocked: civilization {0}", Lang.T(c == CosmeticCategory.Board ? "boards" : c == CosmeticCategory.Hall ? "halls" : "piece sets"))}</color>");

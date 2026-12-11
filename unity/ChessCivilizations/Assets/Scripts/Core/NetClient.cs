@@ -57,6 +57,7 @@ namespace ChessCiv.Core
             if (url == BaseUrl) return;
             Disconnect();
             BaseUrl = url;
+            reportedPoints = null; noSession = false;
         }
 
         public bool Configured => BaseUrl.Length > 0;
@@ -99,6 +100,7 @@ namespace ChessCiv.Core
                 Me = PlayerInfo.From(Json.Obj(body, "player"));
                 var fresh = Json.Str(body, "token");
                 if (!string.IsNullOrEmpty(fresh)) { token = fresh; saveToken?.Invoke(fresh); }
+                noSession = false;
             }
             catch
             {
@@ -193,6 +195,47 @@ namespace ChessCiv.Core
                     Presence?.Invoke(Json.Str(m, "matchId"), Json.Bool(m, "online"));
                     break;
             }
+        }
+
+        /// <summary>The main menu's boards (null while the server cannot be reached). The bearer token, when there is
+        /// one, only lets the server mark this player's own rows.</summary>
+        public async Task<Boards> Leaderboard()
+        {
+            if (!Configured) return null;
+            try
+            {
+                var req = new HttpRequestMessage(HttpMethod.Get, BaseUrl + "/api/leaderboard");
+                req.Headers.TryAddWithoutValidation("Origin", AppOrigin);
+                var token = loadToken?.Invoke();
+                if (!string.IsNullOrEmpty(token)) req.Headers.TryAddWithoutValidation("Authorization", "Bearer " + token);
+                var res = await http.SendAsync(req);
+                if (!res.IsSuccessStatusCode) return null;
+                return Boards.From(Json.Parse(await res.Content.ReadAsStringAsync()));
+            }
+            catch { return null; }
+        }
+
+        int? reportedPoints;
+        bool noSession;
+        /// <summary>Sends the profile's achievement points for the board. Only a player who already has an online session
+        /// is listed: this never creates one. An unchanged total is not sent again.</summary>
+        public async Task ReportAchievementPoints(int points)
+        {
+            var token = loadToken?.Invoke();
+            if (noSession || reportedPoints == points || !Configured || string.IsNullOrEmpty(token)) return;
+            try
+            {
+                var req = new HttpRequestMessage(HttpMethod.Post, BaseUrl + "/api/progress")
+                {
+                    Content = new StringContent(Json.Write(new Dictionary<string, object> { ["achievementPoints"] = points }), Encoding.UTF8, "application/json"),
+                };
+                req.Headers.TryAddWithoutValidation("Origin", AppOrigin);
+                req.Headers.TryAddWithoutValidation("Authorization", "Bearer " + token);
+                var res = await http.SendAsync(req);
+                if ((int)res.StatusCode == 401) noSession = true;
+                if (res.IsSuccessStatusCode) reportedPoints = points;
+            }
+            catch { /* offline: sent again next time */ }
         }
 
         /// <summary>Sends a command; resolves with the server's ack (re-sent after a reconnect with the same id;

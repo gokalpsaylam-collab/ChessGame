@@ -36,6 +36,45 @@ namespace ChessCiv.Core
     }
 
     /// <summary>One match as the server shows it to this player.</summary>
+    /// <summary>One leaderboard row: public name, civilization id, score; `You` marks the asking player's own row.</summary>
+    public class BoardRow
+    {
+        public string Name, Civ;
+        public int Score;
+        public bool You;
+    }
+
+    /// <summary>The main menu's two boards (web: OnlineClient.leaderboard): ranked MMR and achievement points.</summary>
+    public class Boards
+    {
+        public const int Rows = 10;
+        public List<BoardRow> Ranked = new List<BoardRow>(), Achievement = new List<BoardRow>();
+
+        /// <summary>Reads GET /api/leaderboard; malformed rows are dropped, each board is sorted high to low and cut to ten.</summary>
+        public static Boards From(object body)
+        {
+            var b = new Boards();
+            b.Ranked = RowsOf(Json.Arr(body, "ranked"));
+            b.Achievement = RowsOf(Json.Arr(body, "achievement"));
+            return b;
+        }
+
+        static List<BoardRow> RowsOf(List<object> list)
+        {
+            var rows = new List<BoardRow>();
+            if (list == null) return rows;
+            foreach (var o in list)
+            {
+                var name = Json.Str(o, "name"); var civ = Json.Str(o, "civ");
+                if (name == null || civ == null || !(o is Dictionary<string, object> d) || !(d.TryGetValue("score", out var sc) && sc is double n) || double.IsNaN(n) || double.IsInfinity(n)) continue;
+                rows.Add(new BoardRow { Name = name, Civ = civ, Score = (int)Math.Round(n), You = Json.Bool(o, "you") });
+            }
+            rows.Sort((x, y) => y.Score.CompareTo(x.Score));
+            if (rows.Count > Rows) rows.RemoveRange(Rows, rows.Count - Rows);
+            return rows;
+        }
+    }
+
     public class MatchView
     {
         public string Id, Kind, Status, Role, StartFen, Fen, Reason, Result, InviteCode, NextMatchId;

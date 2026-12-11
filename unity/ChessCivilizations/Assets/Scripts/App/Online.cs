@@ -347,7 +347,7 @@ namespace ChessCiv.App
             var well = Win.Well(body, "Rating");
             well.rectTransform.At(x, y, w, 300, 0, 1);
             var t = well.transform;
-            Win.Caption(t, "Kicker", Lang.T("Rating"), 30, -26, w - 60);
+            Win.Caption(t, "Kicker", Lang.T("MMR"), 30, -26, w - 60);
             var p = Store.Profile.progress;
             RatingMirror r = Net.Rating?.Mirror() ?? (p.hasRating ? p.rating : null);
             if (r == null || r.games == 0)

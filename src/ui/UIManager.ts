@@ -1467,7 +1467,7 @@ export class UIManager {
     const ownAvatar = findById(AVATARS, own.avatarId);
     const ownUrl = (ownAvatar && ownAvatar.civ === cfg.playerCiv ? assets.avatar(ownAvatar.id) : null) ?? assets.civImage(cfg.playerCiv, 'emblem');
     el.querySelector('[data-role="avatar-player"]')!.innerHTML = ownUrl
-      ? `<span class="mb-medal ${ownAvatar && ownAvatar.civ === cfg.playerCiv ? 'is-avatar' : 'is-emblem'}"><img class="mb-face mb-face-own" src="${ownUrl}" alt="" draggable="false"><img class="mb-ring" src="${art('ui/match/laurel-ring.webp')}" alt="" draggable="false"></span>`
+      ? `<span class="mb-medal ${ownAvatar && ownAvatar.civ === cfg.playerCiv ? 'is-avatar' : 'is-emblem'}"><img class="mb-face mb-face-own" src="${ownUrl}" alt="" draggable="false"><img class="mb-ring" src="${art('ui/match/portrait-ring.webp')}" alt="" draggable="false"></span>`
       : portrait(cfg.playerCiv, 'woman', '');
     const q = (r: string) => el.querySelector<HTMLElement>(`[data-role="${r}"]`)!;
     this.gameEls = {

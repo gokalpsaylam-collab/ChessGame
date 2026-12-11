@@ -148,7 +148,8 @@ namespace ChessCiv.App
                 if (ModalLayer.childCount > 0) { CloseModal(); return; }
                 var board = BoardView.Focused;
                 if (board != null && board.CancelSelection()) return;
-                if (current != null && !current.OnEscape() && !(current is MenuScreen) && !(current is OnboardingScreen)) Show(ScreenId.Menu);
+                if (current != null && current.OnEscape()) return;
+                if (current != null && !(current is MenuScreen) && !(current is OnboardingScreen)) Show(ScreenId.Menu);
                 else if (current is MenuScreen && Application.platform == RuntimePlatform.Android)
                     Confirm(Lang.T("Quit Chess Civilizations?"), Lang.T("Quit"), Application.Quit);
             }

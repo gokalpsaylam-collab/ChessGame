@@ -1888,7 +1888,7 @@ body:not([data-screen="menu"]):not([data-screen="game"]) { background-color: var
 .mb-portrait-wrap { position: relative; flex: none; width: min(calc(var(--side-w) * 0.78), calc(var(--mh) * 0.27)); aspect-ratio: 0.955; filter: drop-shadow(0 8px 12px rgba(0, 0, 0, 0.55)); }
 .screen-game .mb-portrait { position: absolute; inset: 0; width: auto; height: auto; padding: 0; border-radius: 0; background: none; box-shadow: none; }
 .screen-game .mb-portrait img.mb-face { width: 100%; height: 100%; border-radius: 0; object-fit: contain; background: none; }
-/* your own picture inside the cut-out laurel ring (public/assets/ui/match/laurel-ring.webp, 238×245; face oval 187×197 at 27,26) */
+/* your own picture inside the cut-out laurel ring (public/assets/ui/match/portrait-ring.webp, 238×245; face oval 187×197 at 27,26) */
 .mb-medal { position: relative; display: block; width: 100%; height: 100%; }
 .screen-game .mb-portrait .mb-medal img.mb-face-own { position: absolute; left: 11.3%; top: 10.6%; width: 78.6%; height: 80.4%; border-radius: 50%; object-fit: cover; background: #1b130d; }
 .screen-game .mb-portrait .mb-medal.is-emblem img.mb-face-own { object-fit: cover; }

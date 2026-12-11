@@ -35,13 +35,14 @@ namespace ChessCiv.App
         public bool ShowLegal = true;
 
         static readonly Color LastTint = new Color(0.84f, 0.80f, 0.70f, 0.32f);
-        static readonly Color SelectTint = new Color(0.93f, 0.77f, 0.41f, 0.48f);
+        static readonly Color SelectTint = new Color(0.95f, 0.83f, 0.53f, 0.52f);   // web: --mark-select at 52 %
         static readonly Color CheckTint = new Color(0.86f, 0.25f, 0.22f, 0.62f);
         static readonly Color HintTint = new Color(0.47f, 0.80f, 0.63f, 0.42f);
 
         // keyboard play (as the web board): the board is selectable; arrows move a square cursor, Enter / Space picks and moves
         int cursor = -1;
         UnityEngine.UI.Image cursorRing;
+        RectTransform selectRing;
         /// <summary>The board that has the keyboard focus, if any.</summary>
         public static BoardView Focused
         {
@@ -124,6 +125,20 @@ namespace ChessCiv.App
                 dots[s] = Ui.Image(sqImg.transform, "Dot", new Color(0, 0, 0, 0), Theme.Circle);
                 dots[s].rectTransform.At(0, 0, cell * 0.28f, cell * 0.28f);
             }
+            // the selected square's two-tone ring (web: inset 3 px dark metal, then 2 px of the select gold), under the pieces
+            selectRing = Ui.Rect("SelectRing", grid);
+            foreach (var (inset, width, color) in new[] { (0f, 3f, new Color(0.43f, 0.3f, 0.12f, 0.9f)), (3f, 2f, new Color(0.95f, 0.83f, 0.53f, 1)) })
+                for (int e = 0; e < 4; e++)
+                {
+                    var bar = Ui.Image(selectRing, "Edge", color).rectTransform;
+                    bool horizontal = e < 2;
+                    bar.anchorMin = new Vector2(horizontal ? 0 : e == 2 ? 0 : 1, horizontal ? (e == 0 ? 1 : 0) : 0);
+                    bar.anchorMax = new Vector2(horizontal ? 1 : e == 2 ? 0 : 1, horizontal ? (e == 0 ? 1 : 0) : 1);
+                    bar.pivot = new Vector2(horizontal ? 0.5f : e == 2 ? 0 : 1, horizontal ? (e == 0 ? 1 : 0) : 0.5f);
+                    bar.anchoredPosition = horizontal ? new Vector2(0, e == 0 ? -inset : inset) : new Vector2(e == 2 ? inset : -inset, 0);
+                    bar.sizeDelta = horizontal ? new Vector2(-2 * inset, width) : new Vector2(width, -2 * inset - 2 * width);
+                }
+            selectRing.gameObject.SetActive(false);
             piecesLayer = Ui.Rect("Pieces", grid).Fill();
             cursorRing = Ui.Image(grid, "Cursor", Theme.Hex("#f0c66a"), Theme.Rounded);
             var ring = cursorRing.gameObject.AddComponent<UnityEngine.UI.Outline>();
@@ -328,6 +343,11 @@ namespace ChessCiv.App
                 if (s == selected) c = SelectTint;
                 tints[s].color = c;
                 dots[s].color = new Color(0, 0, 0, 0);
+            }
+            if (selectRing != null)
+            {
+                selectRing.gameObject.SetActive(selected >= 0);
+                if (selected >= 0) selectRing.Place(Vector2.zero, Vector2.zero, new Vector2(0.5f, 0.5f), CellCenter(selected), new Vector2(cell, cell));
             }
             if (targets != null)
                 foreach (var m in targets)
