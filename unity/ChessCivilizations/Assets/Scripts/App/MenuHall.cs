@@ -1,14 +1,15 @@
 // The main menu's leaderboards as a Hall of Champions, built to the web game's (src/ui/hallOfChampions.ts and the
-// "v31 · The Hall of Champions" block of src/styles.css):
-//  · a kicker over the board's title and the diamond rule, a soft beam from the keystone, sparks rising slowly;
-//  · the first three on a podium: medallions in gold (with the laurel, the crown and a slow ray of light), silver and
-//    bronze, each holding the player's avatar (or the civilization's symbol on its colours), a place coin, the name,
-//    flag and civilization, the score, standing on stepped plinths marked I, II, III;
-//  · places 4 to 10 as plates with the civilization's two-colour edge, the rank, a small portrait, the name, the flag
-//    with the civilization (ranked: the rated games) and the score;
-//  · your own place is lit in gold with a YOU tag, on both boards.
+// "v31–v32 · The Hall of Champions" block of src/styles.css), on the worn cloth banner MenuDesk.Bay hangs:
+//  · a kicker over the board's title and the diamond rule, sparks rising slowly over the cloth;
+//  · the first three on a podium ("Kürsü"): medallions in gold (with the laurel, the crown and a slow ray of light),
+//    silver and bronze, each holding the player's avatar (or the civilization's symbol on its colours) and a place
+//    coin; under each the same three lines on one baseline – name, flag + civilization, score – and a single gold
+//    thread under the three;
+//  · places 4 to 10 on one even grid: rank · portrait · name · civilization flag · score (ranked: the rated games
+//    under it), a gold thread between places, no plates;
+//  · your own place is lit by a soft gold glow with a YOU tag, on both boards.
 // The civilizations' colours are the user's palette: Turks red and white, Japan blue with red and white, Egypt gold,
-// sand and turquoise, Rome matt black and metal grey. Animations off: no entrance, no light play, no sparks.
+// sand and turquoise, Rome matt black and metal grey. Animations off: no entrance, no light play, no sparks, no sway.
 using System.Collections.Generic;
 using ChessCiv.Core;
 using UnityEngine;
@@ -24,9 +25,10 @@ namespace ChessCiv.App
             public bool Champ;
             public RectTransform Root;
             public CanvasGroup Group;
-            public Image Ring, Ground, Pic, Flag, Edge1, Edge2, Lit, Tag;
+            public Image Ring, Ground, Pic, Flag, Lit, Tag;
             public Text Name, Meta, Score;
             public float Face;   // the portrait's diameter
+            public float Lift;   // a plate's score moves up this much when the games line shows under it
         }
 
         class BoardCells
@@ -56,16 +58,15 @@ namespace ChessCiv.App
             new[] { Theme.Hex("#ffd7b0"), Theme.Hex("#d48a4e"), Theme.Hex("#91542a"), Theme.Hex("#4a2711") },
         };
 
-        void BuildHall(RectTransform niche, bool ranked, float nicheW)
+        /// <summary>Builds the hall in `area` (W × H units); `u` is the web's --u (min(width / 46.8, height / 58) of the board).</summary>
+        void BuildHall(RectTransform area, bool ranked, float W, float H, float u)
         {
             var c = cells[ranked ? 0 : 1] = new BoardCells { Ranked = ranked };
-            var anim = c.Anim = niche.gameObject.AddComponent<HallAnim>();
+            var anim = c.Anim = area.gameObject.AddComponent<HallAnim>();
 
-            // atmosphere: a warm beam from the keystone and sparks drifting up (under everything else)
-            var beam = Ui.Image(niche, "Beam", new Color(1, 0.82f, 0.5f, 0.2f), Soft);
-            beam.rectTransform.Place(new Vector2(0.18f, 0.1f), new Vector2(0.82f, 1.45f), new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
-            var sparks = Ui.Rect("Sparks", niche);
-            sparks.Fill(10, 40, 10, 6);
+            // sparks drifting up over the cloth (under everything else)
+            var sparks = Ui.Rect("Sparks", area);
+            sparks.Fill(0, 40, 0, 0);
             for (int i = 0; i < 9; i++)
             {
                 var m = Ui.Image(sparks, "Spark" + i, new Color(1, 0.84f, 0.55f, 0), Soft);
@@ -74,18 +75,15 @@ namespace ChessCiv.App
                 anim.Spark(m, 9 + (i * 5 % 7), i * 1.37f);
             }
 
-            var body = Ui.Rect("Hall", niche);
-            body.Fill(21, 62 * 0.42f, 21, 8);
-            float W = nicheW - 42, H = BayH - 23 - 62 * 0.42f - 8;
-
-            var kicker = Ui.Label(body, "Kicker", Ui.Track(Lang.Upper(Lang.T("Hall of Champions")), 0.3f), Theme.Display, 11, new Color(0.89f, 0.76f, 0.53f, 0.78f), TextAnchor.MiddleCenter);
+            var body = area;
+            var kicker = Ui.Label(body, "Kicker", Ui.Track(Lang.Upper(Lang.T("Hall of Champions")), 0.3f), Theme.Display, 11, new Color(0.94f, 0.84f, 0.63f, 0.88f), TextAnchor.MiddleCenter);
             kicker.horizontalOverflow = HorizontalWrapMode.Overflow;
             kicker.rectTransform.Place(new Vector2(0, 1), new Vector2(1, 1), new Vector2(0.5f, 1), Vector2.zero, new Vector2(0, 15));
-            Shade(kicker, 0.8f, 2);
+            Shade(kicker, 0.9f, 2);
             var title = Ui.Label(body, "Title", Ui.Track(Lang.Upper(Lang.T(ranked ? "Ranked" : "Achievement")), 0.22f), Theme.Display, 23, BoardGold, TextAnchor.MiddleCenter);
             title.horizontalOverflow = HorizontalWrapMode.Overflow;
             title.rectTransform.Place(new Vector2(0, 1), new Vector2(1, 1), new Vector2(0.5f, 1), new Vector2(0, -14), new Vector2(0, 28));
-            Shade(title, 0.85f, 3);
+            Shade(title, 0.9f, 3);
             var glow = title.gameObject.AddComponent<Outline>();
             glow.effectColor = new Color(0.95f, 0.7f, 0.35f, 0.18f); glow.effectDistance = new Vector2(1.5f, -1.5f);
             var rule = Ui.Image(body, "Rule", Color.white, Theme.Gradient(false, 0, new Color(0.87f, 0.71f, 0.44f, 0), new Color(0.87f, 0.71f, 0.44f, 0.85f), new Color(0.87f, 0.71f, 0.44f, 0.85f), new Color(0.87f, 0.71f, 0.44f, 0)));
@@ -94,84 +92,91 @@ namespace ChessCiv.App
             dia.rectTransform.At(0, -47, 8, 8, 0.5f, 1);
             dia.rectTransform.pivot = new Vector2(0.5f, 0.5f);
 
-            // the podium: second, first, third from the left (1 : 1.16 : 1)
-            const float PodTop = 56;
-            float podH = Mathf.Min(220, H * 0.43f);
+            // the podium: second, first, third from the left (1 : 1.16 : 1), one gold thread under the three
+            const float PodTop = 52;
+            float podH = Mathf.Min(15.4f * u, H * 0.46f);
             var podium = Ui.Rect("Podium", body);
             podium.Place(new Vector2(0, 1), new Vector2(1, 1), new Vector2(0.5f, 1), new Vector2(0, -PodTop), new Vector2(0, podH));
-            var cols = Columns(podium, new[] { 1 / 3.16f, 1.16f / 3.16f, 1 / 3.16f }, 0);
+            var cols = Columns(podium, new[] { 1 / 3.16f, 1.16f / 3.16f, 1 / 3.16f }, u);
             int[] order = { 1, 0, 2 };
-            for (int k = 0; k < 3; k++) c.Places[order[k]] = Champion(cols[k], order[k], podH, anim);
+            for (int k = 0; k < 3; k++) c.Places[order[k]] = Champion(cols[k], order[k], u, anim);
+            podium.SetAsLastSibling();
+            Thread(podium, 0.06f, 0.55f);
 
             // places 4 to 10
-            float listTop = PodTop + podH + 8, rowH = (H - listTop) / (Boards.Rows - 3);
+            float listTop = PodTop + podH + 0.8f * u, rowH = Mathf.Min(3.6f * u, (H - listTop) / (Boards.Rows - 3));
             for (int r = 3; r < Boards.Rows; r++)
             {
                 var slot = Ui.Rect("Place" + (r + 1), body);
-                slot.Place(new Vector2(0, 1), new Vector2(1, 1), new Vector2(0.5f, 1), new Vector2(0, -listTop - (r - 3) * rowH), new Vector2(0, rowH - 4));
-                c.Places[r] = Plate(slot, r, ranked, W, rowH - 4, anim);
+                slot.Place(new Vector2(0, 1), new Vector2(1, 1), new Vector2(0.5f, 1), new Vector2(0, -listTop - (r - 3) * rowH), new Vector2(0, rowH));
+                c.Places[r] = Plate(slot, r, W, rowH, u, anim);
             }
 
-            var note = Ui.Label(body, "Note", "", Theme.Name, 15, new Color(0.91f, 0.84f, 0.69f, 0.85f), TextAnchor.MiddleCenter, FontStyle.Italic);
+            // the status note is stitched straight onto the cloth over the ghost places
+            var note = Ui.Label(body, "Note", "", Theme.Name, 15, new Color(0.93f, 0.87f, 0.73f, 0.92f), TextAnchor.MiddleCenter, FontStyle.Italic);
             note.rectTransform.Place(new Vector2(0, 1), new Vector2(1, 1), new Vector2(0.5f, 0.5f), new Vector2(0, -listTop - 2.5f * rowH), new Vector2(-24, 44));
-            Shade(note, 0.9f, 2);
+            Shade(note, 0.95f, 2);
             c.Note = note;
         }
 
-        /// <summary>A champion: medallion (halo, laurel and crown for the first), plaque, stepped plinth.</summary>
-        HallPlace Champion(RectTransform col, int place, float podH, HallAnim anim)
+        /// <summary>A gold hairline along the bottom of `rt`, fading at both ends (`inset` of the width on each side).</summary>
+        static void Thread(RectTransform rt, float inset, float alpha)
+        {
+            var g = new Color(0.84f, 0.66f, 0.35f, alpha);
+            var line = Ui.Image(rt, "Thread", Color.white, Theme.Gradient(false, 0, new Color(g.r, g.g, g.b, 0), g, g, new Color(g.r, g.g, g.b, 0)));
+            line.rectTransform.Place(new Vector2(inset, 0), new Vector2(1 - inset, 0), new Vector2(0.5f, 0), Vector2.zero, new Vector2(0, 1));
+            line.raycastTarget = false;
+        }
+
+        /// <summary>A champion: medallion (halo, laurel and crown for the first) over the plaque – name, flag + civilization, score –
+        /// on the podium's common baseline; the first stands higher only by its medal.</summary>
+        HallPlace Champion(RectTransform col, int place, float u, HallAnim anim)
         {
             var metal = Metals[place];
             bool first = place == 0;
-            float step = first ? 36 : place == 1 ? 24 : 16, medal = first ? Mathf.Min(84, podH * 0.38f) : Mathf.Min(66, podH * 0.3f);
+            float medal = (first ? 5.6f : 4.4f) * u;
             var root = Ui.Rect("Champion" + (place + 1), col);
             root.Fill();
             var group = root.gameObject.AddComponent<CanvasGroup>();
             group.blocksRaycasts = false;
             var p = new HallPlace { Champ = true, Root = root, Group = group };
 
-            // the plinth step: metal face with a bright lip and the numeral
-            var stepImg = Ui.Image(root, "Step", Color.white, Theme.Gradient(true, 0, Color.Lerp(metal[2], Color.black, 0.15f), Color.Lerp(metal[3], Color.black, 0.35f), Color.Lerp(metal[3], Color.black, 0.65f)));
-            stepImg.rectTransform.Place(new Vector2(0, 0), new Vector2(1, 0), new Vector2(0.5f, 0), Vector2.zero, new Vector2(-2, step));
-            var lip = Ui.Image(stepImg.transform, "Lip", metal[1]);
-            lip.rectTransform.Place(new Vector2(0, 1), new Vector2(1, 1), new Vector2(0.5f, 1), Vector2.zero, new Vector2(0, 2));
-            var numeral = Ui.Label(stepImg.transform, "Numeral", place == 0 ? "I" : place == 1 ? "II" : "III", Theme.Display, step >= 24 ? 15 : 12, metal[0], TextAnchor.MiddleCenter);
-            numeral.rectTransform.Fill(0, 2, 0, 0);
-            Shade(numeral, 0.9f, 2);
-
-            // the plaque: name, flag + civilization, score
-            float py = step + 4;
-            var name = Ui.Label(root, "Name", "", Theme.Name, first ? 17 : 15, WIvory, TextAnchor.MiddleCenter);
-            Fit(name, 11);
-            name.rectTransform.Place(new Vector2(0, 0), new Vector2(1, 0), new Vector2(0.5f, 0), new Vector2(0, py + 38), new Vector2(-6, 20));
-            Shade(name, 0.9f, 2);
-            p.Name = name;
-            var meta = Ui.Label(root, "Civ", "", Theme.Name, 12, new Color(0.9f, 0.84f, 0.72f, 0.85f), TextAnchor.MiddleCenter);
-            meta.horizontalOverflow = HorizontalWrapMode.Overflow;
-            meta.rectTransform.Place(new Vector2(0, 0), new Vector2(1, 0), new Vector2(0.5f, 0), new Vector2(8, py + 22), new Vector2(-6, 16));
-            Shade(meta, 0.85f, 2);
-            p.Meta = meta;
-            var flag = Ui.Picture(root, "Flag", null);
-            flag.rectTransform.Place(new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(0.5f, 0.5f), new Vector2(0, py + 30), new Vector2(14, 14));
-            flag.enabled = false;
-            p.Flag = flag;
-            var score = Ui.Label(root, "Score", "", Theme.Display, first ? 21 : 18, metal[0], TextAnchor.MiddleCenter);
+            // the plaque, from the baseline up: score, flag + civilization, name
+            float y = 0.9f * u, scoreH = Mathf.Max(15, 1.75f * u), civH = Mathf.Max(13, 1.3f * u), nameH = Mathf.Max(15, 1.5f * u), gap = 0.32f * u;
+            var score = Ui.Label(root, "Score", "", Theme.Display, Mathf.RoundToInt(Mathf.Max(12, 1.45f * u)), metal[0], TextAnchor.MiddleCenter);
             score.horizontalOverflow = HorizontalWrapMode.Overflow;
-            score.rectTransform.Place(new Vector2(0, 0), new Vector2(1, 0), new Vector2(0.5f, 0), new Vector2(0, py), new Vector2(0, 22));
+            score.rectTransform.Place(new Vector2(0, 0), new Vector2(1, 0), new Vector2(0.5f, 0), new Vector2(0, y), new Vector2(0, scoreH));
             Shade(score, 0.9f, 3);
             p.Score = score;
+            y += scoreH + gap;
+            var meta = Ui.Label(root, "Civ", "", Theme.Name, Mathf.RoundToInt(Mathf.Max(9, 0.9f * u)), new Color(0.91f, 0.86f, 0.77f, 0.9f), TextAnchor.MiddleCenter);
+            meta.horizontalOverflow = HorizontalWrapMode.Overflow;
+            meta.rectTransform.Place(new Vector2(0, 0), new Vector2(1, 0), new Vector2(0.5f, 0), new Vector2(0.75f * civH, y), new Vector2(0, civH));
+            Shade(meta, 0.9f, 2);
+            p.Meta = meta;
+            var flag = Ui.Picture(root, "Flag", null);
+            flag.rectTransform.Place(new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(0.5f, 0.5f), new Vector2(0, y + civH / 2), new Vector2(civH, civH));
+            flag.enabled = false;
+            p.Flag = flag;
+            y += civH + gap;
+            var name = Ui.Label(root, "Name", "", Theme.Name, Mathf.RoundToInt(Mathf.Max(11, 1.25f * u)), WIvory, TextAnchor.MiddleCenter, FontStyle.Bold);
+            Fit(name, 10);
+            name.rectTransform.Place(new Vector2(0, 0), new Vector2(1, 0), new Vector2(0.5f, 0), new Vector2(0, y), new Vector2(-4, nameH));
+            Shade(name, 0.95f, 2);
+            p.Name = name;
+            y += nameH + 1.1f * u + (first ? 0.9f * u : 0);
 
             // the medallion
-            float my = py + 72 + medal / 2;
+            float my = y + medal / 2;
             var m = Ui.Rect("Medal", root);
             m.Place(new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(0.5f, 0.5f), new Vector2(0, my), new Vector2(medal, medal));
             var halo = Ui.Image(m, "Halo", new Color(metal[1].r, metal[1].g, metal[1].b, first ? 0.5f : 0.32f), Soft);
-            halo.rectTransform.At(0, 0, medal * 1.9f, medal * 1.9f);
+            halo.rectTransform.At(0, 0, medal * (first ? 1.9f : 1.5f), medal * (first ? 1.9f : 1.5f));
             anim.Pulse(halo, first ? 0.36f : 0.22f, first ? 0.55f : 0.34f, 4.2f + place);
             if (first)
             {
-                var rays = Ui.Image(m, "Rays", new Color(1, 0.86f, 0.55f, 0.55f), Star);
-                rays.rectTransform.At(0, 0, medal * 2.2f, medal * 2.2f);
+                var rays = Ui.Image(m, "Rays", new Color(1, 0.86f, 0.55f, 0.5f), Star);
+                rays.rectTransform.At(0, 0, medal * 1.9f, medal * 1.9f);
                 anim.Spin(rays.rectTransform, 48);
                 var wreath = Ui.Picture(m, "Laurel", Theme.Art("Ui/laurel-ring"));
                 wreath.rectTransform.At(0, -2, medal * 1.3f, medal * 1.3f);
@@ -190,9 +195,10 @@ namespace ChessCiv.App
                 anim.Bob(crown.rectTransform, 2.2f, 3.4f);
             }
             // the place coin at the medallion's foot
+            float coinD = (first ? 2.2f : 1.9f) * u;
             var coin = Ui.Image(m, "Coin", Color.white, MetalRing(place, true));
-            coin.rectTransform.Place(new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(0.5f, 0.5f), new Vector2(0, 2), new Vector2(22, 22));
-            var cn = Ui.Label(coin.transform, "Place", (place + 1).ToString(), Theme.Display, 13, Color.Lerp(metal[3], Color.black, 0.3f), TextAnchor.MiddleCenter);
+            coin.rectTransform.Place(new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(0.5f, 0.5f), new Vector2(0, medal * 0.04f), new Vector2(coinD, coinD));
+            var cn = Ui.Label(coin.transform, "Place", (place + 1).ToString(), Theme.Display, Mathf.RoundToInt(Mathf.Max(9, (first ? 1.1f : 1f) * u)), Color.Lerp(metal[3], Color.black, 0.3f), TextAnchor.MiddleCenter);
             cn.rectTransform.Fill(0, 0, 0, 1);
 
             // your own place
@@ -206,60 +212,62 @@ namespace ChessCiv.App
             return p;
         }
 
-        /// <summary>A place from 4 on: a dark plate with the civilization's two-colour edge.</summary>
-        HallPlace Plate(RectTransform slot, int r, bool ranked, float W, float h, HallAnim anim)
+        /// <summary>A place from 4 on, on the web's grid: rank 2u · portrait 3u · name (the rest) · flag max(18, 2.4u) ·
+        /// score max(62, 5.2u), gaps max(9, 1.3u), 1u in from both sides; a gold thread under it (not under the last).</summary>
+        HallPlace Plate(RectTransform slot, int r, float W, float h, float u, HallAnim anim)
         {
             var group = slot.gameObject.AddComponent<CanvasGroup>();
             group.blocksRaycasts = false;
             var p = new HallPlace { Root = slot, Group = group };
-            var plate = Ui.Image(slot, "Plate", Color.white, Theme.Gradient(true, 3, new Color(0.17f, 0.2f, 0.26f, 0.82f), new Color(0.09f, 0.11f, 0.15f, 0.86f)));
-            plate.rectTransform.Fill();
-            var po = plate.gameObject.AddComponent<Outline>();
-            po.effectColor = new Color(0.79f, 0.6f, 0.31f, 0.28f); po.effectDistance = new Vector2(1, -1);
-            var sheen = Ui.Image(plate.transform, "Top", new Color(1, 0.92f, 0.76f, 0.1f));
-            sheen.rectTransform.Place(new Vector2(0, 1), new Vector2(1, 1), new Vector2(0.5f, 1), Vector2.zero, new Vector2(-4, 1));
-            var lit = Ui.Image(slot, "Lit", Color.white, Theme.Gradient(false, 3, new Color(1, 0.82f, 0.48f, 0.24f), new Color(0.9f, 0.66f, 0.3f, 0.07f)));
-            lit.rectTransform.Fill();
-            var lo = lit.gameObject.AddComponent<Outline>();
-            lo.effectColor = new Color(1, 0.8f, 0.45f, 0.85f); lo.effectDistance = new Vector2(1, -1);
+            var lit = Ui.Image(slot, "Lit", new Color(1, 0.78f, 0.43f, 0.3f), Soft);
+            lit.rectTransform.Place(new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(W * 1.1f, h * 1.9f));
             lit.enabled = false;
             p.Lit = lit;
-            anim.Pulse(lit, 0.75f, 1f, 2.6f);
-            p.Edge1 = Ui.Image(slot, "Edge", Color.white);
-            p.Edge1.rectTransform.Place(new Vector2(0, 0), new Vector2(0, 1), new Vector2(0, 0.5f), Vector2.zero, new Vector2(3, 0));
-            p.Edge2 = Ui.Image(slot, "Edge2", Color.white);
-            p.Edge2.rectTransform.Place(new Vector2(0, 0), new Vector2(0, 1), new Vector2(0, 0.5f), new Vector2(3, 0), new Vector2(2, 0));
+            anim.Pulse(lit, 0.24f, 0.34f, 3.6f);
+            if (r < Boards.Rows - 1) Thread(slot, 0.04f, 0.42f);
 
-            var rank = Ui.Label(slot, "Rank", (r + 1).ToString(), Theme.Display, 15, new Color(0.95f, 0.81f, 0.53f, 0.95f), TextAnchor.MiddleCenter);
-            rank.rectTransform.Place(new Vector2(0, 0), new Vector2(0, 1), new Vector2(0, 0.5f), new Vector2(7, 0), new Vector2(24, 0));
-            Shade(rank, 0.85f, 2);
-            float av = Mathf.Min(h - 6, 26);
+            float pad = u, gap = Mathf.Max(9, 1.3f * u), rankW = 2 * u, avW = 3 * u, civW = Mathf.Max(18, 2.4f * u), scoreW = Mathf.Max(62, 5.2f * u);
+            float x = pad;
+            var rank = Ui.Label(slot, "Rank", (r + 1).ToString(), Theme.Display, Mathf.RoundToInt(Mathf.Max(10, 1.15f * u)), new Color(0.93f, 0.81f, 0.57f, 0.95f), TextAnchor.MiddleRight);
+            rank.horizontalOverflow = HorizontalWrapMode.Overflow;
+            rank.rectTransform.Place(new Vector2(0, 0), new Vector2(0, 1), new Vector2(0, 0.5f), new Vector2(x, 0), new Vector2(rankW, 0));
+            Shade(rank, 0.9f, 2);
+            x += rankW + gap;
+            float av = Mathf.Min(h * 0.8f, avW);
             var ring = Ui.Image(slot, "Avatar", Color.white, Theme.Circle);
-            ring.rectTransform.Place(new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(34, 0), new Vector2(av, av));
+            ring.rectTransform.Place(new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(x + avW / 2, 0), new Vector2(av, av));
             p.Ring = ring;
-            FaceInto(p, ring.rectTransform, av, 1.5f);
-
-            const float ScoreW = 70;
-            float metaW = Mathf.Clamp(W * 0.27f, 76, 118), nameX = 34 + av + 8;
-            var name = Ui.Label(slot, "Name", "", Theme.Name, 15, WIvory, TextAnchor.MiddleLeft);
-            Fit(name, 11);
-            name.rectTransform.Place(new Vector2(0, 0), new Vector2(1, 1), new Vector2(0, 0.5f), new Vector2(nameX, 0), new Vector2(-nameX - metaW - ScoreW - 6, 0));
-            Shade(name, 0.85f, 2);
+            FaceInto(p, ring.rectTransform, av, Mathf.Max(1.5f, 0.24f * u));
+            x += avW + gap;
+            float right = pad + scoreW + gap + civW + gap;
+            var name = Ui.Label(slot, "Name", "", Theme.Name, Mathf.RoundToInt(Mathf.Max(11, 1.3f * u)), Theme.Hex("#f3e7cf"), TextAnchor.MiddleLeft, FontStyle.Bold);
+            Fit(name, 10);
+            name.rectTransform.Place(new Vector2(0, 0), new Vector2(1, 1), new Vector2(0, 0.5f), new Vector2(x, 0), new Vector2(-x - right, 0));
+            Shade(name, 0.95f, 2);
             p.Name = name;
+            var tag = Ui.Image(slot, "You", Color.white, Theme.Gradient(true, 3, Theme.Hex("#ffe3a1"), Theme.Hex("#c99a4e")));
+            tag.rectTransform.Place(new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(x, 0), new Vector2(32, 14));
+            var tt = Ui.Label(tag.transform, "Label", Ui.Track(Lang.Upper(Lang.T("You")), 0.12f), Theme.Display, 9, PlateInk, TextAnchor.MiddleCenter);
+            tt.horizontalOverflow = HorizontalWrapMode.Overflow;
+            tt.rectTransform.Fill();
+            tag.enabled = false; tt.enabled = false;
+            p.Tag = tag;
+            float fl = Mathf.Min(1.7f * u, h * 0.6f);
             var flag = Ui.Picture(slot, "Flag", null);
-            flag.rectTransform.Place(new Vector2(1, 0.5f), new Vector2(1, 0.5f), new Vector2(0, 0.5f), new Vector2(-ScoreW - metaW, 0), new Vector2(15, 15));
+            flag.rectTransform.Place(new Vector2(1, 0.5f), new Vector2(1, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-pad - scoreW - gap - civW / 2, 0), new Vector2(fl, fl));
             flag.enabled = false;
             p.Flag = flag;
-            var meta = Ui.Label(slot, "Meta", "", Theme.Name, 12, new Color(0.84f, 0.79f, 0.7f, 0.85f), TextAnchor.MiddleLeft);
-            Fit(meta, 9);
-            meta.rectTransform.Place(new Vector2(1, 0), new Vector2(1, 1), new Vector2(0, 0.5f), new Vector2(-ScoreW - metaW + 20, 0), new Vector2(metaW - 22, 0));
-            Shade(meta, 0.85f, 2);
-            p.Meta = meta;
-            var score = Ui.Label(slot, "Score", "", Theme.Display, 15, Theme.Hex("#f1dcaa"), TextAnchor.MiddleRight);
+            var score = Ui.Label(slot, "Score", "", Theme.Display, Mathf.RoundToInt(Mathf.Max(11, 1.45f * u)), Theme.Hex("#f6e2b4"), TextAnchor.MiddleRight);
             score.horizontalOverflow = HorizontalWrapMode.Overflow;
-            score.rectTransform.Place(new Vector2(1, 0), new Vector2(1, 1), new Vector2(1, 0.5f), new Vector2(-9, 0), new Vector2(ScoreW, 0));
-            Shade(score, 0.85f, 2);
+            score.rectTransform.Place(new Vector2(1, 0.5f), new Vector2(1, 0.5f), new Vector2(1, 0.5f), new Vector2(-pad, 0), new Vector2(scoreW + 20, Mathf.Max(14, 1.6f * u)));
+            Shade(score, 0.9f, 2);
             p.Score = score;
+            p.Lift = 0.45f * u;
+            var games = Ui.Label(slot, "Games", "", Theme.Name, Mathf.RoundToInt(Mathf.Max(8, 0.78f * u)), new Color(0.89f, 0.81f, 0.67f, 0.8f), TextAnchor.MiddleRight);
+            games.horizontalOverflow = HorizontalWrapMode.Overflow;
+            games.rectTransform.Place(new Vector2(1, 0.5f), new Vector2(1, 0.5f), new Vector2(1, 0.5f), new Vector2(-pad, -0.75f * u), new Vector2(scoreW + 20, Mathf.Max(10, u)));
+            Shade(games, 0.9f, 2);
+            p.Meta = games;
             return p;
         }
 
@@ -303,16 +311,22 @@ namespace ChessCiv.App
                     var ink = Ink(civ?.Key);
                     p.Name.text = row == null ? "" : Clean(row.Name);
                     string num = row == null ? "" : row.Score.ToString(System.Globalization.CultureInfo.InvariantCulture);
-                    p.Score.text = row == null ? "" : p.Champ ? $"{num} <size=11><color=#d9c49a>{unit}</color></size>" : num;
+                    p.Score.text = row == null ? "" : $"{num} <size={Mathf.Max(8, p.Score.fontSize * 0.5f):0}><color=#e2c896>{unit}</color></size>";
                     p.Flag.sprite = civ == null ? null : Theme.Emblem(civ.Id);
                     p.Flag.enabled = civ != null;
                     string civName = civ == null ? "" : Lang.T(civ.Name);
                     if (p.Champ)
                     {
                         p.Meta.text = civName;
-                        p.Flag.rectTransform.anchoredPosition = new Vector2(8 - p.Meta.preferredWidth / 2 - 10, p.Flag.rectTransform.anchoredPosition.y);
+                        float fw = p.Flag.rectTransform.sizeDelta.x;
+                        p.Flag.rectTransform.anchoredPosition = new Vector2(0.75f * fw - p.Meta.preferredWidth / 2 - fw * 0.5f - 4, p.Flag.rectTransform.anchoredPosition.y);
                     }
-                    else p.Meta.text = row == null ? "" : k == 0 && row.Games >= 0 ? (row.Games == 1 ? Lang.T("1 game") : Lang.F("{0} games", row.Games)) : civName;
+                    else
+                    {
+                        // ranked: the rated games under the score; the score moves up to make room
+                        p.Meta.text = row == null || k != 0 || row.Games < 0 ? "" : row.Games == 1 ? Lang.T("1 game") : Lang.F("{0} games", row.Games);
+                        p.Score.rectTransform.anchoredPosition = new Vector2(p.Score.rectTransform.anchoredPosition.x, p.Meta.text.Length > 0 ? p.Lift : 0);
+                    }
 
                     // the portrait: the avatar the row carries (yours from the profile), else the symbol on the civilization's colours
                     Sprite face = null; bool avatar = false;
@@ -335,16 +349,14 @@ namespace ChessCiv.App
                     p.Ground.color = row == null ? new Color(0.1f, 0.09f, 0.08f, 0.9f) : ink.Ground;
                     if (!p.Champ)
                     {
-                        p.Ring.color = row == null ? new Color(0.5f, 0.42f, 0.3f, 0.5f) : Color.Lerp(ink.C2, Theme.Hex("#e0b25e"), 0.35f);
-                        p.Edge1.color = row == null ? new Color(0.5f, 0.42f, 0.3f, 0.35f) : ink.C1;
-                        p.Edge2.color = row == null ? new Color(0, 0, 0, 0) : ink.C2;
+                        p.Ring.color = row == null ? new Color(0.5f, 0.42f, 0.3f, 0.5f) : Color.Lerp(ink.C2, ink.C1, 0.35f);
                         p.Lit.enabled = row != null && row.You;
+                        // the YOU tag right after the name
+                        float nx = p.Name.rectTransform.anchoredPosition.x, room = p.Name.rectTransform.rect.width;
+                        p.Tag.rectTransform.anchoredPosition = new Vector2(nx + Mathf.Min(p.Name.preferredWidth, room) + 6, 0);
                     }
-                    else
-                    {
-                        p.Tag.enabled = row != null && row.You;
-                        p.Tag.GetComponentInChildren<Text>().enabled = p.Tag.enabled;
-                    }
+                    p.Tag.enabled = row != null && row.You;
+                    p.Tag.GetComponentInChildren<Text>().enabled = p.Tag.enabled;
                     c.Anim.Target(p.Group, row == null ? (p.Champ ? 0.42f : 0.3f) : state == "loading" ? 0.5f : 1f);
                 }
                 c.Note.text = rows.Count > 0 ? "" : Lang.T(state == "loading" ? "Loading the leaderboard…" : state == "offline" ? "The leaderboard cannot be reached right now." : "No players on this board yet.");
@@ -476,6 +488,34 @@ namespace ChessCiv.App
                 var c = img.color;
                 c.a = 0.55f * Mathf.Sin(t * Mathf.PI);
                 img.color = c;
+            }
+        }
+    }
+
+    /// <summary>The banner's sway (web: hc-sway, 5.5 s back and forth): the cloth leans ±0.45° from its top edge, the top
+    /// stays put. Still with animations off.</summary>
+    public class ClothSway : BaseMeshEffect
+    {
+        float lean;
+
+        void Update()
+        {
+            float target = Store.Settings.animations ? Mathf.Tan(0.45f * Mathf.Deg2Rad) * Mathf.Sin(Time.unscaledTime * Mathf.PI / 5.5f) : 0;
+            if (Mathf.Abs(target - lean) < 1e-5f) return;
+            lean = target;
+            graphic.SetVerticesDirty();
+        }
+
+        public override void ModifyMesh(VertexHelper vh)
+        {
+            if (!IsActive() || lean == 0) return;
+            var top = ((RectTransform)transform).rect.yMax;
+            var v = new UIVertex();
+            for (int i = 0; i < vh.currentVertCount; i++)
+            {
+                vh.PopulateUIVertex(ref v, i);
+                v.position.x += (top - v.position.y) * lean;
+                vh.SetUIVertex(v, i);
             }
         }
     }

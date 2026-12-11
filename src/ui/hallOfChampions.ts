@@ -1,12 +1,12 @@
 /**
- * The main menu's two leaderboards as a Hall of Champions: each arched bay holds a podium for the first three
- * (gold, silver and bronze medallions with the player's portrait, name, civilization and score; a crown and a
- * slow light over the first) and below it the places 4–10 as carved plates. Every player carries their
- * civilization's colours (a two-tone edge, the medallion's ground) and flag; the asking player's own place is
- * lit in gold with a "You" tag. The markup is built once; paintHall fills it whenever the server answers.
+ * The main menu's two leaderboards as a Hall of Champions, each on a worn banner hanging from the cornice
+ * (Ranked crimson, Achievement blue; see-through, torn at the edges, swaying slowly): a podium for the first
+ * three (gold, silver and bronze medallions with the player's portrait; name, flag and civilization, score on
+ * one shared line; a crown and a slow light over the first) and below it the places 4–10 on an even grid:
+ * rank, portrait, name, civilization symbol, score. The asking player's own place is lit in gold with a "You"
+ * tag. The markup is built once; paintHall fills it whenever the server answers.
  *
- * The bays' frame (columns, arch, plinth, pennants, cornice) belongs to the menu (styles: "v25").
- * Motion (entrance, light, motes, hover) lives in CSS and stops with Animations off or reduced motion.
+ * Motion (entrance, sway, folds, light, motes, hover) lives in CSS and stops with Animations off or reduced motion.
  */
 import type { BoardRow } from '../online/OnlineClient';
 import { assets } from '../assets/AssetManager';
@@ -40,30 +40,29 @@ const champ = (place: number) => `
       <span class="hc-score"><b class="hc-num"></b><small class="hc-unit"></small></span>
       <span class="hc-you-tag" hidden>${esc(t('board.you'))}</span>
     </div>
-    <i class="hc-step" aria-hidden="true"><b>${['I', 'II', 'III'][place - 1]}</b></i>
   </li>`;
 
 const plateRow = (place: number) => `
   <li class="hc-row" data-place="${place}" style="--i:${place - PODIUM - 1}">
     <span class="hc-rank" aria-hidden="true">${place}</span>
     <span class="hc-avatar" aria-hidden="true"><img alt="" draggable="false"></span>
-    <span class="hc-who"><b class="hc-name uname"></b><small class="hc-meta"></small></span>
-    <span class="hc-score"><b class="hc-num"></b><small class="hc-unit"></small></span>
+    <span class="hc-who"><b class="hc-name uname"></b><span class="hc-you-tag" hidden>${esc(t('board.you'))}</span></span>
+    <span class="hc-civ" aria-hidden="true"></span>
+    <span class="hc-score"><span class="hc-line"><b class="hc-num"></b><small class="hc-unit"></small></span><small class="hc-games"></small></span>
   </li>`;
 
-/** One bay: the kicker and title, the podium, the plates, a status note; the pennant on its outer side. */
-export function hallMarkup(kind: HallKind, pennant: string | null): string {
-  const head = pennant ? `<img class="mm-pennant-img" src="${pennant}" alt="" draggable="false">` : '';
+/** One banner: the kicker and title, the podium, the places, a status note. `cloth` gives the CSS url() of a
+ *  menu art file (the banner's cloth and its cut-out mask). */
+export function hallMarkup(kind: HallKind, cloth: (file: string) => string): string {
   // motes: small sparks drifting up through the bay, each with its own lane, size, pace and delay
   const motes = Array.from({ length: MOTES }, (_, i) => {
     const x = (i * 37 + (kind === 'ranked' ? 11 : 23)) % 100;
     return `<i class="hc-mote" style="--x:${x}%;--s:${2 + (i % 3)}px;--d:${9 + ((i * 5) % 7)}s;--w:${-((i * 1.7) % 9).toFixed(1)}s"></i>`;
   }).join('');
-  return `<section class="mm-board hc-board mm-board-${kind}" data-board="${kind}" data-state="loading" aria-labelledby="mm-board-${kind}-h">
-      ${kind === 'ranked' ? head : ''}
+  return `<section class="mm-board hc-board mm-board-${kind}" data-board="${kind}" data-state="loading" aria-labelledby="mm-board-${kind}-h"
+      style="--hc-cloth:${cloth(`banner-cloth-${kind}.svg`)};--hc-cloth-mask:${cloth(`banner-cloth-mask-${kind}.svg`)}">
       <div class="mm-niche hc-hall">
-        <i class="mm-niche-key" aria-hidden="true"></i>
-        <div class="hc-atmos" aria-hidden="true"><i class="hc-beam"></i>${motes}</div>
+        <div class="hc-atmos" aria-hidden="true">${motes}</div>
         <header class="hc-head">
           <span class="hc-kicker">${esc(t('board.hall'))}</span>
           <h2 class="mm-board-title" id="mm-board-${kind}-h">${esc(t(`board.${kind}`))}</h2>
@@ -72,7 +71,6 @@ export function hallMarkup(kind: HallKind, pennant: string | null): string {
         <ol class="hc-list" start="${PODIUM + 1}" aria-label="${esc(t('board.rest'))}">${Array.from({ length: HALL_PLACES - PODIUM }, (_, i) => plateRow(i + PODIUM + 1)).join('')}</ol>
         <p class="mm-board-note" id="mm-board-${kind}-note" role="status"></p>
       </div>
-      ${kind === 'achievement' ? head : ''}
     </section>`;
 }
 
@@ -126,18 +124,16 @@ export function paintHall(box: HTMLElement, kind: HallKind, all: BoardRow[], sta
     el.querySelector<HTMLElement>('.hc-num')!.textContent = r ? num(r.score) : '';
     el.querySelector<HTMLElement>('.hc-unit')!.textContent = r ? unit : '';
     setPortrait(el.querySelector<HTMLElement>('.hc-portrait, .hc-avatar')!, r ? portrait(r, me) : null);
-    const flag = r ? civFlagHtml(r.civ) : '';
-    if (el.classList.contains('hc-champ')) {
-      el.querySelector<HTMLElement>('.hc-civ')!.innerHTML = flag;
-      el.querySelector<HTMLElement>('.hc-you-tag')!.hidden = !r?.you;
-    } else {
-      // the plate's second line: flag and civilization, rated games on the Ranked board, "You" on the own plate
-      const games = r && kind === 'ranked' && Number.isFinite(r.games) ? `<span class="hc-games">${esc(r.games === 1 ? t('board.game') : t('board.games', { n: num(r.games!) }))}</span>` : '';
-      const you = r?.you ? `<span class="hc-you-tag">${esc(t('board.you'))}</span>` : '';
-      el.querySelector<HTMLElement>('.hc-meta')!.innerHTML = r ? `${flag}${games}${you}` : '';
-    }
-    // the spoken row: place, name, civilization, score (the visual parts are hidden from screen readers)
+    // the civilization: flag and name on the podium, the symbol alone in the places (its name on hover)
     const c = r ? civFlag(r.civ) : null;
+    const civEl = el.querySelector<HTMLElement>('.hc-civ')!;
+    civEl.innerHTML = r ? civFlagHtml(r.civ) : '';
+    civEl.title = c?.name ?? '';
+    el.querySelector<HTMLElement>('.hc-you-tag')!.hidden = !r?.you;
+    // the rated games under the score, on the Ranked board's places
+    const games = el.querySelector<HTMLElement>('.hc-games');
+    if (games) games.textContent = r && kind === 'ranked' && Number.isFinite(r.games) ? (r.games === 1 ? t('board.game') : t('board.games', { n: num(r.games!) })) : '';
+    // the spoken row: place, name, civilization, score (the visual parts are hidden from screen readers)
     el.setAttribute('aria-label', r ? `${place}. ${name}${c ? `, ${c.name}` : ''}, ${num(r.score)} ${unit}${r.you ? `, ${t('board.you')}` : ''}` : t('board.place', { n: place }));
   });
   const note = box.querySelector<HTMLElement>('.mm-board-note')!;

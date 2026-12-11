@@ -2,9 +2,9 @@
 //  · a 64-unit top bar: pawn mark, brand, PLAY / RANKED tabs, the nameplate (avatar, name, and under it the
 //    civilization selector that opens a short list of the four civilizations), a hairline, exit;
 //  · a bronze cornice right under the bar with a star in the middle;
-//  · two arched bays hanging from it (left 8–36 %, right 64–92 % of the width, bottom edge at 60 % of the height),
-//    each holding a leaderboard as a Hall of Champions (MenuHall.cs: Ranked by MMR, Achievement by points) filled
-//    from the server, with a pennant outside;
+//  · two worn cloth banners hanging straight from it (left 2.6–31.6 %, right 68.4–97.4 % of the width, the swallow
+//    tail a little below 60 % of the height; Ranked crimson, Achievement blue, see-through, swaying slowly), each
+//    holding a leaderboard as a Hall of Champions (MenuHall.cs: Ranked by MMR, Achievement by points) from the server;
 //  · the bottom menu in the windows' foot-bar language: a stone strip with the gold rule and its diamond, a sunken
 //    well with the five modes as carved plates (the chosen one is the gold plate), and under it Profile · PLAY ·
 //    Settings as window plates (1 : 1.2 : 1). On the Ranked tab the well shows MMR and the rated record and PLAY
@@ -25,7 +25,7 @@ namespace ChessCiv.App
             WGoldHi = Theme.Hex("#e3c287"), Brand = Theme.Hex("#ead7ad"), PlateInk = Theme.Hex("#2f1f0b"), PlateText = Theme.Hex("#e8dfcf"),
             BoardGold = Theme.Hex("#f2cf86"), Amber = Theme.Hex("#ffd08a");
         const float TopH = 64, CorniceH = 14, BayTop = TopH + CorniceH, DockH = 175, DockPad = 27, ModesH = 64, BandH = 73;
-        /// <summary>The bays end at 60 % of the height (web: --bh = 60vh − bar − cornice).</summary>
+        /// <summary>The banners' base height (web: --bh = 60vh − bar − cornice); the cloth hangs 1.16 × this.</summary>
         static float BayH => 0.60f * Boot.RefH - TopH - CorniceH;
 
         /// <summary>The selected mode (kept while the game runs, as the web game keeps it).</summary>
@@ -303,59 +303,24 @@ namespace ChessCiv.App
 
         void Bay(bool ranked)
         {
-            float a0 = ranked ? 0.08f : 0.64f, a1 = a0 + 0.28f;
-            float width = Mathf.Max(Boot.RefW, root.rect.width > 0 ? root.rect.width : Boot.RefW) * 0.28f;
-            const float Col = 12, Plinth = 20, Arch = 62;
+            // a worn cloth banner hanging straight from the cornice (web: .mm-board 2.6–31.6 % / 68.4–97.4 %, height × 1.16)
+            float a0 = ranked ? 0.026f : 0.684f, a1 = a0 + 0.29f;
+            float width = Mathf.Max(Boot.RefW, root.rect.width > 0 ? root.rect.width : Boot.RefW) * 0.29f, height = BayH * 1.16f;
             var bay = Ui.Rect(ranked ? "RankedBoard" : "AchievementBoard", root);
-            bay.Place(new Vector2(a0, 1), new Vector2(a1, 1), new Vector2(0.5f, 1), new Vector2(0, -BayTop), new Vector2(0, BayH));
+            bay.Place(new Vector2(a0, 1), new Vector2(a1, 1), new Vector2(0.5f, 1), new Vector2(0, -BayTop), new Vector2(0, height));
 
-            var drop = Ui.Image(bay, "Shadow", new Color(0, 0, 0, 0.55f), GlowSprite);
-            drop.type = Image.Type.Sliced;
-            drop.rectTransform.Fill(-16, -4, -16, -28);
-            var stone = Win.Tiled(bay, "Stone", Win.StoneTile, Theme.Hex("#6b6470"));
-            stone.rectTransform.Fill();
-            var dim = Ui.Image(bay, "Dim", Color.white, Theme.Gradient(true, 0, new Color(0.165f, 0.149f, 0.133f, 0.55f), new Color(0.063f, 0.055f, 0.047f, 0.72f)));
-            dim.rectTransform.Fill();
-            // the plinth along the bottom, a light edge on its top
-            var plinth = Ui.Image(bay, "Plinth", Color.white, Theme.Gradient(true, 0, Theme.Hex("#8c6032"), Theme.Hex("#4a3119"), Theme.Hex("#24180c")));
-            plinth.rectTransform.Place(new Vector2(0, 0), new Vector2(1, 0), new Vector2(0.5f, 0), Vector2.zero, new Vector2(0, Plinth));
-            var lip = Ui.Image(plinth.transform, "Lip", Theme.Hex("#e7bf7c"));
-            lip.rectTransform.Place(new Vector2(0, 1), new Vector2(1, 1), new Vector2(0.5f, 1), Vector2.zero, new Vector2(0, 1));
+            // the cloth (88 % of the board's width, as the web's inset 0 6 %): see-through weave, frayed sides, a swallow tail;
+            // it sways from the top
+            var cloth = Ui.Picture(bay, "Cloth", Theme.Art(ranked ? "Ui/banner-cloth-ranked" : "Ui/banner-cloth-achievement"));
+            cloth.preserveAspect = false;
+            cloth.rectTransform.Place(new Vector2(0.06f, 0), new Vector2(0.94f, 1), new Vector2(0.5f, 1), Vector2.zero, Vector2.zero);
+            cloth.gameObject.AddComponent<ClothSway>();
 
-            // the arched niche between the columns
-            var niche = Ui.Image(bay, "Niche", Color.white, NicheSprite(Mathf.RoundToInt(width - 2 * Col), Arch));
-            niche.type = Image.Type.Sliced;
-            niche.pixelsPerUnitMultiplier = 2;
-            niche.rectTransform.Fill(Col, 3, Col, Plinth);
-            // thin bronze columns on both sides, standing on the plinth
-            foreach (bool left in new[] { true, false })
-            {
-                var col = Ui.Image(bay, left ? "ColumnLeft" : "ColumnRight", Color.white, Theme.Gradient(false, 0,
-                    Theme.Hex("#3a2410"), Theme.Hex("#a8733a"), Theme.Hex("#f1cf8a"), Theme.Hex("#c38d4b"), Theme.Hex("#6d4520"), Theme.Hex("#2e1c0c")));
-                col.rectTransform.Place(new Vector2(left ? 0 : 1, 0), new Vector2(left ? 0 : 1, 1), new Vector2(left ? 0 : 1, 0.5f), new Vector2(0, Plinth / 2), new Vector2(Col, -Plinth));
-                var o = col.gameObject.AddComponent<Outline>();
-                o.effectColor = new Color(0, 0, 0, 0.55f); o.effectDistance = new Vector2(1, -1);
-                foreach (bool top in new[] { true, false })
-                {
-                    var cap = Ui.Image(col.transform, "Cap", Theme.Hex("#f2d08e"));
-                    cap.rectTransform.Place(new Vector2(0, top ? 1 : 0), new Vector2(1, top ? 1 : 0), new Vector2(0.5f, top ? 1 : 0), Vector2.zero, new Vector2(0, 3));
-                    var ring = Ui.Image(col.transform, "Ring", Theme.Hex("#7a5228"));
-                    ring.rectTransform.Place(new Vector2(0, top ? 1 : 0), new Vector2(1, top ? 1 : 0), new Vector2(0.5f, top ? 1 : 0), new Vector2(0, top ? -3 : 3), new Vector2(0, 3));
-                }
-            }
-            // the keystone gem at the top of the arch
-            var key = Ui.Image(bay, "Key", Color.white, Gem);
-            key.rectTransform.At(0, 3 + 24 * 0.4f, 24, 24, 0.5f, 1);
-
-            // the pennant hangs from the cornice outside the column
-            float pw = Mathf.Clamp(0.054f * Mathf.Max(Boot.RefW, root.rect.width), 46, 104);
-            var pennant = Ui.Picture(bay, "Pennant", Theme.Art(ranked ? "Ui/banner-ranked" : "Ui/banner-achievement"));
-            pennant.rectTransform.Place(new Vector2(ranked ? 0 : 1, 1), new Vector2(ranked ? 0 : 1, 1), new Vector2(ranked ? 1 : 0, 1), new Vector2(ranked ? -2 : 2, -5), new Vector2(pw, pw * 930f / 342f));
-            var ps = pennant.gameObject.AddComponent<Shadow>();
-            ps.effectColor = new Color(0, 0, 0, 0.55f); ps.effectDistance = new Vector2(0, -12);
-
-            // inside: the Hall of Champions (MenuHall.cs)
-            BuildHall(niche.rectTransform, ranked, width - 2 * Col);
+            // inside: the Hall of Champions (MenuHall.cs), padded as the web's 2.6u 4.4u 7.6u
+            float u = Mathf.Min(width / 46.8f, height / 58f);
+            var hall = Ui.Rect("HallArea", bay);
+            hall.Fill(4.4f * u, 2.6f * u, 4.4f * u, 7.6f * u);
+            BuildHall(hall, ranked, width - 8.8f * u, height - 10.2f * u, u);
         }
 
         // ───────── the leaderboards' data ─────────
@@ -620,8 +585,7 @@ namespace ChessCiv.App
             s.effectDistance = new Vector2(0, -drop / 2);
         }
 
-        static Sprite glowSprite, starSprite, diamondSprite, gemSprite, chevronDown, chevronUp;
-        static readonly Dictionary<string, Sprite> niches = new Dictionary<string, Sprite>();
+        static Sprite glowSprite, starSprite, diamondSprite, chevronDown, chevronUp;
 
         /// <summary>A texture drawn per pixel with S × S samples: `shade(x, y)` gives the colour at a point (y from the top).</summary>
         static Sprite Draw(int w, int h, System.Func<float, float, Color> shade, float ppu = 100, Vector4 border = default, int S = 4)
@@ -645,45 +609,6 @@ namespace ChessCiv.App
             return Sprite.Create(tex, new Rect(0, 0, w, h), new Vector2(0.5f, 0.5f), ppu, 0, SpriteMeshType.FullRect, border);
         }
 
-        /// <summary>The bay's niche: a low elliptical arch over slate blue, a bronze rim, a dark band, a gold hairline, a fainter
-        /// hairline 10 units in (open at the bottom) and soft shading inside. Drawn at twice the size; sliced so only the
-        /// straight middle stretches with the height.</summary>
-        static Sprite NicheSprite(int width, float arch)
-        {
-            string key = width + "x" + arch;
-            if (niches.TryGetValue(key, out var cached) && cached != null) return cached;
-            const float K = 2;   // texture pixels per unit
-            float W = width, top = arch + 30, bottom = 16, H = top + bottom + 4;
-            var fillTop = new Color(0.118f, 0.18f, 0.267f, 0.86f); var fillMid = new Color(0.078f, 0.122f, 0.188f, 0.88f);
-            // the arch shape shrunk by d on every side: its top edge at x, and whether a point is inside it
-            float TopY(float x, float d)
-            {
-                float rx = W / 2 - d, ry = arch - d, u = (x - W / 2) / rx;
-                if (x < d || x > W - d || u * u > 1) return float.MaxValue;
-                return d + ry - ry * Mathf.Sqrt(1 - u * u);
-            }
-            bool Inside(float x, float y, float d) => y >= TopY(x, d) && y <= H - d;
-            var gold = new Color(0.886f, 0.729f, 0.455f, 1);
-            var s = Draw(Mathf.RoundToInt(W * K), Mathf.RoundToInt(H * K), (px, py) =>
-            {
-                float x = px / K, y = py / K;
-                if (!Inside(x, y, 0)) return new Color(0, 0, 0, 0);
-                if (!Inside(x, y, 2)) return Theme.Hex("#c08a48");
-                if (!Inside(x, y, 6)) return Theme.Hex("#2b2219");
-                var fill = Color.Lerp(fillTop, fillMid, Mathf.Clamp01(y / (top + 20)));
-                // inner shading from the top edge (16 deep, 24 soft) and from the bottom (6 deep, 12 soft)
-                float dTop = y - TopY(x, 7), dBottom = H - 7 - y;
-                float shade = Mathf.Max(0.42f * Mathf.Clamp01(1 - (dTop - 16) / 24f), 0.3f * Mathf.Clamp01(1 - (dBottom - 6) / 12f));
-                fill = Color.Lerp(fill, new Color(0, 0, 0, fill.a), shade * 0.85f);
-                if (!Inside(x, y, 7)) return Color.Lerp(fill, gold, 0.55f);
-                // the fainter hairline 10 units in, open at the bottom
-                if (!Inside(x, y, 11) && y < H - 11) return Color.Lerp(fill, gold, 0.22f);
-                return fill;
-            }, 100, new Vector4(0, bottom * K, 0, top * K), 2);
-            niches[key] = s;
-            return s;
-        }
-
         /// <summary>The cornice star: four long rays and a soft warm glow.</summary>
         static Sprite Star => starSprite != null ? starSprite : starSprite = Draw(88, 88, (x, y) =>
         {
@@ -705,16 +630,6 @@ namespace ChessCiv.App
             float t = Mathf.Clamp01(((x - 16) + (y - 16)) / 32 + 0.5f);
             var c = t < 0.6f ? Color.Lerp(Theme.Hex("#fff0bf"), Theme.Hex("#c3923d"), t / 0.6f) : Color.Lerp(Theme.Hex("#c3923d"), Theme.Hex("#7d5a1c"), (t - 0.6f) / 0.4f);
             c.a = Mathf.Clamp01((1 - d) * 16);
-            return c;
-        });
-
-        /// <summary>The keystone: a round gold gem with a bright core.</summary>
-        static Sprite Gem => gemSprite != null ? gemSprite : gemSprite = Draw(48, 48, (x, y) =>
-        {
-            float r = Mathf.Sqrt((x - 24) * (x - 24) + (y - 24) * (y - 24)) / 24;
-            if (r > 1) return new Color(0, 0, 0, 0);
-            var c = r < 0.14f ? Theme.Hex("#fff3cc") : r < 0.6f ? Color.Lerp(Theme.Hex("#fff3cc"), Theme.Hex("#e6b562"), (r - 0.14f) / 0.46f) : Color.Lerp(Theme.Hex("#e6b562"), Theme.Hex("#8a5a22"), (r - 0.6f) / 0.4f);
-            c.a = Mathf.Clamp01((1 - r) * 12);
             return c;
         });
 

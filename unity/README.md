@@ -183,13 +183,16 @@ CC_TEST_SERVER=http://127.0.0.1:4192 dotnet run -c Release
 - Stockfish everywhere but iOS (see Rules and AI).
 - Main menu (`App/MenuDesk.cs`), the web menu at 1920 × 1080: a 64-unit top bar (pawn mark, Play / Ranked tabs,
   exit, and the nameplate: avatar, name and a civilization selector that opens a list of the four civilizations
-  with the current one ticked), a gold cornice, two leaderboards in carved arched bays under bronze columns
-  (Ranked by MMR and Achievement by points, the bays ending at 60 % of the height, with a red and a blue pennant
-  outside the columns). Each board is a Hall of Champions (`App/MenuHall.cs`, the web's `src/ui/hallOfChampions.ts`):
-  the first three on a podium of gold (laurel, crown, slow rays), silver and bronze medallions with the player's
-  avatar or the civilization's symbol on its colours, places 4–10 as plates with the civilization's two-colour edge,
-  your own place lit in gold on both boards; the podium rises, the plates slide in and sparks drift up unless
-  animations are off and a stone dock in the window design: the five mode plates in a well (one selected;
+  with the current one ticked), a gold cornice, and two leaderboards on worn cloth banners hanging straight from it
+  (Ranked by MMR on crimson, 2.6–31.6 % of the width; Achievement by points on blue, 68.4–97.4 %; no side pennants).
+  The cloth (`Resources/Art/Ui/banner-cloth-*.png`, rendered from the web's `banner-cloth-*.svg`) is see-through,
+  faded and frayed with a swallow tail, and sways slowly from its top edge (`ClothSway`). Each board is a Hall of
+  Champions (`App/MenuHall.cs`, the web's `src/ui/hallOfChampions.ts`): the first three on a podium ("Kürsü") of gold
+  (laurel, crown, slow rays), silver and bronze medallions with the player's avatar or the civilization's symbol on
+  its colours, each with name / flag + civilization / score on one baseline and a gold thread under the three;
+  places 4–10 on one even grid (rank · portrait · name · flag · score, ranked games under the score) with gold
+  threads between them; your own place lit by a soft gold glow with a YOU tag on both boards; the podium rises, the
+  places slide in, sparks drift up and the cloth sways unless animations are off and a stone dock in the window design: the five mode plates in a well (one selected;
   a double click starts it), then Profile, PLAY and Settings. The boards come from the web server
   (`GET /api/leaderboard`, refreshed every 20 s; the achievement points are reported first with `POST /api/progress`
   when signed in) and show a note while loading, when unreachable or empty. The Ranked tab shows the MMR and record

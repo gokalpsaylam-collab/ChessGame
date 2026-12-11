@@ -684,8 +684,8 @@ export class UIManager {
       </header>
       <div class="mm-boards">
         <div class="mm-arcade" aria-hidden="true"><i class="mm-arcade-star"></i></div>
-        ${hallMarkup('ranked', `${base}assets/ui/menu/banner-ranked.webp`)}
-        ${hallMarkup('achievement', `${base}assets/ui/menu/banner-achievement.webp`)}
+        ${hallMarkup('ranked', art)}
+        ${hallMarkup('achievement', art)}
       </div>
       <section class="mm-panel mm-dock" id="mm-panel" role="tabpanel" aria-labelledby="mm-tab-${this.menuTab}">
         <i class="w-gem mm-dock-gem" aria-hidden="true"></i>

@@ -1,6 +1,6 @@
 // Browser test for the main menu: one shared panoramic layout for all four civilizations. The hall (the
 // profile's menu theme) spans the width; under the top bar two leaderboards (Ranked, Achievement) stand as
-// Halls of Champions (a podium for the first three, plates for 4–10) in arched bays beside their pennants; the window tab tray holds
+// Halls of Champions (a podium for the first three, places 4–10 on one even grid) on two worn cloth banners hanging from the cornice; the window tab tray holds
 // the five modes as stone plates (the chosen one gold) and below it Profile · PLAY · Settings as window plates. The civilization selector sits top right under the player name. Every civilization name and flag
 // in the selector and both boards is compared with the game's own catalog (src/civ + src/i18n), in English
 // and Turkish. Play and Ranked share the dock (the main button never moves); Ranked shows rating + Wins /
@@ -77,7 +77,8 @@ const state = (page) =>
       tab: document.querySelector('.screen-menu').dataset.tab,
       civ: document.querySelector('.screen-menu').dataset.civ,
       scene: src('.mm-scene-img'), flag: src('.mm-flag'), pennant: src('.mm-pennant'), icon: src('.mm-civsel .civ-flag-img'),
-      flags: document.querySelectorAll('.mm-flag').length, pennants: [...document.querySelectorAll('.mm-pennant-img')].map((i) => ({ src: i.getAttribute('src'), ratio: Math.round((i.naturalWidth / i.naturalHeight) * 1000) / 1000, box: i.getBoundingClientRect().width ? Math.round((i.getBoundingClientRect().width / i.getBoundingClientRect().height) * 1000) / 1000 : null })),
+      flags: document.querySelectorAll('.mm-flag').length, banners: [...document.querySelectorAll('.mm-boards .hc-hall')].map((h) => ({ cloth: getComputedStyle(h, '::before').backgroundImage, mask: getComputedStyle(h, '::before').maskImage || getComputedStyle(h, '::before').webkitMaskImage })),
+      pennants: document.querySelectorAll('.mm-pennant-img').length,
       imgs: [...document.querySelectorAll('.screen-menu img')].filter((i) => !i.closest('.mm-boards, .mm-civmenu')).map((i) => i.getAttribute('src')),
       civName: document.querySelector('.mm-civsel .civ-flag-name')?.textContent, civSub: document.querySelector('.mm-civsel')?.getAttribute('title'), top: r('.mm-top'),
       panel: r('.mm-panel'), main: r('.mm-main'), sub: r('.mm-band'), civsel: r('.mm-civsel'), stats: r('.mm-rk-stats'), body: r('.mm-panel-body'),
@@ -111,10 +112,10 @@ try {
       const back = await state(page);
       const others = CIVS.filter((c) => c !== civ);
       const tag = `${shape} ${civ}`;
-      check(`${tag}: the menu theme's wallpaper, the civilization's flag in the selector, the Ranked and Achievement pennants beside the boards (own proportions)`,
+      check(`${tag}: the menu theme's wallpaper, the civilization's flag in the selector, the Ranked and Achievement boards on their own cloth banners, no pennants`,
         play.scene?.endsWith('wallpapers/main-menu-background-1.png') && play.icon?.endsWith(`civilizations/${civ}/emblem.webp`) && play.flags === 0 &&
-        play.pennants.length === 2 && play.pennants[0].src.endsWith('ui/menu/banner-ranked.webp') && play.pennants[1].src.endsWith('ui/menu/banner-achievement.webp') && play.pennants.every((q) => Math.abs(q.ratio - 342 / 930) < 0.005 && (q.box === null || Math.abs(q.box - q.ratio) < 0.02)),
-        JSON.stringify({ scene: play.scene, icon: play.icon, pennants: play.pennants }));
+        play.pennants === 0 && play.banners.length === 2 && ['ranked', 'achievement'].every((k, i) => play.banners[i].cloth.includes(`ui/menu/banner-cloth-${k}.svg`) && play.banners[i].mask.includes(`ui/menu/banner-cloth-mask-${k}.svg`)),
+        JSON.stringify({ scene: play.scene, icon: play.icon, banners: play.banners }));
       check(`${tag}: nothing of another civilization on screen`, ![...play.imgs, ...ranked.imgs].some((s) => others.some((o) => s?.includes(`/${o}/`))), JSON.stringify(ranked.imgs));
       check(`${tag}: selector reads "${NAMES[civ]}" / "Change civilization"`, play.civName === NAMES[civ] && play.civSub === 'Change civilization', `${play.civName} / ${play.civSub}`);
       // phones in portrait list the cards, so there the dock is taller on Play; the actions never move
@@ -223,7 +224,7 @@ try {
     await page.route('**/api/session', (route) => route.abort());
     await openMenu(page);
     const first = await state(page);
-    check('a new profile shows the first starter theme (Endless Observatory) with the two board pennants', first.scene?.endsWith('wallpapers/main-menu-background-1.png') && first.flags === 0 && first.pennants.length === 2 && (await page.getAttribute('.screen-menu', 'data-theme')) === 'endless-observatory', JSON.stringify(first.scene));
+    check('a new profile shows the first starter theme (Endless Observatory) with the two board banners', first.scene?.endsWith('wallpapers/main-menu-background-1.png') && first.flags === 0 && first.banners.length === 2 && (await page.getAttribute('.screen-menu', 'data-theme')) === 'endless-observatory', JSON.stringify(first.scene));
     await tab(page, 'ranked');
     const civsel = await page.evaluate(() => { const i = document.querySelector('.mm-civsel .civ-flag-img'), c = getComputedStyle(i); return { fit: c.objectFit, radius: c.borderTopLeftRadius, clip: c.clipPath, ratio: i.naturalWidth / i.naturalHeight, box: i.getBoundingClientRect().width / i.getBoundingClientRect().height }; });
     check('the selector shows the catalog flag whole (no round crop, own proportions)', civsel.fit === 'contain' && !/%/.test(civsel.radius) && parseFloat(civsel.radius) < 4 && civsel.clip === 'none' && Math.abs(civsel.ratio - civsel.box) < 0.05, JSON.stringify(civsel));
@@ -274,7 +275,7 @@ try {
     await ctx.close();
   }
 
-  // ── one building after the reference: cornice, two symmetric arched bays, the bottom menu ≈ 14 % of the height ──
+  // ── one building after the reference: cornice, two symmetric cloth banners hanging from it, the bottom menu ≈ 14 % of the height ──
   for (const [w, h] of [[1350, 1166], [1672, 941], [1920, 1080]]) {
     const { ctx, page } = await fresh({ width: w, height: h });
     const people = ['Atlas', 'Vega', 'Gökalp', 'Lyra', 'Orion', 'Selin', 'Arda', 'Mira', 'Eren', 'Nova'];
@@ -290,9 +291,11 @@ try {
       const places = (k) => [...document.querySelectorAll(`.mm-board-${k} .hc-champ, .mm-board-${k} .hc-row`)].sort((a, b) => a.dataset.place - b.dataset.place);
       const you = (k) => places(k).map((el) => el.classList.contains('is-you') && el.getAttribute('aria-current') === 'true' && !!el.querySelector('.hc-you-tag:not([hidden])'));
       return { top: r('.mm-top'), cornice: r('.mm-arcade'), rk: r('.mm-board-ranked'), ac: r('.mm-board-achievement'), rn: r('.mm-board-ranked .mm-niche'), an: r('.mm-board-achievement .mm-niche'),
-        rl: last('ranked'), al: last('achievement'), rp: r('.mm-board-ranked .mm-pennant-img'), ap: r('.mm-board-achievement .mm-pennant-img'), king: r('.mm-scene'), dock: r('.mm-dock'), strip: r('.mm-panel-body'), band: r('.mm-band'),
+        rl: last('ranked'), al: last('achievement'), king: r('.mm-scene'), dock: r('.mm-dock'), strip: r('.mm-panel-body'), band: r('.mm-band'),
         portraits: ['1', '2'].map((n) => { const p = document.querySelector(`.mm-board-ranked .hc-champ[data-place="${n}"] .hc-portrait`); return [p.dataset.kind, p.querySelector('img').getAttribute('src')]; }),
         games: document.querySelector('.mm-board-ranked .hc-row[data-place="4"] .hc-games')?.textContent,
+        order: ['.hc-rank', '.hc-avatar', '.hc-name', '.hc-civ .civ-flag-img', '.hc-num'].map((s) => document.querySelector(`.mm-board-ranked .hc-row[data-place="5"] ${s}`).getBoundingClientRect().left),
+        avatarFits: [...document.querySelectorAll('.mm-boards .hc-row:not(.is-empty)')].every((row) => { const a = row.querySelector('.hc-avatar').getBoundingClientRect(), b = row.getBoundingClientRect(); return a.top >= b.top - 0.5 && a.bottom <= b.bottom + 0.5 && Math.abs(a.width - a.height) < 1; }),
         main: r('.mm-main'), profile: r('.mm-profile'), settings: r('.mm-settings'), youR: you('ranked'), youA: you('achievement'),
         rows: places('ranked').filter((el) => el.getBoundingClientRect().height > 8).length,
         podium: ['1', '2', '3'].map((n) => r(`.mm-board-ranked .hc-champ[data-place="${n}"] .hc-medal`)),
@@ -301,11 +304,11 @@ try {
     const pc = (v, of) => (v / of) * 100;
     const tag = `${w}×${h} building`;
     check(`${tag}: a cornice runs the full width right under the bar, both bays hang from it`, G.cornice.l <= 0 && G.cornice.r >= G.vw && Math.abs(G.cornice.t - G.top.b) <= 2 && Math.abs(G.rk.t - G.cornice.b) <= 1 && Math.abs(G.ac.t - G.cornice.b) <= 1, JSON.stringify({ c: G.cornice, rk: G.rk.t }));
-    check(`${tag}: left bay 8–36 %, right 64–92 % of the width, bottom at 60 % of the height, same size`,
-      Math.abs(pc(G.rk.l, G.vw) - 8) < 1 && Math.abs(pc(G.rk.r, G.vw) - 36) < 1 && Math.abs(pc(G.ac.l, G.vw) - 64) < 1 && Math.abs(pc(G.ac.r, G.vw) - 92) < 1 && Math.abs(pc(G.rk.b, G.vh) - 60) < 1 && Math.abs(G.rk.w - G.ac.w) < 1 && Math.abs(G.rk.h - G.ac.h) < 1,
+    check(`${tag}: left banner 2.6–31.6 %, right 68.4–97.4 % of the width (mirror images), the point a little below 60 % of the height, same size`,
+      Math.abs(pc(G.rk.l, G.vw) - 2.6) < 0.6 && Math.abs(pc(G.rk.r, G.vw) - 31.6) < 0.6 && Math.abs(pc(G.ac.l, G.vw) - 68.4) < 0.6 && Math.abs(pc(G.ac.r, G.vw) - 97.4) < 0.6 && Math.abs(G.rk.l - (G.vw - G.ac.r)) < 1 && pc(G.rk.b, G.vh) > 60 && pc(G.rk.b, G.vh) < 72 && Math.abs(G.rk.w - G.ac.w) < 1 && Math.abs(G.rk.h - G.ac.h) < 1,
       JSON.stringify([pc(G.rk.l, G.vw), pc(G.rk.r, G.vw), pc(G.ac.l, G.vw), pc(G.ac.r, G.vw), pc(G.rk.b, G.vh)].map((v) => v.toFixed(1))));
-    check(`${tag}: a podium (the first in the middle, highest and largest) over seven plates, the pennants outside the columns`,
-      G.podium[1].r <= G.podium[0].l && G.podium[0].r <= G.podium[2].l && G.podium[0].t < G.podium[1].t && G.podium[0].t < G.podium[2].t && G.podium[0].w > G.podium[1].w && G.rows === 10 && G.rl.b <= G.rn.b && G.al.b <= G.an.b && G.rp.r <= G.rk.l && G.ap.l >= G.ac.r, JSON.stringify({ rl: G.rl.b, rn: G.rn.b, rp: G.rp, ap: G.ap }));
+    check(`${tag}: a podium (the first in the middle, highest and largest) over seven places on one grid, all inside the cloth; rank · portrait · name · flag · score in that order`,
+      G.podium[1].r <= G.podium[0].l && G.podium[0].r <= G.podium[2].l && G.podium[0].t < G.podium[1].t && G.podium[0].t < G.podium[2].t && G.podium[0].w > G.podium[1].w && G.rows === 10 && G.rl.b <= G.rn.b && G.al.b <= G.an.b && G.order.every((x, i, a) => i === 0 || a[i - 1] < x) && G.avatarFits, JSON.stringify({ rl: G.rl.b, rn: G.rn.b, order: G.order, fits: G.avatarFits }));
     check(`${tag}: the player's own place is lit with a "You" tag on both boards, no other`, G.youR.filter(Boolean).length === 1 && G.youR[2] && G.youA.filter(Boolean).length === 1 && G.youA[2], JSON.stringify({ r: G.youR, a: G.youA }));
     check(`${tag}: a player's chosen avatar on the podium, the civilization's symbol where none was sent; rated games on the plates`,
       G.portraits[0][0] === 'avatar' && /avatars\/roman\/avatar-2/.test(G.portraits[0][1]) && G.portraits[1][0] === 'symbol' && /civilizations\/roman\/symbol/.test(G.portraits[1][1]) && /27/.test(G.games ?? ''), JSON.stringify({ p: G.portraits, g: G.games }));
