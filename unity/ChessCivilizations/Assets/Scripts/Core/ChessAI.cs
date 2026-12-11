@@ -78,7 +78,7 @@ namespace ChessCiv.Core
             -30,-30,  0,  0,  0,  0,-30,-30,
             -50,-30,-30,-30,-30,-30,-30,-50 };
 
-        const int Mate = 100000;
+        public const int Mate = 100000;
         readonly Random rng;
         Stopwatch clock;
         long deadline;

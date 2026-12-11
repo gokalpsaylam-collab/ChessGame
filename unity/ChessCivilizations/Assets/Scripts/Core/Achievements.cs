@@ -40,7 +40,7 @@ namespace ChessCiv.Core
             new Achievement { Id = "tut.three-lessons", Family = "tutorial", Modes = new[] { Mode.Tutorial }, Metric = "lessons.distinct", Tiers = new[] { new Tier(3, 15) },
                 NameEn = "Three Lessons", NameTr = "Üç Ders", DescEn = "Complete three different lessons.", DescTr = "Üç farklı dersi tamamla." },
             new Achievement { Id = "tut.all-lessons", Family = "tutorial", Modes = new[] { Mode.Tutorial }, Metric = "lessons.distinct", Tiers = new[] { new Tier(6, 30) },
-                NameEn = "Textbook", NameTr = "Ders Kitabı", DescEn = "Complete all six lessons.", DescTr = "Altı dersin hepsini tamamla." },
+                NameEn = "Textbook", NameTr = "Ders Kitabı", DescEn = "Complete six different lessons.", DescTr = "Altı farklı dersi tamamla." },
             new Achievement { Id = "tut.en-passant", Family = "tutorial", Modes = new[] { Mode.Tutorial }, Set = "lessons", Includes = "en-passant", Tiers = new[] { new Tier(1, 10) },
                 NameEn = "En Passant Lesson", NameTr = "Geçerken Alma Dersi", DescEn = "Complete the en passant lesson.", DescTr = "Geçerken alma dersini tamamla." },
             new Achievement { Id = "tut.promotion", Family = "tutorial", Modes = new[] { Mode.Tutorial }, Set = "lessons", Includes = "promotion", Tiers = new[] { new Tier(1, 10) },

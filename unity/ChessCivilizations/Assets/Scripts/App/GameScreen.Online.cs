@@ -364,7 +364,12 @@ namespace ChessCiv.App
             var board = Ui.Button(d, "Board", Lang.T("Return to match"), Ui.ButtonKind.Secondary, app.CloseModal);
             board.GetComponent<RectTransform>().At(150, 110, 270, 60, 0.5f, 0);
             var menu = Ui.Button(d, "Menu", Lang.T("Main menu"), Ui.ButtonKind.Ghost, () => app.Show(ScreenId.Menu));
-            menu.GetComponent<RectTransform>().At(0, 36, 220, 54, 0.5f, 0);
+            menu.GetComponent<RectTransform>().At(CanAnalyse ? -150 : 0, 36, 220, 54, 0.5f, 0);
+            if (CanAnalyse)
+            {
+                var an = Ui.Button(d, "Analyse", Lang.T("Analyse the game"), Ui.ButtonKind.Quiet, OpenAnalysis);
+                an.GetComponent<RectTransform>().At(150, 36, 270, 54, 0.5f, 0);
+            }
             UpdateRematchButton();
         }
 

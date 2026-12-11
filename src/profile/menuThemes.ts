@@ -37,7 +37,7 @@ export interface MenuTheme {
   fx?: 'celestial';
 }
 
-const wall = (n: number) => `${BASE}wallpapers/main-menu-background-${n}.png`;
+const wall = (n: number) => `${BASE}wallpapers/main-menu-background-${n}.webp`;
 const wallSoft = (n: number) => `${BASE}wallpapers/main-menu-background-${n}-soft.webp`;
 
 /** Starter themes, in gallery order. The first is the default of every new profile. */

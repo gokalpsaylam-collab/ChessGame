@@ -75,6 +75,10 @@ namespace ChessCiv.App
         public int HotseatClock;
         public static readonly (int minutes, int increment)[] Clocks = { (0, 0), (5, 0), (10, 5) };
         public string LessonId;
+        /// <summary>A puzzle to play (Lesson mode with LessonId null).</summary>
+        public string PuzzleId;
+        /// <summary>The Tutorial window's open tab: 0 lessons, 1 puzzles.</summary>
+        public int TutorialTab;
         /// <summary>Training: the start position and the moves replayed from it (UCI).</summary>
         public string StartFen;
         public System.Collections.Generic.List<string> StartMoves = new System.Collections.Generic.List<string>();

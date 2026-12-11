@@ -113,7 +113,7 @@ try {
       const others = CIVS.filter((c) => c !== civ);
       const tag = `${shape} ${civ}`;
       check(`${tag}: the menu theme's wallpaper, the civilization's flag in the selector, the Ranked and Achievement boards on their own cloth banners, no pennants`,
-        play.scene?.endsWith('wallpapers/main-menu-background-1.png') && play.icon?.endsWith(`civilizations/${civ}/emblem.webp`) && play.flags === 0 &&
+        play.scene?.endsWith('wallpapers/main-menu-background-1.webp') && play.icon?.endsWith(`civilizations/${civ}/emblem.webp`) && play.flags === 0 &&
         play.pennants === 0 && play.banners.length === 2 && ['ranked', 'achievement'].every((k, i) => play.banners[i].cloth.includes(`ui/menu/banner-cloth-${k}.svg`) && play.banners[i].mask.includes(`ui/menu/banner-cloth-mask-${k}.svg`)),
         JSON.stringify({ scene: play.scene, icon: play.icon, banners: play.banners }));
       check(`${tag}: nothing of another civilization on screen`, ![...play.imgs, ...ranked.imgs].some((s) => others.some((o) => s?.includes(`/${o}/`))), JSON.stringify(ranked.imgs));
@@ -224,7 +224,7 @@ try {
     await page.route('**/api/session', (route) => route.abort());
     await openMenu(page);
     const first = await state(page);
-    check('a new profile shows the first starter theme (Endless Observatory) with the two board banners', first.scene?.endsWith('wallpapers/main-menu-background-1.png') && first.flags === 0 && first.banners.length === 2 && (await page.getAttribute('.screen-menu', 'data-theme')) === 'endless-observatory', JSON.stringify(first.scene));
+    check('a new profile shows the first starter theme (Endless Observatory) with the two board banners', first.scene?.endsWith('wallpapers/main-menu-background-1.webp') && first.flags === 0 && first.banners.length === 2 && (await page.getAttribute('.screen-menu', 'data-theme')) === 'endless-observatory', JSON.stringify(first.scene));
     await tab(page, 'ranked');
     const civsel = await page.evaluate(() => { const i = document.querySelector('.mm-civsel .civ-flag-img'), c = getComputedStyle(i); return { fit: c.objectFit, radius: c.borderTopLeftRadius, clip: c.clipPath, ratio: i.naturalWidth / i.naturalHeight, box: i.getBoundingClientRect().width / i.getBoundingClientRect().height }; });
     check('the selector shows the catalog flag whole (no round crop, own proportions)', civsel.fit === 'contain' && !/%/.test(civsel.radius) && parseFloat(civsel.radius) < 4 && civsel.clip === 'none' && Math.abs(civsel.ratio - civsel.box) < 0.05, JSON.stringify(civsel));
@@ -259,7 +259,7 @@ try {
     const after = await state(page);
     check('after the change: still on the Ranked tab', after.tab === 'ranked' && after.act === 'find-match');
     check('after the change: emblem and name are Egypt; the menu theme stays the player\'s choice',
-      after.civ === 'egyptian' && after.icon.includes('/egyptian/') && after.civName === 'Egypt' && after.scene?.endsWith('wallpapers/main-menu-background-1.png'));
+      after.civ === 'egyptian' && after.icon.includes('/egyptian/') && after.civName === 'Egypt' && after.scene?.endsWith('wallpapers/main-menu-background-1.webp'));
     check('after the change: nothing Turkish left on screen', !after.imgs.some((s) => s.includes('/turkish/')), JSON.stringify(after.imgs));
     check('after the change: the ranked record is unchanged', after.rating === '1042' && same(after.values, ['4', '2', '57.1%']));
     // keyboard: arrows move between the tabs

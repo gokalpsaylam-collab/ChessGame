@@ -10,6 +10,9 @@ import type { CivilizationId } from '../civ/CivilizationManager';
 import type { MatchController } from './MatchController';
 import { canStillMate } from '../core/rules';
 
+/** How long a puzzle's scripted reply waits after the player's move (ms). */
+export const SCRIPTED_REPLY_MS = 600;
+
 export interface GameConfig {
   playerCiv: CivilizationId;
   aiCiv: CivilizationId;
@@ -31,6 +34,11 @@ export interface GameConfig {
   clock?: { minutes: number; increment: number };
   /** Lessons: a legal move is played only when this accepts it (UCI); otherwise it is refused. */
   accept?: (uci: string) => boolean;
+  /**
+   * Puzzles: with no opponent, the other side's scripted reply after the player's move (UCI, given
+   * every move played so far), or null when the line is over.
+   */
+  reply?: (moves: string[]) => string | null;
 }
 
 /** Where a saved, unfinished game stood (see snapshot / start's `resume`). */
@@ -351,10 +359,26 @@ export class GameManager implements MatchController {
       return;
     }
     const turn = this.engine.turn();
-    const aiTurn = this.opponent === 'ai' && turn !== this.config.playerColor;
+    const scripted = this.opponent === 'none' && turn !== this.config.playerColor ? (this.cfg?.reply?.(this.engine.history().map((m) => m.lan)) ?? null) : null;
+    const aiTurn = (this.opponent === 'ai' && turn !== this.config.playerColor) || !!scripted;
     this.aiThinking = aiTurn;
     this.emit({ type: 'turn', turn, aiThinking: aiTurn });
-    if (aiTurn) void this.runAi();
+    if (scripted) this.runScripted(scripted);
+    else if (aiTurn) void this.runAi();
+  }
+
+  /** A puzzle's reply, played after a short pause so the player sees their own move land first. */
+  private runScripted(uci: string): void {
+    const session = this.session;
+    const fen = this.engine.fen();
+    setTimeout(() => {
+      if (session !== this.session || this.engine.fen() !== fen) return;
+      const move = this.engine.moveUci(uci);
+      this.aiThinking = false;
+      if (!move) return;
+      this.emit({ type: 'move', move, by: 'ai' });
+      this.afterMove();
+    }, SCRIPTED_REPLY_MS);
   }
 
   private async runAi(): Promise<void> {

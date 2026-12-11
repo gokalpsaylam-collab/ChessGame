@@ -1,7 +1,7 @@
 /**
  * Throne hall backdrop.
  *
- * Primary: the painted hall (the active main-menu theme – assets/wallpapers/main-menu-background-N.png, see profile/menuThemes.ts) placed on a
+ * Primary: the painted hall (the active main-menu theme – assets/wallpapers/main-menu-background-N.webp, see profile/menuThemes.ts) placed on a
  * "stage" that covers the viewport while keeping the picture's aspect ratio,
  * so the animated details below stay pinned to the right spots:
  *   orbiting gold rings + pulsing glow around the floating king, a light beam

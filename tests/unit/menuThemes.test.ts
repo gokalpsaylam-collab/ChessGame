@@ -24,8 +24,8 @@ describe('main-menu themes', () => {
   it('five starter themes in order, each with its wallpaper file; the first is the default', () => {
     expect(STARTER_THEMES.map((t) => t.id)).toEqual(['endless-observatory', 'heart-of-the-board', 'before-the-storm', 'echo-of-the-move', 'last-stand']);
     STARTER_THEMES.forEach((t, i) => {
-      expect(t.file).toMatch(new RegExp(`wallpapers/main-menu-background-${i + 1}\\.png$`));
-      expect(existsSync(`public/assets/wallpapers/main-menu-background-${i + 1}.png`)).toBe(true);
+      expect(t.file).toMatch(new RegExp(`wallpapers/main-menu-background-${i + 1}\\.webp$`));
+      expect(existsSync(`public/assets/wallpapers/main-menu-background-${i + 1}.webp`)).toBe(true);
       expect(existsSync(`public/assets/wallpapers/main-menu-background-${i + 1}-soft.webp`)).toBe(true);
     });
     expect(DEFAULT_THEME).toBe('endless-observatory');

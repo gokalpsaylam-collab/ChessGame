@@ -50,10 +50,10 @@ export const LEVEL_PROFILES: Record<AiLevel, StockfishProfile & { fallbackDepth:
   8: { skill: 20, movetime: 1200, fallbackDepth: 3 },
 };
 
-const ENGINE_URL = `${import.meta.env?.BASE_URL ?? './'}engine/stockfish-19-lite-single.js`;
+export const ENGINE_URL = `${import.meta.env?.BASE_URL ?? './'}engine/stockfish-19-lite-single.js`;
 const ENGINE_TIMEOUT_MS = 20000;
 
-class StockfishClient {
+export class StockfishClient {
   private worker: Worker;
   private listeners = new Set<(line: string) => void>();
 

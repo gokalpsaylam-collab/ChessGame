@@ -323,7 +323,7 @@ foreach (var l in Lessons.All)
     bool ok = lb.Turn == l.Side && l.Answers.All(a => lb.Clone().TryPlayUci(a) != null) && PositionInput.ValidFen(l.Fen);
     Check($"lesson {l.Id}: answer is legal", ok);
 }
-Check("lesson ids are those the achievements name", Lessons.Get("castle") != null && Lessons.Get("en-passant") != null && Lessons.Get("promotion") != null && Lessons.All.Length == 6);
+Check("lesson ids are those the achievements name", Lessons.Get("castle") != null && Lessons.Get("en-passant") != null && Lessons.Get("promotion") != null && Lessons.All.Length == 12);
 
 // custom positions: FEN and PGN
 Check("position: empty text", PositionInput.Parse("  ").Error == "empty");
@@ -591,6 +591,56 @@ async System.Threading.Tasks.Task OnlineIntegration(string url)
     var sync = await a.Send("session.sync");
     Check("integration: session.sync answers", sync.Ok);
     a.Disconnect(); b.Disconnect();
+}
+
+
+// ── openings, puzzles and post-game analysis (data generated from the web game by scripts/gen-unity-data.ts)
+{
+    Check("openings table loaded", Openings.Count > 140, Openings.Count.ToString());
+    var naj = Openings.Of(new[] { "e2e4", "c7c5", "g1f3", "d7d6", "d2d4", "c5d4", "f3d4", "g8f6", "b1c3", "a7a6" });
+    Check("Najdorf named (B90)", naj?.Eco == "B90" && naj.En.Contains("Najdorf"), naj?.En ?? "null");
+    // Queen's Indian reached by another move order
+    var qid = Openings.Of(new[] { "g1f3", "g8f6", "d2d4", "e7e6", "c2c4", "b7b6" });
+    Check("transposition still named (Queen's Indian)", qid?.En.Contains("Queen's Indian") == true, qid?.En ?? "null");
+    Check("no opening for an empty game", Openings.Of(new string[0]) == null);
+
+    int bad = 0;
+    foreach (var pz in Puzzles.All)
+    {
+        var bd = new ChessBoard(pz.Fen);
+        var played = new List<string>();
+        bool ok = bd.Turn == pz.Side && pz.Line.Length % 2 == 1;
+        for (int i = 0; i < pz.Line.Length && ok; i++)
+        {
+            if (i % 2 == 0) ok &= pz.Accepts(played, pz.Line[i]);
+            else ok &= pz.Reply(played) == pz.Line[i];
+            ok &= bd.TryPlayUci(pz.Line[i]) != null;
+            played.Add(pz.Line[i]);
+        }
+        ok &= pz.Done(played) && pz.Reply(played) == null;
+        if (pz.IsMate) ok &= bd.AutomaticEnd() == GameOverReason.Checkmate && pz.SolverMoves == (int)pz.Kind + 1;
+        if (!ok) { bad++; Console.WriteLine("  bad puzzle " + pz.Id); }
+    }
+    Check($"all {Puzzles.All.Length} puzzle lines replay and end as their kind says", bad == 0 && Puzzles.All.Length >= 30);
+    var m1 = Puzzles.All[0];
+    var wrong = new ChessBoard(m1.Fen).LegalMoves().Find(m => m.Uci != m1.Line[0] && !m1.Accepts(new List<string>(), m.Uci));
+    Check("a puzzle refuses a wrong move", wrong.Uci != null && !m1.Accepts(new List<string>(), wrong.Uci));
+
+    // analysis: Scholar's mate with hand-made evaluations (from the side to move)
+    string[] mv = { "e2e4", "e7e5", "f1c4", "b8c6", "d1h5", "g8f6", "h5f7" };
+    var raws = new RawEval?[] {
+        new RawEval { Cp = 30, Best = "e2e4" }, new RawEval { Cp = -30, Best = "e7e5" }, new RawEval { Cp = 30, Best = "g1f3" },
+        new RawEval { Cp = -30, Best = "g8f6" }, new RawEval { Cp = 20, Best = "d1h5" }, new RawEval { Cp = -40, Best = "g7g6" },
+        new RawEval { Mate = 1, Best = "h5f7" }, null };
+    var pos = Analysis.Positions(ChessBoard.StartFen, mv);
+    var evs = new PositionEval[pos.Count];
+    for (int i = 0; i < pos.Count; i++) evs[i] = Analysis.ToWhite(Analysis.Terminal(pos[i]) ?? raws[i].Value, pos[i].Turn);
+    var rv = Analysis.Review(ChessBoard.StartFen, mv, evs);
+    var nf6 = rv.Moves[5];
+    Check("analysis: 3… Nf6?? is a blunder, better g6", nf6.Label == MoveLabel.Blunder && nf6.BestSan == "g6", $"{nf6.Label} {nf6.BestSan}");
+    Check("analysis: the mate is the best move", rv.Moves[6].Label == MoveLabel.Best);
+    Check("analysis: white more accurate than black", rv.Accuracy[0] > rv.Accuracy[1] && rv.Counts[1, 2] == 1, $"{rv.Accuracy[0]} / {rv.Accuracy[1]}");
+    Check("win chance is symmetric and bounded", Math.Abs(Analysis.WinChance(new PositionEval { Cp = 300 }) + Analysis.WinChance(new PositionEval { Cp = -300 })) < 1e-9 && Analysis.WinChance(new PositionEval { Cp = 5000 }) < 1);
 }
 
 Console.WriteLine(fails == 0 ? "\nall passed" : $"\n{fails} failed");

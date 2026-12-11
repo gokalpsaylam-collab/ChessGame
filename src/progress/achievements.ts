@@ -87,7 +87,7 @@ export const ACHIEVEMENTS: Achievement[] = [
   { id: 'tut.three-lessons', family: 'tutorial', modes: ['tutorial'], slice: 1, condition: { metric: 'lessons.distinct' }, tiers: [{ target: 3, points: 15 }],
     name: { tr: 'Üç Ders', en: 'Three Lessons' }, desc: { tr: 'Üç farklı dersi tamamla.', en: 'Complete three different lessons.' } },
   { id: 'tut.all-lessons', family: 'tutorial', modes: ['tutorial'], condition: { metric: 'lessons.distinct' }, tiers: [{ target: 6, points: 30 }],
-    name: { tr: 'Ders Kitabı', en: 'Textbook' }, desc: { tr: 'Altı dersin hepsini tamamla.', en: 'Complete all six lessons.' } },
+    name: { tr: 'Ders Kitabı', en: 'Textbook' }, desc: { tr: 'Altı farklı dersi tamamla.', en: 'Complete six different lessons.' } },
   { id: 'tut.en-passant', family: 'tutorial', modes: ['tutorial'], condition: { set: 'lessons', includes: 'en-passant' }, tiers: one(10),
     name: { tr: 'Geçerken Alma Dersi', en: 'En Passant Lesson' }, desc: { tr: 'Geçerken alma dersini tamamla.', en: 'Complete the en passant lesson.' } },
   { id: 'tut.promotion', family: 'tutorial', modes: ['tutorial'], condition: { set: 'lessons', includes: 'promotion' }, tiers: one(10),

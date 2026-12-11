@@ -59,10 +59,10 @@ try {
   {
     const { ctx, page } = await fresh();
     const m = await menu(page);
-    check('new profile: the menu opens on Endless Observatory (main-menu-background-1)', m.theme === 'endless-observatory' && m.src.endsWith('wallpapers/main-menu-background-1.png') && m.flags === 0 && m.hall === 'endless-observatory', JSON.stringify(m));
+    check('new profile: the menu opens on Endless Observatory (main-menu-background-1)', m.theme === 'endless-observatory' && m.src.endsWith('wallpapers/main-menu-background-1.webp') && m.flags === 0 && m.hall === 'endless-observatory', JSON.stringify(m));
     const g = await gallery(page);
     const starters = g.filter((c) => c.group === 'starter');
-    check('gallery: "Starter Themes" lists the five wallpapers in order', starters.map((c) => c.id).join() === STARTERS.join() && starters.map((c) => c.name).join('|') === 'Endless Observatory|Heart of the Board|Before the Storm|Echo of the Move|The Last Stand' && starters.every((c, i) => c.img.endsWith(`main-menu-background-${i + 1}.png`)), JSON.stringify(starters.map((c) => c.name)));
+    check('gallery: "Starter Themes" lists the five wallpapers in order', starters.map((c) => c.id).join() === STARTERS.join() && starters.map((c) => c.name).join('|') === 'Endless Observatory|Heart of the Board|Before the Storm|Echo of the Move|The Last Stand' && starters.every((c, i) => c.img.endsWith(`main-menu-background-${i + 1}.webp`)), JSON.stringify(starters.map((c) => c.name)));
     check('gallery: no scene twice (every picture once)', new Set(g.map((c) => c.img)).size === g.length);
     check('new profile: only Endless Observatory is open and selected', starters.filter((c) => c.open).map((c) => c.id).join() === 'endless-observatory' && starters[0].sel);
     check('locked starters name their level (5, 10, 15, 20) and the player\'s level', starters.slice(1).map((c) => c.cond).join('|') === 'Opens at level 5|Opens at level 10|Opens at level 15|Opens at level 20' && starters.slice(1).every((c) => c.prog === `Your level 1 / ${c.cond.match(/\d+/)[0]}`), JSON.stringify(starters.map((c) => [c.cond, c.prog])));
@@ -93,7 +93,7 @@ try {
     await page.waitForSelector('.toast');
     check('the choice is saved', (await stored(page)).menuThemeId === 'heart-of-the-board');
     const m2 = await menu(page);
-    check('the menu shows main-menu-background-2, without civilization flags', m2.theme === 'heart-of-the-board' && m2.src.endsWith('wallpapers/main-menu-background-2.png') && m2.flags === 0, JSON.stringify(m2));
+    check('the menu shows main-menu-background-2, without civilization flags', m2.theme === 'heart-of-the-board' && m2.src.endsWith('wallpapers/main-menu-background-2.webp') && m2.flags === 0, JSON.stringify(m2));
     await page.reload();
     const m3 = await menu(page);
     check('after a restart the chosen theme is kept', m3.theme === 'heart-of-the-board' && m3.hall === 'heart-of-the-board', JSON.stringify(m3));
@@ -113,7 +113,7 @@ try {
     const { ctx, page } = await fresh();
     await patchProfile(page, `delete p.menuThemeId; p.backgroundId = 'knights-gambit'; p.progress.points.single = 9000;`);
     const m = await menu(page);
-    check('old "knights-gambit" background → Echo of the Move (main-menu-background-4)', m.theme === 'echo-of-the-move' && m.src.endsWith('main-menu-background-4.png'), JSON.stringify(m));
+    check('old "knights-gambit" background → Echo of the Move (main-menu-background-4)', m.theme === 'echo-of-the-move' && m.src.endsWith('main-menu-background-4.webp'), JSON.stringify(m));
     await patchProfile(page, `delete p.menuThemeId; p.backgroundId = 'storm-of-kings'; p.progress.points.single = 0;`);
     check('old background whose level is not reached → Endless Observatory', (await menu(page)).theme === 'endless-observatory');
     await patchProfile(page, `p.menuThemeId = 'removed-theme';`);
@@ -123,7 +123,7 @@ try {
 
   // ── animated wallpaper: plays, pauses from the menu, the setting persists, reduced motion holds still ──
   const anim = readFileSync('tests/e2e/fixtures/animated-wallpaper.webp');
-  const serveAnimated = (ctx) => ctx.route('**/wallpapers/main-menu-background-1.png', (r) => r.fulfill({ body: anim, contentType: 'image/webp' }));
+  const serveAnimated = (ctx) => ctx.route('**/wallpapers/main-menu-background-1.webp', (r) => r.fulfill({ body: anim, contentType: 'image/webp' }));
   {
     const ctx = await browser.newContext({ viewport: { width: 1600, height: 900 } });
     await serveAnimated(ctx);
@@ -136,7 +136,7 @@ try {
     await menu(page);
     await page.waitForSelector('.mm-motion:not([hidden])');
     const playing = await page.evaluate(() => ({ src: document.querySelector('.mm-scene-img').getAttribute('src'), motion: document.querySelector('.mm-scene-img').dataset.motion, label: document.querySelector('.mm-motion').title }));
-    check('an animated wallpaper plays, with a pause button', playing.motion === 'playing' && playing.src.endsWith('main-menu-background-1.png') && playing.label === 'Pause background motion', JSON.stringify(playing));
+    check('an animated wallpaper plays, with a pause button', playing.motion === 'playing' && playing.src.endsWith('main-menu-background-1.webp') && playing.label === 'Pause background motion', JSON.stringify(playing));
     await page.click('.mm-motion');
     await page.waitForFunction(() => document.querySelector('.mm-scene-img').dataset.motion === 'paused');
     const paused = await page.evaluate((k) => ({ src: document.querySelector('.mm-scene-img').getAttribute('src'), pressed: document.querySelector('.mm-motion').getAttribute('aria-pressed'), setting: JSON.parse(localStorage.getItem(k)).backgroundMotion }), SETTINGS_KEY);
@@ -147,7 +147,7 @@ try {
     check('after a restart the wallpaper stays paused', true);
     await page.click('.mm-motion');
     await page.waitForFunction(() => document.querySelector('.mm-scene-img').dataset.motion === 'playing');
-    check('play resumes the animation', (await page.getAttribute('.mm-scene-img', 'src')).endsWith('main-menu-background-1.png'));
+    check('play resumes the animation', (await page.getAttribute('.mm-scene-img', 'src')).endsWith('main-menu-background-1.webp'));
     // the same switch in Settings
     await page.click('.mm-settings');
     await page.waitForSelector('.st-window');

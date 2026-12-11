@@ -120,7 +120,7 @@ namespace ChessCiv.App
             var face = Ui.Image(mask.transform, "Face", Color.white, ai || Store.Profile.avatar == 0 || Store.Profile.Civ != civ ? Theme.Piece(civ, side, PieceType.King, "bust/") : Theme.Avatar(civ, Store.Profile.avatar));
             face.rectTransform.Fill();
             string name = !ai ? (Store.Profile.DisplayName.Length > 0 ? Store.Profile.DisplayName : Lang.T("You"))
-                : Online ? OpponentName : Hotseat ? Lang.T("Guest") : mode == MatchMode.Lesson ? Lang.T("Lesson") : Lang.T(def.AiNames[(int)level]);
+                : Online ? OpponentName : Hotseat ? Lang.T("Guest") : mode == MatchMode.Lesson ? Lang.T(puzzle != null ? "Defender" : "Lesson") : Lang.T(def.AiNames[(int)level]);
             var n = Ui.Label(strip.transform, "Name", name, Theme.Name, 26, Win.Ivory, TextAnchor.MiddleLeft, FontStyle.Bold);
             n.rectTransform.At(94, 14, ColW - 94 - 170, 34, 0, 0.5f);
             n.resizeTextForBestFit = true; n.resizeTextMinSize = L.Min; n.resizeTextMaxSize = 26;

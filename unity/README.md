@@ -69,8 +69,8 @@ Still needed on your side:
 
 | Folder | Content |
 |---|---|
-| `Assets/Scripts/Core` | Engine-independent C#: rules (`ChessBoard`), AI (`ChessAI`), synthesized sound packs (`SoundSynth`), catalog and profile (`Catalog`), game points and levels (`Balance`), achievements (`Achievements`, `ProgressEngine`), lessons (`Lessons`), looks and menu themes (`Looks`), FEN/PGN start positions (`PositionInput`), interface language (`Lang`, `Strings`), online client and protocol (`NetClient`, `Online`, `Json`), UCI engine bridge (`UciEngine`) |
-| `Assets/Scripts/App` | Unity layer: `Boot` (camera, canvas, screens, match mode), `BoardView`, `GameScreen` (every mode, online in `GameScreen.Online`, phone form in `GameScreen.Compact`), `Online` (lobby), `Engine` (Stockfish), `Compact` (phone layout parts), `Motion` (hall dolly, focus ring, showcase motion), `LessonsScreen`, menus, profile, settings, `Ui` and `Window` helpers, `Services` (save data, sound) |
+| `Assets/Scripts/Core` | Engine-independent C#: rules (`ChessBoard`), AI (`ChessAI`), synthesized sound packs (`SoundSynth`), catalog and profile (`Catalog`), game points and levels (`Balance`), achievements (`Achievements`, `ProgressEngine`), lessons (`Lessons`), puzzles (`Puzzles`, `PuzzleData`), opening names (`Openings`, `OpeningData`), game analysis (`Analysis`), looks and menu themes (`Looks`), FEN/PGN start positions (`PositionInput`), interface language (`Lang`, `Strings`), online client and protocol (`NetClient`, `Online`, `Json`), UCI engine bridge (`UciEngine`) |
+| `Assets/Scripts/App` | Unity layer: `Boot` (camera, canvas, screens, match mode), `BoardView`, `GameScreen` (every mode, online in `GameScreen.Online`, phone form in `GameScreen.Compact`), `Online` (lobby), `Engine` (Stockfish), `Compact` (phone layout parts), `Motion` (hall dolly, focus ring, showcase motion), `LessonsScreen` (Lessons / Puzzles tabs), the analysis window in `GameScreen.Analysis`, menus, profile, settings, `Ui` and `Window` helpers, `Services` (save data, sound) |
 | `Assets/Scripts/Editor` | Imports art as sprites (ASTC on mobile), creates the scene, applies the mobile Player Settings |
 | `Assets/Resources/Art` | Pieces (four civilization sets and three starter sets, each with busts and minis), boards, halls and menu-theme paintings, banners, emblems, avatars (PNG/JPG converted from the web assets) |
 | `Assets/Resources/Fonts` | Spectral Regular, Medium, SemiBold – the one typeface of the game, full Turkish + English letters (SIL Open Font License, see `Assets/Licenses`) |
@@ -119,6 +119,12 @@ sentences, refused-move reasons, the match screen's test scenarios, the match re
 repeated results ignored), achievements, unlock levels, looks and menu themes, FEN / PGN start positions, the
 migration of old XP saves, and the Turkish texts (placeholders, case endings in the hint and refusal sentences).
 
+It also replays every puzzle (and refuses a wrong move), checks the opening names (transpositions included)
+and the analysis maths (Scholar's mate: 3… Nf6 is a blunder, the mate is the best move).
+
+The lessons, puzzles and openings are generated from the web game's TypeScript by
+`npx tsx scripts/gen-unity-data.ts` (run from the repository root after changing them).
+
 It also checks the online protocol helpers (invite codes, request ids, state replay, ranked events) and
 the UCI bridge (with the web game's Stockfish build run by Node, skipped when missing). With a running server
 it plays a friend game and a ranked game against it:
@@ -141,9 +147,21 @@ CC_TEST_SERVER=http://127.0.0.1:4192 dotnet run -c Release
   at least 10 of its moves); the other side is the guest. Optional clock 5+0 or 10+5 (runs from the first
   move; a flag fall loses unless the other side cannot mate). Undo and Redo step one move, only without a clock.
   No hint.
-- **Lessons** – six tasks on real positions (short and long castling, en passant, promotion, back-rank
-  mate, knight fork). Only the learner moves; a legal move that is not the answer is refused, counted and
-  the lesson's hint is shown. The first completion of each lesson gives 20 game points.
+- **Lessons** – twelve tasks on real positions (short and long castling, en passant, promotion, back-rank
+  mate, knight fork, escaping check, the stalemate trap, pin, skewer, smothered mate, underpromotion). Only the
+  learner moves; a legal move that is not the answer is refused, counted and the lesson's hint is shown. The
+  first completion of each lesson gives 20 game points.
+- **Puzzles** – the second tab of the Lessons window: the web game's 38 engine-checked positions (mate in 1,
+  2 and 3, win material). A wrong move is refused; the other side answers by itself after 0.6 s; on the last
+  move of a mate puzzle any mate counts. A hint costs the clean solve. No points; solved and clean puzzles are
+  kept in PlayerPrefs (`chess-civilizations.puzzles.v1`).
+- **Opening name** – a game from the standard start shows the opening's ECO code and name under the title
+  (the web game's list of about 160 openings, found by position, so transpositions get the same name).
+- **Game analysis** – "Analyse the game" in the result window (local and online): every position is scored by
+  Stockfish where it runs (else by the built-in engine, marked "rough"); accuracy and inaccuracy / mistake /
+  blunder counts per side, a winning-chances graph and the key moments with the better move. A moment opens its
+  position on the board with the better move marked. Same formulas as the web (Lichess winning chances and
+  accuracy).
 - **Custom Position** – paste a FEN or a PGN (empty = standard start) and play it against the computer;
   no rewards. PGN moves are replayed, so the move list, undo and repetition work from the loaded game.
 - **Play a Friend** – a private room on the web game's server: create one (time control, colour) and share

@@ -57,6 +57,32 @@ namespace ChessCiv.App
             PlayerPrefs.Save();
         }
 
+        // ───────── solved puzzles (local only: puzzles give no points) ─────────
+        const string PuzzleKey = "chess-civilizations.puzzles.v1";
+
+        /// <summary>Solved puzzle id → solved with no wrong move (stored as "id:1,id:0").</summary>
+        public static Dictionary<string, bool> SolvedPuzzles()
+        {
+            var d = new Dictionary<string, bool>();
+            foreach (var part in PlayerPrefs.GetString(PuzzleKey, "").Split(','))
+            {
+                int c = part.LastIndexOf(':');
+                if (c > 0) d[part.Substring(0, c)] = part.Substring(c + 1) == "1";
+            }
+            return d;
+        }
+
+        /// <summary>Records a solve; a clean solve is never downgraded by a later one with misses.</summary>
+        public static void SolvePuzzle(string id, bool clean)
+        {
+            var d = SolvedPuzzles();
+            d[id] = (d.TryGetValue(id, out bool was) && was) || clean;
+            var parts = new List<string>();
+            foreach (var kv in d) parts.Add(kv.Key + ":" + (kv.Value ? "1" : "0"));
+            PlayerPrefs.SetString(PuzzleKey, string.Join(",", parts));
+            PlayerPrefs.Save();
+        }
+
         /// <summary>The unfinished game, or null (a record that does not make sense is let go).</summary>
         public static SavedGame LoadGame()
         {

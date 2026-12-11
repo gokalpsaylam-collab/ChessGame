@@ -23,6 +23,14 @@ describe('lessons', () => {
         if (l.id === 'en-passant') expect(m.capturedSquare).not.toBe(m.to);
         if (l.id === 'promotion') expect(m.promotion).toBe('q');
         if (l.id === 'back-rank') expect(eng.gameOver()?.reason).toBe('checkmate');
+        if (l.id === 'check-escape') expect(m.captured).toBe('r');
+        if (l.id === 'stalemate' || l.id === 'smothered') expect(eng.gameOver()?.reason).toBe('checkmate');
+        if (l.id === 'pin') expect(eng.legalMovesUci().some((u) => u.startsWith('c6'))).toBe(false);
+        if (l.id === 'skewer') expect(m.isCheck).toBe(true);
+        if (l.id === 'underpromotion') {
+          expect(m.promotion).toBe('n');
+          expect(m.isCheck).toBe(true);
+        }
         if (l.id === 'fork') {
           expect(m.isCheck).toBe(true);
           expect(eng.legalMovesUci().length).toBeGreaterThan(0);
@@ -30,6 +38,14 @@ describe('lessons', () => {
       }
     });
   }
+
+  it('the stalemate lesson really has a stalemating trap (Qc7) that is not an answer', () => {
+    const l = LESSONS.find((x) => x.id === 'stalemate')!;
+    const eng = new ChessEngine(l.fen);
+    eng.moveUci('d7c7');
+    expect(eng.gameOver()?.reason).toBe('stalemate');
+    expect(l.answers).not.toContain('d7c7');
+  });
 
   it('every lesson an achievement names exists', () => {
     const ids = new Set(LESSONS.map((l) => l.id));

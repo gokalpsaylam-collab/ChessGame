@@ -1,0 +1,104 @@
+/**
+ * The Settings screen: audio (volume, sound pack, voice lines) and play (legal moves, animations,
+ * background motion, language). Every change is saved at once through the settings store.
+ */
+import { audio, SOUND_PACKS, type SoundPackId } from '../audio/AudioManager';
+import { settings } from '../settings/SettingsManager';
+import { applyLanguage, getLanguage, LANGUAGE_NAMES, t, type Lang } from '../i18n/i18n';
+import { icon, type IconName } from './icons';
+import { h, esc } from './kit';
+import { appBar, windowHead, sectionHead, footBar, plate } from './window';
+
+export interface SettingsHost {
+  /** Draws the screen again (after the language changed) and returns it. */
+  redraw(): HTMLElement | null;
+  /** Leaves the screen (back to the match in progress, else the menu). */
+  back(): void;
+}
+
+export function settingsScreen(host: SettingsHost): HTMLElement {
+  const s = settings.get();
+  const el = h('section');
+  const slider = (key: 'musicVolume' | 'sfxVolume', ic: IconName, label: string, hint: string) => {
+    const v = Math.round(s[key] * 100);
+    return `<label class="setting">${icon(ic)}<span class="setting-text"><span class="setting-label">${esc(label)}</span><span class="setting-hint">${esc(hint)}</span></span>
+      <span class="slider-wrap"><input type="range" class="slider" min="0" max="100" value="${v}" data-key="${key}" style="--val:${v}%"><output>${v}</output></span></label>`;
+  };
+  const toggle = (key: 'showLegalMoves' | 'animations' | 'voiceLines' | 'backgroundMotion', ic: IconName, label: string, hint: string) =>
+    `<label class="setting">${icon(ic)}<span class="setting-text"><span class="setting-label">${esc(label)}</span><span class="setting-hint">${esc(hint)}</span></span>
+      <input type="checkbox" class="toggle" ${s[key] ? 'checked' : ''} data-key="${key}"></label>`;
+  el.classList.add('w-screen', 'w-fit', 'settings-screen');
+  el.innerHTML = `
+    ${appBar(t('win.settings.section'))}
+    <div class="w-window st-window">
+      ${windowHead(t('win.settings.kicker'), t('settings.title'))}
+      <div class="w-body st-body">
+        <section class="st-col settings-group">
+          ${sectionHead('', t('settings.audio'), t('win.settings.audioNote'))}
+          ${audio.hasMusic ? slider('musicVolume', 'music', t('settings.music'), t('settings.musicHint')) : ''}
+          ${slider('sfxVolume', 'sound', t('settings.sfx'), '')}
+          <div class="setting setting-packs" role="group" aria-labelledby="pack-label">${icon('sound')}<span class="setting-text"><span class="setting-label" id="pack-label">${esc(t('settings.soundPack'))}</span><span class="setting-hint">${esc(t('settings.soundPackHint'))}</span></span>
+            <div class="pack-options w-well" role="radiogroup" aria-labelledby="pack-label">${SOUND_PACKS.map(
+              (p) => `<button class="plate pack-opt ${s.soundPack === p ? 'selected gold' : ''}" role="radio" aria-checked="${s.soundPack === p}" data-pack="${p}">
+                <span class="pack-name">${esc(t(`sound.${p}`))}</span><span class="pack-desc">${esc(t(`sound.${p}.desc`))}</span>
+                <span class="pack-play" aria-hidden="true">${icon('play')}</span></button>`,
+            ).join('')}</div>
+          </div>
+          ${toggle('voiceLines', 'sound', t('settings.voiceLines'), t('settings.voiceHint'))}
+        </section>
+        <section class="st-col settings-group">
+          ${sectionHead('', t('settings.gameplay'), t('win.settings.playNote'))}
+          ${toggle('showLegalMoves', 'eye', t('settings.legalMoves'), t('settings.legalHint'))}
+          ${toggle('animations', 'sparkle', t('settings.animations'), t('settings.animHint'))}
+          ${toggle('backgroundMotion', 'image', t('settings.bgMotion'), t('settings.bgMotionHint'))}
+          <div class="setting setting-packs setting-lang" role="group" aria-labelledby="lang-label">${icon('globe')}<span class="setting-text"><span class="setting-label" id="lang-label">${esc(t('settings.language'))}</span><span class="setting-hint">${esc(t('settings.languageHint'))}</span></span>
+            <div class="pack-options w-well" role="radiogroup" aria-labelledby="lang-label">${(['en', 'tr'] as const).map(
+              (l) => `<button class="plate pack-opt lang-opt ${s.language === l ? 'selected gold' : ''}" role="radio" aria-checked="${s.language === l}" data-lang="${l}" lang="${l}">
+                <span class="pack-name">${esc(LANGUAGE_NAMES[l])}</span></button>`,
+            ).join('')}</div>
+          </div>
+        </section>
+      </div>
+      ${footBar(`<b>${esc(t('win.settings.status'))}</b><span>${esc(t('win.settings.statusNote'))}</span>`, plate(t('common.back'), { act: 'back', icon: 'back', gold: true }))}
+    </div>
+    <p class="w-tagline">${esc(t('pw.tagline'))}</p>`;
+  el.addEventListener('input', (e) => {
+    const input = e.target as HTMLInputElement;
+    const key = input.dataset.key;
+    if (key === 'musicVolume' || key === 'sfxVolume') {
+      settings.update({ [key]: Number(input.value) / 100 });
+      input.style.setProperty('--val', `${input.value}%`);
+      input.nextElementSibling!.textContent = input.value;
+    }
+  });
+  el.addEventListener('change', (e) => {
+    const input = e.target as HTMLInputElement;
+    const key = input.dataset.key;
+    if (key === 'showLegalMoves' || key === 'animations' || key === 'voiceLines' || key === 'backgroundMotion') settings.update({ [key]: input.checked });
+    if (key === 'sfxVolume') audio.play('move');
+  });
+  el.addEventListener('click', (e) => {
+    const lb = (e.target as HTMLElement).closest<HTMLElement>('[data-lang]');
+    if (lb) {
+      const lang = lb.dataset.lang as Lang;
+      if (lang === getLanguage()) return;
+      settings.update({ language: lang });
+      applyLanguage(lang);
+      host.redraw()?.querySelector<HTMLElement>(`[data-lang="${lang}"]`)?.focus({ preventScroll: true });
+      return;
+    }
+    const b = (e.target as HTMLElement).closest<HTMLElement>('[data-pack]');
+    if (!b) return;
+    const pack = b.dataset.pack as SoundPackId;
+    settings.update({ soundPack: pack });
+    el.querySelectorAll<HTMLElement>('.pack-opt').forEach((o) => {
+      o.classList.toggle('selected', o === b);
+    o.classList.toggle('gold', o === b);
+      o.classList.toggle('gold', o === b);
+      o.setAttribute('aria-checked', String(o === b));
+    });
+    audio.preview(pack);
+  });
+  el.querySelectorAll('[data-act="back"],[data-act="close"]').forEach((b) => b.addEventListener('click', () => host.back()));
+  return el;
+}

@@ -135,6 +135,44 @@ namespace ChessCiv.Core
             }
         }
 
+        /// <summary>Post-game analysis: full strength, the score (side to move) and best move of the position, or null.</summary>
+        public RawEval? Analyse(string fen, int movetime = 400, int timeoutMs = 8000)
+        {
+            lock (gate)
+            {
+                if (!Alive) return null;
+                try
+                {
+                    while (lines.TryTake(out _)) { }
+                    if (skill != 20) { Send("setoption name Skill Level value 20"); skill = 20; }
+                    Send("position fen " + fen);
+                    if (!Ready(timeoutMs)) return null;
+                    Send($"go depth 14 movetime {movetime}");
+                    int? cp = null, mate = null;
+                    var line = WaitFor(l =>
+                    {
+                        if (l.StartsWith("info ") && l.Contains(" score "))
+                        {
+                            var w = l.Split(' ');
+                            int i = Array.IndexOf(w, "score");
+                            if (i >= 0 && i + 2 < w.Length && int.TryParse(w[i + 2], out int v))
+                            {
+                                if (w[i + 1] == "cp") { cp = v; mate = null; }
+                                else if (w[i + 1] == "mate") { mate = v; cp = null; }
+                            }
+                        }
+                        return l.StartsWith("bestmove");
+                    }, timeoutMs);
+                    if (line == null) { Send("stop"); WaitFor(l => l.StartsWith("bestmove"), 1000); return null; }
+                    var parts = line.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+                    string best = parts.Length > 1 && parts[1] != "(none)" && parts[1] != "0000" ? parts[1] : null;
+                    if (cp == null && mate == null) return null;
+                    return new RawEval { Cp = cp, Mate = mate, Best = best };
+                }
+                catch { return null; }
+            }
+        }
+
         /// <summary>The engine's move as a legal move of the board (copy), or a result with Found = false.</summary>
         public ChessAI.Result Choose(ChessBoard board, int level)
         {

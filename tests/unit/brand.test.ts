@@ -22,7 +22,7 @@ describe('brand icon', () => {
   });
 
   it('the main menu shows the pawn next to the game name, with an empty alt and no frame', () => {
-    const ui = readFileSync('src/ui/UIManager.ts', 'utf8');
+    const ui = readFileSync('src/ui/MenuView.ts', 'utf8');
     expect(ui).toMatch(/assets\/brand\/piyon-mark\.png/);
     expect(ui).toMatch(/<h1 class="mm-logo w-brand" lang="en"><img class="mm-logo-mark" src="\$\{BRAND_MARK\}" width="44" height="44" alt=""[^>]*><span>Chess Civilizations<\/span><\/h1>/);
     const css = readFileSync('src/styles.css', 'utf8');

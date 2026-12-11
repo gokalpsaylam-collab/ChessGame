@@ -4,14 +4,19 @@
  * API and events only. All markup is built from a small component kit
  * (button / panel / medallion / icon) so the look stays consistent.
  */
-import { isNativeIOS } from '../platform/native';
 import type { Color, GameOverReason, MoveResult, PieceType, PromotionPiece, Square } from '../core/ChessEngine';
+import { STARTING_FEN } from '../core/ChessEngine';
+import { openingName, openingOf, type Opening } from '../core/openings';
+import { AnalysisPanel } from './AnalysisView';
 import { GameManager, type GameConfig, type GameEvent, type GameResult } from '../game/GameManager';
 import type { MatchController } from '../game/MatchController';
-import { online, type Boards, type MatchView, type Rating } from '../online/OnlineClient';
+import { online, type MatchView, type Rating } from '../online/OnlineClient';
 import { OnlineMatch, type OnlineNotice } from '../online/OnlineMatch';
 import { LobbyView, type LobbyKind } from './LobbyView';
-import { hallMarkup, paintHall, type HallState } from './hallOfChampions';
+import { MenuView, PLAY_MODES, type PlayMode } from './MenuView';
+import { settingsScreen } from './SettingsView';
+import { lessonDoneWindow, nextPuzzle, puzzleDoneWindow, puzzleTask, tutorialWindow, type TutorialTab } from './TutorialView';
+import { rewardHtml } from './rewards';
 import { parsePosition } from '../core/positionInput';
 import { explainHint, explainIllegal } from '../core/explain';
 import { hintText, illegalText } from '../i18n/explainText';
@@ -21,57 +26,36 @@ import { BoardController, DEFAULT_BOARD_THEME } from '../board/BoardController';
 import { pieceTitle } from '../board/PieceController';
 import { civilizations, type CivilizationId } from '../civ/CivilizationManager';
 import { assets } from '../assets/AssetManager';
-import { audio, SOUND_PACKS, type SoundPackId } from '../audio/AudioManager';
+import { audio } from '../audio/AudioManager';
 import { watchScrollEdges } from './scrollFade';
 import { voice, CIV_VOICES } from '../audio/voice';
 import { settings } from '../settings/SettingsManager';
-import { DEFAULT_THEME, findTheme, themeImage } from '../profile/menuThemes';
-import { prefersReducedMotion, showWallpaper, wallpaperMotion } from './wallpaper';
-import { applyLanguage, getLanguage, LANGUAGE_NAMES, t, type Lang } from '../i18n/i18n';
-import { icon, type IconName } from './icons';
-import { h, esc, btn, iconBtn, sceneVar, bannerImg, heading, isDesktopShell, identity, civStyle, civFlag, civFlagHtml } from './kit';
+import { getLanguage, t } from '../i18n/i18n';
+import { icon } from './icons';
+import { h, esc, btn, iconBtn, sceneVar, bannerImg, heading, civStyle } from './kit';
 import { ProfileView, type ProfileTab } from './ProfileView';
 import { SetupView } from './SetupView';
-import { avatarForCiv } from './civPicker';
-import { installUiArt, appBar, windowHead, sectionHead, footBar, plate, toolButton } from './window';
-import { profiles, normalize, cleanUsername, civRank, rankedSummary } from '../profile/ProfileStore';
+import { installUiArt, appBar, windowHead, footBar, plate, toolButton } from './window';
+import { profiles, cleanUsername, civRank } from '../profile/ProfileStore';
 import { rankInsignia } from './ranks';
 import { AVATARS, TITLES, findById } from '../profile/catalog';
 import { boardLook } from '../profile/boardLook';
 import { isCivSet, pieceAsset, preloadPieceSets, ROLE, type PieceStyle } from '../board/pieceArt';
 import { hallBackdrop, lookCivs, pieceSetName, pieceStyle } from '../profile/looks';
 import { LESSONS, lessonById, type Lesson } from '../progress/lessons';
+import { puzzleAccepts, puzzleById, puzzleDone, puzzleReply, puzzleSide, solverMoves, type Puzzle } from '../progress/puzzles';
+import { recordPuzzleSolve } from '../progress/puzzleProgress';
 import { moveStats, nextUnlock, recordOf, type Report, type ResultEvent } from '../progress/progress';
 import { rankedEvent } from '../progress/matchEvents';
-import { GAME_POINTS, STARTER_SET_LEVELS, tierFor as tierMmr, type CosmeticCategory } from '../core/balance';
-
-/** The approved game icon cut out of its ground (public/assets/brand/piyon.png → piyon-mark.png, see scripts/build-brand-icons.py). */
-const BRAND_MARK = `${import.meta.env?.BASE_URL ?? './'}assets/brand/piyon-mark.png`;
+import { tierFor as tierMmr, type CosmeticCategory } from '../core/balance';
 
 type ScreenId = 'menu' | 'setup' | 'game' | 'settings' | 'profile' | 'onboarding' | 'lobby';
-/**
- * The ways to play: Tutorial (lessons), Single (against the computer), VS (same device, ranked
- * online or a friend online) and Position (free play from a FEN/PGN, no rewards).
- */
-export type PlayMode = 'local' | 'hotseat' | 'friend' | 'lesson' | 'training';
-/** The Play tab's modes, in menu order (ranked play has its own tab). */
-const PLAY_MODES: { id: PlayMode; icon: IconName }[] = [
-  { id: 'local', icon: 'cpu' },
-  { id: 'hotseat', icon: 'users' },
-  { id: 'friend', icon: 'link' },
-  { id: 'lesson', icon: 'book' },
-  { id: 'training', icon: 'dice' },
-];
 /** Same-device clock choices (minutes + increment seconds); null = no clock. */
 /** Clock choices of a local game (same device or against the computer): none, 5+0, 10+5. */
 const CLOCKS: ({ minutes: number; increment: number } | null)[] = [null, { minutes: 5, increment: 0 }, { minutes: 10, increment: 5 }];
 /** The computer's level and the clock chosen last (kept for the next visit). */
 const SETUP_KEY = 'cc.aiSetup';
 const MODE_KEY = 'cc.playMode';
-type MenuTab = 'play' | 'ranked';
-/** How often an open menu asks the server for the boards again. */
-const BOARD_REFRESH_MS = 20_000;
-type RankedState = 'loading' | 'ready' | 'offline';
 /** Set once this browser has a guest session on the game server (so a refresh can reconnect). */
 const ONLINE_KEY = 'cc.online';
 
@@ -109,12 +93,18 @@ export class UIManager {
   private game: MatchController;
   /** Mode chosen on the main menu (PLAY starts it). */
   private playMode: PlayMode = 'local';
-  /** Open main-menu tab (kept while the player visits the profile / settings and comes back). */
-  private menuTab: MenuTab = 'play';
-  private menuEl: HTMLElement | null = null;
-  private watchMenuScroll: (() => void) | null = null;
-  private rankedState: RankedState = 'loading';
-  private rankedOff: (() => void) | null = null;
+  /** The main menu (kept: its open tab and ranked state last across visits). */
+  private menu = new MenuView({
+    playMode: () => this.playMode,
+    setPlayMode: (m) => this.setPlayMode(m),
+    startMode: (m) => this.startMode(m),
+    findMatch: () => this.openLobby('queue', true),
+    openProfile: () => this.openProfile('profile'),
+    openSettings: () => this.show('settings'),
+    showMenu: () => this.show('menu'),
+    toast: (m) => this.toast(m),
+    syncRating: (r) => this.syncRating(r),
+  });
   /** What the match screen is running right now. */
   private matchMode: 'local' | 'training' | 'online' | 'lesson' | 'hotseat' = 'local';
   /** Same-device game: clock choice (index into CLOCKS). */
@@ -127,10 +117,15 @@ export class UIManager {
   private lesson: Lesson | null = null;
   private lessonMistakes = 0;
   private lessonRun = '';
+  /** A puzzle on the board (played like a lesson: lesson mode, no clock, no save). */
+  private puzzle: Puzzle | null = null;
+  /** The Tutorial window's tab. */
+  private tutorialTab: TutorialTab = 'lessons';
   /** Unique id of the local game on the board (Single / same device): its result is applied once. */
   private resultId = '';
   /** What the last finished lesson or match earned (shown in its result window). */
   private lastReport: Report | null = null;
+  private analysis = new AnalysisPanel();
   private lastReportFor = '';
   private onlineMatch: OnlineMatch | null = null;
   private lobbyKind: LobbyKind = 'friend';
@@ -197,6 +192,7 @@ export class UIManager {
       else if (e.type === 'turn') this.refreshGameInfo();
       else if (e.type === 'over') this.onGameOver(e.result);
       else if (e.type === 'reset') {
+        this.analysis.reset();
         this.resultId = newId();
         this.onReset();
         audio.play('gameStart');
@@ -327,6 +323,7 @@ export class UIManager {
     const oppCiv = (civIds.includes(opp?.civ as CivilizationId) ? opp!.civ : 'roman') as CivilizationId;
     this.setup = { ...this.setup, playerCiv: profiles.get().civ, aiCiv: oppCiv, playerColor: match.playerColor };
     this.lesson = null;
+    this.puzzle = null;
     this.flipped = false;
     this.board.setOrientation(match.playerColor);
     this.show('game');
@@ -394,37 +391,66 @@ export class UIManager {
 
   // ───────────────────────── modes: lessons and VS ─────────────────────────
 
-  /** Tutorial: the lessons, with their first-completion reward and whether each is done. */
-  private lessonPicker(): void {
-    const lang = getLanguage() === 'tr' ? 'tr' : 'en';
-    const done = profiles.get().progress.lessons;
-    const count = LESSONS.filter((l) => done[l.id]).length;
-    // the same window as Profile and Settings: kicker + engraved title, a sunken well, the stone foot bar
-    const content = h(
-      'div',
-      'mode-pick lesson-pick w-lessons',
-      `${windowHead(t('lesson.pickKicker'), t('lesson.pickTitle'))}
-       <div class="w-lessons-body">
-         <p class="mp-lead">${esc(t('lesson.pickLead'))}</p>
-         <ol class="mode-list w-well">${LESSONS.map(
-           (l, i) => `<li><button class="mode-opt" data-lesson="${l.id}">
-              <span class="mode-no">${i + 1}</span>
-              <span class="mode-text"><b>${esc(l.title[lang])}</b><small>${esc(l.task[lang])}</small></span>
-              <span class="mode-state ${done[l.id] ? 'done' : ''}">${done[l.id] ? `${icon('check')}<span>${esc(t('lesson.done'))}</span>` : `<span>${esc(t('reward.gameShort', { n: GAME_POINTS.tutorial.lessonFirst }))}</span>`}</span>
-            </button></li>`,
-         ).join('')}</ol>
-       </div>
-       ${footBar(`<b>${esc(t('lesson.progress', { n: count, total: LESSONS.length }))}</b>`, plate(t('common.back'), { act: 'close', icon: 'back' }))}`,
-    );
-    content.addEventListener('click', (e) => {
-      const b = (e.target as HTMLElement).closest<HTMLElement>('[data-lesson]');
-      if (b) {
-        this.closeModal();
-        return void this.startLesson(b.dataset.lesson!);
-      }
-      if ((e.target as HTMLElement).closest('[data-act="close"]')) this.closeModal();
+  /** Tutorial: the lessons and puzzles window. */
+  private lessonPicker(tab = this.tutorialTab): void {
+    this.tutorialTab = tab;
+    const start = (go: () => void) => {
+      this.closeModal();
+      go();
+    };
+    const content = tutorialWindow(tab, {
+      tab: (x) => (this.tutorialTab = x),
+      lesson: (id) => start(() => void this.startLesson(id)),
+      puzzle: (id) => start(() => void this.startPuzzle(id)),
+      close: () => this.closeModal(),
     });
     this.openModal(content, () => this.closeModal());
+  }
+
+  /** Opens a puzzle: the solver's side only, each right move answered by the defender's scripted reply. */
+  private async startPuzzle(id: string): Promise<void> {
+    const p = puzzleById(id);
+    if (!p) return;
+    const side = puzzleSide(p);
+    this.lesson = null;
+    this.puzzle = p;
+    this.lessonMistakes = 0;
+    this.matchMode = 'lesson';
+    this.setup = { ...this.setup, playerColor: side };
+    this.game = this.local;
+    this.local.onRejected = () => this.onLessonMiss();
+    this.board.setOrientation(side);
+    this.show('game');
+    const played = () => this.local.engine.history().map((m) => m.lan);
+    await this.local.start({
+      ...this.setup,
+      playerColor: side,
+      startFen: p.fen,
+      opponent: 'none',
+      accept: (uci) => puzzleAccepts(p, played(), uci),
+      reply: (moves) => puzzleReply(p, moves),
+    });
+  }
+
+  /** The puzzle's last move was found: record it and show the solved window. */
+  private completePuzzle(p: Puzzle): void {
+    recordPuzzleSolve(p.id, this.lessonMistakes === 0);
+    audio.play('victory');
+    setTimeout(() => {
+      if (this.screen !== 'game' || this.puzzle !== p) return;
+      const next = nextPuzzle(p);
+      const content = puzzleDoneWindow(p, this.lessonMistakes, (act) => {
+        this.closeModal();
+        if (act === 'next' && next) void this.startPuzzle(next.id);
+        if (act === 'replay') void this.startPuzzle(p.id);
+        if (act === 'list') {
+          this.show('menu');
+          this.lessonPicker('puzzles');
+        }
+        if (act === 'menu') this.show('menu');
+      });
+      this.openModal(content, undefined, 'cinematic');
+    }, settings.get().animations ? 700 : 150);
   }
 
   /** Opens a lesson: its position on the board, the task in the status, the learner's side only. */
@@ -432,6 +458,7 @@ export class UIManager {
     const l = lessonById(id);
     if (!l) return;
     this.lesson = l;
+    this.puzzle = null;
     this.lessonMistakes = 0;
     this.lessonRun = `lesson:${l.id}:${newId()}`;
     this.matchMode = 'lesson';
@@ -446,11 +473,11 @@ export class UIManager {
   /** A legal move that is not the lesson's answer: refused, counted, and the hint shown. */
   private onLessonMiss(): void {
     const l = this.lesson;
-    if (!l) return;
+    if (!l && !this.puzzle) return;
     this.lessonMistakes++;
     audio.play('illegal');
     const lang = getLanguage() === 'tr' ? 'tr' : 'en';
-    this.setCaption('refused', `<b>${esc(t('lesson.notYet'))}</b> ${esc(l.hint[lang])}`);
+    this.setCaption('refused', `<b>${esc(t('lesson.notYet'))}</b> ${esc(l ? l.hint[lang] : t('puzzle.tryAgain'))}`);
     clearTimeout(this.captionTimer);
     this.captionTimer = window.setTimeout(() => this.clearCaption(), 4200);
   }
@@ -468,79 +495,19 @@ export class UIManager {
 
   private lessonDialog(l: Lesson, report: Report): void {
     if (this.screen !== 'game' || this.lesson !== l) return;
-    const lang = getLanguage() === 'tr' ? 'tr' : 'en';
-    const i = LESSONS.indexOf(l);
-    const next = LESSONS[i + 1];
-    const content = h(
-      'div',
-      'result result-victory lesson-result',
-      `<div class="result-rays" aria-hidden="true"></div>
-       <p class="result-kicker">${esc(t('lesson.kicker', { n: i + 1 }))}</p>
-       <h2 style="--len:${[...t('lesson.complete')].length}">${esc(t('lesson.complete'))}</h2>
-       <div class="result-divider" aria-hidden="true"></div>
-       <p class="result-reason">${esc(l.title[lang])}${this.lessonMistakes ? ` · ${esc(t('lesson.mistakes', { n: this.lessonMistakes }))}` : ` · ${esc(t('lesson.flawless'))}`}</p>
-       ${this.rewardHtml(report, 'tutorial')}
-       <div class="modal-buttons">
-         ${next ? plate(t('lesson.next'), { act: 'next', icon: 'next', gold: true }) : ''}
-         ${plate(t('lesson.replay'), { act: 'replay', icon: 'restart', gold: !next })}
-         ${plate(t('lesson.all'), { act: 'lessons', icon: 'history' })}
-         ${plate(t('result.mainMenu'), { act: 'menu', icon: 'home' })}
-       </div>`,
-    );
-    content.addEventListener('click', (e) => {
-      const act = (e.target as HTMLElement).closest<HTMLElement>('[data-act]')?.dataset.act;
-      if (!act) return;
+    const next = LESSONS[LESSONS.indexOf(l) + 1];
+    const content = lessonDoneWindow(l, this.lessonMistakes, rewardHtml(report, 'tutorial'), (act) => {
       this.closeModal();
       if (act === 'next' && next) void this.startLesson(next.id);
       if (act === 'replay') void this.startLesson(l.id);
-      if (act === 'lessons') {
+      if (act === 'list') {
         this.show('menu');
-        this.lessonPicker();
+        this.lessonPicker('lessons');
       }
       if (act === 'menu') this.show('menu');
     });
     this.openModal(content, undefined, 'cinematic');
     this.unlockNotice(report.unlocked);
-  }
-
-  /**
-   * What a lesson or match earned, every line naming its point type: game points (and the mode),
-   * achievement points (and the achievement), achievements that moved closer, level, MMR.
-   */
-  private rewardHtml(r: Report | null, mode: 'tutorial' | 'single' | 'vs', note?: string): string {
-    if (!r) return note ? `<p class="reward-note">${esc(note)}</p>` : '';
-    const lang = getLanguage() === 'tr' ? 'tr' : 'en';
-    const lines: string[] = [];
-    if (r.duplicate) lines.push(`<li class="rw-none">${esc(t('reward.already'))}</li>`);
-    for (const p of r.points) {
-      if (p.source === 'short') lines.push(`<li class="rw-none">${esc(t('reward.short'))}</li>`);
-      else lines.push(`<li class="rw-game"><span>${esc(t(`reward.src.${p.source}`, { mode: t(`pmode.${p.mode}`) }))}</span><b>${esc(t('reward.game', { n: p.amount }))}</b></li>`);
-    }
-    if (!r.duplicate && !r.points.length && mode === 'tutorial') lines.push(`<li class="rw-none">${esc(t('reward.lessonRepeat'))}</li>`);
-    // milestones right under the game points (the list scrolls; these must not hide below achievements)
-    if (r.levelAfter > r.levelBefore) lines.push(`<li class="rw-level"><b>${esc(t('result.levelUp', { n: r.levelAfter }))}</b></li>`);
-    // starter piece sets that open at the level just reached
-    for (const [set, lvl] of Object.entries(STARTER_SET_LEVELS)) {
-      if (r.levelBefore < lvl && r.levelAfter >= lvl) lines.push(`<li class="rw-level rw-unlock"><b>${esc(t('reward.setUnlocked', { set: pieceSetName(set as PieceStyle) }))}</b></li>`);
-    }
-    // a game can complete many goals at once: the biggest few by name, the rest as one line (all in the Achievements tab)
-    const awards = [...r.awards].sort((a, b) => b.points - a.points);
-    const shown = awards.length > 3 ? awards.slice(0, 2) : awards;
-    for (const a of shown) {
-      const tierTag = a.achievement.tiers.length > 1 ? ` ${['I', 'II', 'III', 'IV'][a.tier] ?? a.tier + 1}` : '';
-      lines.push(`<li class="rw-ach"><span>${esc(t('reward.achName', { name: a.achievement.name[lang] + tierTag }))}</span><b>${esc(t('reward.ach', { n: a.points }))}</b></li>`);
-    }
-    if (shown.length < awards.length) {
-      const rest = awards.slice(shown.length);
-      lines.push(`<li class="rw-ach rw-more"><span>${esc(t('reward.more', { n: rest.length }))}</span><b>${esc(t('reward.ach', { n: rest.reduce((s, a) => s + a.points, 0) }))}</b></li>`);
-    }
-    for (const a of r.advanced.slice(0, awards.length > 1 ? 1 : 2)) lines.push(`<li class="rw-adv"><span>${esc(a.achievement.name[lang])}</span><b>${esc(`${Math.min(a.value, a.target)} / ${a.target}`)}</b></li>`);
-    if (r.rating?.after) {
-      const before = r.rating.before?.mmr;
-      const d = before === undefined ? 0 : r.rating.after.mmr - before;
-      lines.push(`<li class="rw-mmr"><span>${esc(t('reward.mmr'))}</span><b>${esc(`${r.rating.after.mmr}${before === undefined ? '' : ` (${d >= 0 ? '+' : ''}${d})`}`)}</b></li>`);
-    }
-    return `<ul class="reward-list" aria-label="${esc(t('reward.title'))}">${lines.join('')}</ul>${note ? `<p class="reward-note">${esc(note)}</p>` : ''}`;
   }
 
   /** Shows the "unlocked" window for categories opened by MMR whose notice was not shown yet. */
@@ -587,8 +554,8 @@ export class UIManager {
 
   private syncRating(r: Rating): void {
     const res = profiles.syncRating({ mmr: r.mmr, peak: r.peak, games: r.games, record: recordOf(r) });
-    this.rankedState = 'ready';
-    this.paintRanked();
+    this.menu.rankedState = 'ready';
+    this.menu.paintRanked();
     if (res.unlocked.length && this.screen !== 'game') this.unlockNotice(res.unlocked);
   }
 
@@ -608,10 +575,21 @@ export class UIManager {
     this.onScreen(id);
     this.profileView = null;
     const el = {
-      menu: () => this.menuScreen(),
+      menu: () => {
+        const el = this.menu.render();
+        this.screenCleanup = () => this.menu.cleanup();
+        return el;
+      },
       setup: () => this.setupScreen(),
       game: () => this.gameScreen(),
-      settings: () => this.settingsScreen(),
+      settings: () =>
+        settingsScreen({
+          redraw: () => {
+            this.show('settings');
+            return this.app.querySelector<HTMLElement>('.screen-settings');
+          },
+          back: () => this.show(this.previousScreen === 'game' && this.game.gameResult === null ? 'game' : 'menu'),
+        }),
       profile: () => this.profileScreen(),
       onboarding: () => this.onboardingScreen(),
       lobby: () => this.lobbyScreen(),
@@ -646,398 +624,6 @@ export class UIManager {
     return view.render();
   }
 
-  /**
-   * Main menu, one shared panoramic layout for every civilization:
-   *   scene layer – the profile's main-menu theme (a wallpaper, see profile/menuThemes.ts) across the
-   *                 whole width; the floating king stays in view on every screen shape
-   *   top bar     – the pawn mark + game name, PLAY / RANKED tabs, the player (opens the profile), exit
-   *   dock        – full-width stone panel along the bottom (the open tab): the five mode cards (Play) or
-   *                 the ranked record (Ranked); below them Profile (left), the main button (centre),
-   *                 the civilization selector over Settings (right). The main button never moves.
-   */
-  private menuScreen(): HTMLElement {
-    const el = h('section', 'mm3');
-    const p = profiles.get();
-    const name = cleanUsername(p.username);
-    const base = import.meta.env?.BASE_URL ?? './';
-    const art = (f: string) => `url('${new URL(`${base}assets/ui/menu/${f}`, document.baseURI).href}')`;
-    // the stage shows the profile's main-menu theme (a wallpaper)
-    const theme = findTheme(p.menuThemeId) ?? findTheme(DEFAULT_THEME)!;
-    const scene = themeImage(theme);
-    // the civilization's name and flag come from the catalog – the same source the boards use
-    const civName = civFlag(p.civ)?.name ?? '';
-    const size = { width: 1672, height: 941 };
-    el.dataset.civ = p.civ;
-    el.dataset.theme = theme.id;
-    el.dataset.tab = this.menuTab;
-    el.setAttribute('style', `--mm-stone:${art('stone-tile.webp')};--hc-crown:${art('crown.webp')};--hc-laurel:url('${new URL(`${base}assets/ui/match/laurel-ring.webp`, document.baseURI).href}');--mm-grain:url('${new URL(`${base}assets/ui/match/tool-grain.webp`, document.baseURI).href}');--sw:${size.width};--sh:${size.height};${civStyle(p.civ)}`);
-    el.innerHTML = `
-      <div class="mm-stage" aria-hidden="true">
-        <div class="mm-scene">
-          <img class="mm-scene-img" alt="" draggable="false">
-        </div>
-        <div class="mm-shade"></div>
-      </div>
-      <button class="mm-motion" data-act="toggle-motion" hidden></button>
-      <header class="mm-top">
-        <h1 class="mm-logo w-brand" lang="en"><img class="mm-logo-mark" src="${BRAND_MARK}" width="44" height="44" alt="" draggable="false"><span>Chess Civilizations</span></h1>
-        <div class="mm-tabs" role="tablist" aria-label="${esc(t('menu.title'))}">
-          ${(['play', 'ranked'] as const)
-            .map((id) => `<button class="mm-tab" role="tab" id="mm-tab-${id}" data-tab="${id}" aria-controls="mm-panel" aria-selected="${this.menuTab === id}" tabindex="${this.menuTab === id ? 0 : -1}">${esc(t(`menu.tab.${id}`))}</button>`)
-            .join('')}
-        </div>
-        <div class="mm-who">
-          <button class="mm-avatar" data-act="profile" tabindex="-1" aria-hidden="true">${identity(p, 'sm')}</button>
-          <div class="mm-who-text">
-            <button class="mm-player" data-act="profile" aria-label="${esc(t('menu.profile'))}: ${esc(name)}"><b class="uname">${esc(name)}</b></button>
-            <div class="mm-civwrap">
-              <button class="mm-civsel" data-act="change-civ" aria-haspopup="listbox" aria-expanded="false" aria-controls="mm-civmenu" aria-label="${esc(civName ? `${civName} – ${t('menu.changeCiv')}` : t('menu.changeCiv'))}" title="${esc(t('menu.changeCiv'))}">
-                ${civFlagHtml(p.civ, 'civ-flag mm-civsel-flag')}${icon('down')}
-              </button>
-              <ul class="mm-civmenu" id="mm-civmenu" role="listbox" aria-label="${esc(t('menu.changeCiv'))}" hidden>${civilizations
-                .all()
-                .map((c) => `<li role="option" class="mm-civopt" data-civ-choose="${c.id}" aria-selected="${c.id === p.civ}" tabindex="-1">${civFlagHtml(c.id, 'civ-flag')}<span class="mm-civopt-check">${c.id === p.civ ? icon('check') : ''}</span></li>`)
-                .join('')}</ul>
-            </div>
-          </div>
-        </div>
-        ${isNativeIOS() ? '' /* iOS apps have no quit button (Apple's guidelines) */ : `<i class="mm-sep" aria-hidden="true"></i><button class="mm-exit" data-act="exit" aria-label="${esc(t('menu.exitGame'))}" title="${esc(t('menu.exitGame'))}">${icon('exit')}</button>`}
-      </header>
-      <div class="mm-boards">
-        <div class="mm-arcade" aria-hidden="true"><i class="mm-arcade-star"></i></div>
-        ${hallMarkup('ranked', art)}
-        ${hallMarkup('achievement', art)}
-      </div>
-      <section class="mm-panel mm-dock" id="mm-panel" role="tabpanel" aria-labelledby="mm-tab-${this.menuTab}">
-        <i class="w-gem mm-dock-gem" aria-hidden="true"></i>
-        <h2 class="mm-panel-title sr-only"></h2>
-        <div class="mm-panel-body"></div>
-        <nav class="mm-band" aria-label="${esc(t('menu.title'))}">
-          <button class="plate mm-btn mm-link mm-profile" data-act="profile" aria-label="${esc(t('menu.profile'))}">${icon('user')}<span>${esc(t('menu.profile'))}</span></button>
-          <button class="plate gold mm-btn mm-main" data-act="play"></button>
-          <button class="plate mm-btn mm-link mm-settings" data-act="settings" aria-label="${esc(t('menu.settings'))}">${icon('settings')}<span>${esc(t('menu.settings'))}</span></button>
-        </nav>
-      </section>`;
-    this.menuEl = el;
-    this.paintMenuTab();
-    // strips that scroll sideways (the boards on narrow screens, the modes) fade on the side where more is waiting
-    const scrollState = (s: HTMLElement) => {
-      const max = s.scrollWidth - s.clientWidth;
-      if (max <= 2) return void delete s.dataset.scroll;
-      s.dataset.scroll = s.scrollLeft <= 2 ? 'start' : s.scrollLeft >= max - 2 ? 'end' : 'mid';
-    };
-    const watchScroll = () => el.querySelectorAll<HTMLElement>('.mm-boards, .mm-modes').forEach((s) => {
-      scrollState(s);
-      if (!s.dataset.watch) {
-        s.dataset.watch = '1';
-        s.addEventListener('scroll', () => scrollState(s), { passive: true });
-      }
-    });
-    requestAnimationFrame(watchScroll);
-    const ro = new ResizeObserver(watchScroll);
-    ro.observe(el);
-    this.watchMenuScroll = watchScroll;
-
-    // the wallpaper plays, or holds its first frame (paused by the player / animations off / reduced motion)
-    const sceneImg = el.querySelector<HTMLImageElement>('.mm-scene-img');
-    const motionBtn = el.querySelector<HTMLButtonElement>('.mm-motion')!;
-    const paintMotion = async () => {
-      if (!sceneImg || !scene) return;
-      const animated = await showWallpaper(sceneImg, scene);
-      const on = wallpaperMotion();
-      motionBtn.hidden = !animated || prefersReducedMotion() || !settings.get().animations;
-      const label = t(on ? 'menu.motionPause' : 'menu.motionPlay');
-      motionBtn.setAttribute('aria-pressed', String(!on));
-      motionBtn.title = label;
-      motionBtn.innerHTML = `${icon(on ? 'pause' : 'play')}<span class="sr-only">${esc(label)}</span>`;
-    };
-    void paintMotion();
-    const offMotion = settings.onChange(() => void paintMotion());
-    const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)');
-    const onReduce = () => void paintMotion();
-    reduce?.addEventListener?.('change', onReduce);
-
-    const tabs = [...el.querySelectorAll<HTMLElement>('.mm-tab')];
-    const selectTab = (id: MenuTab, focus = false) => {
-      if (id === this.menuTab) return;
-      this.menuTab = id;
-      this.paintMenuTab();
-      if (focus) el.querySelector<HTMLElement>(`#mm-tab-${id}`)?.focus();
-    };
-    el.querySelector('.mm-tabs')!.addEventListener('keydown', (e) => {
-      const ke = e as KeyboardEvent;
-      const d = ke.key === 'ArrowRight' ? 1 : ke.key === 'ArrowLeft' ? -1 : 0;
-      if (!d) return;
-      ke.preventDefault();
-      const i = tabs.findIndex((x) => x.dataset.tab === this.menuTab);
-      selectTab(tabs[(i + d + tabs.length) % tabs.length].dataset.tab as MenuTab, true);
-    });
-    el.addEventListener('keydown', (e) => {
-      const modes = (e.target as HTMLElement).closest<HTMLElement>('.mm-modes');
-      if (!modes) return;
-      const all = [...modes.querySelectorAll<HTMLElement>('.mm-mode')];
-      const i = all.indexOf(document.activeElement as HTMLElement);
-      const d = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0;
-      if (d && i >= 0) {
-        e.preventDefault();
-        this.pickMode(all[(i + d + all.length) % all.length], true);
-      }
-      if (e.key === 'Enter' && i >= 0) this.startMode(this.playMode);
-    });
-    // a double click / double tap on a mode starts it straight away
-    el.addEventListener('dblclick', (e) => {
-      if ((e.target as HTMLElement).closest('.mm-mode')) this.startMode(this.playMode);
-    });
-    el.addEventListener('click', (e) => {
-      const target = e.target as HTMLElement;
-      const tab = target.closest<HTMLElement>('.mm-tab');
-      if (tab) return selectTab(tab.dataset.tab as MenuTab);
-      const mode = target.closest<HTMLElement>('.mm-mode');
-      if (mode) return this.pickMode(mode);
-      const act = target.closest<HTMLElement>('[data-act]')?.dataset.act;
-      if (act === 'play') this.startMode(this.playMode);
-      if (act === 'find-match') this.openLobby('queue', true);
-      if (act === 'ranked-retry') this.loadRanked(true);
-      if (act === 'profile') this.openProfile('profile');
-      if (act === 'change-civ') return this.toggleCivMenu();
-      const choose = target.closest<HTMLElement>('[data-civ-choose]')?.dataset.civChoose;
-      if (choose) return this.chooseCiv(choose as CivilizationId);
-      if (act === 'settings') this.show('settings');
-      if (act === 'exit') {
-        window.close();
-        // a browser tab that the page did not open itself stays open: say how to leave
-        if (!isDesktopShell()) window.setTimeout(() => !window.closed && this.toast(t('menu.exitWeb')), 150);
-      }
-      if (act === 'toggle-motion') settings.update({ backgroundMotion: !settings.get().backgroundMotion });
-    });
-    // the boards: filled from the server now, then kept current while the menu is open
-    this.refreshBoards(true);
-    const boardTimer = window.setInterval(() => this.refreshBoards(), BOARD_REFRESH_MS);
-    const onVisible = () => document.visibilityState === 'visible' && this.refreshBoards();
-    document.addEventListener('visibilitychange', onVisible);
-    this.screenCleanup = () => {
-      clearInterval(boardTimer);
-      document.removeEventListener('visibilitychange', onVisible);
-      offMotion();
-      reduce?.removeEventListener?.('change', onReduce);
-      ro.disconnect();
-      this.watchMenuScroll = null;
-      this.menuEl = null;
-      this.rankedOff?.();
-      this.rankedOff = null;
-    };
-    return el;
-  }
-
-  /** Asks the server for both boards (after sending this profile's achievement points) and repaints them. */
-  private refreshBoards(first = false): void {
-    if (!this.menuEl) return;
-    if (first && !this.boards) this.paintBoards('loading');
-    void online
-      .reportAchievementPoints(profiles.get().progress.achievementPoints)
-      .then(() => online.leaderboard())
-      .then((b) => {
-        if (!this.menuEl) return;
-        if (b) this.boards = b;
-        this.paintBoards(b ? 'ready' : 'offline');
-      });
-  }
-
-  private boards: Boards | null = null;
-
-  /** Writes both halls: podium and plates, highest score first, ten at most. */
-  private paintBoards(state: HallState): void {
-    const el = this.menuEl;
-    if (!el) return;
-    const p = profiles.get();
-    for (const kind of ['ranked', 'achievement'] as const) {
-      const box = el.querySelector<HTMLElement>(`.mm-board-${kind}`);
-      if (box) paintHall(box, kind, this.boards?.[kind] ?? [], state, { civ: p.civ, avatarId: p.avatarId });
-    }
-  }
-
-  /** Fills the left panel for the open tab. The panel frame and the action block never move. */
-  private paintMenuTab(): void {
-    const el = this.menuEl;
-    if (!el) return;
-    const tab = this.menuTab;
-    el.dataset.tab = tab;
-    el.querySelectorAll<HTMLElement>('.mm-tab').forEach((b) => {
-      const on = b.dataset.tab === tab;
-      b.setAttribute('aria-selected', String(on));
-      b.tabIndex = on ? 0 : -1;
-    });
-    el.querySelector('.mm-panel')!.setAttribute('aria-labelledby', `mm-tab-${tab}`);
-    el.querySelector('.mm-panel-title')!.textContent = t(`menu.tab.${tab}`);
-    const main = el.querySelector<HTMLElement>('.mm-main')!;
-    const body = el.querySelector<HTMLElement>('.mm-panel-body')!;
-    if (tab === 'play') {
-      main.dataset.act = 'play';
-      main.innerHTML = `${icon('play')}<span>${esc(t('menu.play'))}</span><span class="sr-only" id="mm-play-mode">${esc(t(`mode.${this.playMode}`))}</span>`;
-      main.setAttribute('aria-describedby', 'mm-play-mode');
-      body.innerHTML = `<div class="mm-modes" role="radiogroup" aria-label="${esc(t('mode.label'))}">${PLAY_MODES.map(
-        (m) => `<button class="plate mm-mode ${this.playMode === m.id ? 'selected gold' : ''}" role="radio" aria-checked="${this.playMode === m.id}" tabindex="${this.playMode === m.id ? 0 : -1}" data-mode="${m.id}" title="${esc(t(`mode.${m.id}.desc`))}">
-            <span class="mm-mode-icon">${icon(m.icon)}</span><span class="mm-mode-text"><b class="mm-mode-name">${esc(t(`mode.${m.id}`))}</b></span></button>`,
-      ).join('')}</div>`;
-      this.rankedOff?.();
-      this.rankedOff = null;
-      requestAnimationFrame(() => this.watchMenuScroll?.());
-    } else {
-      main.dataset.act = 'find-match';
-      main.innerHTML = `${icon('play')}<span>${esc(t('menu.findMatch'))}</span>`;
-      main.removeAttribute('aria-describedby');
-      body.innerHTML = '<div class="mm-rk"></div>';
-      this.loadRanked();
-    }
-  }
-
-  /** The top-right selector: a short list of the four civilizations right under it (flag, name, a tick on yours). */
-  private toggleCivMenu(open?: boolean): void {
-    const el = this.menuEl;
-    const btn = el?.querySelector<HTMLElement>('.mm-civsel');
-    const list = el?.querySelector<HTMLElement>('.mm-civmenu');
-    if (!btn || !list) return;
-    const show = open ?? list.hidden;
-    list.hidden = !show;
-    btn.setAttribute('aria-expanded', String(show));
-    if (!show) return;
-    list.onkeydown = (e) => {
-      const opts = [...list.querySelectorAll<HTMLElement>('[data-civ-choose]')];
-      const i = opts.indexOf(document.activeElement as HTMLElement);
-      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-        e.preventDefault();
-        opts[(i + (e.key === 'ArrowDown' ? 1 : opts.length - 1)) % opts.length]?.focus();
-      } else if (e.key === 'Home' || e.key === 'End') {
-        e.preventDefault();
-        opts[e.key === 'Home' ? 0 : opts.length - 1]?.focus();
-      } else if ((e.key === 'Enter' || e.key === ' ') && i >= 0) {
-        e.preventDefault();
-        this.chooseCiv(opts[i].dataset.civChoose as CivilizationId);
-      } else if (e.key === 'Tab') this.toggleCivMenu(false);
-    };
-    (list.querySelector<HTMLElement>('[aria-selected="true"]') ?? list.querySelector<HTMLElement>('[data-civ-choose]'))?.focus();
-    const close = (e: Event) => {
-      if (e instanceof KeyboardEvent ? e.key !== 'Escape' : (e.target as HTMLElement).closest('.mm-civwrap')) return;
-      document.removeEventListener('pointerdown', close, true);
-      document.removeEventListener('keydown', close, true);
-      if (!list.hidden) {
-        this.toggleCivMenu(false);
-        if (e instanceof KeyboardEvent) btn.focus();
-      }
-    };
-    document.addEventListener('pointerdown', close, true);
-    document.addEventListener('keydown', close, true);
-  }
-
-  /** Saves another civilization straight from the menu, with the same rules as the profile's choice
-   *  (an avatar of the old civilization falls back, the old civilization's items fall back to free ones). */
-  private chooseCiv(civ: CivilizationId): void {
-    this.toggleCivMenu(false);
-    const draft = profiles.draft();
-    if (civ === draft.civ) return void this.menuEl?.querySelector<HTMLElement>('.mm-civsel')?.focus();
-    const prevName = t(civilizations.get(draft.civ).nameKey);
-    const civName = t(civilizations.get(civ).nameKey);
-    const avatar = avatarForCiv(civ, draft.avatarId);
-    const next = normalize({ ...draft, civ, avatarId: avatar.avatarId });
-    const lookReset = JSON.stringify(next.look) !== JSON.stringify(draft.look);
-    profiles.save(next);
-    this.show('menu');
-    this.menuEl?.querySelector<HTMLElement>('.mm-civsel')?.focus();
-    if (lookReset) this.toast(t('col.civReset', { civ: prevName, next: civName }));
-    else if (avatar.changed) this.toast(t('setup.avatarSwitched', { avatar: findById(AVATARS, avatar.avatarId)?.name ?? t('setup.emblemAvatar'), civ: civName }));
-    else this.toast(t('menu.civChanged', { civ: civName }));
-  }
-
-  private pickMode(b: HTMLElement, focus = false): void {
-    this.setPlayMode(b.dataset.mode as PlayMode);
-    b.parentElement!.querySelectorAll<HTMLElement>('.mm-mode').forEach((o) => {
-      o.classList.toggle('selected', o === b);
-      o.classList.toggle('gold', o === b);
-      o.setAttribute('aria-checked', String(o === b));
-      o.tabIndex = o === b ? 0 : -1;
-    });
-    const label = this.menuEl?.querySelector('#mm-play-mode');
-    if (label) label.textContent = t(`mode.${this.playMode}`);
-    if (focus) b.focus({ preventScroll: true });
-    // on narrow screens the strip scrolls sideways: bring the chosen mode fully into view
-    b.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-  }
-
-  /**
-   * Ranked tab: shows the stored record at once and asks the server for the current one.
-   * 'loading' until the server answers; 'offline' when it cannot be reached. A connection opened
-   * only for this is closed again once the rating arrived (matchmaking opens its own).
-   */
-  private loadRanked(retry = false): void {
-    if (this.rankedOff && !retry) return this.paintRanked();
-    this.rankedOff?.();
-    this.rankedOff = null;
-    this.rankedState = 'loading';
-    this.paintRanked();
-    const ours = online.status === 'idle' || online.status === 'unavailable';
-    const done = (state: RankedState) => {
-      this.rankedState = state;
-      this.paintRanked();
-    };
-    const ask = () =>
-      online
-        .send({ type: 'session.sync' }, 8000)
-        .then((ack) => (ack.rating ? this.syncRating(ack.rating) : done('ready')))
-        .catch(() => done('offline'));
-    if (online.status === 'online') {
-      void ask();
-      this.rankedOff = () => undefined;
-      return;
-    }
-    const off = online.on((e) => {
-      if (e.type === 'welcome') {
-        off();
-        if (e.rating) this.syncRating(e.rating);
-        else done('ready');
-        if (ours && !e.match && !e.queued) online.disconnect();
-      } else if (e.type === 'status' && e.status === 'unavailable') {
-        off();
-        if (ours) online.disconnect();
-        done('offline');
-      }
-    });
-    this.rankedOff = off;
-    const p = profiles.get();
-    void online.connect(cleanUsername(p.username) || t('game.you'), p.civ, p.avatarId);
-  }
-
-  private paintRanked(): void {
-    const box = this.menuEl?.querySelector<HTMLElement>('.mm-rk');
-    if (!box || this.menuTab !== 'ranked') return;
-    const p = profiles.get();
-    const sum = rankedSummary(p.progress);
-    const state = this.rankedState;
-    const loading = state === 'loading' && !sum;
-    const symbol = assets.civImage(p.civ, 'symbol');
-    const dash = '–';
-    const num = (n: number | undefined) => (n === undefined ? dash : n.toLocaleString(getLanguage(), { useGrouping: false }));
-    const note =
-      loading ? t('menu.rankedLoading')
-      : state === 'offline' && !sum ? t('menu.rankedOffline')
-      : !sum || sum.games === 0 ? t('menu.rankedNone')
-      : state === 'offline' ? t('menu.rankedCached')
-      : '';
-    box.dataset.state = loading ? 'loading' : state === 'offline' && !sum ? 'offline' : !sum || sum.games === 0 ? 'empty' : 'ready';
-    box.setAttribute('aria-busy', String(state === 'loading'));
-    const has = !!sum && sum.games > 0;
-    box.innerHTML = `
-      <div class="mm-rk-card">
-        <div class="mm-rk-crest">${symbol ? `<img src="${symbol}" alt="" draggable="false">` : ''}</div>
-        <p class="mm-rk-name">${esc(cleanUsername(p.username))}</p>
-        <div class="mm-rk-rating"><span class="w-label">${esc(t('menu.rating'))}</span><b>${loading ? '<i class="mm-rk-wait"></i>' : esc(sum ? num(sum.rating) : dash)}</b></div>
-      </div>
-      <dl class="mm-rk-stats w-well">
-        <div><dt>${esc(t('menu.wins'))}</dt><dd>${esc(has ? num(sum!.wins) : loading || !sum ? dash : '0')}</dd></div>
-        <div><dt>${esc(t('menu.loses'))}</dt><dd>${esc(has ? num(sum!.losses) : loading || !sum ? dash : '0')}</dd></div>
-        <div><dt>${esc(t('menu.winRate'))}</dt><dd>${esc(has ? `${sum!.winRate.toLocaleString(getLanguage())}%` : dash)}</dd></div>
-      </dl>
-      <p class="mm-rk-note w-note" role="status">${esc(note)}${state === 'offline' ? ` <button class="mm-link" data-act="ranked-retry">${esc(t('menu.retry'))}</button>` : ''}</p>`;
-  }
 
   /** Re-renders the setup screen and puts keyboard focus back on the chosen control. */
   private rerenderKeepingFocus(selector: string): void {
@@ -1216,96 +802,6 @@ export class UIManager {
     return el;
   }
 
-  private settingsScreen(): HTMLElement {
-    const s = settings.get();
-    const el = h('section');
-    const slider = (key: 'musicVolume' | 'sfxVolume', ic: IconName, label: string, hint: string) => {
-      const v = Math.round(s[key] * 100);
-      return `<label class="setting">${icon(ic)}<span class="setting-text"><span class="setting-label">${esc(label)}</span><span class="setting-hint">${esc(hint)}</span></span>
-        <span class="slider-wrap"><input type="range" class="slider" min="0" max="100" value="${v}" data-key="${key}" style="--val:${v}%"><output>${v}</output></span></label>`;
-    };
-    const toggle = (key: 'showLegalMoves' | 'animations' | 'voiceLines' | 'backgroundMotion', ic: IconName, label: string, hint: string) =>
-      `<label class="setting">${icon(ic)}<span class="setting-text"><span class="setting-label">${esc(label)}</span><span class="setting-hint">${esc(hint)}</span></span>
-        <input type="checkbox" class="toggle" ${s[key] ? 'checked' : ''} data-key="${key}"></label>`;
-    el.classList.add('w-screen', 'w-fit', 'settings-screen');
-    el.innerHTML = `
-      ${appBar(t('win.settings.section'))}
-      <div class="w-window st-window">
-        ${windowHead(t('win.settings.kicker'), t('settings.title'))}
-        <div class="w-body st-body">
-          <section class="st-col settings-group">
-            ${sectionHead('', t('settings.audio'), t('win.settings.audioNote'))}
-            ${audio.hasMusic ? slider('musicVolume', 'music', t('settings.music'), t('settings.musicHint')) : ''}
-            ${slider('sfxVolume', 'sound', t('settings.sfx'), '')}
-            <div class="setting setting-packs" role="group" aria-labelledby="pack-label">${icon('sound')}<span class="setting-text"><span class="setting-label" id="pack-label">${esc(t('settings.soundPack'))}</span><span class="setting-hint">${esc(t('settings.soundPackHint'))}</span></span>
-              <div class="pack-options w-well" role="radiogroup" aria-labelledby="pack-label">${SOUND_PACKS.map(
-                (p) => `<button class="plate pack-opt ${s.soundPack === p ? 'selected gold' : ''}" role="radio" aria-checked="${s.soundPack === p}" data-pack="${p}">
-                  <span class="pack-name">${esc(t(`sound.${p}`))}</span><span class="pack-desc">${esc(t(`sound.${p}.desc`))}</span>
-                  <span class="pack-play" aria-hidden="true">${icon('play')}</span></button>`,
-              ).join('')}</div>
-            </div>
-            ${toggle('voiceLines', 'sound', t('settings.voiceLines'), t('settings.voiceHint'))}
-          </section>
-          <section class="st-col settings-group">
-            ${sectionHead('', t('settings.gameplay'), t('win.settings.playNote'))}
-            ${toggle('showLegalMoves', 'eye', t('settings.legalMoves'), t('settings.legalHint'))}
-            ${toggle('animations', 'sparkle', t('settings.animations'), t('settings.animHint'))}
-            ${toggle('backgroundMotion', 'image', t('settings.bgMotion'), t('settings.bgMotionHint'))}
-            <div class="setting setting-packs setting-lang" role="group" aria-labelledby="lang-label">${icon('globe')}<span class="setting-text"><span class="setting-label" id="lang-label">${esc(t('settings.language'))}</span><span class="setting-hint">${esc(t('settings.languageHint'))}</span></span>
-              <div class="pack-options w-well" role="radiogroup" aria-labelledby="lang-label">${(['en', 'tr'] as const).map(
-                (l) => `<button class="plate pack-opt lang-opt ${s.language === l ? 'selected gold' : ''}" role="radio" aria-checked="${s.language === l}" data-lang="${l}" lang="${l}">
-                  <span class="pack-name">${esc(LANGUAGE_NAMES[l])}</span></button>`,
-              ).join('')}</div>
-            </div>
-          </section>
-        </div>
-        ${footBar(`<b>${esc(t('win.settings.status'))}</b><span>${esc(t('win.settings.statusNote'))}</span>`, plate(t('common.back'), { act: 'back', icon: 'back', gold: true }))}
-      </div>
-      <p class="w-tagline">${esc(t('pw.tagline'))}</p>`;
-    el.addEventListener('input', (e) => {
-      const input = e.target as HTMLInputElement;
-      const key = input.dataset.key;
-      if (key === 'musicVolume' || key === 'sfxVolume') {
-        settings.update({ [key]: Number(input.value) / 100 });
-        input.style.setProperty('--val', `${input.value}%`);
-        input.nextElementSibling!.textContent = input.value;
-      }
-    });
-    el.addEventListener('change', (e) => {
-      const input = e.target as HTMLInputElement;
-      const key = input.dataset.key;
-      if (key === 'showLegalMoves' || key === 'animations' || key === 'voiceLines' || key === 'backgroundMotion') settings.update({ [key]: input.checked });
-      if (key === 'sfxVolume') audio.play('move');
-    });
-    el.addEventListener('click', (e) => {
-      const lb = (e.target as HTMLElement).closest<HTMLElement>('[data-lang]');
-      if (lb) {
-        const lang = lb.dataset.lang as Lang;
-        if (lang === getLanguage()) return;
-        settings.update({ language: lang });
-        applyLanguage(lang);
-        this.show('settings');
-        this.app.querySelector<HTMLElement>(`[data-lang="${lang}"]`)?.focus({ preventScroll: true });
-        return;
-      }
-      const b = (e.target as HTMLElement).closest<HTMLElement>('[data-pack]');
-      if (!b) return;
-      const pack = b.dataset.pack as SoundPackId;
-      settings.update({ soundPack: pack });
-      el.querySelectorAll<HTMLElement>('.pack-opt').forEach((o) => {
-        o.classList.toggle('selected', o === b);
-      o.classList.toggle('gold', o === b);
-        o.classList.toggle('gold', o === b);
-        o.setAttribute('aria-checked', String(o === b));
-      });
-      audio.preview(pack);
-    });
-    el.querySelectorAll('[data-act="back"],[data-act="close"]').forEach((b) =>
-      b.addEventListener('click', () => this.show(this.previousScreen === 'game' && this.game.gameResult === null ? 'game' : 'menu')),
-    );
-    return el;
-  }
-
   // ───────────────────────── game screen ─────────────────────────
 
   /** The computer's level chosen in the setup (1–8). */
@@ -1379,6 +875,7 @@ export class UIManager {
   private async resumeLocalGame(saved: SavedGame): Promise<void> {
     const cfg: GameConfig = { ...saved.cfg };
     this.lesson = null;
+    this.puzzle = null;
     this.local.onRejected = null;
     this.matchMode = saved.mode as SavedMode;
     this.setup = { ...this.setup, playerCiv: cfg.playerCiv, aiCiv: cfg.aiCiv, playerColor: cfg.playerColor, difficulty: cfg.difficulty, level: cfg.level };
@@ -1399,6 +896,7 @@ export class UIManager {
     const level = this.aiLevel();
     let cfg: GameConfig = { playerCiv: this.setup.playerCiv, aiCiv: this.setup.aiCiv, playerColor: this.setup.playerColor, difficulty: tierOf(level), level };
     this.lesson = null;
+    this.puzzle = null;
     this.local.onRejected = null;
     if (this.matchMode === 'hotseat') {
       const clock = CLOCKS[this.hotseatClock];
@@ -1454,7 +952,7 @@ export class UIManager {
             : hotseat
               ? t('vs.guest')
               : lessonMode
-                ? t('lesson.coach')
+                ? t(this.puzzle ? 'puzzle.defender' : 'lesson.coach')
                 : t(`ai.${cfg.aiCiv}.${cfg.difficulty}`)
           : cleanUsername(pp.username) || t('game.you');
       const meta = [t(civ.nameKey), t(color === 'w' ? 'setup.white' : 'setup.black')];
@@ -1509,6 +1007,7 @@ export class UIManager {
             <button class="icon-btn" data-act="match-menu" aria-haspopup="menu" aria-expanded="false" aria-controls="match-menu" aria-label="${esc(t('game.matchMenu'))}" title="${esc(t('game.matchMenu'))}"><span class="btn-face">${icon('menu')}</span></button>
             <div class="match-menu" id="match-menu" role="menu" hidden>
               ${onlineMode ? '' : `<button role="menuitem" data-act="restart">${icon('restart')}<span>${esc(t('game.restart'))}</span></button>`}
+              ${lessonMode ? '' : `<button role="menuitem" data-act="analysis" data-role="menu-analysis" hidden>${icon('target')}<span>${esc(t('analysis.open'))}</span></button>`}
               <button role="menuitem" data-act="pgn">${icon('history')}<span>${esc(t('game.copyPgn'))}</span></button>
               <button role="menuitem" data-act="menu">${icon('home')}<span>${esc(t('game.menu'))}</span></button>
             </div>
@@ -1536,6 +1035,7 @@ export class UIManager {
         <section class="mp-section mp-moves">
           <h3 class="mp-title"><button class="mp-toggle" data-act="toggle-moves" aria-expanded="true" aria-controls="move-list">${esc(t('game.history'))}<span class="mp-sum" data-role="moves-sum"></span><span class="mp-chev" aria-hidden="true">${icon('next')}</span></button>
             <span class="mp-status" data-role="status-box"><span class="mp-status-title" role="status" aria-live="polite" data-role="status"></span><span class="mp-status-sub" data-role="status-sub"></span></span></h3>
+          <p class="mp-opening" data-role="opening" hidden><abbr class="mp-eco"></abbr><span class="mp-oname"></span></p>
           <span class="claim-slot" data-role="claim"></span>
           <ol class="move-list" id="move-list" data-role="moves" aria-label="${esc(t('game.history'))}"></ol>
         </section>
@@ -1635,8 +1135,9 @@ export class UIManager {
       const target = e.target as HTMLElement;
       const act = target.closest<HTMLElement>('[data-act]')?.dataset.act;
       if (act === 'match-menu') return setMenu(menuBtn.getAttribute('aria-expanded') !== 'true');
-      if (act === 'restart' || act === 'menu' || act === 'pgn') setMenu(false);
+      if (act === 'restart' || act === 'menu' || act === 'pgn' || act === 'analysis') setMenu(false);
       if (act === 'pgn') void this.copyPgn();
+      if (act === 'analysis') this.openAnalysis();
       if (act === 'takeback') this.game.takeBack();
       if (act === 'redo') this.game.redo();
       if (act === 'review-prev' && this.reviewPly !== null) this.reviewAt(this.reviewPly - 1);
@@ -1659,7 +1160,7 @@ export class UIManager {
         const open = sec.classList.toggle('collapsed') === false;
         el.querySelector('[data-act="toggle-moves"]')!.setAttribute('aria-expanded', String(open));
       }
-      if (act === 'restart') void (lessonMode && this.lesson ? this.startLesson(this.lesson.id) : this.confirmIfPlaying('game.confirmRestart', () => void this.game.restart()));
+      if (act === 'restart') void (lessonMode && this.puzzle ? this.startPuzzle(this.puzzle.id) : lessonMode && this.lesson ? this.startLesson(this.lesson.id) : this.confirmIfPlaying('game.confirmRestart', () => void this.game.restart()));
       if (act === 'menu')
         void this.confirmIfPlaying(onlineMode ? 'online.confirmMenu' : 'game.confirmMenu', () => {
           this.game.abandon();
@@ -1787,12 +1288,42 @@ export class UIManager {
     }
   }
 
+  /** The other side's name: the online opponent, the guest on one device, or the computer's commander. */
+  private opponentName(): string {
+    const om = this.matchMode === 'online' ? this.onlineMatch : null;
+    if (om) return om.opponent?.name ?? t('online.opponent');
+    if (this.matchMode === 'hotseat') return t('vs.guest');
+    return t(`ai.${this.setup.aiCiv}.${this.setup.difficulty}`);
+  }
+
+  /** The post-game analysis of the game on the board (from the result window or the game menu). */
+  private openAnalysis(): void {
+    const eng = this.game.engine;
+    const moves = eng.history().map((m) => m.lan);
+    if (moves.length < 2) return;
+    const me = cleanUsername(profiles.get().username) || t('game.you');
+    const other = this.opponentName();
+    const o = this.openingNow();
+    this.analysis.open({
+      startFen: eng.startFen(),
+      moves,
+      names: { w: this.game.playerColor === 'w' ? me : other, b: this.game.playerColor === 'w' ? other : me },
+      opening: o ? `${o.eco} · ${openingName(o, getLanguage())}` : null,
+      openModal: (c, onBackdrop, cls) => this.openModal(c, onBackdrop, cls),
+      closeModal: () => this.closeModal(),
+      showMoment: (m, text) => {
+        this.reviewAt(m.ply);
+        if (m.bestUci) this.board.showHint(m.bestUci.slice(0, 2) as Square, m.bestUci.slice(2, 4) as Square);
+        this.setCaption('hint', `<b>${esc(text)}</b>`);
+      },
+    });
+  }
+
   /** The game so far as PGN, with the players' names, the result and (online) the time control. */
   private pgnText(): string {
-    const cfg = this.setup;
     const me = cleanUsername(profiles.get().username) || t('game.you');
     const om = this.matchMode === 'online' ? this.onlineMatch : null;
-    const other = om ? om.opponent?.name ?? t('online.opponent') : t(`ai.${cfg.aiCiv}.${cfg.difficulty}`);
+    const other = this.opponentName();
     const d = new Date();
     const r = this.game.gameResult;
     const headers: Record<string, string> = {
@@ -1803,6 +1334,11 @@ export class UIManager {
       Black: this.game.playerColor === 'w' ? other : me,
       Result: !r ? '*' : r.winner === 'w' ? '1-0' : r.winner === 'b' ? '0-1' : '1/2-1/2',
     };
+    const opening = this.openingNow();
+    if (opening) {
+      headers.ECO = opening.eco;
+      headers.Opening = opening.en;
+    }
     if (om) {
       headers.TimeControl = `${om.view.tc.initialMs / 1000}+${om.view.tc.incrementMs / 1000}`;
       if (r) headers.Termination = r.reason === 'timeout' || r.reason === 'timeout_insufficient' ? 'time forfeit' : 'normal';
@@ -1928,11 +1464,18 @@ export class UIManager {
     }
     this.rebuildHistory();
     this.refreshGameInfo();
-    if (this.matchMode === 'lesson' && by === 'player') this.completeLesson();
+    if (this.matchMode === 'lesson' && by === 'player') {
+      if (this.puzzle) {
+        if (puzzleDone(this.puzzle, this.game.engine.history().map((m) => m.lan))) this.completePuzzle(this.puzzle);
+      } else this.completeLesson();
+    }
   }
 
   private refreshGameInfo(): void {
     if (this.screen !== 'game' || !this.gameEls.status) return;
+    // the analysis opens once the game is over (never as help during it)
+    const an = this.gameEls.col?.closest('.screen-game')?.querySelector<HTMLElement>('[data-role="menu-analysis"]');
+    if (an) an.hidden = !this.game.gameResult || this.game.engine.history().length < 2;
     const eng = this.game.engine;
     const history = eng.history();
     const last = history[history.length - 1] ?? null;
@@ -1983,6 +1526,12 @@ export class UIManager {
       title = this.lesson.title[lang];
       sub = this.lesson.task[lang];
       tone = 'turn';
+    } else if (this.puzzle && !reviewing) {
+      const p = this.puzzle;
+      const left = solverMoves(p) - Math.floor(history.length / 2);
+      title = aiThinking ? t('puzzle.reply') : over || left <= 0 ? t('puzzle.solved') : t(`puzzle.kind.${p.kind}`);
+      sub = puzzleTask(p);
+      tone = aiThinking ? 'thinking' : 'turn';
     } else if (hotseat && !over && !reviewing) {
       const name = eng.turn() === this.setup.playerColor ? cleanUsername(profiles.get().username) || t('game.you') : t('vs.guest');
       title = check ? t('game.check') : t('vs.turnOf', { name });
@@ -2079,8 +1628,19 @@ export class UIManager {
 
   /** Lessons: the hint points at the piece to move and says what to do. */
   private showLessonHint(): void {
+    if (!this.game.isPlayerTurn()) return;
+    const p = this.puzzle;
+    if (p) {
+      // a puzzle's hint costs it its clean solve
+      const a = p.line[this.game.engine.history().length];
+      if (!a) return;
+      this.lessonMistakes = Math.max(1, this.lessonMistakes);
+      this.board.showHint(a.slice(0, 2) as Square, a.slice(2, 4) as Square);
+      this.setCaption('hint', esc(t('puzzle.hint')));
+      return;
+    }
     const l = this.lesson;
-    if (!l || !this.game.isPlayerTurn()) return;
+    if (!l) return;
     const lang = getLanguage() === 'tr' ? 'tr' : 'en';
     const a = l.answers[0];
     this.board.showHint(a.slice(0, 2) as Square, a.slice(2, 4) as Square);
@@ -2119,13 +1679,32 @@ export class UIManager {
     box.innerHTML = row('w') + row('b') + `<div class="mat-bar" role="img" aria-label="${esc(t('game.material', { w: onBoard.w, b: onBoard.b }))}"><span style="width:${share}%"></span></div>`;
   }
 
+  /** The opening of the game on the board (none for a lesson or a game from a custom position). */
+  private openingNow(): Opening | null {
+    if (this.matchMode === 'lesson' || this.game.engine.startFen() !== STARTING_FEN) return null;
+    return openingOf(this.game.engine.history().map((m) => m.lan));
+  }
+
   /** "# / White / Black" rows in standard algebraic notation; the latest move is highlighted. */
   private rebuildHistory(): void {
     const list = this.gameEls.moves;
     if (!list) return;
     const moves = this.game.engine.history();
-    const sum = this.gameEls.col?.closest('section')?.querySelector<HTMLElement>('[data-role="moves-sum"]');
+    const section = this.gameEls.col?.closest('section');
+    const sum = section?.querySelector<HTMLElement>('[data-role="moves-sum"]');
     if (sum) sum.textContent = moves.length ? ` · ${Math.ceil(moves.length / 2)} · ${moves[moves.length - 1].san}` : '';
+    // the opening's name, while the game began from the standard position
+    const line = section?.querySelector<HTMLElement>('[data-role="opening"]');
+    if (line) {
+      const o = this.openingNow();
+      line.hidden = !o;
+      if (o) {
+        line.querySelector('.mp-eco')!.textContent = o.eco;
+        line.querySelector('.mp-eco')!.setAttribute('title', t('game.eco'));
+        line.querySelector('.mp-oname')!.textContent = openingName(o, getLanguage());
+        line.title = openingName(o, getLanguage());
+      }
+    }
     if (!moves.length) {
       list.innerHTML = `<li class="move-empty">${icon('pawn')}<span>${esc(t('game.firstMove'))}</span></li>`;
       return;
@@ -2244,12 +1823,15 @@ export class UIManager {
     const moveList = onlineMode
       ? `<ol class="result-movelist" aria-label="${esc(t('game.history'))}">${Array.from({ length: Math.ceil(moves.length / 2) }, (_, i) => `<li><span>${i + 1}.</span> ${esc(moves[i * 2]?.san ?? '')} ${esc(moves[i * 2 + 1]?.san ?? '')}</li>`).join('')}</ol>`
       : '';
+    const analyse = moves.length >= 2 ? plate(t('analysis.open'), { act: 'analysis', icon: 'target' }) : '';
     const buttons = onlineMode
       ? `${plate(t('online.rematch'), { act: 'rematch', icon: 'swords', gold: true, attrs: 'data-role="rematch"' })}
+         ${analyse}
          ${plate(t('online.downloadPgn'), { act: 'download-pgn', icon: 'history' })}
          ${plate(t('result.mainMenu'), { act: 'menu', icon: 'home' })}`
       : `${plate(t('result.playAgain'), { act: 'again', icon: 'restart', gold: true })}
          ${plate(t('result.rematchSwap', { side: t(this.setup.playerColor === 'w' ? 'setup.black' : 'setup.white') }), { act: 'swap', icon: 'swords' })}
+         ${analyse}
          ${plate(t('result.mainMenu'), { act: 'menu', icon: 'home' })}`;
     const content = h(
       'div',
@@ -2288,6 +1870,7 @@ export class UIManager {
         void this.startGame();
       }
       if (act === 'download-pgn') this.downloadPgn();
+      if (act === 'analysis') this.openAnalysis();
       if (act === 'rematch') void this.onlineMatch?.rematch().then(() => this.refreshRematch());
       if (act === 'menu') {
         this.closeModal();
@@ -2305,15 +1888,15 @@ export class UIManager {
     const om = this.matchMode === 'online' ? this.onlineMatch : null;
     if (om) {
       const v = om.view;
-      if (!v.rated) return this.rewardHtml(null, 'vs', t('reward.friendNone'));
-      if (v.rating && 'aborted' in v.rating) return this.rewardHtml(null, 'vs', t('reward.aborted'));
-      return this.lastReportFor === `ranked:${v.id}` ? this.rewardHtml(this.lastReport, 'vs') : this.rewardHtml(null, 'vs', t('reward.pending'));
+      if (!v.rated) return rewardHtml(null, 'vs', t('reward.friendNone'));
+      if (v.rating && 'aborted' in v.rating) return rewardHtml(null, 'vs', t('reward.aborted'));
+      return this.lastReportFor === `ranked:${v.id}` ? rewardHtml(this.lastReport, 'vs') : rewardHtml(null, 'vs', t('reward.pending'));
     }
-    if (this.matchMode === 'training') return this.rewardHtml(null, 'single', t('reward.positionNone'));
+    if (this.matchMode === 'training') return rewardHtml(null, 'single', t('reward.positionNone'));
     const id = `${this.matchMode}:${this.resultId}`;
     if (this.lastReportFor !== id) return '';
     const note = this.matchMode === 'hotseat' ? t('reward.hotseatNote', { side: t(this.setup.playerColor === 'w' ? 'setup.white' : 'setup.black') }) : undefined;
-    return this.rewardHtml(this.lastReport, this.matchMode === 'hotseat' ? 'vs' : 'single', note);
+    return rewardHtml(this.lastReport, this.matchMode === 'hotseat' ? 'vs' : 'single', note);
   }
 
   /** Rematch button + note in the online result dialog, from the server's rematch flags. */
