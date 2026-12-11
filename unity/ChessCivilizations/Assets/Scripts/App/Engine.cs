@@ -1,11 +1,12 @@
-// Stockfish in Training mode, as the web game's Training uses Stockfish WASM:
+// Stockfish for every game against the computer (Single and Training), its hints and the post-game analysis,
+// as the web game uses Stockfish WASM:
 //   desktop  a Stockfish executable in StreamingAssets/Stockfish (see the README there), as its own process
 //   Android  the arm64 Stockfish binary packed as a native library (Plugins/Android/libs/arm64-v8a/libstockfish.so),
 //            started from the app's native library folder through java.lang.ProcessBuilder
 //   WebGL    the web game's own "lite single-threaded" WASM build in a Web Worker (Plugins/WebGL/CCStockfish.jslib;
 //            the build copies it into StreamingAssets/Stockfish/web, Editor/StockfishWebBuild.cs)
 //   iOS      apps may not start other programs, so iOS (and any build without the engine) uses the built-in engine.
-// None of the engine files is part of the project (GPL-3.0); without them Training uses the built-in engine.
+// None of the engine files is part of the project (GPL-3.0); without them the built-in engine plays.
 using System.Threading.Tasks;
 using ChessCiv.Core;
 using UnityEngine;
@@ -86,7 +87,22 @@ namespace ChessCiv.App
 #endif
         }
 
-        /// <summary>A line for the setup screen: which engine Training uses.</summary>
+        /// <summary>The post-game analysis of one position at full strength, or null when Stockfish is not ready (use the built-in engine).
+        /// Desktop and Android search on a worker thread; WebGL asks the worker and resumes on the main thread.</summary>
+        public static System.Func<string, Task<RawEval?>> Analyser()
+        {
+#if UNITY_WEBGL && !UNITY_EDITOR
+            if (!Web.Ready) return null;
+            var uci = Web.Uci;
+            return fen => uci.Analyse(fen);
+#else
+            var sf = Engine;
+            if (sf == null) return null;
+            return fen => Task.Run(() => sf.Analyse(fen));
+#endif
+        }
+
+        /// <summary>A line for the setup screen: which engine the computer plays with.</summary>
         public static string Line()
         {
             var s = Status;

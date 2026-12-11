@@ -339,7 +339,8 @@ namespace ChessCiv.App
 
             var aiSide = Piece.Other(app.MatchPlayerSide);
             string set = Looks.PieceSet(Store.Profile.look);
-            if (training) { PositionField(f.Aside); Stockfish.Warm(); }
+            if (!hotseat) Stockfish.Warm();   // every computer game plays Stockfish where it runs (web: AIController)
+            if (training) PositionField(f.Aside);
             else
             {
                 // face-off in the head: the two kings, right to left: [king][name]  VS  [name][king]

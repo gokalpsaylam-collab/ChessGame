@@ -8,6 +8,7 @@ import { applyLanguage, getLanguage, LANGUAGE_NAMES, t, type Lang } from '../i18
 import { icon, type IconName } from './icons';
 import { h, esc } from './kit';
 import { appBar, windowHead, sectionHead, footBar, plate } from './window';
+import { canInstall, install, offlineStatus, onAppStateChange, runsInstalled } from '../pwa/register';
 
 export interface SettingsHost {
   /** Draws the screen again (after the language changed) and returns it. */
@@ -57,6 +58,8 @@ export function settingsScreen(host: SettingsHost): HTMLElement {
                 <span class="pack-name">${esc(LANGUAGE_NAMES[l])}</span></button>`,
             ).join('')}</div>
           </div>
+          <div class="setting setting-app" data-role="app-row">${icon('install')}<span class="setting-text"><span class="setting-label">${esc(t('settings.app'))}</span><span class="setting-hint" data-role="app-state">${esc(t('settings.appHint'))}</span><span class="setting-hint app-offline" data-role="app-offline"></span></span>
+            <button class="plate setting-btn" data-act="install" hidden>${icon('install')}<span>${esc(t('settings.install'))}</span></button></div>
         </section>
       </div>
       ${footBar(`<b>${esc(t('win.settings.status'))}</b><span>${esc(t('win.settings.statusNote'))}</span>`, plate(t('common.back'), { act: 'back', icon: 'back', gold: true }))}
@@ -93,12 +96,26 @@ export function settingsScreen(host: SettingsHost): HTMLElement {
     settings.update({ soundPack: pack });
     el.querySelectorAll<HTMLElement>('.pack-opt').forEach((o) => {
       o.classList.toggle('selected', o === b);
-    o.classList.toggle('gold', o === b);
       o.classList.toggle('gold', o === b);
       o.setAttribute('aria-checked', String(o === b));
     });
     audio.preview(pack);
   });
   el.querySelectorAll('[data-act="back"],[data-act="close"]').forEach((b) => b.addEventListener('click', () => host.back()));
+
+  // the installable app: an install button where the browser offers one, and how much is ready offline
+  const appState = el.querySelector<HTMLElement>('[data-role="app-state"]')!;
+  const appOffline = el.querySelector<HTMLElement>('[data-role="app-offline"]')!;
+  const installBtn = el.querySelector<HTMLButtonElement>('[data-act="install"]')!;
+  const paintApp = async () => {
+    installBtn.hidden = !canInstall();
+    const st = await offlineStatus();
+    if (!el.isConnected) return;
+    appState.textContent = runsInstalled() ? t('settings.appInstalled') : t('settings.appHint');
+    appOffline.textContent = !st ? '' : st.have >= st.total ? t('settings.offlineReady') : t('settings.offlineProgress', { n: st.have, total: st.total });
+  };
+  installBtn.addEventListener('click', () => void install().then(paintApp));
+  void paintApp();
+  const stop = onAppStateChange(() => (el.isConnected ? void paintApp() : stop()));
   return el;
 }

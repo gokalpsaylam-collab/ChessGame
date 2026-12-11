@@ -31,23 +31,39 @@ namespace ChessCiv.App
             reviewKey = key;
             review = null;
             reviewDone = 0;
-            var uci = Stockfish.Engine;
-            reviewRough = uci == null;
+            var analyse = Stockfish.Analyser();
+            reviewRough = analyse == null;
             string fen0 = startFen;
-            reviewTask = Task.Run(() =>
+            reviewTask = analyse != null ? WithStockfish(fen0, moves, analyse) : Task.Run(() =>
             {
                 var positions = Analysis.Positions(fen0, moves);
                 var evals = new PositionEval[positions.Count];
                 for (int i = 0; i < positions.Count; i++)
                 {
                     var b = positions[i];
-                    var raw = Analysis.Terminal(b) ?? uci?.Analyse(b.Fen()) ?? Analysis.EvaluateWithAI(b);
+                    var raw = Analysis.Terminal(b) ?? Analysis.EvaluateWithAI(b);
                     evals[i] = Analysis.ToWhite(raw, b.Turn);
                     reviewDone = i + 1;
                 }
                 return Analysis.Review(fen0, moves, evals);
             });
             app.StartCoroutine(AnalysisProgress());
+        }
+
+        /// <summary>The review with Stockfish (a worker thread, or the WebGL worker): one position at a time; a position
+        /// it cannot score falls back to the built-in engine.</summary>
+        async Task<GameReview> WithStockfish(string fen0, List<string> moves, System.Func<string, Task<RawEval?>> analyse)
+        {
+            var positions = Analysis.Positions(fen0, moves);
+            var evals = new PositionEval[positions.Count];
+            for (int i = 0; i < positions.Count; i++)
+            {
+                var b = positions[i];
+                var raw = Analysis.Terminal(b) ?? await analyse(b.Fen()) ?? Analysis.EvaluateWithAI(b);
+                evals[i] = Analysis.ToWhite(raw, b.Turn);
+                reviewDone = i + 1;
+            }
+            return Analysis.Review(fen0, moves, evals);
         }
 
         System.Collections.IEnumerator AnalysisProgress()

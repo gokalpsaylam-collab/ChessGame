@@ -49,10 +49,17 @@ export type MetricId =
   | 'look.civBoardMatches'
   | 'look.civHallMatches'
   | 'look.civPiecesMatches'
-  | 'look.fullSetMatches';
+  | 'look.fullSetMatches'
+  | 'puzzles.distinct'
+  | 'puzzles.clean'
+  | 'puzzles.solves'
+  | 'puzzles.dailyDays'
+  | 'puzzles.dailyBest'
+  | 'puzzles.dailyStreak'
+  | 'puzzles.dailyLast';
 
 /** Sets of distinct things the player has done (e.g. lessons completed, difficulties beaten). */
-export type SetId = 'lessons' | 'lessonsFlawless' | 'single.difficultiesWon' | 'ranked.colorsWon';
+export type SetId = 'lessons' | 'lessonsFlawless' | 'single.difficultiesWon' | 'ranked.colorsWon' | 'puzzles' | 'puzzlesClean' | 'puzzleKinds';
 
 export type Condition = { metric: MetricId } | { set: SetId; includes: string };
 
@@ -96,6 +103,20 @@ export const ACHIEVEMENTS: Achievement[] = [
     name: { tr: 'Kusursuz', en: 'Flawless' }, desc: { tr: 'Dersleri hiç yanlış hamle yapmadan bitir.', en: 'Finish lessons without a wrong move.' } },
   { id: 'tut.repeat', family: 'tutorial', modes: ['tutorial'], condition: { metric: 'lessons.completions' }, tiers: [{ target: 10, points: 15 }],
     name: { tr: 'Tekrar Ustası', en: 'Practice Makes Perfect' }, desc: { tr: 'Dersleri toplam on kez tamamla (tekrarlar sayılır).', en: 'Complete lessons ten times in all (repeats count).' } },
+
+  // ── Puzzles (6): achievement points only – puzzles give no game points ──
+  { id: 'puzzle.first', family: 'tutorial', modes: ['tutorial'], condition: { metric: 'puzzles.distinct' }, tiers: one(5),
+    name: { tr: 'İlk Bulmaca', en: 'First Puzzle' }, desc: { tr: 'Bir bulmaca çöz.', en: 'Solve a puzzle.' } },
+  { id: 'puzzle.solver', family: 'tutorial', modes: ['tutorial'], condition: { metric: 'puzzles.distinct' }, tiers: [{ target: 10, points: 10 }, { target: 25, points: 20 }],
+    name: { tr: 'Bulmaca Çözücü', en: 'Puzzle Solver' }, desc: { tr: 'Farklı bulmacalar çöz.', en: 'Solve different puzzles.' } },
+  { id: 'puzzle.clean', family: 'tutorial', modes: ['tutorial'], condition: { metric: 'puzzles.clean' }, tiers: [{ target: 5, points: 10 }, { target: 15, points: 20 }],
+    name: { tr: 'Keskin Göz', en: 'Sharp Eye' }, desc: { tr: 'Bulmacaları hiç yanlış hamle yapmadan çöz.', en: 'Solve puzzles without a wrong move.' } },
+  { id: 'puzzle.mate3', family: 'tutorial', modes: ['tutorial'], condition: { set: 'puzzleKinds', includes: 'mate3' }, tiers: one(15),
+    name: { tr: 'Üç Hamle Ötesi', en: 'Three Moves Ahead' }, desc: { tr: 'Bir "3 hamlede mat" bulmacası çöz.', en: 'Solve a mate-in-three puzzle.' } },
+  { id: 'puzzle.daily', family: 'tutorial', modes: ['tutorial'], condition: { metric: 'puzzles.dailyDays' }, tiers: [{ target: 1, points: 5 }, { target: 10, points: 15 }],
+    name: { tr: 'Günün Bulmacası', en: 'Puzzle of the Day' }, desc: { tr: 'Günün bulmacasını çöz.', en: 'Solve the puzzle of the day.' } },
+  { id: 'puzzle.streak', family: 'tutorial', modes: ['tutorial'], condition: { metric: 'puzzles.dailyBest' }, tiers: [{ target: 3, points: 10 }, { target: 7, points: 20 }],
+    name: { tr: 'Her Gün Bir Bulmaca', en: 'Daily Habit' }, desc: { tr: 'Günün bulmacasını art arda günlerde çöz.', en: 'Solve the puzzle of the day on days in a row.' } },
 
   // ── Single (8) ──
   { id: 'single.first-win', family: 'single', modes: ['single'], slice: 1, condition: { metric: 'single.wins' }, tiers: one(10),

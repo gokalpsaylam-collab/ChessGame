@@ -14,7 +14,7 @@
     "ios": "npm run ios:sync && cap open ios",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.server.json --noEmit",
     "test": "vitest run",
-    "test:e2e": "node tests/e2e/smoke.mjs && node tests/e2e/pieces.mjs && node tests/e2e/features.mjs && node tests/e2e/layout.mjs && node tests/e2e/training.mjs && node tests/e2e/input.mjs && node tests/e2e/review.mjs && node tests/e2e/menu.mjs && node tests/e2e/themes.mjs && node tests/e2e/study.mjs",
+    "test:e2e": "node tests/e2e/smoke.mjs && node tests/e2e/pieces.mjs && node tests/e2e/features.mjs && node tests/e2e/layout.mjs && node tests/e2e/training.mjs && node tests/e2e/input.mjs && node tests/e2e/review.mjs && node tests/e2e/menu.mjs && node tests/e2e/themes.mjs && node tests/e2e/study.mjs && node tests/e2e/offline.mjs",
     "server": "tsx server/index.ts",
     "server:migrate": "MIGRATE_ONLY=1 tsx server/index.ts",
     "test:server": "vitest run --config vitest.server.config.ts",

@@ -19,6 +19,7 @@ const PATHS = {
   menu: '<path d="M4 6.5h16M4 12h16M4 17.5h16"/>',
   next: '<path d="M9 5l7 7-7 7"/>',
   down: '<path d="M5 9l7 7 7-7"/>',
+  install: '<path d="M12 4v11M7.5 10.5L12 15l4.5-4.5M5 19.5h14"/>',
   crown: '<path d="M4 17.5 3 7l5 4 4-6 4 6 5-4-1 10.5z"/><path d="M5 20.5h14"/>',
   swords: '<path d="M4 4l9.5 9.5M4 4h3.5L17 13.5M4 4v3.5l9.5 9.5"/><path d="M14 17l3 3 3-3-3-3zM20 4l-6.5 6.5M20 4h-3.5M20 4v3.5"/>',
   scale: '<path d="M12 4v16M7 20h10M5 7h14"/><path d="M5 7l-2.5 6h5zM19 7l-2.5 6h5z"/>',

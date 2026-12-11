@@ -63,6 +63,12 @@ export const PUZZLES: Puzzle[] = [
   { id: 'm3-03', kind: 'mate3', fen: '2n1kb1r/p1P2ppp/B3p2n/1P4B1/4q3/P4P2/7P/7K b k - 0 27', line: ['e4f3', 'h1g1', 'f8c5', 'g5e3', 'c5e3'] },
   { id: 'm3-04', kind: 'mate3', fen: '1k5r/p1p5/2Q1B2b/1p4pp/8/P6P/1PbN1PPK/R4R2 w - - 2 28', line: ['c6b5', 'b8a8', 'e6d5', 'c7c6', 'd5c6'] },
   { id: 'm3-05', kind: 'mate3', fen: '8/5p1p/p6P/2k1p3/3p1n2/5PK1/8/2rq4 b - - 1 47', line: ['d1c2', 'g3h4', 'c1h1', 'h4g3', 'c2g2'] },
+  { id: 'm3-06', kind: 'mate3', fen: '8/8/pR4B1/P3k2p/8/1P1R4/5P1K/8 w - - 3 57', line: ['h2g3', 'h5h4', 'g3g4', 'h4h3', 'f2f4'] },
+  { id: 'm3-07', kind: 'mate3', fen: '2kbQ3/8/8/3B1p1p/8/1P4r1/3B3P/4K3 w - - 8 43', line: ['h2g3', 'f5f4', 'd2f4', 'h5h4', 'e8e6'] },
+  { id: 'm3-08', kind: 'mate3', fen: '4R2R/2N3k1/5p2/5p2/P4P2/7P/P5p1/6K1 w - - 4 52', line: ['c7e6', 'g7g6', 'e6d8', 'g6g7', 'e8g8'] },
+  { id: 'm3-09', kind: 'mate3', fen: 'q5rr/1pn2k1p/p4b1B/5Q2/2pPN3/1PP3P1/P6P/1R3RK1 w - - 1 26', line: ['f5d7', 'f7g6', 'f1f6', 'g6h5', 'd7h3'] },
+  { id: 'm3-10', kind: 'mate3', fen: '7R/5R2/2p5/3p1Pk1/Pp1P3p/1P1n1K1P/1B6/8 w - - 4 55', line: ['h8g8', 'g5h6', 'g8g6', 'h6h5', 'f7h7'] },
+  { id: 'm3-11', kind: 'mate3', fen: 'r1b2k1r/p4p2/R4N2/2p1R3/8/2PK1P1p/3B3P/1N6 w - - 1 28', line: ['d2h6', 'h8h6', 'e5e8', 'f8g7', 'e8g8'] },
   /* PUZZLES:END */
 ];
 
@@ -96,3 +102,13 @@ export function puzzleReply(p: Puzzle, played: string[]): string | null {
 
 /** Solved once the solver has played the line's last move. */
 export const puzzleDone = (p: Puzzle, played: string[]): boolean => played.length >= p.line.length;
+
+/** The local calendar day as a whole number (days since 1970-01-01), the key of the puzzle of the day. */
+export function dayNumber(date = new Date()): number {
+  return Math.floor(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / 86_400_000);
+}
+
+/** The puzzle of the day: the same one for everyone on a calendar day, a different one the next day. */
+export function dailyPuzzle(day = dayNumber()): Puzzle {
+  return PUZZLES[(((day * 7919) % PUZZLES.length) + PUZZLES.length) % PUZZLES.length];
+}

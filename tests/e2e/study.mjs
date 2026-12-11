@@ -1,13 +1,17 @@
 // Study features in the browser: the opening name in a match, the post-game analysis, and the
 // puzzles (tab switch, a wrong move refused, the scripted reply, the solved window and the saved
-// progress). Run `npm run build` first.
-import { spawn } from 'node:child_process';
+// progress), the puzzle of the day (its card, the achievement rewards, the streak). Run `npm run build` first.
+import { execFileSync, spawn } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { onboard } from './lib.mjs';
 const { chromium } = createRequire(import.meta.url)('playwright');
 
 const PORT = 4195;
+// today's puzzle of the day and its line, from the game's own data
+const DAILY = JSON.parse(
+  execFileSync('npx', ['tsx', '-e', "import { dailyPuzzle } from './src/progress/puzzles'; const p = dailyPuzzle(); console.log(JSON.stringify({ id: p.id, line: p.line }))"], { encoding: 'utf8' }).trim().split('\n').pop(),
+);
 const URL = `http://localhost:${PORT}/`;
 const OUT = 'test-results';
 mkdirSync(OUT, { recursive: true });
@@ -97,6 +101,26 @@ try {
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('chess-civilizations.puzzles.v1') ?? '{}'));
   check('the solve is saved (not clean after a wrong move)', saved.solved?.['m2-01'] === false, JSON.stringify(saved));
   await page.screenshot({ path: `${OUT}/study-puzzle.png` });
+  check('a first solve earns the First Puzzle achievement (no game points)', /First Puzzle/.test(await page.locator('.modal .reward-list').textContent()) && !/game points/i.test(await page.locator('.modal .reward-list').textContent()), await page.locator('.modal .reward-list').textContent());
+
+  // ── the puzzle of the day ──
+  await page.click('.modal [data-act="list"]');
+  await page.waitForSelector('.daily-card');
+  check('the Puzzles tab opens with the puzzle of the day', (await page.locator('.daily-card').getAttribute('data-puzzle')) === DAILY.id, DAILY.id);
+  await page.click('.daily-card');
+  await page.waitForSelector('.screen-game .piece');
+  await page.waitForTimeout(400);
+  for (let i = 0; i < DAILY.line.length; i += 2) {
+    await mv(DAILY.line[i]);
+    if (i + 1 < DAILY.line.length) await page.waitForFunction((n) => window.__chess.game.engine.history().length === n, i + 2, { timeout: 5000 });
+  }
+  await page.waitForSelector('.modal .lesson-result', { timeout: 5000 });
+  const daily = await page.locator('.modal .lesson-result').textContent();
+  check('the daily solve: kicker, achievement and a 1-day streak', /Puzzle of the day/i.test(daily) && /Puzzle of the Day/.test(daily) && /Days in a row: 1/.test(daily), daily.replace(/\s+/g, ' ').slice(0, 200));
+  await page.screenshot({ path: `${OUT}/study-daily.png` });
+  await page.click('.modal [data-act="list"]');
+  await page.waitForSelector('.daily-card.done');
+  check('the card shows today as solved with the streak', /Solved today/.test(await page.locator('.daily-card').textContent()) && (await page.locator('.daily-streak b').textContent()) === '1');
   check('no page errors', errors.length === 0, errors.slice(0, 3).join(' | '));
 } catch (err) {
   check('study flow ran to the end', false, String(err?.stack ?? err).slice(0, 400));

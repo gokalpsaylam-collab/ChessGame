@@ -3,6 +3,9 @@
   piyon-mark.png  the main-menu mark: the pawn cut out of its anthracite ground (transparent around it),
                   square, 168 px (56 css px at up to 3x density)
   favicon-32.png  the browser tab icon (the full icon, anthracite ground included)
+  icon-192.png, icon-512.png   the installed web app's icons (web manifest), the full icon
+  icon-maskable-512.png        the same pawn inside the 80 % safe circle, on its own ground, for masked launchers
+  apple-touch-icon.png         180 px, for "Add to Home Screen" on iPhone and iPad
 
 The cut-out: the ground is a flat dark grey, but the shaded side of the bronze is nearly as dark, so a
 plain threshold eats into it. The pawn is a solid of revolution, so the silhouette found by the threshold
@@ -47,4 +50,14 @@ side = max(r - l, b - t) + 8
 square = Image.new('RGBA', (side, side), (0, 0, 0, 0))
 square.alpha_composite(cut.crop((l, t, r, b)), ((side - (r - l)) // 2, (side - (b - t)) // 2))
 square.resize((168, 168), Image.LANCZOS).save(root / 'piyon-mark.png', optimize=True)
-print('favicon-32.png 32, piyon-mark.png 168 (transparent)')
+
+# the installed web app (public/manifest.webmanifest)
+for size in (192, 512):
+    src.resize((size, size), Image.LANCZOS).save(root / f'icon-{size}.png', optimize=True)
+src.resize((180, 180), Image.LANCZOS).save(root / 'apple-touch-icon.png', optimize=True)
+ground_rgb = tuple(int(v) for v in ground)
+mask = Image.new('RGB', (512, 512), ground_rgb)
+inner = src.resize((400, 400), Image.LANCZOS)   # 78 %: the pawn stays inside the maskable safe zone
+mask.paste(inner, (56, 56))
+mask.save(root / 'icon-maskable-512.png', optimize=True)
+print('favicon-32.png 32, piyon-mark.png 168 (transparent), icon-192/512, icon-maskable-512, apple-touch-icon 180')

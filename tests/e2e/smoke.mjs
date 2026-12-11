@@ -187,7 +187,7 @@ try {
   await page.screenshot({ path: `${OUT}/08s-statistics.png` });
   await mode('achievements');
   const ach = await page.evaluate(() => ({ n: document.querySelectorAll('.ach').length, done: [...document.querySelectorAll('.ach.complete')].map((e) => e.dataset.ach), castle: document.querySelector('.ach[data-ach="tut.first-castle"]')?.textContent.replace(/\s+/g, ' ').trim() }));
-  check('achievements tab lists all 48, First Castle completed with its points', ach.n === 48 && ach.done.includes('tut.first-castle') && /10/.test(ach.castle), JSON.stringify(ach));
+  check('achievements tab lists all 54, First Castle completed with its points', ach.n === 54 && ach.done.includes('tut.first-castle') && /10/.test(ach.castle), JSON.stringify(ach));
   await page.screenshot({ path: `${OUT}/08a-achievements.png` });
   // Collection: one category at a time (Board / Hall / Pieces tabs); free items plus the player's
   // civilization's own; other civilizations' items are not shown; locked items preview only
@@ -344,7 +344,7 @@ try {
   // Settings round trip.
   await page.click('[data-act="settings"]');
   await page.waitForSelector('.screen-settings');
-  check('settings screen has 7 options (incl. sound pack, battle cries, background motion and language); no music slider without a music track', (await page.locator('.setting').count()) === 7 && (await page.locator('input[data-key="backgroundMotion"]').count()) === 1 && (await page.locator('input[data-key="musicVolume"]').count()) === 0);
+  check('settings screen has 8 options (incl. sound pack, battle cries, background motion, language and the app row); no music slider without a music track', (await page.locator('.setting').count()) === 8 && (await page.locator('input[data-key="backgroundMotion"]').count()) === 1 && (await page.locator('input[data-key="musicVolume"]').count()) === 0);
   await page.waitForTimeout(900);
   await page.screenshot({ path: `${OUT}/01b-settings.png` });
   await page.click('[data-act="back"]');

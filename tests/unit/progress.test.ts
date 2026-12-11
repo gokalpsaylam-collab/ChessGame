@@ -1,8 +1,10 @@
 import { describe, it, expect } from 'vitest';
 import { ACHIEVEMENTS, FAMILY_ORDER, type Achievement } from '../../src/progress/achievements';
+import { dailyPuzzle, dayNumber } from '../../src/progress/puzzles';
 import {
   achievementState,
   applyResult,
+  dailyStreak,
   emptyProgress,
   levelFromPoints,
   moveStats,
@@ -48,11 +50,11 @@ describe('balance', () => {
 });
 
 describe('achievement catalog', () => {
-  it('has 48 unique permanent ids with the family split 8/8/8/12/8/4', () => {
-    expect(ACHIEVEMENTS).toHaveLength(48);
-    expect(new Set(ACHIEVEMENTS.map((a) => a.id)).size).toBe(48);
+  it('has 54 unique permanent ids with the family split 14/8/8/12/8/4', () => {
+    expect(ACHIEVEMENTS).toHaveLength(54);
+    expect(new Set(ACHIEVEMENTS.map((a) => a.id)).size).toBe(54);
     const by = (f: string) => ACHIEVEMENTS.filter((a) => a.family === f).length;
-    expect(FAMILY_ORDER.map(by)).toEqual([8, 8, 8, 12, 8, 4]);
+    expect(FAMILY_ORDER.map(by)).toEqual([14, 8, 8, 12, 8, 4]);
   });
   it('the first slice is 12 achievements split 3/2/2/2/2/1', () => {
     const slice = ACHIEVEMENTS.filter((a) => a.slice);
@@ -220,9 +222,54 @@ describe('ranked results come only from the server record', () => {
   });
 });
 
-describe('every achievement is reachable', () => {
-  it('a dedicated player completes all 48 (every tier) through the three modes', () => {
+describe('puzzles', () => {
+  const puzzle = (puzzleId: string, extra: Partial<{ clean: boolean; daily: number; puzzleKind: string }> = {}) =>
+    ({ kind: 'puzzle', id: id(), puzzleId, puzzleKind: 'mate1', clean: true, ...extra }) as const;
+  it('give no game points but count distinct and clean solves', () => {
+    let r = apply(emptyProgress(), puzzle('a'));
+    expect(r.report.points).toEqual([]);
+    expect(r.report.awards.map((a) => a.achievement.id)).toContain('puzzle.first');
+    r = apply(r.progress, puzzle('a', { clean: false }));
+    r = apply(r.progress, puzzle('b', { clean: false }));
+    expect(r.progress.points.tutorial).toBe(0);
+    expect(r.progress.counters['puzzles.solves']).toBe(3);
+    expect(r.progress.sets.puzzles).toEqual(['a', 'b']);
+    expect(r.progress.sets.puzzlesClean).toEqual(['a']);
+  });
+  it('the same solve id twice changes nothing', () => {
+    const ev = puzzle('a', { daily: 100 });
+    const one = apply(emptyProgress(), ev).progress;
+    const two = apply(one, ev);
+    expect(two.report.duplicate).toBe(true);
+    expect(two.progress.counters['puzzles.dailyDays']).toBe(1);
+  });
+  it('the daily streak goes on from yesterday, counts a day once and starts again after a gap', () => {
     let p = emptyProgress();
+    for (const day of [100, 101, 101, 102]) p = apply(p, puzzle(`d${day}`, { daily: day })).progress;
+    expect(p.counters['puzzles.dailyStreak']).toBe(3);
+    expect(p.counters['puzzles.dailyDays']).toBe(3);
+    expect(dailyStreak(p, 102)).toBe(3);
+    expect(dailyStreak(p, 103)).toBe(3); // today not solved yet: still alive
+    expect(dailyStreak(p, 104)).toBe(0);
+    p = apply(p, puzzle('d105', { daily: 105 })).progress;
+    expect(p.counters['puzzles.dailyStreak']).toBe(1);
+    expect(p.counters['puzzles.dailyBest']).toBe(3);
+    p = apply(p, puzzle('old', { daily: 99 })).progress; // an older day never rewinds the streak
+    expect(p.counters['puzzles.dailyLast']).toBe(105);
+  });
+  it('the puzzle of the day is stable for a day and changes over the days', () => {
+    expect(dailyPuzzle(20000).id).toBe(dailyPuzzle(20000).id);
+    expect(new Set(Array.from({ length: 14 }, (_, i) => dailyPuzzle(20000 + i).id)).size).toBeGreaterThan(10);
+    expect(dayNumber(new Date(2026, 0, 2, 23, 59))).toBe(dayNumber(new Date(2026, 0, 2, 0, 1)));
+    expect(dayNumber(new Date(2026, 0, 3)) - dayNumber(new Date(2026, 0, 2))).toBe(1);
+  });
+});
+
+describe('every achievement is reachable', () => {
+  it('a dedicated player completes all 54 (every tier) through the three modes and the puzzles', () => {
+    let p = emptyProgress();
+    // Puzzles: 25 different ones (15 clean, one mate in 3), the daily one on 10 days in a row
+    for (let i = 0; i < 25; i++) p = apply(p, { kind: 'puzzle', id: id(), puzzleId: `p${i}`, puzzleKind: i === 3 ? 'mate3' : 'mate2', clean: i < 15, ...(i < 10 ? { daily: 20000 + i } : {}) }).progress;
     // Tutorial: every lesson flawless, then repeats
     for (const l of LESSONS) p = apply(p, { kind: 'lesson', id: id(), lessonId: l.id, mistakes: 0 }).progress;
     for (let i = 0; i < 10; i++) p = apply(p, { kind: 'lesson', id: id(), lessonId: 'castle', mistakes: 1 }).progress;

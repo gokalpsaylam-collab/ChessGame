@@ -132,7 +132,7 @@ namespace ChessCiv.Core
     /// <summary>Civilizations of the cosmetics equipped during the match (null = classic or shared).</summary>
     public struct LookCivs { public Civ? Board, Hall, Pieces; }
 
-    public enum ResultKind { Lesson, Single, VsLocal, Ranked }
+    public enum ResultKind { Lesson, Single, VsLocal, Ranked, Puzzle }
 
     /// <summary>One finished lesson or match.</summary>
     public class ResultEvent
@@ -142,6 +142,11 @@ namespace ChessCiv.Core
         // lesson
         public string LessonId;
         public int Mistakes;
+        // puzzle: its id and kind (mate1 | mate2 | mate3 | material), solved without a wrong move,
+        // and the day number (Puzzles.DayNumber) when it was that day's puzzle of the day (-1 otherwise)
+        public string PuzzleId, PuzzleKind;
+        public bool Clean;
+        public int Daily = -1;
         // match
         public Outcome Outcome;
         public Side Side;
@@ -188,6 +193,8 @@ namespace ChessCiv.Core
                 case "lessons.flawless": return p.SetOf("lessonsFlawless").Count;
                 case "single.difficultiesWon": return p.SetOf("single.difficultiesWon").Count;
                 case "ranked.colorsWon": return p.SetOf("ranked.colorsWon").Count;
+                case "puzzles.distinct": return p.SetOf("puzzles").Count;
+                case "puzzles.clean": return p.SetOf("puzzlesClean").Count;
                 case "rating.peak": return p.Peak;
                 case "points.total": return p.Total;
                 case "points.tutorial": return p.tutorial;
@@ -272,6 +279,25 @@ namespace ChessCiv.Core
         static string SourceOf(Outcome o) => o == Outcome.Victory ? "win" : o == Outcome.Draw ? "draw" : "loss";
 
         /// <summary>Applies one finished lesson or match. A result id seen before changes nothing (Duplicate).</summary>
+        /// <summary>The puzzle of the day solved on <paramref name="day"/>: once per day; the streak goes on from yesterday, else starts again.</summary>
+        static void ApplyDaily(Progress p, int day)
+        {
+            int last = p.Count("puzzles.dailyLast");
+            if (day <= last) return;
+            int streak = last == day - 1 ? p.Count("puzzles.dailyStreak") + 1 : 1;
+            p.SetCount("puzzles.dailyLast", day);
+            p.SetCount("puzzles.dailyStreak", streak);
+            p.SetCount("puzzles.dailyBest", Math.Max(p.Count("puzzles.dailyBest"), streak));
+            p.Inc("puzzles.dailyDays");
+        }
+
+        /// <summary>The days in a row the puzzle of the day was solved, as of <paramref name="today"/> (0 once a day was missed).</summary>
+        public static int DailyStreak(Progress p, int today)
+        {
+            int last = p.Count("puzzles.dailyLast");
+            return last == today || last == today - 1 ? p.Count("puzzles.dailyStreak") : 0;
+        }
+
         public static (Progress progress, Report report) Apply(Progress prev, ResultEvent ev, string now = null)
         {
             now ??= DateTime.UtcNow.ToString("o");
@@ -284,7 +310,16 @@ namespace ChessCiv.Core
             var unlockedBefore = UnlockedCategories(p.Peak);
             var lines = report.Points;
 
-            if (ev.Kind == ResultKind.Lesson)
+            if (ev.Kind == ResultKind.Puzzle)
+            {
+                // no game points: puzzles are practice; achievements and the daily streak only
+                p.Inc("puzzles.solves");
+                p.AddTo("puzzles", ev.PuzzleId);
+                if (ev.Clean) p.AddTo("puzzlesClean", ev.PuzzleId);
+                p.AddTo("puzzleKinds", ev.PuzzleKind);
+                if (ev.Daily >= 0) ApplyDaily(p, ev.Daily);
+            }
+            else if (ev.Kind == ResultKind.Lesson)
             {
                 bool first = p.LessonRuns(ev.LessonId) == 0;
                 var c = p.lessons.Find(x => x.key == ev.LessonId);

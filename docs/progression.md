@@ -83,11 +83,12 @@ Yeni kategori açılınca menüde bir kez bildirim çıkar ("Unlocked · Civiliz
 
 ## Başarımlar (`src/progress/achievements.ts`)
 
-48 başarım, altı aile: Tutorial 8, Single 8, VS 8, Skills 12, Game points 8, Civilization collection 4. İlk dilim (12): Tutorial 3, Single 2, VS 2, Skills 2, Game points 2, Collection 1.
+54 başarım, altı aile: Tutorial 14 (8 ders + 6 bulmaca), Single 8, VS 8, Skills 12, Game points 8, Civilization collection 4. İlk dilim (12): Tutorial 3, Single 2, VS 2, Skills 2, Game points 2, Collection 1.
 
 - Koşullar veri olarak yazılır (`metric` ≥ hedef veya bir kümede değer). Var olan bir koşul için yeni hedef eklemek yalnızca katalogda bir kayıt ister.
 - Beceri başarımları (rok, geçerken alma, terfi, mat…) yalnızca hamleyi yapan oyuncuya yazılır.
-- Her hedef ulaşılabilir; birim testi 48 başarımın tamamını gerçek olaylarla tamamlar.
+- Bulmaca başarımları (İlk Bulmaca, Bulmaca Çözücü 10/25, Keskin Göz 5/15 hatasız, Üç Hamle Ötesi, Günün Bulmacası 1/10 gün, Her Gün Bir Bulmaca 3/7 gün art arda) yalnızca başarım puanı verir; bulmacalar oyun puanı vermez. Bulmaca sonucu `{ kind: 'puzzle', puzzleId, puzzleKind, clean, daily? }` olayıdır; `daily` günün bulmacası çözüldüğünde yerel takvim gününün numarasıdır. Gün başına bir kez sayılır; dünden devam ederse seri bir artar, bir gün atlanırsa 1'den başlar (`puzzles.dailyStreak`, en iyisi `puzzles.dailyBest`).
+- Her hedef ulaşılabilir; birim testi 54 başarımın tamamını gerçek olaylarla tamamlar.
 - İşlenen olay kimlikleri saklanır (`progress.processed`), aynı sonuç ikinci kez uygulanmaz.
 
 ## Yerelde deneme

@@ -16,7 +16,10 @@ import '@fontsource/spectral/latin-800.css';
 import '@fontsource/spectral/latin-ext-800.css';
 import './styles.css';
 import { restoreNativeStorage } from './platform/native';
+import { registerApp } from './pwa/register';
 
 // The settings and profile stores read localStorage as soon as their modules load,
 // so the game is imported only after the app's saved data has been put back.
 void restoreNativeStorage().then(() => import('./app'));
+// the installable web app: offline play after the first visit (production builds in a browser only)
+registerApp();

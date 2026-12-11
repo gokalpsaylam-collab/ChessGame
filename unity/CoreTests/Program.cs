@@ -283,7 +283,24 @@ Check("sounds render for 3 packs x 12 events", true);
 
 // progression: game points, levels, achievements (same rules as the web game)
 Check("levels at 50/150/300/500 game points", Balance.LevelFromPoints(49) == 1 && Balance.LevelFromPoints(50) == 2 && Balance.LevelFromPoints(150) == 3 && Balance.LevelFromPoints(300) == 4 && Balance.LevelFromPoints(500) == 5);
-Check("48 achievements with unique ids", Achievements.All.Length == 48 && Achievements.All.Select(a => a.Id).Distinct().Count() == 48);
+Check("54 achievements with unique ids (14 tutorial)", Achievements.All.Length == 54 && Achievements.All.Select(a => a.Id).Distinct().Count() == 54 && Achievements.All.Count(a => a.Family == "tutorial") == 14);
+{
+    // puzzles: no game points, distinct / clean sets, the daily streak (same rules as the web game)
+    ResultEvent Pz(string pid, bool clean = true, int daily = -1, string kind = "mate1") => new ResultEvent { Kind = ResultKind.Puzzle, Id = "puzzle:" + pid + ":" + System.Guid.NewGuid().ToString("N"), PuzzleId = pid, PuzzleKind = kind, Clean = clean, Daily = daily };
+    var (q1, s1) = ProgressEngine.Apply(new Progress(), Pz("a"), "t");
+    Check("a puzzle gives no game points but First Puzzle", q1.Total == 0 && s1.PointsTotal == 0 && s1.Awards.Any(w => w.Achievement.Id == "puzzle.first"));
+    var q = q1;
+    q = ProgressEngine.Apply(q, Pz("a", false), "t").progress;
+    q = ProgressEngine.Apply(q, Pz("b", false, -1, "mate3"), "t").progress;
+    Check("puzzles: distinct and clean sets", q.SetOf("puzzles").Count == 2 && q.SetOf("puzzlesClean").Count == 1 && q.Count("puzzles.solves") == 3 && ProgressEngine.Metric(q, "puzzles.distinct") == 2);
+    Check("a mate-in-three puzzle completes Three Moves Ahead", ProgressEngine.State(q, Achievements.All.First(a => a.Id == "puzzle.mate3")).Complete);
+    foreach (var day in new[] { 100, 101, 101, 102 }) q = ProgressEngine.Apply(q, Pz("d" + day, true, day), "t").progress;
+    Check("daily streak: on from yesterday, once a day", q.Count("puzzles.dailyStreak") == 3 && q.Count("puzzles.dailyDays") == 3 && ProgressEngine.DailyStreak(q, 103) == 3 && ProgressEngine.DailyStreak(q, 104) == 0);
+    q = ProgressEngine.Apply(q, Pz("d105", true, 105), "t").progress;
+    Check("daily streak starts again after a gap, the best stays", q.Count("puzzles.dailyStreak") == 1 && q.Count("puzzles.dailyBest") == 3);
+    Check("the puzzle of the day is stable and varies", Puzzles.Daily(20000) == Puzzles.Daily(20000) && Enumerable.Range(20000, 14).Select(Puzzles.Daily).Distinct().Count() > 10);
+    Check("day numbers follow the local calendar", Puzzles.DayNumber(new System.DateTime(2026, 1, 2, 23, 59, 0)) == Puzzles.DayNumber(new System.DateTime(2026, 1, 2, 0, 1, 0)) && Puzzles.DayNumber(new System.DateTime(1970, 1, 2)) == 1);
+}
 Check("every achievement condition is measurable", Achievements.All.All(a => a.Metric != null || (a.Set != null && a.Includes != null)) && Achievements.All.All(a => a.Tiers.Length > 0));
 {
     var p0 = new Progress();
@@ -492,6 +509,11 @@ Lang.Set("en");
         var second = ua.Choose(new ChessBoard(), 2);
         Check("async UCI: full strength finds the back-rank mate", Run(first) is var h && h.Found && h.Move.Uci == "a1a8", first.Result.Found ? first.Result.Move.Uci : "none");
         Check("async UCI: a second search waits its turn and gives a legal move", Run(second) is var e2 && e2.Found && new ChessBoard().LegalMoves().Contains(e2.Move));
+        // the WebGL analysis: a mate in one is scored as a mate with its move; a quiet start as a small score
+        var am = Run(ua.Analyse(mate.Fen(), 300));
+        Check("async UCI: analysis scores the mate and names its move", am is RawEval m1 && m1.Mate == 1 && m1.Best == "a1a8", am is RawEval x ? $"cp {x.Cp} mate {x.Mate} {x.Best}" : "null");
+        var a0 = Run(ua.Analyse(new ChessBoard().Fen(), 200));
+        Check("async UCI: analysis of the start is close to equal", a0 is RawEval s0 && s0.Cp is int c0 && Math.Abs(c0) < 120 && s0.Best != null);
         // an engine that never answers: the clock ends the wait with no move
         var mute = new UciAsync(_ => { });
         var dead = mute.Choose(new ChessBoard(), 2);

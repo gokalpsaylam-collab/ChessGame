@@ -9,7 +9,7 @@ import { esc } from './kit';
  * What a lesson or match earned, every line naming its point type: game points (and the mode),
  * achievement points (and the achievement), achievements that moved closer, level, MMR.
  */
-export function rewardHtml(r: Report | null, mode: 'tutorial' | 'single' | 'vs', note?: string): string {
+export function rewardHtml(r: Report | null, mode: 'tutorial' | 'puzzle' | 'single' | 'vs', note?: string): string {
   if (!r) return note ? `<p class="reward-note">${esc(note)}</p>` : '';
   const lang = getLanguage() === 'tr' ? 'tr' : 'en';
   const lines: string[] = [];
@@ -19,6 +19,7 @@ export function rewardHtml(r: Report | null, mode: 'tutorial' | 'single' | 'vs',
     else lines.push(`<li class="rw-game"><span>${esc(t(`reward.src.${p.source}`, { mode: t(`pmode.${p.mode}`) }))}</span><b>${esc(t('reward.game', { n: p.amount }))}</b></li>`);
   }
   if (!r.duplicate && !r.points.length && mode === 'tutorial') lines.push(`<li class="rw-none">${esc(t('reward.lessonRepeat'))}</li>`);
+  if (!r.duplicate && mode === 'puzzle' && !r.awards.length) lines.push(`<li class="rw-none">${esc(t('reward.puzzleNoPoints'))}</li>`);
   // milestones right under the game points (the list scrolls; these must not hide below achievements)
   if (r.levelAfter > r.levelBefore) lines.push(`<li class="rw-level"><b>${esc(t('result.levelUp', { n: r.levelAfter }))}</b></li>`);
   // starter piece sets that open at the level just reached

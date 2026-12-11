@@ -123,7 +123,7 @@ namespace ChessCiv.App
                 playerCiv = Store.Profile.Civ; aiCiv = playerCiv == Civ.Roman ? Civ.Turkish : Civ.Roman;
             }
             else if (mode == MatchMode.Training && !string.IsNullOrEmpty(app.StartFen)) { startFen = app.StartFen; startMoves = new List<string>(app.StartMoves); }
-            if (mode == MatchMode.Training) Stockfish.Warm();
+            if (VsAi) Stockfish.Warm();
             var clock = Boot.Clocks[ClockIndex];
             clocked = (Hotseat || mode == MatchMode.Single) && clock.minutes > 0;
             clockInc = clock.increment;
@@ -168,7 +168,7 @@ namespace ChessCiv.App
         /// <summary>Centred title (with the crown) between gold rules; the match menu on the right.</summary>
         void TopBar()
         {
-            string head = puzzle != null ? Lang.F("Puzzle {0} · {1}", Puzzles.IndexOf(puzzle) + 1, puzzle.KindName)
+            string head = puzzle != null ? (app.PuzzleDaily >= 0 && Puzzles.Daily(app.PuzzleDaily) == puzzle ? Lang.T("Puzzle of the day") : Lang.F("Puzzle {0}", Puzzles.IndexOf(puzzle) + 1)) + " · " + puzzle.KindName
                 : mode == MatchMode.Lesson ? Lang.F("Lesson {0} · {1}", System.Array.IndexOf(Lessons.All, lesson) + 1, lesson.Title)
                 : mode == MatchMode.Hotseat ? Lang.T("Same device") : mode == MatchMode.Training ? Lang.T("Custom position")
                 : Online ? Lang.T(ov?.Kind == "queue" ? "Ranked Online" : "Play a Friend") + (ov != null ? " · " + ov.TcId : "") : null;
@@ -433,12 +433,13 @@ namespace ChessCiv.App
             reviewBar.gameObject.SetActive(false);
         }
 
-        /// <summary>The hint strip above the board: the suggested move and what it achieves.</summary>
+        /// <summary>The hint strip in the board frame's top margin (clear of the title and the opening line over
+        /// the board): the suggested move and what it achieves, a lesson's or puzzle's task, a refused move.</summary>
         void BuildHintBar()
         {
-            const float W = 960, H = 44;
+            const float W = 700, H = 44;
             hintBar = Ui.Panel(root, "HintCaption", Theme.Hex("#241912", 0.95f)).rectTransform;
-            hintBar.At(0, BoardY + BoardSize / 2 + 23, W, H);
+            hintBar.At(0, BoardY + BoardSize / 2 - 31, W, H);
             hintIcon = Ui.Picture(hintBar, "Icon", Theme.Icon("bulb"));
             hintIcon.color = Win.GoldHi;
             hintIcon.rectTransform.At(14, 0, 22, 22, 0, 0.5f);
@@ -533,7 +534,7 @@ namespace ChessCiv.App
             over = false; overReason = GameOverReason.None; winner = null; timedOut = false;
             lessonMistakes = 0;
             scripted = false;
-            runId = $"{mode.ToString().ToLowerInvariant()}:{lesson?.Id ?? ""}:{System.Guid.NewGuid():N}";
+            runId = $"{(puzzle != null ? "puzzle" : mode.ToString().ToLowerInvariant())}:{lesson?.Id ?? puzzle?.Id ?? ""}:{System.Guid.NewGuid():N}";
             var clock = Boot.Clocks[ClockIndex];
             clocks[0] = clocks[1] = clock.minutes * 60f;
             clockSince = -1;
@@ -704,14 +705,14 @@ namespace ChessCiv.App
             var lvl = aiLevel;
             aiStartedAt = Time.unscaledTime;
 #if UNITY_WEBGL && !UNITY_EDITOR
-            // Training: the Stockfish WASM worker when it is ready, else the built-in engine (no threads in the browser)
-            var web = mode == MatchMode.Training ? Stockfish.Choose(copy, lvl) : null;
+            // the Stockfish WASM worker when it is ready, else the built-in engine (no threads in the browser)
+            var web = Stockfish.Choose(copy, lvl);
             var engine = aiEngine;
             aiTask = web != null ? OrElse(web, () => engine.Choose(copy, lvl)) : Task.FromResult(aiEngine.Choose(copy, lvl));
 #else
             var engine = aiEngine;
-            // Training: Stockfish where it runs (desktop or Android with the binary), else the built-in engine
-            var sf = mode == MatchMode.Training ? Stockfish.Engine : null;
+            // Stockfish where it runs (desktop or Android with the binary), else the built-in engine
+            var sf = Stockfish.Engine;
             aiTask = sf != null ? Task.Run(() => { var r = sf.Choose(copy, lvl); return r.Found ? r : engine.Choose(copy, lvl); }) : Task.Run(() => engine.Choose(copy, lvl));
 #endif
             view.SetInteractive(false);
@@ -1057,12 +1058,12 @@ namespace ChessCiv.App
             statusSub.text = Lang.T("Looking for the best move…");
             hintBtn.interactable = false;
 #if UNITY_WEBGL && !UNITY_EDITOR
-            var web = mode == MatchMode.Training ? Stockfish.Hint(copy) : null;
+            var web = Stockfish.Hint(copy);
             var engine = hintEngine;
             hintTask = web != null ? OrElse(web, () => engine.Think(copy, 6, 700)) : Task.FromResult(hintEngine.Think(copy, 6, 700));
 #else
             var engine = hintEngine;
-            var sf = mode == MatchMode.Training ? Stockfish.Engine : null;
+            var sf = Stockfish.Engine;
             hintTask = sf != null ? Task.Run(() => { var r = sf.Hint(copy); return r.Found ? r : engine.Think(copy, 6, 700); }) : Task.Run(() => engine.Think(copy, 6, 700));
 #endif
         }
@@ -1285,24 +1286,30 @@ namespace ChessCiv.App
             if (over) return;
             over = true;
             CancelThinking();
-            Store.SolvePuzzle(puzzle.Id, lessonMistakes == 0);
+            bool clean = lessonMistakes == 0;
+            Store.SolvePuzzle(puzzle.Id, clean);
+            // the daily flag only holds while that puzzle is still the one of the day it was opened on
+            bool daily = app.PuzzleDaily >= 0 && Puzzles.Daily(app.PuzzleDaily) == puzzle;
+            var report = Store.Profile.Apply(new ResultEvent { Kind = ResultKind.Puzzle, Id = runId, PuzzleId = puzzle.Id, PuzzleKind = puzzle.Kind.ToString().ToLowerInvariant(), Clean = clean, Daily = daily ? app.PuzzleDaily : -1 });
+            Store.SaveProfile();
             hintBar.gameObject.SetActive(false);
             Refresh();
             Sfx.Play(SoundName.Victory);
-            app.StartCoroutine(PuzzleResultLater());
+            app.StartCoroutine(PuzzleResultLater(report, daily));
         }
 
-        System.Collections.IEnumerator PuzzleResultLater()
+        System.Collections.IEnumerator PuzzleResultLater(Report report, bool daily)
         {
             yield return new WaitForSeconds(Store.Settings.animations ? 0.7f : 0.15f);
             var next = Puzzles.Next(puzzle, Store.SolvedPuzzles().Keys);
-            var d = app.OpenModal(720, 440);
-            var k = Ui.Label(d, "Kicker", Ui.Spaced(Lang.Upper(Lang.F("Puzzle {0}", Puzzles.IndexOf(puzzle) + 1)), 1), Theme.BodyBold, 16, Win.Gold, TextAnchor.MiddleCenter);
+            var d = app.OpenModal(720, 600);
+            var k = Ui.Label(d, "Kicker", Ui.Spaced(Lang.Upper(daily ? Lang.T("Puzzle of the day") : Lang.F("Puzzle {0}", Puzzles.IndexOf(puzzle) + 1)), 1), Theme.BodyBold, 16, Win.Gold, TextAnchor.MiddleCenter);
             k.rectTransform.At(0, -40, 600, 24, 0.5f, 1);
             var title = Ui.Label(d, "Title", Lang.Upper(Lang.T("Puzzle solved")), Theme.Display, 52, Theme.Gold, TextAnchor.MiddleCenter, FontStyle.Bold);
             title.rectTransform.At(0, -84, 660, 70, 0.5f, 1);
             var sub = Ui.Label(d, "Reason", puzzle.KindName + " · " + (lessonMistakes > 0 ? Lang.F("{0} wrong moves", lessonMistakes) : Lang.T("no wrong moves")), Theme.Name, 24, Win.Ivory, TextAnchor.MiddleCenter);
             sub.rectTransform.At(0, -160, 660, 34, 0.5f, 1);
+            RewardLines(d, report, -214, Mode.Tutorial, daily && !report.Duplicate ? Lang.F("Days in a row: {0}", Store.Profile.progress.Count("puzzles.dailyStreak")) : null);
             float x = next != null ? -230 : -115;
             if (next != null)
             {
@@ -1316,7 +1323,7 @@ namespace ChessCiv.App
         }
 
         /// <summary>What a lesson or match earned: game points (by mode), achievement tiers and a level-up, or why nothing.</summary>
-        void RewardLines(RectTransform d, Report r, float y, Mode m)
+        void RewardLines(RectTransform d, Report r, float y, Mode m, string note = null)
         {
             var lines = new List<string>();
             if (mode == MatchMode.Training) lines.Add(Lang.T("Position games give no rewards."));
@@ -1325,11 +1332,13 @@ namespace ChessCiv.App
             {
                 string modeName = Lang.T(m == Mode.Tutorial ? "Lessons" : m == Mode.Single ? "Vs computer" : "Vs players");
                 foreach (var l in r.Points) lines.Add(Lang.F("+{0} game points", l.Amount) + $"  <color=#bfae92>· {modeName}{(l.Source == "checkmate" ? " · " + Lang.T("Checkmate") : "")}</color>");
-                if (r.Points.Count == 0) lines.Add(m == Mode.Tutorial ? Lang.T("Replay – the lesson's game points were given on its first completion.")
+                if (puzzle != null) { if (r.Awards.Count == 0) lines.Add(Lang.T("Puzzles give no game points – only achievements.")); }
+                else if (r.Points.Count == 0) lines.Add(m == Mode.Tutorial ? Lang.T("Replay – the lesson's game points were given on its first completion.")
                     : Lang.T("Too short for game points."));
                 foreach (var a in r.Awards) lines.Add($"<color=#e2c27e>★</color> {a.Achievement.Name}{(a.Achievement.Tiers.Length > 1 ? " " + Roman(a.Tier + 1) : "")}  <color=#bfae92>+{a.Points} {Lang.T("achievement points")}</color>");
                 if (r.LevelAfter > r.LevelBefore) lines.Add($"<color=#e2c27e>{Lang.F("Level up! Level {0}", r.LevelAfter)}</color>");
                 foreach (var c in r.Unlocked) lines.Add($"<color=#e2c27e>{Lang.F("Unlocked: civilization {0}", Lang.T(c == CosmeticCategory.Board ? "boards" : c == CosmeticCategory.Hall ? "halls" : "piece sets"))}</color>");
+                if (note != null) lines.Add($"<color=#e2c27e>{note}</color>");
             }
             var t = Ui.Label(d, "Rewards", string.Join("\n", lines), Theme.Name, 21, Theme.Hex("#e6d6b8"), TextAnchor.UpperCenter);
             t.rectTransform.At(0, y, 640, 200, 0.5f, 1);

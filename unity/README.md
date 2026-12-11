@@ -3,9 +3,10 @@
 The web game rewritten for Unity (C#, uGUI). Everything the web game does offline is here:
 play vs the computer, a local match on one device (optional clock), the six lessons, a custom
 position (FEN or PGN), the collection (board, hall and pieces chosen separately, three starter
-piece sets), the five menu themes, game points, levels, the 48 achievements and the English /
+piece sets), the five menu themes, game points, levels, the 54 achievements and the English /
 Turkish interface. Online play (Play a Friend, Ranked with MMR) uses the web game's server, and
-Training can use Stockfish on desktop, Android and WebGL.
+every game against the computer (and its hints and the game analysis) uses Stockfish on desktop,
+Android and WebGL.
 
 ## Open it
 
@@ -87,7 +88,7 @@ All UI is built from code at runtime, so there are no prefabs to wire up.
   Eight levels under the three tiers (Easy 1–2, Normal 3–5, Hard 6–8; `Core/AiLevels.cs`): levels 1–2 pick
   among the better moves with some randomness, 3–8 search deeper and longer (0.5 s up to 1.6 s). The computer's
   move shows two seconds after the player's (0.3 s when its own clock is under 30 s).
-- **Stockfish in Training**, with the web game's level table (`AiLevels.Uci`: level 1 skill 0 / depth 1 …
+- **Stockfish for every game against the computer** (Single and Training, the hint and the game analysis), with the web game's level table (`AiLevels.Uci`: level 1 skill 0 / depth 1 …
   level 5 skill 8 / depth 8 … level 8 skill 20 / 1.2 s; the hint is full strength for 0.7 s). `App/Engine.cs` picks the way per platform:
   - Desktop (Windows, macOS, Linux): `Core/UciEngine.cs` runs a UCI engine as its own process. Put it at
     `Assets/StreamingAssets/Stockfish/stockfish` (`stockfish.exe` on Windows; on macOS and Linux mark it executable).
@@ -101,7 +102,8 @@ All UI is built from code at runtime, so there are no prefabs to wire up.
     `StreamingAssets/Stockfish/web` and removes them afterwards.
   - iOS: the built-in engine. iOS apps may not start another program, so Stockfish would have to be compiled into
     the app itself as a library.
-  Without the engine files Training uses the built-in engine too, and the match setup says which one plays.
+  Without the engine files the built-in engine plays, and the Training setup says which one plays. On WebGL
+  the analysis asks the worker one position at a time (`UciAsync.Analyse`) instead of a worker thread.
   Stockfish is GPLv3: a build that ships it must offer its source and licence, as the web game does.
 
 ### Tests outside Unity
@@ -151,10 +153,12 @@ CC_TEST_SERVER=http://127.0.0.1:4192 dotnet run -c Release
   mate, knight fork, escaping check, the stalemate trap, pin, skewer, smothered mate, underpromotion). Only the
   learner moves; a legal move that is not the answer is refused, counted and the lesson's hint is shown. The
   first completion of each lesson gives 20 game points.
-- **Puzzles** – the second tab of the Lessons window: the web game's 38 engine-checked positions (mate in 1,
+- **Puzzles** – the second tab of the Lessons window: the web game's 44 engine-checked positions (mate in 1,
   2 and 3, win material). A wrong move is refused; the other side answers by itself after 0.6 s; on the last
-  move of a mate puzzle any mate counts. A hint costs the clean solve. No points; solved and clean puzzles are
-  kept in PlayerPrefs (`chess-civilizations.puzzles.v1`).
+  move of a mate puzzle any mate counts. A hint costs the clean solve. No game points, but six achievements (first puzzle, solver, clean solves,
+  mate in 3, puzzle of the day, daily streak); solved and clean puzzles are kept in PlayerPrefs
+  (`chess-civilizations.puzzles.v1`). The **puzzle of the day** sits on top of the Puzzles tab: the same puzzle
+  for everyone on a calendar day (`Puzzles.Daily`), counted once a day, with a streak of days in a row.
 - **Opening name** – a game from the standard start shows the opening's ECO code and name under the title
   (the web game's list of about 160 openings, found by position, so transpositions get the same name).
 - **Game analysis** – "Analyse the game" in the result window (local and online): every position is scored by
@@ -180,7 +184,7 @@ CC_TEST_SERVER=http://127.0.0.1:4192 dotnet run -c Release
   open by level; each civilization keeps its own chosen title and frame. Old saves: their XP becomes game
   points at half value (once), the old board and civilization hall move to the look, a shared hall becomes the
   menu theme with the same painting.
-- 48 achievements (Lessons, Vs computer, Vs players, skills, game points, civilization collection) with tiers and
+- 54 achievements (Lessons and puzzles, Vs computer, Vs players, skills, game points, civilization collection) with tiers and
   achievement points, shown in the profile's ACHIEVEMENTS tab. The ranked ones are shown as "Online only".
 - Collection (APPEARANCE): board, hall and pieces are chosen separately. Classic board and hall and the
   Ivory & Ebony pieces are open from the start, Cut Stone at level 3, Palace Seal at level 5. A civilization's

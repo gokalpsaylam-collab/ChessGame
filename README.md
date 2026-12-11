@@ -4,7 +4,7 @@ Medeniyet temalı, yapay zekâya karşı oynanan satranç oyunu (v1.1). Arayüz 
 Türk, Japon, Mısır ve Roma medeniyetleri yalnızca görsel farklılık sağlar; kurallar ve güç dengesi herkes için aynıdır.
 
 
-**Unity sürümü:** oyunun Unity (C#) ile yeniden yazılmış hâli `unity/ChessCivilizations` klasöründedir. Çevrimdışı her şey oradadır (bilgisayara karşı, aynı cihazda maç, dersler, özel konum, koleksiyon ve menü temaları, oyun puanı, seviye ve başarımlar, Türkçe arayüz); çevrim içi oyun ve Stockfish yalnızca web sürümündedir. Açma talimatı ve farklar için `unity/README.md`.
+**Unity sürümü:** oyunun Unity (C#) ile yeniden yazılmış hâli `unity/ChessCivilizations` klasöründedir. Çevrimdışı her şey oradadır (bilgisayara karşı, aynı cihazda maç, dersler, özel konum, koleksiyon ve menü temaları, oyun puanı, seviye ve başarımlar, Türkçe arayüz); çevrim içi oyun (arkadaşla, sıralı) web sunucusunu kullanır; Stockfish masaüstü, Android ve WebGL'de bilgisayara karşı her oyunda, ipucunda ve maç analizinde oynar. Açma talimatı ve farklar için `unity/README.md`.
 
 **iOS uygulaması (Capacitor):** web oyunu `ios/` klasöründeki Xcode projesiyle iPhone ve iPad uygulaması olarak derlenir (`npm run ios`). Kurulum, çevrimiçi sunucu ayarı, imzalama ve App Store adımları için `docs/ios.md`.
 
@@ -91,7 +91,7 @@ Stockfish GPL-3.0 olduğu için proje de **GPL-3.0-or-later** ile lisanslanmış
   - Hareketli WebP / APNG duvar kağıtları oynar; menüdeki duraklat düğmesi, Ayarlar'daki "Arka plan hareketi", "Animations" anahtarı ve `prefers-reduced-motion` ilk kareyi sabit gösterir (`src/ui/wallpaper.ts`). Yeni tema: dosyayı ekleyip `menuThemes.ts` listesine bir satır eklemek yeter.
   - Ana menü temayı kendi sahnesinde gösterir. Diğer ekranların arkasında aynı tema karartılmış olarak durur; Sonsuz Rasathane'de orada resme sabitlenmiş animasyonlu detaylar (dönen halkalar, yıldızlar, mangallar, şelale, sis; `src/ui/hall.ts`) çalışır. Ana menü açıkken bu katman gizlenir ve animasyonları durur.
 - **Sancaklar:** dört medeniyetin elle hazırlanmış sancak görselleri `art/banners/<civ>.webp` içindedir (şeffaf arka plan, çubuk dahil). `python3 -I scripts/build-banners.py` bunlardan aynı tuvale (600×960) oturan `banner-cloth.webp`, küçük `banner.webp` ve sembolden kırpılan `emblem.webp` dosyalarını üretir. Sancaklar hafifçe salınır, kıvrım gölgeleri ve duvara düşen gölgeleri vardır. Referans sayfadan kesilen eski sancaklar artık kullanılmıyor.
-- **Oyun simgesi:** onaylı piyon simgesi `public/assets/brand/piyon.png` (olduğu gibi). `python3 -I scripts/build-brand-icons.py` bundan sekme simgesi `favicon-32.png` dosyasını ve ana menünün üst çubuğu için piyonun antrasit zeminden ayrıldığı şeffaf `piyon-mark.png` dosyasını (168 px, kare) üretir; piyon çubukta çerçevesiz, zeminsiz ve gölgesiz durur. Web manifesti ya da mağaza paketi henüz yok.
+- **Oyun simgesi:** onaylı piyon simgesi `public/assets/brand/piyon.png` (olduğu gibi). `python3 -I scripts/build-brand-icons.py` bundan sekme simgesi `favicon-32.png` dosyasını ve ana menünün üst çubuğu için piyonun antrasit zeminden ayrıldığı şeffaf `piyon-mark.png` dosyasını (168 px, kare) üretir; piyon çubukta çerçevesiz, zeminsiz ve gölgesiz durur. Aynı betik uygulama simgelerini de üretir: `icon-192.png`, `icon-512.png`, `icon-maskable-512.png` (güvenli alan için kenar boşluklu) ve `apple-touch-icon.png` (180 px).
 - **Logo:** kabartmalı, cilalı çelik yüz, kademeli derinlik gölgesi, ince kenar yansıması ve yavaş bir parlama geçişi.
 - **Butonlar:** tüm butonlar mat, kabartmalı metal plakalardır: `primary` eskitilmiş altın, `secondary` gunmetal, `ghost` koyu gunmetal; ikon butonları da gunmetal. Oyma yazı, kalın bevel, parlama yok; üzerine gelince hafifçe yükselir, basınca çöker.
 - **Ana menü (panoramik):** salon görseli (profilin menü teması) tüm genişliğe yayılır, yüzen altın şah ve ışık halkaları ortada görünür kalır.
@@ -142,12 +142,21 @@ Derlemeyi yerelde önizlemek için:
 npm run preview
 ```
 
+### Uygulama olarak yükleme ve çevrimdışı oyun (PWA)
+
+- `public/manifest.webmanifest`: ad, `standalone` görünüm, koyu tema rengi ve üç simge. Chrome / Edge / Android'de adres çubuğundan ya da **Ayarlar → Uygulama ve çevrimdışı oyun → Yükle** düğmesiyle yüklenir (düğme yalnızca tarayıcı yüklemeyi önerdiğinde görünür); iOS Safari'de "Ana Ekrana Ekle" ile açılır.
+- Hizmet çalışanı (`src/pwa/sw-template.js`) derlemede üretilir: `vite.config.ts` içindeki `serviceWorker()` eklentisi `dist/` klasöründeki dosyaların listesini ve bu listeden türetilen sürüm anahtarını `dist/sw.js` dosyasına yazar. Kurulumda kabuk (sayfa, betikler, stiller, yazı tipleri, Stockfish) önbelleğe alınır; sayfa açılınca kalan görseller ve sesler arka planda tek tek indirilir (veri tasarrufu açıksa indirilmez). Yeni bir derleme eski önbelleği siler.
+- Sayfa istekleri önce ağdan gelir (bağlantı yoksa önbellekteki sayfa); dosyalar önce önbellekten. `/api`, `/ws` ve `/health` hiçbir zaman önbelleğe alınmaz: çevrim içi modlar bağlantı ister.
+- Ayarlar ekranı durumu gösterir: "Çevrimdışı hazırlık: n / toplam" ve bitince "Çevrimdışı hazır." Hizmet çalışanı yalnızca üretim derlemesinde ve tarayıcıda kaydedilir (geliştirme sunucusunda ve iOS uygulamasında yok).
+- Test: `tests/e2e/offline.mjs` manifesti ve simgeleri, önbelleğin tamamen dolmasını, sonra bağlantı kesikken menüyü, Stockfish'e karşı bir hamleyi, yarım kalan maç teklifini ve ders / bulmaca listesini sınar.
+
 ## Oyun modları ve ilerleme (v4.0 – ChessGame v2)
 
 Yeni profil yalnızca ad ister ve klasik tahta, salon ve taşlarla başlar. Ana menüde dört mod vardır:
 
 - **Dersler:** on iki ders (kısa rok ilk sırada, sonra uzun rok, geçerken alma, terfi, arka sıra matı, at çatalı, şahtan kurtulma, pata tuzağı, açmaz, şiş, boğulmuş mat ve küçük terfi). İlk tamamlama bir kez oyun puanı verir; dersler tekrar oynanabilir. Ders listesi diğer pencerelerle aynı düzendedir: başlık, Dersler / Bulmacalar sekmesi, gömme liste, altta kaç dersin tamamlandığını söyleyen taş şerit ve Geri Dön.
-- **Bulmacalar:** Dersler penceresinin ikinci sekmesi. Stockfish'in kendi kendine oynadığı oyunlardan seçilip motorla doğrulanmış 38 pozisyon: 1, 2 ve 3 hamlede mat ile malzeme kazanma. Yanlış hamle geri alınır ("Daha güçlü bir hamle ara"); karşı taraf cevabını 0,6 sn sonra kendisi oynar; mat bulmacasının son hamlesinde mat eden her hamle kabul edilir. İpucu taşı gösterir ama hatasız çözümü bozar. Bulmacalar puan vermez; çözülenler ve hatasız olanlar cihazda saklanır (`chess-civilizations.puzzles.v1`). Liste `src/progress/puzzles.ts` içindedir; birim testi her çizgiyi oynayıp mat ya da malzeme kazancını doğrular.
+- **Bulmacalar:** Dersler penceresinin ikinci sekmesi. Stockfish'in kendi kendine oynadığı oyunlardan seçilip motorla doğrulanmış 44 pozisyon: 1, 2 ve 3 hamlede mat (11 tane 3 hamlede mat) ile malzeme kazanma. Yanlış hamle geri alınır ("Daha güçlü bir hamle ara"); karşı taraf cevabını 0,6 sn sonra kendisi oynar; mat bulmacasının son hamlesinde mat eden her hamle kabul edilir. İpucu taşı gösterir ama hatasız çözümü bozar. Bulmacalar oyun puanı vermez ama altı başarıma sayılır (ilk bulmaca, 10/25 farklı bulmaca, 5/15 hatasız, bir 3 hamlede mat, günün bulmacası, art arda günler); çözülenler ve hatasız olanlar ayrıca cihazda saklanır (`chess-civilizations.puzzles.v1`). Liste `src/progress/puzzles.ts` içindedir; birim testi her çizgiyi oynayıp mat ya da malzeme kazancını doğrular.
+- **Günün bulmacası:** Bulmacalar sekmesinin en üstündeki kart. Yerel takvim gününe göre herkes için aynı bulmaca (`dailyPuzzle`, her gün başka bir tane); bugün çözüldüyse kart yeşil onay ve "Bugün çözüldü – yenisi yarın" gösterir. Art arda günlerde çözmek seri oluşturur; kartta ve çözüm penceresinde "Art arda gün: n" yazar. Bir gün atlanırsa seri 1'den başlar.
 - **Açılış adı:** standart başlangıçtan oynanan maçlarda başlığın altında açılışın ECO kodu ve adı görünür (yaklaşık 160 açılış, Türkçe ve İngilizce; hamle sırası farklı olsa da aynı konum aynı adı alır, `src/core/openings.ts`).
 - **Maç analizi:** maç bitince sonuç penceresinden ya da oyun menüsünden "Maçı analiz et". Her konum Stockfish ile (tam güç, konum başına ~0,5 sn; açılamazsa yerleşik motorla kaba bir bakış) değerlendirilir; her iki taraf için isabet yüzdesi, küçük hata / hata / büyük hata sayıları, maç boyunca kazanma şansı grafiği ve kritik anlar (daha iyi hamleyle birlikte) gösterilir. Bir ana tıklamak o konumu tahtada açar ve daha iyi hamleyi işaretler. Hesaplar Lichess'in kazanma şansı ve isabet formüllerini izler (`src/ai/analysis.ts`).
 - **Mod adları her yerde aynıdır:** Dersler, Bilgisayara Karşı, Yerel Maç, Arkadaşla Oyna, Özel Pozisyon; oyun puanı payları, başarım grupları ve maç geçmişi de bu adları kullanır (iki oyunculu modlar birlikte "Oyuncuya karşı").
@@ -156,7 +165,7 @@ Yeni profil yalnızca ad ister ve klasik tahta, salon ve taşlarla başlar. Ana 
 - **VS:** aynı cihazda iki kişi (profil tarafı ve misafir tarafı, isteğe bağlı saat; ödül yalnızca profil tarafına, MMR yok), **sıralı çevrimiçi** (sunucu doğrular, MMR değişir) veya puansız arkadaş maçı (davet bağlantısı ve kodu).
 - **Position:** FEN/PGN'den başlayan eğitim oyunu (ödül yok).
 
-Oyun puanı (mod başına), başarım puanı (48 başarım) ve MMR (yalnızca sıralı maç); MMR ile açılan medeniyet tahtaları, salonları ve taş setleri; sonuç kuralları, denge değerleri ve gerekçeleri, ilk başarımı ve ilk kozmetiği yerelde deneme adımları: **[docs/progression.md](docs/progression.md)**.
+Oyun puanı (mod başına), başarım puanı (54 başarım) ve MMR (yalnızca sıralı maç); MMR ile açılan medeniyet tahtaları, salonları ve taş setleri; sonuç kuralları, denge değerleri ve gerekçeleri, ilk başarımı ve ilk kozmetiği yerelde deneme adımları: **[docs/progression.md](docs/progression.md)**.
 
 Çevrimiçi modlar `server/` klasöründeki Node + PostgreSQL sunucusunu kullanır. Kurulum, PostgreSQL göçü, ortam değişkenleri, HTTPS/WSS yapılandırması, testler ve açık kabul maddeleri için: **[docs/online.md](docs/online.md)**.
 
@@ -182,12 +191,12 @@ npm run test:e2e
 
 Ekran görüntüleri `test-results/` klasörüne kaydedilir.
 
-### Son test sonuçları (v4.1)
+### Son test sonuçları (v4.2)
 
 - **Tür denetimi:** istemci ve sunucu (`tsc --noEmit`) temiz. **Derleme:** `npm run build` başarılı.
-- **Birim testleri: 210/210** – açılış adları, analiz hesapları, 38 bulmacanın her çizgisi, 12 ders, kurallar, yapay zekâ, inceleme, profil (eski XP'nin taşınması, kilitli görünümün klasiğe dönmesi, yeniden girişte kalıcılık), dersler (her cevap yasal ve görevi yapıyor), ilerleme (denge değerleri, 48 başarım ve 12'lik ilk dilim, desteklenen koşullar, katalogla genişletme, aynı olayın tek uygulanması, mod başına puan, becerinin hamleyi yapana yazılması, en yüksek MMR ile açılış, sunucu görünümünden sıralı olay, 48 başarımın tamamının ulaşılabilirliği).
+- **Birim testleri: 220/220** – açılış adları, analiz hesapları, 44 bulmacanın her çizgisi, bulmaca başarımları ve günün bulmacası serisi, 12 ders, kurallar, yapay zekâ, inceleme, profil (eski XP'nin taşınması, kilitli görünümün klasiğe dönmesi, yeniden girişte kalıcılık), dersler (her cevap yasal ve görevi yapıyor), ilerleme (denge değerleri, 54 başarım ve 12'lik ilk dilim, desteklenen koşullar, katalogla genişletme, aynı olayın tek uygulanması, mod başına puan, becerinin hamleyi yapana yazılması, en yüksek MMR ile açılış, sunucu görünümünden sıralı olay, 54 başarımın tamamının ulaşılabilirliği).
 - **Sunucu testleri: 33/33** – PostgreSQL ile; sıralı maçta iki tarafta ±20, yenilgide en yüksek değerin korunması, iptal (hamlesiz) maç, puansız arkadaş maçı, puanlı süre kaybı dahil.
-- **Uçtan uca:** smoke 110/110, menu 328/328, themes 25/25, pieces 23/23, features 21/21, layout 37/37, training 15/15, input 7/7, review 24/24, study 13/13 (açılış adı, maç analizi, bulmaca akışı).
+- **Uçtan uca:** smoke 110/110, menu 328/328, themes 25/25, pieces 23/23, features 21/21, layout 37/37, training 15/15, input 7/7, review 24/24, study 17/17 (açılış adı, maç analizi, bulmaca akışı, günün bulmacası ve serisi), offline 12/12 (manifest ve simgeler, önbelleğin dolması, bağlantısız menü, Stockfish'e karşı hamle, yarım kalan maç, ders listesi).
   - Yeni profil klasik başlar; kısa rok dersinde yanlış hamle reddi, "+20 game points" ve "First Castle +10 achievement points", tekrar oynamada ödül olmaması.
   - Koleksiyon: üç bağımsız seçim, kilitli öğenin koşulu ve önizlemesi (seçimi değiştirmeden), 1059 MMR'de kilitli / 1060'ta açık ve tek seferlik bildirim, yeniden yüklemede ve MMR düşünce kalıcılık, sonraki maçta seçilen tahtanın kullanılması.
   - Single galibiyetinde zorluk puanı + mat bonusu ve ilk galibiyet başarımı, yenilemede tekrar ödül olmaması; aynı cihazda VS'de profil/misafir tarafı ve yalnızca profile ödül, MMR yok.

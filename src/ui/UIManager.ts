@@ -43,7 +43,7 @@ import { boardLook } from '../profile/boardLook';
 import { isCivSet, pieceAsset, preloadPieceSets, ROLE, type PieceStyle } from '../board/pieceArt';
 import { hallBackdrop, lookCivs, pieceSetName, pieceStyle } from '../profile/looks';
 import { LESSONS, lessonById, type Lesson } from '../progress/lessons';
-import { puzzleAccepts, puzzleById, puzzleDone, puzzleReply, puzzleSide, solverMoves, type Puzzle } from '../progress/puzzles';
+import { dailyPuzzle, dayNumber, puzzleAccepts, puzzleById, puzzleDone, puzzleReply, puzzleSide, solverMoves, type Puzzle } from '../progress/puzzles';
 import { recordPuzzleSolve } from '../progress/puzzleProgress';
 import { moveStats, nextUnlock, recordOf, type Report, type ResultEvent } from '../progress/progress';
 import { rankedEvent } from '../progress/matchEvents';
@@ -117,6 +117,8 @@ export class UIManager {
   private lesson: Lesson | null = null;
   private lessonMistakes = 0;
   private lessonRun = '';
+  /** The day number while the open puzzle is that day's puzzle of the day. */
+  private puzzleDaily: number | null = null;
   /** A puzzle on the board (played like a lesson: lesson mode, no clock, no save). */
   private puzzle: Puzzle | null = null;
   /** The Tutorial window's tab. */
@@ -401,16 +403,19 @@ export class UIManager {
     const content = tutorialWindow(tab, {
       tab: (x) => (this.tutorialTab = x),
       lesson: (id) => start(() => void this.startLesson(id)),
-      puzzle: (id) => start(() => void this.startPuzzle(id)),
+      puzzle: (id, daily) => start(() => void this.startPuzzle(id, daily)),
       close: () => this.closeModal(),
     });
     this.openModal(content, () => this.closeModal());
   }
 
   /** Opens a puzzle: the solver's side only, each right move answered by the defender's scripted reply. */
-  private async startPuzzle(id: string): Promise<void> {
+  private async startPuzzle(id: string, daily = false): Promise<void> {
     const p = puzzleById(id);
     if (!p) return;
+    // the daily flag only holds while that puzzle is still today's one
+    this.puzzleDaily = daily && dailyPuzzle().id === p.id ? dayNumber() : null;
+    this.lessonRun = `puzzle:${p.id}:${newId()}`;
     const side = puzzleSide(p);
     this.lesson = null;
     this.puzzle = p;
@@ -434,12 +439,17 @@ export class UIManager {
 
   /** The puzzle's last move was found: record it and show the solved window. */
   private completePuzzle(p: Puzzle): void {
-    recordPuzzleSolve(p.id, this.lessonMistakes === 0);
+    const clean = this.lessonMistakes === 0;
+    recordPuzzleSolve(p.id, clean);
+    const daily = this.puzzleDaily !== null && dailyPuzzle(this.puzzleDaily).id === p.id;
+    const report = profiles.applyResult({ kind: 'puzzle', id: this.lessonRun, puzzleId: p.id, puzzleKind: p.kind, clean, ...(daily ? { daily: this.puzzleDaily! } : {}) });
+    const streak = profiles.get().progress.counters['puzzles.dailyStreak'] ?? 0;
+    const rewards = rewardHtml(report, 'puzzle', daily && !report.duplicate ? t('reward.streak', { n: streak }) : undefined);
     audio.play('victory');
     setTimeout(() => {
       if (this.screen !== 'game' || this.puzzle !== p) return;
       const next = nextPuzzle(p);
-      const content = puzzleDoneWindow(p, this.lessonMistakes, (act) => {
+      const content = puzzleDoneWindow(p, this.lessonMistakes, daily, rewards, (act) => {
         this.closeModal();
         if (act === 'next' && next) void this.startPuzzle(next.id);
         if (act === 'replay') void this.startPuzzle(p.id);

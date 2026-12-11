@@ -89,6 +89,17 @@ interface MatchBase {
 
 export type ResultEvent =
   | { kind: 'lesson'; id: string; lessonId: string; mistakes: number }
+  | {
+      kind: 'puzzle';
+      id: string;
+      puzzleId: string;
+      /** mate1 | mate2 | mate3 | material */
+      puzzleKind: string;
+      /** Solved without a wrong move. */
+      clean: boolean;
+      /** The local day number (see dayNumber) when this was that day's puzzle of the day. */
+      daily?: number;
+    }
   | (MatchBase & { kind: 'single'; difficulty: Difficulty })
   | (MatchBase & { kind: 'vsLocal' })
   | (MatchBase & {
@@ -220,10 +231,17 @@ const METRICS: Record<MetricId, (p: Progress) => number> = {
   'look.civHallMatches': (p) => p.counters['look.civHallMatches'] ?? 0,
   'look.civPiecesMatches': (p) => p.counters['look.civPiecesMatches'] ?? 0,
   'look.fullSetMatches': (p) => p.counters['look.fullSetMatches'] ?? 0,
+  'puzzles.distinct': (p) => setOf(p, 'puzzles').length,
+  'puzzles.clean': (p) => setOf(p, 'puzzlesClean').length,
+  'puzzles.solves': (p) => p.counters['puzzles.solves'] ?? 0,
+  'puzzles.dailyDays': (p) => p.counters['puzzles.dailyDays'] ?? 0,
+  'puzzles.dailyBest': (p) => p.counters['puzzles.dailyBest'] ?? 0,
+  'puzzles.dailyStreak': (p) => p.counters['puzzles.dailyStreak'] ?? 0,
+  'puzzles.dailyLast': (p) => p.counters['puzzles.dailyLast'] ?? 0,
 };
 
 export const SUPPORTED_METRICS = new Set(Object.keys(METRICS) as MetricId[]);
-export const SUPPORTED_SETS = new Set<SetId>(['lessons', 'lessonsFlawless', 'single.difficultiesWon', 'ranked.colorsWon']);
+export const SUPPORTED_SETS = new Set<SetId>(['lessons', 'lessonsFlawless', 'single.difficultiesWon', 'ranked.colorsWon', 'puzzles', 'puzzlesClean', 'puzzleKinds']);
 
 export function conditionValue(p: Progress, c: Condition): number {
   return 'metric' in c ? METRICS[c.metric](p) : setOf(p, c.set).includes(c.includes) ? 1 : 0;
@@ -298,6 +316,23 @@ function earn(p: Progress, lines: PointsLine[], mode: Mode, amount: number, sour
   lines.push({ mode, amount, source });
 }
 
+/** The puzzle of the day solved on `day`: once per day; the streak goes on from yesterday, else starts again. */
+function applyDaily(p: Progress, day: number): void {
+  const last = p.counters['puzzles.dailyLast'] ?? 0;
+  if (day <= last) return;
+  const streak = last === day - 1 ? (p.counters['puzzles.dailyStreak'] ?? 0) + 1 : 1;
+  p.counters['puzzles.dailyLast'] = day;
+  p.counters['puzzles.dailyStreak'] = streak;
+  p.counters['puzzles.dailyBest'] = Math.max(p.counters['puzzles.dailyBest'] ?? 0, streak);
+  inc(p, 'puzzles.dailyDays');
+}
+
+/** The days in a row the puzzle of the day was solved, as of `today` (0 once a day was missed). */
+export function dailyStreak(p: Progress, today: number): number {
+  const last = p.counters['puzzles.dailyLast'] ?? 0;
+  return last === today || last === today - 1 ? (p.counters['puzzles.dailyStreak'] ?? 0) : 0;
+}
+
 /** Awards every tier whose target is reached (repeats until stable: awards can reach new targets). */
 function settleAwards(p: Progress, now: string): Report['awards'] {
   const out: Report['awards'] = [];
@@ -339,7 +374,14 @@ export function applyResult(prev: Progress, ev: ResultEvent, now = new Date().to
   const lines: PointsLine[] = [];
   const G = GAME_POINTS;
 
-  if (ev.kind === 'lesson') {
+  if (ev.kind === 'puzzle') {
+    // no game points: puzzles are practice; achievements and the daily streak only
+    inc(p, 'puzzles.solves');
+    addTo(p, 'puzzles', ev.puzzleId);
+    if (ev.clean) addTo(p, 'puzzlesClean', ev.puzzleId);
+    addTo(p, 'puzzleKinds', ev.puzzleKind);
+    if (ev.daily !== undefined) applyDaily(p, ev.daily);
+  } else if (ev.kind === 'lesson') {
     const first = !(p.lessons[ev.lessonId] > 0);
     p.lessons[ev.lessonId] = (p.lessons[ev.lessonId] ?? 0) + 1;
     inc(p, 'lessons.completions');

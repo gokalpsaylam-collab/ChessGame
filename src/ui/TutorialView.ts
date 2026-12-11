@@ -4,7 +4,8 @@
  * opens the window (UIManager).
  */
 import { LESSONS, type Lesson } from '../progress/lessons';
-import { PUZZLES, puzzleSide, type Puzzle } from '../progress/puzzles';
+import { PUZZLES, dailyPuzzle, dayNumber, puzzleSide, type Puzzle } from '../progress/puzzles';
+import { dailyStreak } from '../progress/progress';
 import { loadPuzzleProgress } from '../progress/puzzleProgress';
 import { profiles } from '../profile/ProfileStore';
 import { GAME_POINTS } from '../core/balance';
@@ -46,15 +47,31 @@ function pickerBody(tab: TutorialTab): string {
   return `${windowHead(t('lesson.pickKicker'), t(lessons ? 'lesson.pickTitle' : 'lesson.tabPuzzles'), tabs)}
      <div class="w-lessons-body">
        <p class="mp-lead">${esc(t(lessons ? 'lesson.pickLead' : 'puzzle.pickLead'))}</p>
+       ${lessons ? '' : dailyCard()}
        <ol class="mode-list w-well">${rows.join('')}</ol>
      </div>
      ${footBar(`<b>${esc(t(lessons ? 'lesson.progress' : 'puzzle.progress', { n: count, total: lessons ? LESSONS.length : PUZZLES.length }))}</b>`, plate(t('common.back'), { act: 'close', icon: 'back' }))}`;
 }
 
+/** The puzzle of the day at the top of the Puzzles tab: its task, today's state and the streak. */
+function dailyCard(): string {
+  const today = dayNumber();
+  const p = dailyPuzzle(today);
+  const progress = profiles.get().progress;
+  const done = (progress.counters['puzzles.dailyLast'] ?? 0) === today;
+  const streak = dailyStreak(progress, today);
+  return `<button class="daily-card w-well${done ? ' done' : ''}" data-puzzle="${p.id}" data-daily="1">
+      <span class="daily-icon" aria-hidden="true">${icon(done ? 'check' : 'sparkle')}</span>
+      <span class="daily-text"><small>${esc(t('puzzle.daily'))} · ${esc(t(`puzzle.kind.${p.kind}`))}</small><b>${esc(puzzleTask(p))}</b><em>${esc(t(done ? 'puzzle.dailyDone' : 'puzzle.dailyOpen'))}</em></span>
+      ${streak ? `<span class="daily-streak"><b>${streak}</b><small>${esc(t('puzzle.streak', { n: streak }))}</small></span>` : ''}
+      ${done ? '' : `<span class="daily-go">${esc(t('puzzle.solve'))}</span>`}
+    </button>`;
+}
+
 /** Tutorial picker: the lessons (first-completion reward, done or not) and, on the other tab, the puzzles. */
 export function tutorialWindow(
   tab: TutorialTab,
-  on: { tab(tab: TutorialTab): void; lesson(id: string): void; puzzle(id: string): void; close(): void },
+  on: { tab(tab: TutorialTab): void; lesson(id: string): void; puzzle(id: string, daily: boolean): void; close(): void },
 ): HTMLElement {
   const content = h('div', 'mode-pick lesson-pick w-lessons', pickerBody(tab));
   content.addEventListener('click', (e) => {
@@ -72,8 +89,8 @@ export function tutorialWindow(
     }
     const l = target.closest<HTMLElement>('[data-lesson]')?.dataset.lesson;
     if (l) return on.lesson(l);
-    const p = target.closest<HTMLElement>('[data-puzzle]')?.dataset.puzzle;
-    if (p) return on.puzzle(p);
+    const pb = target.closest<HTMLElement>('[data-puzzle]');
+    if (pb?.dataset.puzzle) return on.puzzle(pb.dataset.puzzle, pb.dataset.daily === '1');
     if (target.closest('[data-act="close"]')) on.close();
   });
   return content;
@@ -119,7 +136,8 @@ export function nextPuzzle(p: Puzzle): Puzzle | undefined {
   return PUZZLES.slice(i + 1).find((x) => !(x.id in solved)) ?? PUZZLES[i + 1];
 }
 
-/** A solved puzzle: its kind and mistakes. */
-export function puzzleDoneWindow(p: Puzzle, mistakes: number, act: (a: 'next' | 'replay' | 'list' | 'menu') => void): HTMLElement {
-  return doneWindow(t('puzzle.kicker', { n: PUZZLES.indexOf(p) + 1 }), t('puzzle.solved'), `${t(`puzzle.kind.${p.kind}`)} · ${mistakesText(mistakes)}`, '', !!nextPuzzle(p), t('puzzle.next'), t('puzzle.all'), act);
+/** A solved puzzle: its kind, mistakes and what it earned (`rewards` html). */
+export function puzzleDoneWindow(p: Puzzle, mistakes: number, daily: boolean, rewards: string, act: (a: 'next' | 'replay' | 'list' | 'menu') => void): HTMLElement {
+  const kicker = daily ? t('puzzle.daily') : t('puzzle.kicker', { n: PUZZLES.indexOf(p) + 1 });
+  return doneWindow(kicker, t('puzzle.solved'), `${t(`puzzle.kind.${p.kind}`)} · ${mistakesText(mistakes)}`, rewards, !!nextPuzzle(p), t('puzzle.next'), t('puzzle.all'), act);
 }

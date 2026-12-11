@@ -77,6 +77,8 @@ namespace ChessCiv.App
         public string LessonId;
         /// <summary>A puzzle to play (Lesson mode with LessonId null).</summary>
         public string PuzzleId;
+        /// <summary>The day number while PuzzleId is opened as that day's puzzle of the day (-1 otherwise).</summary>
+        public int PuzzleDaily = -1;
         /// <summary>The Tutorial window's open tab: 0 lessons, 1 puzzles.</summary>
         public int TutorialTab;
         /// <summary>Training: the start position and the moves replayed from it (UCI).</summary>

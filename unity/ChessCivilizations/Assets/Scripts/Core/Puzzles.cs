@@ -52,6 +52,13 @@ namespace ChessCiv.Core
         public static Puzzle Get(string id) => System.Array.Find(All, p => p.Id == id);
         public static int IndexOf(Puzzle p) => System.Array.IndexOf(All, p);
 
+        /// <summary>The local calendar day as a whole number (days since 1970-01-01), the key of the puzzle of the day.</summary>
+        public static int DayNumber(System.DateTime local) => (int)(new System.DateTime(local.Year, local.Month, local.Day, 0, 0, 0, System.DateTimeKind.Utc) - new System.DateTime(1970, 1, 1, 0, 0, 0, System.DateTimeKind.Utc)).TotalDays;
+        public static int Today => DayNumber(System.DateTime.Now);
+
+        /// <summary>The puzzle of the day: the same one for everyone on a calendar day (web: dailyPuzzle).</summary>
+        public static Puzzle Daily(int day) => All[(int)((((long)day * 7919) % All.Length + All.Length) % All.Length)];
+
         /// <summary>The puzzle to offer after p: the first unsolved one after it, else simply the next.</summary>
         public static Puzzle Next(Puzzle p, ICollection<string> solved)
         {

@@ -88,6 +88,43 @@ namespace ChessCiv.Core
             }
         }
 
+        /// <summary>Post-game analysis (as UciEngine.Analyse): full strength, the last score (side to move) and the best move, or null.</summary>
+        public Task<RawEval?> Analyse(string fen, int movetime = 400, double timeoutSeconds = 8)
+        {
+            Task<RawEval?> run;
+            lock (gate) { run = Next(); chain = run; }
+            return run;
+            async Task<RawEval?> Next()
+            {
+                try { await chain; } catch { }
+                if (!await Start() || !Alive) return null;
+                if (skill != 20) { send("setoption name Skill Level value 20"); skill = 20; }
+                send("position fen " + fen);
+                if (await Ask("isready", l => l == "readyok", timeoutSeconds) == null) { Alive = false; return null; }
+                int? cp = null, mate = null;
+                var line = await Ask($"go depth 14 movetime {movetime}", l =>
+                {
+                    // every info line with a score passes through here; the last one before "bestmove" counts
+                    if (l.StartsWith("info ") && l.Contains(" score "))
+                    {
+                        var w = l.Split(' ');
+                        int i = Array.IndexOf(w, "score");
+                        if (i >= 0 && i + 2 < w.Length && int.TryParse(w[i + 2], out int v))
+                        {
+                            if (w[i + 1] == "cp") { cp = v; mate = null; }
+                            else if (w[i + 1] == "mate") { mate = v; cp = null; }
+                        }
+                    }
+                    return l.StartsWith("bestmove");
+                }, timeoutSeconds);
+                if (line == null) { send("stop"); await Ask(null, l => l.StartsWith("bestmove"), 1); return null; }
+                if (cp == null && mate == null) return null;
+                var parts = line.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+                string best = parts.Length > 1 && parts[1] != "(none)" && parts[1] != "0000" ? parts[1] : null;
+                return new RawEval { Cp = cp, Mate = mate, Best = best };
+            }
+        }
+
         public async Task<ChessAI.Result> Choose(ChessBoard board, int level)
         {
             var (s, depth, movetime) = UciEngine.Profile(level);
