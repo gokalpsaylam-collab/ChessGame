@@ -65,6 +65,8 @@ Portrait would mean a third layout for little gain. We can revisit it after the 
 - The top bar shrinks to 72 tall: brand mark, player chip (avatar and level), settings icon.
 - The **dock** becomes a single row of 4 large cards (Play, Lessons, Collection, Profile), each about 280 × 200 units with art, a title at 28 units and no subtitle.
 - The showcase king figure and side texts are dropped.
+- The leaderboards are dropped, as on the web below 1100 × 620.
+- The civilization chip opens the four civilizations as one row of 72-tall tiles above it (a tap elsewhere closes it), instead of the desktop's drop-down list.
 
 ### Match setup (`MatchSetupScreen`)
 - Two panes:

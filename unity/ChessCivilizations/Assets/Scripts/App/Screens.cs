@@ -103,7 +103,10 @@ namespace ChessCiv.App
             }
             DockButton(dock.rectTransform, Lang.T("Play"), "play", true, () => OpenMode(0)).At(0, L.Gutter + ch + 16, 380, 96, 0.5f, 0);
             DockButton(dock.rectTransform, Lang.T("Profile"), "user", false, () => app.Show(ScreenId.Profile)).At(L.Gutter, L.Gutter + ch + 22, 300, 84, 0, 0);
-            CivChip(dock.rectTransform, p).At(-L.Gutter, L.Gutter + ch + 30, 320, 72, 1, 0);
+            var civChip = CivChip(dock.rectTransform, p);
+            civChip.At(-L.Gutter, L.Gutter + ch + 30, 320, 72, 1, 0);
+            // the same list of civilizations as the regular menu's selector, sized for a thumb
+            CivMenuCompact(p, civChip);
         }
 
         void Tab(RectTransform bar, string name, string text, float x, bool on, UnityEngine.Events.UnityAction act)
@@ -207,7 +210,7 @@ namespace ChessCiv.App
             swap.rectTransform.At(-14, 0, 22, 22, 1, 0.5f);
             var b = chip.gameObject.AddComponent<UnityEngine.UI.Button>();
             b.targetGraphic = chip;
-            b.onClick.AddListener(() => { Sfx.Play(SoundName.Select); ProfileScreen.OpenOnAppearance = true; app.Show(ScreenId.Profile); });
+            b.onClick.AddListener(() => { Sfx.Play(SoundName.Select); ToggleCivMenu(); });
             return chip.rectTransform;
         }
 

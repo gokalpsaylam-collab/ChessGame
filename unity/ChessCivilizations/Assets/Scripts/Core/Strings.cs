@@ -342,7 +342,7 @@ namespace ChessCiv.Core
             ["vs Computer"] = "Bilgisayara karşı",
             ["Way of the Blade"] = "Kılıcın Yolu",
             ["Weighted stone pieces, a firm clack"] = "Ağırlıklı taş figürler, net bir tıkırtı",
-            ["When you give check, your army calls it in its own language."] = "Şah çektiğinde ordun bunu kendi dilinde haykırır.",
+            ["Each army calls \"Check!\" in its own language"] = "Şah çeken ordu kendi dilinde \"Şah!\" diye haykırır",
             ["White"] = "Beyaz",
             ["Win rate"] = "Kazanma oranı",
             ["Window of Dawn"] = "Şafak Penceresi",

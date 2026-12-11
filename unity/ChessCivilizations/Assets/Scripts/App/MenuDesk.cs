@@ -164,34 +164,67 @@ namespace ChessCiv.App
             var drop = panel.gameObject.AddComponent<Shadow>();
             drop.effectColor = new Color(0, 0, 0, 0.6f); drop.effectDistance = new Vector2(0, -10);
             for (int i = 0; i < n; i++)
-            {
-                var def = Catalog.Civs[i];
-                bool cur = def.Id == p.Civ;
-                var row = Ui.Image(panel.transform, "Civ" + def.Key, new Color(1, 1, 1, 0), Theme.Rounded, true);
-                row.rectTransform.At(0, -Pad - i * (Row + 0.5f), W - 2 * Pad, Row, 0.5f, 1);
-                var fl = Ui.Picture(row.transform, "Flag", Theme.Emblem(def.Id));
-                fl.rectTransform.At(10, 0, 22, 22, 0, 0.5f);
-                var nm = Ui.Label(row.transform, "Name", Lang.T(def.Name), Theme.BodyBold, 14, cur ? WGoldHi : WIvory, TextAnchor.MiddleLeft);
-                nm.rectTransform.At(39, 0, W - 2 * Pad - 39 - 30, 22, 0, 0.5f);
-                if (cur)
-                {
-                    var tick = Ui.Picture(row.transform, "Check", Theme.Icon("check"));
-                    tick.color = WGoldHi;
-                    tick.rectTransform.At(-10, 0, 15, 15, 1, 0.5f);
-                }
-                var b = row.gameObject.AddComponent<Button>();
-                b.targetGraphic = row;
-                var c = b.colors; c.normalColor = new Color(1, 1, 1, 0); c.highlightedColor = new Color(1, 0.86f, 0.6f, 0.1f); c.selectedColor = new Color(1, 0.86f, 0.6f, 0.1f);
-                c.pressedColor = new Color(1, 0.86f, 0.6f, 0.16f); c.colorMultiplier = 1; c.fadeDuration = 0.08f; b.colors = c;
-                var civ = def.Id;
-                b.onClick.AddListener(() => ChooseCiv(civ));
-            }
+                CivRow(panel.transform, Catalog.Civs[i], p, 1).At(0, -Pad - i * (Row + 0.5f), W - 2 * Pad, Row, 0.5f, 1);
             civMenu = layer;
             civChevron = chevron;
             layer.gameObject.SetActive(false);
         }
 
         Image civChevron;
+
+        /// <summary>One civilization in the list: flag, name, a tick on the current one; <paramref name="k"/> scales it (phones).</summary>
+        RectTransform CivRow(Transform parent, CivDef def, Profile p, float k)
+        {
+            bool cur = def.Id == p.Civ;
+            var row = Ui.Image(parent, "Civ" + def.Key, new Color(1, 1, 1, 0), Theme.Rounded, true);
+            var fl = Ui.Picture(row.transform, "Flag", Theme.Emblem(def.Id));
+            fl.rectTransform.At(10 * k, 0, 22 * k, 22 * k, 0, 0.5f);
+            var nm = Ui.Label(row.transform, "Name", Lang.T(def.Name), Theme.BodyBold, Mathf.RoundToInt(14 * k), cur ? WGoldHi : WIvory, TextAnchor.MiddleLeft);
+            nm.rectTransform.Place(new Vector2(0, 0.5f), new Vector2(1, 0.5f), new Vector2(0, 0.5f), new Vector2(39 * k, 0), new Vector2(-(39 + 30) * k, 22 * k + 6));
+            if (cur)
+            {
+                var tick = Ui.Picture(row.transform, "Check", Theme.Icon("check"));
+                tick.color = WGoldHi;
+                tick.rectTransform.At(-10 * k, 0, 15 * k, 15 * k, 1, 0.5f);
+            }
+            var b = row.gameObject.AddComponent<Button>();
+            b.targetGraphic = row;
+            var c = b.colors; c.normalColor = new Color(1, 1, 1, 0); c.highlightedColor = new Color(1, 0.86f, 0.6f, 0.1f); c.selectedColor = new Color(1, 0.86f, 0.6f, 0.1f);
+            c.pressedColor = new Color(1, 0.86f, 0.6f, 0.16f); c.colorMultiplier = 1; c.fadeDuration = 0.08f; b.colors = c;
+            var civ = def.Id;
+            b.onClick.AddListener(() => ChooseCiv(civ));
+            return row.rectTransform;
+        }
+
+        /// <summary>The phone form's list: the four civilizations in one row of touch-size tiles over the civilization chip
+        /// (a column of four does not fit the short screen).</summary>
+        void CivMenuCompact(Profile p, RectTransform chip)
+        {
+            var layer = Ui.Rect("CivMenuLayer", root);
+            layer.Fill();
+            var catcher = Ui.Image(layer, "Outside", new Color(0, 0, 0, 0.35f), null, true);
+            catcher.rectTransform.Fill();
+            catcher.Bleed();
+            var cb = catcher.gameObject.AddComponent<Button>();
+            cb.transition = Selectable.Transition.None;
+            cb.onClick.AddListener(() => ToggleCivMenu(false));
+            const float Pad = 8, Row = L.Touch, Cell = 236;
+            int n = Catalog.Civs.Length;
+            float w = Pad * 2 + n * Cell + (n - 1) * 6, h = Pad * 2 + Row;
+            var panel = Ui.Image(layer, "List", Theme.Hex("#2c241e"), Theme.Rounded, true);
+            // just above the chip, right-aligned with it
+            var pos = chip.anchoredPosition;
+            panel.rectTransform.At(pos.x, pos.y + chip.sizeDelta.y + 10, w, h, 1, 0);
+            var tex = Win.Tiled(panel.transform, "Texture", Win.PanelTile, new Color(1, 1, 1, 0.35f));
+            tex.rectTransform.Fill(2, 2, 2, 2);
+            var rim = panel.gameObject.AddComponent<Outline>();
+            rim.effectColor = Theme.Hex("#c99a4e", 0.55f); rim.effectDistance = new Vector2(1, -1);
+            for (int i = 0; i < n; i++)
+                CivRow(panel.transform, Catalog.Civs[i], p, 1.6f).At(Pad + i * (Cell + 6), 0, Cell, Row, 0, 0.5f);
+            civMenu = layer;
+            civChevron = null;
+            layer.gameObject.SetActive(false);
+        }
 
         void ToggleCivMenu(bool? open = null)
         {

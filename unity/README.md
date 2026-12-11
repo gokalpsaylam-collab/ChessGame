@@ -5,7 +5,7 @@ play vs the computer, a local match on one device (optional clock), the six less
 position (FEN or PGN), the collection (board, hall and pieces chosen separately, three starter
 piece sets), the five menu themes, game points, levels, the 48 achievements and the English /
 Turkish interface. Online play (Play a Friend, Ranked with MMR) uses the web game's server, and
-Training can use Stockfish on desktop.
+Training can use Stockfish on desktop, Android and WebGL.
 
 ## Open it
 
@@ -85,11 +85,21 @@ All UI is built from code at runtime, so there are no prefabs to wire up.
 - The built-in engine plays vs Computer, lessons and custom positions everywhere:
   iterative-deepening alpha-beta with quiescence search and piece-square tables, on a worker thread.
   Easy picks among the better moves with some randomness, Normal searches about 0.7 s, Hard about 1.6 s.
-- **Stockfish in Training** (desktop: Windows, macOS, Linux). `Core/UciEngine.cs` runs a UCI engine as its own
-  process with the web game's profiles (Easy skill 0 / depth 2, Normal skill 8 / depth 8, Hard skill 20 / 1.2 s;
-  the hint is full strength for 0.7 s). Put the engine at `Assets/StreamingAssets/Stockfish/stockfish`
-  (`stockfish.exe` on Windows; on macOS and Linux mark it executable). Without the file, and on iOS, Android and
-  WebGL (no child processes), Training uses the built-in engine; the match setup says which one plays.
+- **Stockfish in Training**, with the web game's profiles (Easy skill 0 / depth 2, Normal skill 8 / depth 8,
+  Hard skill 20 / 1.2 s; the hint is full strength for 0.7 s). `App/Engine.cs` picks the way per platform:
+  - Desktop (Windows, macOS, Linux): `Core/UciEngine.cs` runs a UCI engine as its own process. Put it at
+    `Assets/StreamingAssets/Stockfish/stockfish` (`stockfish.exe` on Windows; on macOS and Linux mark it executable).
+  - Android: the arm64 Stockfish build (for example `stockfish-android-armv8` from stockfishchess.org), renamed
+    `Assets/Plugins/Android/libs/arm64-v8a/libstockfish.so`. Android lets an app run a file only from its native
+    library folder, so it is packed as a native library; `Editor/StockfishBuild.cs` makes Gradle extract it on
+    install, and `Engine.cs` starts it through `java.lang.ProcessBuilder` and talks UCI over its pipes.
+  - WebGL: the web game's own single-threaded "lite" WASM build in a Web Worker (`Plugins/WebGL/CCStockfish.jslib`),
+    driven by `Core/UciAsync.cs` (UCI without blocking; the browser has no threads to wait on). The build copies
+    `stockfish-19-lite-single.js/.wasm` from the repository's `public/engine` (made by `npm install`) into
+    `StreamingAssets/Stockfish/web` and removes them afterwards.
+  - iOS: the built-in engine. iOS apps may not start another program, so Stockfish would have to be compiled into
+    the app itself as a library.
+  Without the engine files Training uses the built-in engine too, and the match setup says which one plays.
   Stockfish is GPLv3: a build that ships it must offer its source and licence, as the web game does.
 
 ### Tests outside Unity
@@ -158,12 +168,19 @@ CC_TEST_SERVER=http://127.0.0.1:4192 dotnet run -c Release
 
 ## Differences from the web game
 
-- Battle cries are shown as captions only (Unity has no built-in text-to-speech).
-- No music track. The hall painting moves on a slow camera dolly (`App/Motion.cs`, off with Animations and
-  behind other screens) instead of the web hall's layered flames and parallax.
+- Check calls are spoken as on the web: the army that gives check calls "Check!" in its own language (Ottoman
+  "Şah!", Japanese "王手！", Roman "Scacco!", Arabic "كش ملك!") with the platform's voice for that language
+  (`App/Speech.cs`: Android TextToSpeech, iOS AVSpeechSynthesizer in `Plugins/iOS/CCSpeech.mm`, the browser's
+  speechSynthesis in `Plugins/WebGL/CCSpeech.jslib`, `say` on macOS, System.Speech on Windows, espeak on Linux),
+  and only when such a voice exists. A caption in the civilization's colours shows the word over the board
+  (with its reading where the script's font is missing). Off with the Battle cries setting.
+- The throne hall behind the menu has the web hall's celestial effects (`App/HallFx.cs`, in the painting's
+  1672 × 941 coordinates): stars, the moon halo and beam, the king's glow and turning rings, sparks, the
+  waterfall, flickering fires, the floor sheen and two fog layers that follow the pointer, over the slow camera
+  dolly (`App/Motion.cs`). All of it stops with Animations off and behind other screens.
 - Keyboard: arrows move a square cursor on the board and Enter / Space picks and moves (Esc drops the
   picked piece); Tab / Shift+Tab move between controls with a gold focus ring.
-- Stockfish only on desktop (see Rules and AI).
+- Stockfish everywhere but iOS (see Rules and AI).
 - Main menu (`App/MenuDesk.cs`), the web menu at 1920 × 1080: a 64-unit top bar (pawn mark, Play / Ranked tabs,
   exit, and the nameplate: avatar, name and a civilization selector that opens a list of the four civilizations
   with the current one ticked), a gold cornice, two leaderboards in carved arched bays under bronze columns
@@ -172,7 +189,8 @@ CC_TEST_SERVER=http://127.0.0.1:4192 dotnet run -c Release
   a double click starts it), then Profile, PLAY and Settings. The boards come from the web server
   (`GET /api/leaderboard`, refreshed every 20 s; the achievement points are reported first with `POST /api/progress`
   when signed in) and show a note while loading, when unreachable or empty. The Ranked tab shows the MMR and record
-  in the well and PLAY becomes Find Match. On phones the menu uses the compact form ([PHONE-LAYOUT.md](PHONE-LAYOUT.md)).
+  in the well and PLAY becomes Find Match. On phones the menu uses the compact form ([PHONE-LAYOUT.md](PHONE-LAYOUT.md)): no leaderboards (the web hides them
+  below 1100 × 620 too), and the civilization chip opens the four civilizations in one row above it.
   In a WebGL build the exit button shows a notice to close the tab; on iOS it is hidden. The match screen's title
   carries the crown.
 - Wording as on the web: Lessons, Vs computer, Vs players, Ranked and MMR (no "Single", "Tutorial" or "Rating").

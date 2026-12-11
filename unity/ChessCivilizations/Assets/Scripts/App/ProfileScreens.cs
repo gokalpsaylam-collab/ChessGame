@@ -671,7 +671,7 @@ namespace ChessCiv.App
                 play.rectTransform.At(-30, 0, 24, 24, 1, 0.5f);
             }
             y -= 64 + 3 * 62 + 14 + 26;
-            Toggle(body, Lang.T("Battle cries"), Lang.T("When you give check, your army calls it in its own language."), 44, y, colW, s.battleCries, v => s.battleCries = v);
+            Toggle(body, Lang.T("Battle cries"), Lang.T("Each army calls \"Check!\" in its own language"), 44, y, colW, s.battleCries, v => s.battleCries = v);
 
             // gameplay column
             float gx = 44 + colW + 60, gw = 1500 - gx - 44;

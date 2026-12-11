@@ -27,3 +27,11 @@
 *.aab
 *.unitypackage
 crashlytics-buildid.txt
+
+# Stockfish: copied in for a WebGL build only (Editor/StockfishBuild.cs); engine binaries are not kept in the project
+/Assets/StreamingAssets/Stockfish/web/
+/Assets/StreamingAssets/Stockfish/web.meta
+/Assets/StreamingAssets/Stockfish/stockfish
+/Assets/StreamingAssets/Stockfish/stockfish.exe
+/Assets/Plugins/Android/libs/
+/Assets/Plugins/Android/libs.meta

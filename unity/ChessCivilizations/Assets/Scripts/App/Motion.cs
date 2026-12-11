@@ -1,5 +1,5 @@
 // Small motion and keyboard helpers shared by every screen: the slow camera dolly over the hall
-// painting (web: .hall-cam, @keyframes dolly) and a focus ring for keyboard navigation (web:
+// painting (web: .hall-cam, @keyframes dolly) with the pointer parallax (the details are in HallFx) and a focus ring for keyboard navigation (web:
 // :focus-visible outlines), with Tab / Shift+Tab moving between the controls of the top layer.
 using System.Collections.Generic;
 using System.Linq;
@@ -21,9 +21,12 @@ namespace ChessCiv.App
         void Update()
         {
             bool on = !Still && Store.Settings.animations;
+            HallFx.TrackPointer();
             amount = Mathf.MoveTowards(amount, on ? 1 : 0, Time.unscaledDeltaTime / 1.5f);
             var rt = (RectTransform)transform;
-            if (amount <= 0) { rt.localScale = Vector3.one; rt.anchoredPosition = Vector2.zero; return; }
+            // pointer parallax of the painting's layer (web: .hall-layer, depth 0.35)
+            var parallax = Still ? Vector2.zero : new Vector2(-HallFx.Pointer.x * 26, HallFx.Pointer.y * 12) * 0.35f;
+            if (amount <= 0) { rt.localScale = Vector3.one; rt.anchoredPosition = parallax; return; }
             // ping-pong over the period with an ease-in-out, as the web's "alternate" animation
             float t = Mathf.PingPong(Time.unscaledTime / Period, 1f);
             t = t * t * (3 - 2 * t);
@@ -31,7 +34,7 @@ namespace ChessCiv.App
             var size = rt.rect.size;
             var shift = new Vector2(Mathf.Lerp(-0.012f, 0.012f, t) * size.x, Mathf.Lerp(-0.004f, 0.006f, t) * size.y);
             rt.localScale = Vector3.one * Mathf.Lerp(1, scale, amount);
-            rt.anchoredPosition = shift * amount;
+            rt.anchoredPosition = shift * amount + parallax;
         }
     }
 

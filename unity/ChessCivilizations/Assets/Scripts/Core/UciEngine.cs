@@ -1,6 +1,7 @@
 // UciEngine – a chess engine in its own process, spoken to over the UCI protocol (stdin / stdout).
-// The app uses it for Stockfish in Training mode on desktop (web: src/ai/AIController.ts, the same
-// skill and depth profiles). Plain .NET, so the tests drive a real engine outside Unity.
+// The app uses it for Stockfish in Training mode on desktop and Android (web: src/ai/AIController.ts, the
+// same skill and depth profiles). Plain .NET, so the tests drive a real engine outside Unity.
+// The process is reached through an IUciPipe: a .NET process here, Java's ProcessBuilder on Android (App/Engine.cs).
 // Calls are synchronous and meant for a worker thread; one search at a time.
 using System;
 using System.Collections.Concurrent;
@@ -9,6 +10,54 @@ using System.Linq;
 
 namespace ChessCiv.Core
 {
+    /// <summary>A running engine's standard input and output, one line at a time.</summary>
+    public interface IUciPipe : IDisposable
+    {
+        /// <summary>Called with every line the engine prints (from any thread).</summary>
+        event Action<string> Line;
+        void Write(string line);
+        bool Exited { get; }
+        /// <summary>Asks the engine to stop (after "quit"), waiting up to the given time.</summary>
+        void Close(int waitMs);
+    }
+
+    /// <summary>The engine as a .NET child process (desktop players and the tests).</summary>
+    public sealed class ProcessPipe : IUciPipe
+    {
+        readonly Process p;
+        public event Action<string> Line;
+        ProcessPipe(Process p) { this.p = p; }
+
+        public static ProcessPipe Start(string file, string arguments = "")
+        {
+            try
+            {
+                var p = new Process
+                {
+                    StartInfo = new ProcessStartInfo(file, arguments)
+                    {
+                        UseShellExecute = false, CreateNoWindow = true,
+                        RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
+                    },
+                    EnableRaisingEvents = true,
+                };
+                if (!p.Start()) return null;
+                var pipe = new ProcessPipe(p);
+                p.OutputDataReceived += (_, a) => { if (a.Data != null) pipe.Line?.Invoke(a.Data); };
+                p.ErrorDataReceived += (_, __) => { };
+                p.BeginOutputReadLine();
+                p.BeginErrorReadLine();
+                return pipe;
+            }
+            catch { return null; }
+        }
+
+        public void Write(string line) { p.StandardInput.WriteLine(line); p.StandardInput.Flush(); }
+        public bool Exited { get { try { return p.HasExited; } catch { return true; } } }
+        public void Close(int waitMs) { try { if (!p.HasExited && !p.WaitForExit(waitMs)) p.Kill(); } catch { } }
+        public void Dispose() { try { p.Dispose(); } catch { } }
+    }
+
     public sealed class UciEngine : IDisposable
     {
         /// <summary>The web game's levels: Stockfish skill (0–20) and depth or move time per difficulty.</summary>
@@ -19,39 +68,24 @@ namespace ChessCiv.Core
             _ => (20, 0, 1200),
         };
 
-        readonly Process process;
+        readonly IUciPipe process;
         readonly BlockingCollection<string> lines = new BlockingCollection<string>();
         readonly object gate = new object();
         public string Name { get; private set; } = "";
-        public bool Alive => !disposed && !process.HasExited;
+        public bool Alive => !disposed && !process.Exited;
         bool disposed;
         int skill = -1;
 
-        UciEngine(Process p) { process = p; }
+        UciEngine(IUciPipe p) { process = p; p.Line += l => lines.Add(l); }
 
         /// <summary>Starts the engine and waits for "uciok" and "readyok"; null if it cannot be started or does not answer.</summary>
-        public static UciEngine Start(string file, string arguments = "", int timeoutMs = 10000)
+        public static UciEngine Start(string file, string arguments = "", int timeoutMs = 10000) => Start(ProcessPipe.Start(file, arguments), timeoutMs);
+
+        /// <summary>Speaks UCI over an engine that is already running (see IUciPipe); null if it does not answer.</summary>
+        public static UciEngine Start(IUciPipe pipe, int timeoutMs = 10000)
         {
-            Process p;
-            try
-            {
-                p = new Process
-                {
-                    StartInfo = new ProcessStartInfo(file, arguments)
-                    {
-                        UseShellExecute = false, CreateNoWindow = true,
-                        RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
-                    },
-                    EnableRaisingEvents = true,
-                };
-                if (!p.Start()) return null;
-            }
-            catch { return null; }
-            var e = new UciEngine(p);
-            p.OutputDataReceived += (_, a) => { if (a.Data != null) e.lines.Add(a.Data); };
-            p.ErrorDataReceived += (_, __) => { };
-            p.BeginOutputReadLine();
-            p.BeginErrorReadLine();
+            if (pipe == null) return null;
+            var e = new UciEngine(pipe);
             try
             {
                 e.Send("uci");
@@ -63,11 +97,7 @@ namespace ChessCiv.Core
             return e;
         }
 
-        void Send(string command)
-        {
-            process.StandardInput.WriteLine(command);
-            process.StandardInput.Flush();
-        }
+        void Send(string command) => process.Write(command);
 
         /// <summary>The next output line that matches (earlier lines are dropped); null on timeout or exit.</summary>
         string WaitFor(Func<string, bool> match, int timeoutMs)
@@ -76,7 +106,7 @@ namespace ChessCiv.Core
             while (sw.ElapsedMilliseconds < timeoutMs)
             {
                 if (lines.TryTake(out var line, 50)) { if (match(line)) return line; }
-                else if (process.HasExited) return null;
+                else if (process.Exited) return null;
             }
             return null;
         }
@@ -131,7 +161,7 @@ namespace ChessCiv.Core
         {
             if (disposed) return;
             disposed = true;
-            try { if (!process.HasExited) { Send("quit"); if (!process.WaitForExit(500)) process.Kill(); } } catch { }
+            try { if (!process.Exited) { Send("quit"); process.Close(500); } } catch { }
             try { process.Dispose(); } catch { }
         }
     }

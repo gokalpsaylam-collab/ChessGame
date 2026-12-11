@@ -56,7 +56,6 @@ namespace ChessCiv.App
         int noticeId;
         int posVersion, hintFor = -1;   // the shown position changes → posVersion++; a hint belongs to one position
         RectTransform boardHolder;
-        int lastCry = -1;
 
         static readonly int[] Value = { 0, 1, 3, 3, 5, 9, 0 };
 
@@ -574,7 +573,8 @@ namespace ChessCiv.App
             if (Hotseat) byPlayer = pm.Side == playerSide;
             if (!timeline.Reviewing) view.ApplyMove(pm, board);   // while reviewing, the record grows but the board keeps the reviewed position
             Sfx.Play(pm.IsCheck ? SoundName.Check : pm.PromotionType != PieceType.None ? SoundName.Promote : pm.RookFrom >= 0 ? SoundName.Castle : pm.CapturedType != PieceType.None ? SoundName.Capture : byPlayer ? SoundName.Move : SoundName.MoveOpponent);
-            if (byPlayer && pm.IsCheck && Store.Settings.battleCries) BattleCry();
+            // the checking army calls it in its own language (the opponent's army too, when it checks the player)
+            if (pm.IsCheck && Store.Settings.battleCries) CallCheck(pm.Side == playerSide ? playerCiv : aiCiv);
             AfterMove();
         }
 
@@ -629,15 +629,26 @@ namespace ChessCiv.App
             var lvl = level;
             aiStartedAt = Time.unscaledTime;
 #if UNITY_WEBGL && !UNITY_EDITOR
-            aiTask = Task.FromResult(aiEngine.Choose(copy, lvl));
+            // Training: the Stockfish WASM worker when it is ready, else the built-in engine (no threads in the browser)
+            var web = mode == MatchMode.Training ? Stockfish.Choose(copy, lvl) : null;
+            var engine = aiEngine;
+            aiTask = web != null ? OrElse(web, () => engine.Choose(copy, lvl)) : Task.FromResult(aiEngine.Choose(copy, lvl));
 #else
             var engine = aiEngine;
-            // Training: Stockfish where it runs (desktop, binary present), else the built-in engine
+            // Training: Stockfish where it runs (desktop or Android with the binary), else the built-in engine
             var sf = mode == MatchMode.Training ? Stockfish.Engine : null;
             aiTask = sf != null ? Task.Run(() => { var r = sf.Choose(copy, lvl); return r.Found ? r : engine.Choose(copy, lvl); }) : Task.Run(() => engine.Choose(copy, lvl));
 #endif
             view.SetInteractive(false);
         }
+
+#if UNITY_WEBGL && !UNITY_EDITOR
+        static async Task<ChessAI.Result> OrElse(Task<ChessAI.Result> t, System.Func<ChessAI.Result> fallback)
+        {
+            var r = await t;
+            return r.Found ? r : fallback();
+        }
+#endif
 
         void CancelThinking()
         {
@@ -933,7 +944,9 @@ namespace ChessCiv.App
             statusSub.text = Lang.T("Looking for the best move…");
             hintBtn.interactable = false;
 #if UNITY_WEBGL && !UNITY_EDITOR
-            hintTask = Task.FromResult(hintEngine.Think(copy, 6, 700));
+            var web = mode == MatchMode.Training ? Stockfish.Hint(copy) : null;
+            var engine = hintEngine;
+            hintTask = web != null ? OrElse(web, () => engine.Think(copy, 6, 700)) : Task.FromResult(hintEngine.Think(copy, 6, 700));
 #else
             var engine = hintEngine;
             var sf = mode == MatchMode.Training ? Stockfish.Engine : null;
@@ -974,21 +987,56 @@ namespace ChessCiv.App
         public override void Leave() { CancelThinking(); OnlineLeave(); }
 
         // ───────── battle cry ─────────
-        void BattleCry()
+        /// <summary>"Check!" in the checking army's language, said by the device's voice for it and shown over the board
+        /// (web: callCheck in src/ui/UIManager.ts): the word large, how it is read (or "Check!") under it.</summary>
+        void CallCheck(Civ civ)
         {
-            if (lesson != null) return;
-            var cries = Catalog.Get(playerCiv).BattleCries;
-            int i = Random.Range(0, cries.Length);
-            if (cries.Length > 1 && i == lastCry) i = (i + 1) % cries.Length;
-            lastCry = i;
-            var parts = cries[i].Split('|');
-            var p = Ui.Panel(boardHolder, "BattleCry", Theme.Hex(Catalog.Get(playerCiv).Primary, 0.92f));
-            p.rectTransform.At(0, -170, 600, 130);
-            var a = Ui.Label(p.transform, "Cry", parts[0], Theme.Display, 46, Theme.Hex("#f6ecd6"), TextAnchor.MiddleCenter, FontStyle.Bold);
-            a.rectTransform.Fill(10, 8, 10, 40);
-            var b = Ui.Label(p.transform, "En", parts[1] + " · " + Lang.T(Catalog.Get(playerCiv).Name), Theme.Body, 18, Theme.Hex("#d8d4cb"), TextAnchor.MiddleCenter);
-            b.rectTransform.Place(new Vector2(0, 0), new Vector2(1, 0), new Vector2(0.5f, 0), new Vector2(0, 10), new Vector2(-20, 28));
-            Object.Destroy(p.gameObject, 2.4f);
+            var v = Voices.Of(civ);
+            Speech.Say(civ, Store.Settings.sfxVolume);
+            var old = boardHolder.Find("CheckCall");
+            if (old != null) Object.Destroy(old.gameObject);
+            var def = Catalog.Get(civ);
+            var p = Ui.Panel(boardHolder, "CheckCall", Theme.Hex(def.Primary, 0.92f));
+            p.raycastTarget = false;
+            // 18 % above the board's foot, as the web's .voice-callout
+            p.rectTransform.Place(new Vector2(0.5f, 0.18f), new Vector2(0.5f, 0.18f), new Vector2(0.5f, 0), Vector2.zero, new Vector2(440, 124));
+            var edge = p.gameObject.AddComponent<UnityEngine.UI.Outline>();
+            edge.effectColor = Theme.Hex(def.Secondary, 0.7f); edge.effectDistance = new Vector2(1.5f, -1.5f);
+            // a script the UI's font cannot show is written with a font of the device, or read out in Latin letters
+            Font native = v.CaptionReading ? null : ScriptFont(v);
+            bool latin = v.Reading == null;
+            string word = latin || native != null ? v.Text : v.Reading;
+            string gloss = latin ? (v.Text == Lang.T("Check!") ? "" : Lang.T("Check!")) : native != null ? v.Reading : Lang.T("Check!");
+            var a = Ui.Label(p.transform, "Word", word, Theme.Display, 50, Theme.Hex("#f6ecd6"), TextAnchor.MiddleCenter, FontStyle.Bold);
+            if (native != null) a.font = native;
+            a.rectTransform.Fill(12, 8, 12, gloss.Length > 0 ? 40 : 8);
+            if (gloss.Length > 0)
+            {
+                var b = Ui.Label(p.transform, "Gloss", gloss, Theme.Body, 18, Theme.Hex("#d8d4cb"), TextAnchor.MiddleCenter);
+                b.rectTransform.Place(new Vector2(0, 0), new Vector2(1, 0), new Vector2(0.5f, 0), new Vector2(0, 10), new Vector2(-20, 28));
+            }
+            Object.Destroy(p.gameObject, 2.2f);
+        }
+
+        static readonly System.Collections.Generic.Dictionary<string, Font> scriptFonts = new System.Collections.Generic.Dictionary<string, Font>();
+
+        /// <summary>An installed font of the device that has the language's script (Japanese here), or null.</summary>
+        static Font ScriptFont(CivVoice v)
+        {
+            var lang = v.Langs[v.Langs.Length - 1];
+            if (scriptFonts.TryGetValue(lang, out var f)) return f;
+            string[] wanted = lang == "ja"
+                ? new[] { "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic", "Yu Gothic UI", "Meiryo", "MS Gothic", "Noto Sans CJK JP", "Noto Sans JP", "NotoSansCJK-Regular", "Source Han Sans JP", "Droid Sans Japanese", "IPAGothic" }
+                : new string[0];
+            try
+            {
+                var installed = new System.Collections.Generic.HashSet<string>(Font.GetOSInstalledFontNames());
+                foreach (var name in wanted)
+                    if (installed.Contains(name)) { f = Font.CreateDynamicFontFromOSFont(name, 50); break; }
+            }
+            catch { f = null; }
+            scriptFonts[lang] = f;
+            return f;
         }
 
         // ───────── promotion ─────────

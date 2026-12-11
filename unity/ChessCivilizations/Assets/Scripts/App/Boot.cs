@@ -56,6 +56,7 @@ namespace ChessCiv.App
         UnityEngine.UI.Image background;
         string backgroundId;
         HallMotion hallMotion;
+        HallFx hallFx;
 
         /// <summary>Settings for the next match (kept between screens).</summary>
         public Civ MatchPlayerCiv, MatchAiCiv;
@@ -132,7 +133,11 @@ namespace ChessCiv.App
             MatchAiCiv = Store.Profile.Civ == Civ.Roman ? Civ.Turkish : Civ.Roman;
         }
 
-        void Start() => Show(Store.Profile.onboarded ? ScreenId.Menu : ScreenId.Onboarding);
+        void Start()
+        {
+            Speech.Warm();   // the voice list loads in the background, ready by the first check
+            Show(Store.Profile.onboarded ? ScreenId.Menu : ScreenId.Onboarding);
+        }
 
         // new labels are fitted once their boxes are set, before the frame is drawn
         void LateUpdate() => TextFit.Process();
@@ -259,6 +264,10 @@ namespace ChessCiv.App
             if (key == backgroundId) return;
             backgroundId = key;
             hallMotion.Still = dim;
+            // the Endless Observatory's living details, only on the painting itself (not its soft copy or a match backdrop)
+            bool fx = !dim && HallFx.HasFx(key);
+            if (fx && hallFx == null) hallFx = HallFx.Attach(background.rectTransform);
+            hallFx?.Show(fx);
             background.sprite = sprite;
             background.color = dim ? new Color(0.75f, 0.75f, 0.75f) : Color.white;
             var fit = background.GetComponent<UnityEngine.UI.AspectRatioFitter>();

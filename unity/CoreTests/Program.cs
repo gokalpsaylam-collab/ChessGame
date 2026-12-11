@@ -437,6 +437,39 @@ Lang.Set("en");
         sf.Dispose();
         Check("UCI: the process ends with quit", !sf.Alive);
     }
+    // the WebGL path: the same engine spoken to without blocking (lines fed in, the clock polled)
+    var pipe = tmp != null ? ProcessPipe.Start("node", "\"" + System.IO.Path.Combine(tmp, "stockfish.cjs") + "\"") : null;
+    if (pipe == null) Console.WriteLine("SKIP  Stockfish over async UCI (node or the engine files missing)");
+    else
+    {
+        var ua = new UciAsync(pipe.Write);
+        pipe.Line += ua.Feed;
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        T Run<T>(System.Threading.Tasks.Task<T> t) { while (!t.IsCompleted) { ua.Poll(clock.Elapsed.TotalSeconds); System.Threading.Thread.Sleep(10); } return t.Result; }
+        Check("async UCI: the engine starts and names itself", Run(ua.Start()) && ua.Name.StartsWith("Stockfish"), ua.Name);
+        var mate = new ChessBoard("6k1/5ppp/8/8/8/8/5PPP/R5K1 w - - 0 1");
+        // two searches asked at once run one after the other
+        var first = ua.Hint(mate);
+        var second = ua.Choose(new ChessBoard(), Difficulty.Easy);
+        Check("async UCI: full strength finds the back-rank mate", Run(first) is var h && h.Found && h.Move.Uci == "a1a8", first.Result.Found ? first.Result.Move.Uci : "none");
+        Check("async UCI: a second search waits its turn and gives a legal move", Run(second) is var e2 && e2.Found && new ChessBoard().LegalMoves().Contains(e2.Move));
+        // an engine that never answers: the clock ends the wait with no move
+        var mute = new UciAsync(_ => { });
+        var dead = mute.Choose(new ChessBoard(), Difficulty.Easy);
+        mute.Poll(0); mute.Poll(1000);
+        Check("async UCI: a silent engine times out with no move", dead.Wait(2000) && !dead.Result.Found && !mute.Alive);
+        pipe.Write("quit"); pipe.Close(1000); pipe.Dispose();
+    }
+    // a worker posts its lines in one burst, before any await resumes (WebGL): the start must not miss "uciok"
+    UciAsync burst = null;
+    burst = new UciAsync(c =>
+    {
+        if (c == "uci") foreach (var l in new[] { "id name Burst 1", "id author x", "option name Hash type spin", "uciok" }) burst.Feed(l);
+        else if (c == "isready") burst.Feed("readyok");
+    });
+    var bs = burst.Start();
+    burst.Poll(0);
+    Check("async UCI: lines in one burst still start the engine", bs.Wait(2000) && bs.Result && burst.Name == "Burst 1", burst.Name);
     Check("UCI: a missing engine file gives null, not an exception", UciEngine.Start("/nonexistent/stockfish") == null);
     if (tmp != null) try { System.IO.Directory.Delete(tmp, true); } catch { }
 }

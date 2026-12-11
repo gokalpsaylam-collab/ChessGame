@@ -15,7 +15,6 @@ namespace ChessCiv.Core
         public string[] Characters;                     // king, queen, bishop, knight, rook, pawn
         public string[] AiNames;                        // easy, normal, hard
         public string[] AvatarNames;
-        public string[] BattleCries;                    // spoken language + English in brackets
     }
 
     public class BoardDef { public string Id, Name, Description; public Civ? Civ; public string Ink; public bool Emblem; }
@@ -30,23 +29,19 @@ namespace ChessCiv.Core
             new CivDef { Id = Civ.Turkish, Key = "turkish", Name = "Turkish", Tag = "Lords of the Steppe", Symbol = "Bozkurt & Old Turkic tamgas", Primary = "#7a161c", Secondary = "#e9e4da",
                 Characters = new[] { "Khagan", "Khatun", "Shaman", "Steppe Horse Archer", "Wolf Shield Guard", "Steppe Spearman" },
                 AiNames = new[] { "Kutlu the Scout", "Tonyukuk the Wise", "Bumin Khagan" },
-                AvatarNames = new[] { "Master Bowyer", "Rider of the Steppe", "Keeper of the Yurt", "Elder of the Clan" },
-                BattleCries = new[] { "Şah!|Check!", "Şahın tehlikede!|Your king is in danger!", "Kaçacak yerin kalmadı!|You have nowhere left to run!" } },
+                AvatarNames = new[] { "Master Bowyer", "Rider of the Steppe", "Keeper of the Yurt", "Elder of the Clan" } },
             new CivDef { Id = Civ.Japanese, Key = "japanese", Name = "Japan", Tag = "Way of the Blade", Symbol = "Rising Sun & the Great Wave", Primary = "#24366e", Secondary = "#b3202a",
                 Characters = new[] { "Shogun", "Empress", "Temple Monk", "Samurai Cavalry", "Castle Shield Samurai", "Ashigaru Spearman" },
                 AiNames = new[] { "Taro the Ashigaru", "Lady Tomoe", "Shogun Nobunaga" },
-                AvatarNames = new[] { "The Elder Lord", "Harbor Merchant", "Master Calligrapher", "Woodblock Printer" },
-                BattleCries = new[] { "Ōte!|Check!", "Ōte da!|That is check!", "Kakugo seyo!|Prepare yourself!" } },
+                AvatarNames = new[] { "The Elder Lord", "Harbor Merchant", "Master Calligrapher", "Woodblock Printer" } },
             new CivDef { Id = Civ.Egyptian, Key = "egyptian", Name = "Egypt", Tag = "Children of the Nile", Symbol = "Eye of Horus & Ankh", Primary = "#0f4f5e", Secondary = "#c9a24a",
                 Characters = new[] { "Pharaoh", "Queen of the Nile", "High Priest", "Camel Rider", "Anubis Guardian", "Khopesh Warrior" },
                 AiNames = new[] { "Ani the Scribe", "Vizier Imhotep", "Pharaoh Ramesses" },
-                AvatarNames = new[] { "Temple Healer", "Master Builder", "Royal Scribe", "Daughter of the Nile" },
-                BattleCries = new[] { "Kiş melik!|Check!", "al-Malik fī khaṭar!|The king is in danger!", "Iḥdhar yā malik!|Beware, O king!" } },
+                AvatarNames = new[] { "Temple Healer", "Master Builder", "Royal Scribe", "Daughter of the Nile" } },
             new CivDef { Id = Civ.Roman, Key = "roman", Name = "Rome", Tag = "Legions of the Eagle", Symbol = "Aquila & SPQR", Primary = "#1a1b1e", Secondary = "#c3c8cf",
                 Characters = new[] { "Emperor", "Empress", "Pontifex", "Roman Cavalry", "Praetorian Guard", "Legionary" },
                 AiNames = new[] { "Marcus the Legionary", "Legate Agrippa", "Imperator Caesar" },
-                AvatarNames = new[] { "Harbor Magistrate", "Architect of the Forum", "Mosaic Artisan", "Aqueduct Engineer" },
-                BattleCries = new[] { "Cave, rex!|Beware, king!", "Rex in periculo est!|The king is in danger!", "Ad regem!|At the king!" } },
+                AvatarNames = new[] { "Harbor Magistrate", "Architect of the Forum", "Mosaic Artisan", "Aqueduct Engineer" } },
         };
 
         public static CivDef Get(Civ c) => Civs[(int)c];
