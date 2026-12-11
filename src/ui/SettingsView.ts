@@ -25,7 +25,7 @@ export function settingsScreen(host: SettingsHost): HTMLElement {
     return `<label class="setting">${icon(ic)}<span class="setting-text"><span class="setting-label">${esc(label)}</span><span class="setting-hint">${esc(hint)}</span></span>
       <span class="slider-wrap"><input type="range" class="slider" min="0" max="100" value="${v}" data-key="${key}" style="--val:${v}%"><output>${v}</output></span></label>`;
   };
-  const toggle = (key: 'showLegalMoves' | 'animations' | 'voiceLines' | 'backgroundMotion', ic: IconName, label: string, hint: string) =>
+  const toggle = (key: 'showLegalMoves' | 'animations' | 'voiceLines' | 'backgroundMotion' | 'opponentPhrases', ic: IconName, label: string, hint: string) =>
     `<label class="setting">${icon(ic)}<span class="setting-text"><span class="setting-label">${esc(label)}</span><span class="setting-hint">${esc(hint)}</span></span>
       <input type="checkbox" class="toggle" ${s[key] ? 'checked' : ''} data-key="${key}"></label>`;
   el.classList.add('w-screen', 'w-fit', 'settings-screen');
@@ -46,6 +46,7 @@ export function settingsScreen(host: SettingsHost): HTMLElement {
             ).join('')}</div>
           </div>
           ${toggle('voiceLines', 'sound', t('settings.voiceLines'), t('settings.voiceHint'))}
+          ${toggle('opponentPhrases', 'users', t('settings.phrases'), t('settings.phrasesHint'))}
         </section>
         <section class="st-col settings-group">
           ${sectionHead('', t('settings.gameplay'), t('win.settings.playNote'))}
@@ -77,7 +78,7 @@ export function settingsScreen(host: SettingsHost): HTMLElement {
   el.addEventListener('change', (e) => {
     const input = e.target as HTMLInputElement;
     const key = input.dataset.key;
-    if (key === 'showLegalMoves' || key === 'animations' || key === 'voiceLines' || key === 'backgroundMotion') settings.update({ [key]: input.checked });
+    if (key === 'showLegalMoves' || key === 'animations' || key === 'voiceLines' || key === 'backgroundMotion' || key === 'opponentPhrases') settings.update({ [key]: input.checked });
     if (key === 'sfxVolume') audio.play('move');
   });
   el.addEventListener('click', (e) => {

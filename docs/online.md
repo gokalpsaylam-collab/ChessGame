@@ -52,6 +52,8 @@ tarayıcı ──HTTP──▶ POST /api/session   (misafir oturumu, HttpOnly ç
   - Her listede en fazla 10 satır vardır. Satırlarda yalnızca `name`, `civ`, `score`, varsa `avatar` ve Ranked listesinde `games` (derecelendirmeli maç sayısı) bulunur; kimlik, belirteç ya da oturum bilgisi yoktur.
   - `avatar`, oyuncunun oturumu açarken (`POST /api/session`) gönderdiği avatar kimliğidir (`japanese-3` gibi). Sunucu yalnızca oyuncunun kendi medeniyetine ait `medeniyet-1..9` biçimini kabul eder, başka her değeri boş sayar. Yeni sürümle bağlanmamış oyuncularda alan yoktur; tablo o zaman medeniyet simgesini gösterir.
   - İstek bir oturumla gelirse (web'de çerez, uygulamada bearer) o oyuncunun kendi satırına `you: true` eklenir. Oyuncu kimliği yalnızca sunucu önbelleğinde kalır, yanıta yazılmaz.
+  - Oturumla gelen istekte yanıta ayrıca `me` eklenir: `{ ranked: { rank, of, score, games } | null, achievement: { rank, of, score } | null }`. `rank`, oyuncunun tablonun tamamındaki sırasıdır (tablonun sıralamasıyla aynı: MMR, sonra maç sayısı, sonra kayıt tarihi), `of` o tablodaki oyuncu sayısıdır. Oyuncu o tabloda yoksa (derecelendirmeli maçı ya da başarım puanı yok) değer `null` olur. Bu kısım önbelleğe alınmaz, her istekte tek bir SQL sorgusuyla hesaplanır. Menü, oyuncu ilk 10'da değilse tablonun altına "Senin yerin: 40 oyuncu içinde 33. · 1097 MMR" yazar; tabloda yoksa oraya nasıl gireceğini söyler.
+  - Adlar dil filtresinden geçer (aşağıda **Ad filtresi**): filtreye takılan, eskiden kaydedilmiş bir ad tabloda ve maçta "Guest" olarak görünür.
   - Yanıt sunucuda 10 saniye önbellekte tutulur. İstemci menü açıkken her 20 saniyede bir ve sekmeye dönüldüğünde yeniden ister.
 - `POST /api/progress` (`{ achievementPoints }`) profilin başarım puanı toplamını bildirir.
   - Yalnızca var olan bir oturumla çalışır (web'de çerez, uygulamada bearer). Oturum yoksa `401` döner ve yeni oyuncu oluşturulmaz.
@@ -59,6 +61,25 @@ tarayıcı ──HTTP──▶ POST /api/session   (misafir oturumu, HttpOnly ç
   - Değer 0 ile başarım kataloğunun en yüksek toplamı arasında bir tam sayı olmalıdır; değilse `400 bad_points` döner.
   - Puan istemcide hesaplanır. Sunucu yalnızca biçimini ve üst sınırını doğrular. Bu yüzden Başarım tablosu yalnızca çevrim içi oturumu olan oyuncuları listeler.
 - Veritabanı değişiklikleri `server/migrations/003_leaderboard.sql` (`players.ach_points` sütunu ve iki tablo için kısmi indeksler) ve `004_board_avatar.sql` (`players.avatar` sütunu) içindedir.
+
+### Ad filtresi
+
+- Kullanıcı adları web oyunu, Unity sürümü ve sunucuda aynı listeyle denetlenir (`src/moderation/nameFilter.ts`; Unity'de `Core/NameFilter.cs`, liste `scripts/gen-unity-data.ts` ile `Core/NameFilterData.cs` olarak üretilir).
+- Türkçe ve İngilizce küfür ve hakaretler, nefret söylemi ve cinsel içerik; ayrıca oyunun yetkilisi gibi görünen adlar (Admin, Moderatör, Yönetici, Destek, Resmi, Chess Civ…).
+- Ad önce sadeleştirilir: küçük harf (Türkçe kurallarıyla), aksanlar ve Türkçe harfler (ı ş ğ ü ö ç), benzer görünen rakam ve işaretler (`0→o`, `1→i`, `3→e`, `4→a`, `5→s`, `@→a`, `$→s`…), uzatılmış harfler (`siiiiktir`) ve harf aralarına konan nokta ya da boşluklar (`f.u.c.k`, `s i k`).
+- Kısa kelimeler yalnızca tam kelime olarak eşleşir; böylece Scunthorpe, Sikke, Musiki, Ameliyat, Dickens, Hancock, Assassin, Sussex gibi masum adlar engellenmez. Uzun kökler kelimenin içinde de aranır.
+- Profil oluştururken ve profil penceresinde ad kaydedilmeden önce açık bir mesajla reddedilir ("Bu ad kullanılamaz: uygunsuz bir kelime içeriyor." / "Bu ad oyunun yetkililerine ayrılmış.").
+- Sunucu eski istemcileri bozmamak için reddetmez: filtreye takılan adı "Guest" olarak kaydeder, daha önce kaydedilmiş bir adı da gösterirken "Guest" yapar.
+- Testler: `tests/unit/nameFilter.test.ts` (yakalanması ve yakalanmaması gereken adlar), `tests/server/leaderboard.test.ts`, `unity/CoreTests`.
+
+### Hızlı mesajlar
+
+- Çevrimiçi maçta oyuncular serbest metin yazamaz; yalnızca sabit bir listeden seçer: Merhaba!, Bol şans!, Güzel hamle!, Teşekkürler!, Eyvah!, Bir düşüneyim…, İyi oyundu!, Rövanş? (`src/online/phrases.ts`, Unity'de `QuickPhrases`).
+- Komut: `{ type: 'match.say', matchId, phrase }`. `phrase` listedeki bir kimlik olmalıdır; başka her değer `invalid_field`, fazladan bir alan `unexpected_field` ile reddedilir.
+- Yalnızca maçın iki oyuncusu gönderebilir (`not_a_member`); maç bekliyor, sürüyor ya da bitmiş olmalıdır (`not_now`). Oyuncu başına 3 saniyede en çok bir mesaj (`too_soon`).
+- Sunucu mesajı saklamaz, günlüğe yazmaz (ret satırında yalnızca hata kodu olur) ve yalnızca rakibe iletir: `{ type: 'phrase', matchId, phrase }`. Her oyun kimliği kendi dilinde gösterir.
+- Arayüz: maç ekranının üst çubuğunda konuşma balonu düğmesi (telefonda araç sırasında); seçilen mesaj gönderenin sancağının üstünde, rakibin ekranında da rakip sancağının üstünde 4 saniye balon olarak görünür.
+- Ayarlar → **Rakip mesajları** kapatılırsa gelen mesajlar gösterilmez (kendi mesajların yine gider).
 
 ### Komutlar
 
@@ -134,12 +155,13 @@ tarayıcı ──HTTP──▶ POST /api/session   (misafir oturumu, HttpOnly ç
 - Komutlar oyuncu başına saniyede 10, anlık en çok 20 olabilir.
 - Oturum oluşturma IP başına dakikada 10'dur.
 - Davet kodu denemesi oyuncu başına dakikada 8'dir.
+- Hızlı mesaj oyuncu başına 3 saniyede birdir.
 - Mesaj en çok 2 KB, WebSocket çerçevesi en çok 4 KB olabilir.
 
 ### Günlük
 
 - Satırlarda yalnızca şu alanlar bulunur: olay adı, maç kimliği, kısa bir kod ve bir sayı (`server/log.ts`).
-- Oturum belirteci, çerez, davet kodu, oyuncu adı ve IP adresi **hiçbir zaman** yazılmaz. Bu bir testle doğrulanır.
+- Oturum belirteci, çerez, davet kodu, oyuncu adı, hızlı mesaj içeriği ve IP adresi **hiçbir zaman** yazılmaz. Bu bir testle doğrulanır.
 - Telemetri gönderilmez.
 
 > Tek süreç varsayımı: kilitler, eşleştirme sırası ve hız sınırları bellektedir. Birden fazla sunucu süreci gerekirse bunlar Redis veya PostgreSQL danışma kilitlerine taşınmalıdır. Açık maddelere bakın.
@@ -265,7 +287,7 @@ NODE_ENV=production COOKIE_SECURE=1 TRUST_PROXY=1 ALLOWED_ORIGINS=https://chess.
 | Komut | Ne doğrular |
 |---|---|
 | `npm test` | Birim testleri. Bunlara eklenenler: `canStillMate` kuralı, FEN/PGN okuma ve eski motor yanıtlarının yok sayılması (yeni oyun, geri alma, moddan çıkma, eski ipucu). |
-| `npm run test:server` | Gerçek PostgreSQL ve gerçek WebSocket istemcileriyle 22 senaryo. Aşağıda listelenmiştir. |
+| `npm run test:server` | Gerçek PostgreSQL ve gerçek WebSocket istemcileriyle 37 senaryo. Aşağıda listelenmiştir. |
 | `npm run test:e2e` | Mevcut tarayıcı testleri ve `training.mjs`. |
 | `npm run test:e2e:online` | İki bağımsız tarayıcıyla uçtan uca test (önce `npm run build`). Aşağıda listelenmiştir. |
 | `npm run typecheck` | İstemci ve sunucu TypeScript kontrolü |
@@ -287,7 +309,9 @@ NODE_ENV=production COOKIE_SECURE=1 TRUST_PROXY=1 ALLOWED_ORIGINS=https://chess.
 - yeniden bağlanma
 - sunucunun yeniden başlatılması (tekrar geçmişi dahil)
 - hız sınırı
-- günlükte sır olmaması
+- günlükte sır ve mesaj içeriği olmaması
+- sıralamada oyuncunun kendi yeri (`me`), uygunsuz ve yetkili adların "Guest" olması
+- hızlı mesajlar: yalnızca rakibe, serbest metin ve yabancı oyuncu reddi, 3 saniye sınırı, bitmiş maçta da çalışması
 
 `npm run test:e2e:online` şunları kapsar:
 
@@ -303,6 +327,7 @@ NODE_ENV=production COOKIE_SECURE=1 TRUST_PROXY=1 ALLOWED_ORIGINS=https://chess.
 - eşleştirme
 - iptal
 - iki tarafta aynı konum ve saat
+- hızlı mesajlar (sabit liste, iki ekranda balon, 3 saniye bekleme, "Rakip mesajları" kapalıyken gösterilmemesi)
 
 ## Bilinen motor eksikleri ve açık kabul maddeleri
 

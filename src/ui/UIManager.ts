@@ -11,6 +11,7 @@ import { AnalysisPanel } from './AnalysisView';
 import { GameManager, type GameConfig, type GameEvent, type GameResult } from '../game/GameManager';
 import type { MatchController } from '../game/MatchController';
 import { online, type MatchView, type Rating } from '../online/OnlineClient';
+import { QUICK_PHRASES, isQuickPhrase, type QuickPhrase } from '../online/phrases';
 import { OnlineMatch, type OnlineNotice } from '../online/OnlineMatch';
 import { LobbyView, type LobbyKind } from './LobbyView';
 import { MenuView, PLAY_MODES, type PlayMode } from './MenuView';
@@ -343,11 +344,51 @@ export class UIManager {
     this.enterOnline(v);
   }
 
+  // ───────── quick phrases ─────────
+  private bubbleTimers: Record<string, number> = {};
+  private phraseTimer = 0;
+
+  /** Sends a quick phrase; the picker's items wait out the gap between two phrases. */
+  private sayPhrase(p: QuickPhrase): void {
+    const om = this.onlineMatch;
+    if (!om || this.matchMode !== 'online' || !om.say(p)) return;
+    this.showBubble('player', p);
+    const opts = document.querySelectorAll<HTMLButtonElement>('.phrase-opt');
+    opts.forEach((b) => (b.disabled = true));
+    clearTimeout(this.phraseTimer);
+    this.phraseTimer = window.setTimeout(() => opts.forEach((b) => (b.disabled = false)), Math.max(0, om.phraseReadyAt - performance.now()));
+  }
+
+  /** A phrase in a bubble by that side's banner, for four seconds (the text in this game's own language). */
+  private showBubble(who: 'ai' | 'player', p: QuickPhrase): void {
+    if (this.screen !== 'game' || this.matchMode !== 'online') return;
+    const el = document.querySelector<HTMLElement>(`[data-role="bubble-${who}"]`);
+    if (!el) return;
+    el.textContent = t(`phrase.${p}`);
+    el.dataset.phrase = p;
+    el.hidden = false;
+    el.classList.remove('is-in');
+    void el.offsetWidth; // restart the pop-in
+    el.classList.add('is-in');
+    clearTimeout(this.bubbleTimers[who]);
+    this.bubbleTimers[who] = window.setTimeout(() => (el.hidden = true), 4000);
+  }
+
+  private clearBubbles(): void {
+    Object.values(this.bubbleTimers).forEach((id) => clearTimeout(id));
+    this.bubbleTimers = {};
+    clearTimeout(this.phraseTimer);
+  }
+
   private onOnlineNotice(n: OnlineNotice): void {
     if (n.type === 'rejected') {
       const known = ['stale_version', 'not_your_turn', 'illegal_move', 'time_expired', 'timeout', 'rate_limited', 'not_active', 'promotion_required'];
       this.toast(t(known.includes(n.error) ? `net.rejected.${n.error}` : 'net.rejected.other'), 'warn');
       audio.play('illegal');
+    }
+    if (n.type === 'phrase') {
+      if (settings.get().opponentPhrases) this.showBubble('ai', n.phrase);
+      return;
     }
     if (n.type === 'next' && this.onlineMatch && this.screen === 'game') {
       const next = n.matchId;
@@ -993,6 +1034,7 @@ export class UIManager {
             </div>
             <span class="mb-seal" aria-hidden="true"><img class="mb-seal-wreath" src="${laurel}" alt="" draggable="false"><img class="mb-seal-symbol" src="${symbol}" alt="" draggable="false"></span>
           </div>
+          ${onlineMode ? `<p class="phrase-bubble" data-role="bubble-${who}" role="status" aria-live="polite" hidden></p>` : ''}
         </div>`;
     };
     // the hall around the match is the profile's chosen hall: classic (neutral dock, no cloaks) or a civilization's
@@ -1012,6 +1054,14 @@ export class UIManager {
       <header class="match-bar">
         <div class="match-brand"><i class="mb-line" aria-hidden="true"></i><span class="mb-mark" aria-hidden="true">${icon('crown')}</span><span lang="en">Chess Civilizations</span><i class="mb-line" aria-hidden="true"></i></div>
         <div class="match-actions">
+          ${
+            onlineMode
+              ? `<div class="phrase-wrap">
+            <button class="icon-btn" data-act="phrases" aria-haspopup="menu" aria-expanded="false" aria-controls="phrase-menu" aria-label="${esc(t('phrase.openFull'))}" title="${esc(t('phrase.openFull'))}"><span class="btn-face">${icon('chat')}</span></button>
+            <div class="phrase-menu" id="phrase-menu" role="menu" aria-label="${esc(t('phrase.openFull'))}" hidden>${QUICK_PHRASES.map((p) => `<button type="button" role="menuitem" class="phrase-opt" data-phrase="${p}">${esc(t(`phrase.${p}`))}</button>`).join('')}</div>
+          </div>`
+              : ''
+          }
           ${iconBtn('settings', t('menu.settings'), 'settings')}
           <div class="match-menu-wrap">
             <button class="icon-btn" data-act="match-menu" aria-haspopup="menu" aria-expanded="false" aria-controls="match-menu" aria-label="${esc(t('game.matchMenu'))}" title="${esc(t('game.matchMenu'))}"><span class="btn-face">${icon('menu')}</span></button>
@@ -1119,7 +1169,21 @@ export class UIManager {
       menuBtn.setAttribute('aria-expanded', String(open));
       if (open) menu.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
     };
+    const phraseBtn = el.querySelector<HTMLButtonElement>('[data-act="phrases"]');
+    const phraseMenu = el.querySelector<HTMLElement>('.phrase-menu');
+    const setPhrases = (open: boolean) => {
+      if (!phraseMenu || !phraseBtn) return;
+      phraseMenu.hidden = !open;
+      phraseBtn.setAttribute('aria-expanded', String(open));
+      if (open) phraseMenu.querySelector<HTMLElement>('.phrase-opt:not(:disabled)')?.focus();
+    };
     el.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && phraseMenu && !phraseMenu.hidden) {
+        e.stopPropagation();
+        setPhrases(false);
+        phraseBtn?.focus();
+        return;
+      }
       if (e.key === 'Escape' && menu.hidden && this.reviewPly !== null && !this.modal) {
         e.stopPropagation();
         this.returnToLive();
@@ -1133,6 +1197,7 @@ export class UIManager {
     });
     const closeOutside = (e: Event) => {
       if (!menu.hidden && !(e.target as HTMLElement).closest('.match-menu-wrap')) setMenu(false);
+      if (phraseMenu && !phraseMenu.hidden && !(e.target as HTMLElement).closest('.phrase-wrap')) setPhrases(false);
     };
     document.addEventListener('click', closeOutside);
     // online clocks count down between server updates
@@ -1140,10 +1205,18 @@ export class UIManager {
     this.screenCleanup = () => {
       document.removeEventListener('click', closeOutside);
       clearInterval(clockTimer);
+      this.clearBubbles();
     };
     el.addEventListener('click', (e) => {
       const target = e.target as HTMLElement;
       const act = target.closest<HTMLElement>('[data-act]')?.dataset.act;
+      if (act === 'phrases') return setPhrases(phraseBtn?.getAttribute('aria-expanded') !== 'true');
+      const said = target.closest<HTMLElement>('[data-phrase]')?.dataset.phrase;
+      if (said && isQuickPhrase(said)) {
+        setPhrases(false);
+        phraseBtn?.focus();
+        return this.sayPhrase(said);
+      }
       if (act === 'match-menu') return setMenu(menuBtn.getAttribute('aria-expanded') !== 'true');
       if (act === 'restart' || act === 'menu' || act === 'pgn' || act === 'analysis') setMenu(false);
       if (act === 'pgn') void this.copyPgn();

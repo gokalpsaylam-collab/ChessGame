@@ -34,6 +34,7 @@ namespace ChessCiv.App
             clocked = true;   // the server's clocks under the flags
             net.State += OnOnlineState;
             net.Presence += OnPresence;
+            net.Phrase += OnPhrase;
             net.StatusChanged += OnNetStatus;
             net.Welcome += OnNetWelcome;
             Net.Connect();
@@ -44,6 +45,7 @@ namespace ChessCiv.App
             if (net == null) return;
             net.State -= OnOnlineState;
             net.Presence -= OnPresence;
+            net.Phrase -= OnPhrase;
             net.StatusChanged -= OnNetStatus;
             net.Welcome -= OnNetWelcome;
         }
@@ -132,6 +134,97 @@ namespace ChessCiv.App
             if (root == null || ov == null || matchId != ov.Id) return;
             oppOnline = online;
             if (!over) Notice(Lang.T(online ? "Opponent connected" : "Your opponent is disconnected – their clock is running."));
+        }
+
+        // ───────── quick phrases (web: UIManager sayPhrase / showBubble) ─────────
+        RectTransform phrasePop;
+        readonly List<UnityEngine.UI.Button> phraseOpts = new List<UnityEngine.UI.Button>();
+        float phraseReadyAt;
+        readonly int[] bubbleIds = new int[2];
+
+        /// <summary>The picker: the eight phrases on two columns in a dark panel at `pos` (top-right anchored to `parent`).</summary>
+        void BuildPhrasePop(RectTransform parent, Vector2 pos, float itemW, float itemH, int size, bool upward)
+        {
+            phraseOpts.Clear();
+            int rows = (QuickPhrases.Ids.Length + 1) / 2;
+            float w = 2 * itemW + 30, h = rows * (itemH + 8) + 16;
+            phrasePop = Ui.Panel(parent, "PhraseMenu", Theme.Hex("#241912", 0.98f)).rectTransform;
+            phrasePop.At(pos.x, pos.y + (upward ? h : 0), w, h, 1, 1);
+            for (int i = 0; i < QuickPhrases.Ids.Length; i++)
+            {
+                string id = QuickPhrases.Ids[i];
+                var b = Win.Plate(phrasePop, "Phrase_" + id, QuickPhrases.Text(id), false, () => Say(id), size);
+                b.GetComponent<RectTransform>().At(10 + (i % 2) * (itemW + 10), -10 - (i / 2) * (itemH + 8), itemW, itemH, 0, 1);
+                phraseOpts.Add(b);
+            }
+            phrasePop.gameObject.SetActive(false);
+        }
+
+        void TogglePhrases()
+        {
+            if (phrasePop == null) return;
+            bool open = !phrasePop.gameObject.activeSelf;
+            phrasePop.gameObject.SetActive(open);
+            if (open) { phrasePop.SetAsLastSibling(); PaintPhraseOpts(); }
+        }
+
+        void PaintPhraseOpts()
+        {
+            bool ready = Time.unscaledTime >= phraseReadyAt && net != null && net.Status == NetStatus.Online;
+            foreach (var b in phraseOpts) if (b != null) b.interactable = ready;
+        }
+
+        /// <summary>Sends a phrase id (never text) and shows it by your own banner; then the picker waits out the gap.</summary>
+        void Say(string id)
+        {
+            if (phrasePop != null) phrasePop.gameObject.SetActive(false);
+            if (!Online || ov == null || Time.unscaledTime < phraseReadyAt || net.Status != NetStatus.Online) return;
+            phraseReadyAt = Time.unscaledTime + QuickPhrases.GapSeconds;
+            _ = net.Send("match.say", new Dictionary<string, object> { ["matchId"] = ov.Id, ["phrase"] = id });
+            ShowBubble(false, id);
+        }
+
+        void OnPhrase(string matchId, string id)
+        {
+            if (root == null || ov == null || matchId != ov.Id || !Store.Settings.opponentPhrases) return;
+            ShowBubble(true, id);
+        }
+
+        /// <summary>The phrase in a bubble by that side's banner (strip on a phone) for four seconds, in this game's language.</summary>
+        void ShowBubble(bool ai, string id)
+        {
+            var banner = ai ? aiBanner : playerBanner;
+            if (banner == null) return;
+            // on the desktop the bubble hangs on the cloth itself (the holder also carries the small flag)
+            if (!Compact && banner.Find("Cloth") is RectTransform cloth) banner = cloth;
+            var t = banner.Find("Bubble");
+            UnityEngine.UI.Text label;
+            if (t == null)
+            {
+                var bg = Ui.Image(banner, "Bubble", Theme.Hex("#f6e6bd"), Theme.Rounded);
+                var o = bg.gameObject.AddComponent<UnityEngine.UI.Outline>();
+                o.effectColor = Theme.Hex("#8a6328"); o.effectDistance = new Vector2(1.5f, -1.5f);
+                label = Ui.Label(bg.transform, "Text", "", Theme.Name, Compact ? 24 : 20, Theme.Hex("#2a1a06"), TextAnchor.MiddleCenter, FontStyle.Bold);
+                label.rectTransform.Fill(14, 6, 14, 6);
+                label.horizontalOverflow = UnityEngine.HorizontalWrapMode.Overflow;
+                t = bg.transform;
+            }
+            else label = t.Find("Text").GetComponent<UnityEngine.UI.Text>();
+            label.text = QuickPhrases.Text(id);
+            var rt = (RectTransform)t;
+            float w = Mathf.Min(label.preferredWidth + 32, Compact ? 360 : 300), hgt = Compact ? 48 : 42;
+            if (Compact) rt.Place(new Vector2(1, 0.5f), new Vector2(1, 0.5f), new Vector2(1, 0.5f), new Vector2(-180, 0), new Vector2(w, hgt));
+            else rt.Place(new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -58), new Vector2(w, hgt));
+            t.SetAsLastSibling();
+            t.gameObject.SetActive(true);
+            int k = ai ? 0 : 1, my = ++bubbleIds[k];
+            app.StartCoroutine(HideBubble(t.gameObject, k, my));
+        }
+
+        System.Collections.IEnumerator HideBubble(GameObject go, int k, int id)
+        {
+            yield return new WaitForSeconds(4f);
+            if (go != null && bubbleIds[k] == id) go.SetActive(false);
         }
 
         void OnNetStatus(NetStatus s)

@@ -34,6 +34,8 @@ namespace ChessCiv.Core
         public event Action<PlayerInfo, MatchView, string, OnlineRating> Welcome;
         public event Action<MatchView> State;
         public event Action<string, bool> Presence;
+        /// <summary>The opponent's quick phrase: match id, phrase id (only ids from QuickPhrases reach this).</summary>
+        public event Action<string, string> Phrase;
 
         readonly Func<string> loadToken;
         readonly Action<string> saveToken;
@@ -193,6 +195,10 @@ namespace ChessCiv.Core
                     break;
                 case "presence":
                     Presence?.Invoke(Json.Str(m, "matchId"), Json.Bool(m, "online"));
+                    break;
+                case "phrase":
+                    var said = Json.Str(m, "phrase");
+                    if (QuickPhrases.IsValid(said) && Json.Str(m, "matchId") is string pm) Phrase?.Invoke(pm, said);
                     break;
             }
         }

@@ -14,6 +14,8 @@ export interface Settings {
   voiceLines: boolean;
   /** Moving menu backgrounds (animated wallpapers and their effects) play; off shows a still frame. */
   backgroundMotion: boolean;
+  /** Online: show the quick phrases the opponent sends (off hides them; yours still go out). */
+  opponentPhrases: boolean;
 }
 
 const KEY = 'chess-civilizations.settings.v1';
@@ -27,6 +29,7 @@ export const DEFAULT_SETTINGS: Settings = {
   soundPack: 'wood',
   voiceLines: true,
   backgroundMotion: true,
+  opponentPhrases: true,
 };
 
 type Listener = (s: Settings) => void;

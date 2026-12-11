@@ -8,7 +8,7 @@
  *
  * Motion (entrance, sway, folds, light, motes, hover) lives in CSS and stops with Animations off or reduced motion.
  */
-import type { BoardRow } from '../online/OnlineClient';
+import type { BoardRow, Standing } from '../online/OnlineClient';
 import { assets } from '../assets/AssetManager';
 import { civilizations } from '../civ/CivilizationManager';
 import { AVATARS, findById } from '../profile/catalog';
@@ -69,6 +69,7 @@ export function hallMarkup(kind: HallKind, cloth: (file: string) => string): str
         </header>
         <ol class="hc-podium" aria-label="${esc(t('board.podium'))}">${[1, 2, 3].map(champ).join('')}</ol>
         <ol class="hc-list" start="${PODIUM + 1}" aria-label="${esc(t('board.rest'))}">${Array.from({ length: HALL_PLACES - PODIUM }, (_, i) => plateRow(i + PODIUM + 1)).join('')}</ol>
+        <p class="hc-me" hidden></p>
         <p class="mm-board-note" id="mm-board-${kind}-note" role="status"></p>
       </div>
     </section>`;
@@ -100,7 +101,14 @@ const num = (n: number) => n.toLocaleString(getLanguage(), { useGrouping: false 
  * Fills one bay from the rows (highest score first, ten at most). The entrance plays the first time real
  * rows arrive; later refreshes only change the text, so the hall does not flicker every 20 s.
  */
-export function paintHall(box: HTMLElement, kind: HallKind, all: BoardRow[], state: HallState, me: { civ: string; avatarId: string | null }): void {
+export function paintHall(
+  box: HTMLElement,
+  kind: HallKind,
+  all: BoardRow[],
+  state: HallState,
+  me: { civ: string; avatarId: string | null },
+  standing?: Standing | null,
+): void {
   const rows = [...all].sort((a, b) => b.score - a.score).slice(0, HALL_PLACES);
   box.dataset.state = state === 'ready' || rows.length ? (rows.length ? 'ready' : 'empty') : state;
   box.setAttribute('aria-busy', String(state === 'loading'));
@@ -136,6 +144,26 @@ export function paintHall(box: HTMLElement, kind: HallKind, all: BoardRow[], sta
     // the spoken row: place, name, civilization, score (the visual parts are hidden from screen readers)
     el.setAttribute('aria-label', r ? `${place}. ${name}${c ? `, ${c.name}` : ''}, ${num(r.score)} ${unit}${r.you ? `, ${t('board.you')}` : ''}` : t('board.place', { n: place }));
   });
+  paintStanding(box, kind, rows, standing);
   const note = box.querySelector<HTMLElement>('.mm-board-note')!;
   note.textContent = rows.length ? '' : t(state === 'loading' ? 'board.loading' : state === 'offline' ? 'board.offline' : 'board.empty');
+}
+
+/**
+ * The strip under the places: the player's own rank when it is below the ten shown ("Your place: 33 of 40 ·
+ * 1097 Elo"), or how to get onto the board when they have a session but no place yet. Nothing without a
+ * session (`standing` undefined) or when their row is already among the ten.
+ */
+function paintStanding(box: HTMLElement, kind: HallKind, rows: BoardRow[], standing: Standing | null | undefined): void {
+  const el = box.querySelector<HTMLElement>('.hc-me');
+  if (!el) return;
+  const shownAlready = rows.some((r) => r.you);
+  let text = '';
+  if (standing && !shownAlready && standing.rank > HALL_PLACES) {
+    const unit = t(kind === 'ranked' ? 'board.elo' : 'board.points');
+    text = t('board.yourPlace', { rank: num(standing.rank), of: num(standing.of), score: `${num(standing.score)} ${unit}` });
+  } else if (standing === null && !shownAlready) text = t(kind === 'ranked' ? 'board.joinRanked' : 'board.joinAchievement');
+  el.textContent = text;
+  el.hidden = !text;
+  el.classList.toggle('is-hint', standing === null);
 }

@@ -15,7 +15,7 @@
 import { civilizations, type CivilizationId } from '../civ/CivilizationManager';
 import { assets } from '../assets/AssetManager';
 import { getLanguage, t } from '../i18n/i18n';
-import { profiles, normalize, cleanUsername, winRate, type Profile, type ProfileStore } from '../profile/ProfileStore';
+import { profiles, normalize, cleanUsername, usernameError, winRate, type Profile, type ProfileStore } from '../profile/ProfileStore';
 import { rankInsignia } from './ranks';
 import { TITLES, FRAMES, AVATARS, BACKGROUNDS, BOARDS, findById, avatarsFor } from '../profile/catalog';
 import { levelProgress } from '../profile/progression';
@@ -547,8 +547,9 @@ export class ProfileView {
   }
 
   private validUsername(): boolean {
-    if (cleanUsername(this.draft.username).length >= 2) return true;
-    this.error = t('profile.usernameError');
+    const err = usernameError(this.draft.username);
+    if (!err) return true;
+    this.error = t(err);
     if (this.mode !== 'profile') {
       this.mode = 'profile';
       this.paint();

@@ -7,6 +7,7 @@
  * backoff; on every (re)connect the server sends a `welcome` with the player's live match.
  */
 import { isNative, onlineBase } from '../platform/native';
+import { isQuickPhrase, type QuickPhrase } from './phrases';
 
 /** In the iOS app the session travels as a bearer token (kept with the saved data), not as a cookie:
  *  the app's page (capacitor://localhost) and the server are different sites. */
@@ -82,13 +83,16 @@ type ServerMsg =
   | Ack
   | { type: 'welcome'; you: PlayerInfo; match: MatchView | null; queued: string | null; serverNow: number; rating?: Rating }
   | { type: 'state'; match: MatchView }
-  | { type: 'presence'; matchId: string; online: boolean };
+  | { type: 'presence'; matchId: string; online: boolean }
+  | { type: 'phrase'; matchId: string; phrase: string };
 
 export type ClientEvent =
   | { type: 'status'; status: NetStatus }
   | { type: 'welcome'; you: PlayerInfo; match: MatchView | null; queued: string | null; rating?: Rating }
   | { type: 'state'; match: MatchView; receivedAt: number }
-  | { type: 'presence'; matchId: string; online: boolean };
+  | { type: 'presence'; matchId: string; online: boolean }
+  /** The opponent picked a quick phrase (an id from QUICK_PHRASES; anything else is dropped). */
+  | { type: 'phrase'; matchId: string; phrase: QuickPhrase };
 
 const newRequestId = (): string =>
   typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : `r${Date.now().toString(36)}${Math.random().toString(36).slice(2, 12)}`;
@@ -105,9 +109,18 @@ export interface BoardRow {
   /** This row is the asking player (set by the server from the session). */
   you?: boolean;
 }
+/** The asking player's own place on one board: rank among `of` listed players. */
+export interface Standing {
+  rank: number;
+  of: number;
+  score: number;
+  games?: number;
+}
 export interface Boards {
   ranked: BoardRow[];
   achievement: BoardRow[];
+  /** Only with a session: the player's place on each board (null while they are not on that board). */
+  me?: { ranked: Standing | null; achievement: Standing | null };
 }
 
 export class OnlineClient {
@@ -194,7 +207,14 @@ export class OnlineClient {
               ...(r.you === true ? { you: true } : {}),
             }))
         : [];
-      return { ranked: rows(body?.ranked), achievement: rows(body?.achievement) };
+      const int = (n: unknown): n is number => Number.isInteger(n) && (n as number) >= 0;
+      const place = (v: unknown): Standing | null => {
+        const x = v as Partial<Standing> | null;
+        if (!x || !int(x.rank) || !int(x.of) || x.rank < 1 || x.rank > x.of || !Number.isFinite(x.score)) return null;
+        return { rank: x.rank, of: x.of, score: x.score!, ...(int(x.games) ? { games: x.games } : {}) };
+      };
+      const me = body?.me && typeof body.me === 'object' ? { ranked: place(body.me.ranked), achievement: place(body.me.achievement) } : undefined;
+      return { ranked: rows(body?.ranked), achievement: rows(body?.achievement), ...(me ? { me } : {}) };
     } catch {
       return null;
     }
@@ -296,6 +316,7 @@ export class OnlineClient {
     }
     if (msg.type === 'state') this.emit({ type: 'state', match: msg.match, receivedAt: performance.now() });
     if (msg.type === 'presence') this.emit(msg);
+    if (msg.type === 'phrase' && typeof msg.matchId === 'string' && isQuickPhrase(msg.phrase)) this.emit({ type: 'phrase', matchId: msg.matchId, phrase: msg.phrase });
   }
 
   private setStatus(s: NetStatus): void {

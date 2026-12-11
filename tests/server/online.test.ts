@@ -487,6 +487,44 @@ describe('ranked rating (MMR)', () => {
   });
 });
 
+describe('quick phrases', () => {
+  it('passes a phrase id to the opponent only, refuses free text, outsiders and floods', async () => {
+    const a = await client('A');
+    const b = await client('B');
+    const c = await client('C');
+    const { id } = await startInviteMatch(a, b);
+    const ok = await a.send({ type: 'match.say', matchId: id, phrase: 'good_luck' });
+    expect(ok.ok).toBe(true);
+    const got = await b.waitFor((m) => m.type === 'phrase');
+    expect(got).toMatchObject({ type: 'phrase', matchId: id, phrase: 'good_luck' });
+    expect(Object.keys(got).sort()).toEqual(['matchId', 'phrase', 'type']);
+    // never echoed back to the sender
+    await expect(a.waitFor((m) => m.type === 'phrase', 300)).rejects.toBeTruthy();
+    // free text, an unknown id, an extra field
+    expect((await a.send({ type: 'match.say', matchId: id, phrase: 'you are bad' })).error).toBe('invalid_field');
+    expect((await a.send({ type: 'match.say', matchId: id, phrase: 'thanks', text: 'hi' })).error).toBe('unexpected_field');
+    // one phrase every three seconds per player
+    expect((await a.send({ type: 'match.say', matchId: id, phrase: 'thanks' })).error).toBe('too_soon');
+    clock.advance(3000);
+    expect((await a.send({ type: 'match.say', matchId: id, phrase: 'thanks' })).ok).toBe(true);
+    // the other side has its own allowance
+    expect((await b.send({ type: 'match.say', matchId: id, phrase: 'thanks' })).ok).toBe(true);
+    // not a member: refused, and nothing reaches the players
+    expect((await c.send({ type: 'match.say', matchId: id, phrase: 'oops' })).error).toBe('not_a_member');
+    // after the game: still allowed ("good game", "rematch")
+    await a.send({ type: 'match.resign', matchId: id, version: (await a.send({ type: 'match.sync', matchId: id })).match.version });
+    clock.advance(3000);
+    expect((await b.send({ type: 'match.say', matchId: id, phrase: 'well_played' })).ok).toBe(true);
+    await a.waitFor((m) => m.type === 'phrase' && m.phrase === 'well_played');
+  });
+
+  it('refuses a phrase in a room nobody else is in yet', async () => {
+    const a = await client('A');
+    const room = await a.send({ type: 'room.create', tc: '5+3', color: 'w' });
+    expect((await a.send({ type: 'match.say', matchId: room.match.id, phrase: 'hello' })).error).toBe('not_now');
+  });
+});
+
 describe('disconnects and restarts', () => {
   it('a reconnecting player gets the same colour, position, history and a clock that kept running', async () => {
     const a = await client('A');
@@ -618,6 +656,8 @@ describe('privacy', () => {
       const { id, code, a: m } = await startInviteMatch(a, b);
       await b.send({ type: 'room.join', code: 'ZZZZZZZZ' });
       await play(a, id, 'e2e4', m.version);
+      await b.send({ type: 'match.say', matchId: id, phrase: 'nice_move' });
+      await b.send({ type: 'match.say', matchId: id, phrase: 'oops' }); // too soon: rejected, and logged without the phrase
       await a.send({ type: 'match.resign', matchId: id, version: m.version + 1 });
       const text = lines.join('\n');
       expect(lines.length).toBeGreaterThan(3);
@@ -625,6 +665,8 @@ describe('privacy', () => {
       expect(text).not.toContain(a.cookie.split('=')[1]);
       expect(text).not.toContain('Secretname');
       expect(text).not.toContain('ZZZZZZZZ');
+      expect(text).not.toContain('nice_move');
+      expect(text).not.toContain('oops');
       for (const l of lines) expect(Object.keys(JSON.parse(l)).every((k) => ['t', 'event', 'matchId', 'code', 'n'].includes(k))).toBe(true);
     } finally {
       console.log = orig;

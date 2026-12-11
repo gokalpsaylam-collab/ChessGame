@@ -202,6 +202,16 @@ namespace ChessCiv.App
                 b.GetComponent<RectTransform>().At(0, -12 - i * 60, 226, 54, 0.5f, 1);
             }
             menuPop.gameObject.SetActive(false);
+
+            // online: quick phrases, left of the menu (a fixed list, never free text)
+            if (Online)
+            {
+                var say = Win.Plate(root, "Phrases", "", false, TogglePhrases, 16, null);
+                say.GetComponent<RectTransform>().At(-128, -38, 58, 52, 1, 1);
+                var si = Ui.Picture(say.transform, "Icon", Theme.Icon("chat"));
+                si.color = Win.GoldHi; si.rectTransform.At(0, 0, 26, 26);
+                BuildPhrasePop(root, new Vector2(-100, -74), 190, 50, 15, false);
+            }
         }
 
         void Restart()

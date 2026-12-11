@@ -160,6 +160,19 @@ try {
   check('the online dock has Resign and Offer draw (no undo / hint)', (await A.page.locator('[data-act="resign"]').count()) === 1 && (await A.page.locator('[data-act="takeback"]').count()) === 0);
   await A.page.screenshot({ path: `${OUT}/online-game-white.png` });
 
+  // ── quick phrases: a fixed list, shown in a bubble by the sender's banner on both screens ──
+  await A.page.click('[data-act="phrases"]');
+  const opts = await A.page.locator('.phrase-menu:not([hidden]) .phrase-opt').count();
+  check('the message button (top bar) opens eight quick phrases (no text field)', opts === 8 && (await A.page.locator('.screen-game input[type="text"], .screen-game textarea').count()) === 0, String(opts));
+  await A.page.screenshot({ path: `${OUT}/online-phrases.png` });
+  await A.page.click('.phrase-opt[data-phrase="good_luck"]');
+  await B.page.waitForSelector('[data-role="bubble-ai"]:not([hidden])', { timeout: 5000 });
+  const bubbles = { b: await B.page.locator('[data-role="bubble-ai"]').textContent(), a: await A.page.locator('[data-role="bubble-player"]').textContent(), menu: await A.page.locator('.phrase-menu').isHidden(), wait: await A.page.locator('.phrase-opt:disabled').count() };
+  check('the phrase reaches the opponent by the sender\'s banner, and shows on the sender\'s own side', bubbles.b === 'Good luck!' && bubbles.a === 'Good luck!' && bubbles.menu && bubbles.wait === 8, JSON.stringify(bubbles));
+  await B.page.screenshot({ path: `${OUT}/online-phrase-bubble.png` });
+  await B.page.waitForSelector('[data-role="bubble-ai"]', { state: 'hidden', timeout: 6000 });
+  check('the bubble goes away by itself; the phrases are ready again after three seconds', (await A.page.locator('.phrase-opt:disabled').count()) === 0);
+
   // black cannot move on white's turn, and cannot touch white's pieces
   await square(B, 'e7');
   check("black's pieces are locked on white's turn", (await B.page.locator('.square.selected').count()) === 0);
@@ -172,11 +185,18 @@ try {
   await waitMoves(A, 2);
 
   // ── refresh: the same colour, position, history and a running clock ──
+  // (and with "Opponent messages" off, the friend sees no more phrases)
+  await B.page.evaluate(() => { const k = 'chess-civilizations.settings.v1'; const s = JSON.parse(localStorage.getItem(k) || '{}'); s.opponentPhrases = false; localStorage.setItem(k, JSON.stringify(s)); });
   await B.page.reload();
   await B.page.waitForSelector('.screen-game .piece', { timeout: 15000 });
   await waitMoves(B, 2);
   sb = await state(B);
   check('after a refresh the player is back in the game, same colour and history', sb.orientation === 'b' && sb.moves.join(' ') === 'e4 e5', `${sb.orientation} ${sb.moves.join(' ')}`);
+  await A.page.click('[data-act="phrases"]');
+  await A.page.click('.phrase-opt[data-phrase="thanks"]');
+  await A.page.waitForSelector('[data-role="bubble-player"]:not([hidden])');
+  await B.page.waitForTimeout(800);
+  check('with Opponent messages off no bubble appears', await B.page.locator('[data-role="bubble-ai"]').isHidden());
 
   // ── server restart mid-game ──
   await stopServer();

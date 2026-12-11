@@ -3465,3 +3465,34 @@ body:has(.toast) .w-tagline { visibility: hidden; }
 .daily-streak small { font: 500 11px/1.2 var(--f-ui); color: #b8ad98; text-align: center; }
 .daily-go { flex: none; padding: 8px 14px; border-radius: 4px; font: 700 12px/1 var(--f-ui); letter-spacing: 0.1em; text-transform: uppercase; color: #1a1408; background: linear-gradient(#e8cf96, #b9995f); }
 @media (max-width: 560px) { .daily-card { gap: 10px; padding: 12px; } .daily-icon { width: 34px; height: 34px; } .daily-go { display: none; } }
+
+/* the asking player's own place, below the ten (or how to get onto the board) */
+.mm3 .hc-me { flex: none; margin: calc(var(--u) * 0.5) 0 0; padding: calc(var(--u) * 0.45) calc(var(--u) * 1); text-align: center; border-radius: calc(var(--u) * 0.4);
+  font: 600 max(10.5px, calc(var(--u) * 1.15))/1.2 var(--f-name); color: #ffe3a0; letter-spacing: 0.02em; font-variant-numeric: tabular-nums;
+  background: radial-gradient(ellipse 60% 140% at 50% 50%, rgba(255, 200, 110, 0.22), transparent 80%); box-shadow: inset 0 1px 0 rgba(214, 168, 90, 0.4);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9); }
+.mm3 .hc-me[hidden] { display: none; }
+.mm3 .hc-me.is-hint { color: rgba(236, 216, 180, 0.85); font-weight: 500; font-style: italic; background: none; }
+
+/* ── quick phrases (online): the picker over the dock tools, a bubble by each side's banner ── */
+.phrase-wrap { position: relative; }
+.phrase-menu { position: absolute; z-index: 40; right: 0; top: calc(100% + 8px); display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; width: min(340px, calc(100vw - 32px)); padding: 10px;
+  border-radius: 6px; background: linear-gradient(180deg, var(--dock-1, #2a2520), var(--dock-2, #17130f)); box-shadow: 0 0 0 1px var(--metal, #c9a466), 0 14px 34px rgba(0, 0, 0, 0.6); }
+.phrase-menu[hidden] { display: none; }
+.phrase-opt { min-height: 40px; padding: 6px 10px; border: 0; border-radius: 4px; font: 600 14px/1.15 var(--f-name, serif); color: #f3e7cf; text-align: center; cursor: pointer;
+  background: rgba(255, 236, 200, 0.06); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--metal, #c9a466) 45%, transparent); }
+.phrase-opt:hover:not(:disabled), .phrase-opt:focus-visible { background: rgba(255, 214, 150, 0.16); outline: none; box-shadow: inset 0 0 0 1px var(--metal, #c9a466); }
+.phrase-opt:disabled { opacity: 0.45; cursor: default; }
+.phrase-bubble { position: absolute; z-index: 30; left: 50%; top: 4%; translate: -50% 0; max-width: 92%; margin: 0; padding: 8px 14px; border-radius: 14px; pointer-events: none;
+  font: 600 15px/1.2 var(--f-name, serif); color: #2a1a06; text-align: center; white-space: nowrap; overflow: hidden; overflow: clip visible; text-overflow: ellipsis;
+  background: linear-gradient(180deg, #fff6dc, #f0d9a4); box-shadow: 0 0 0 1px #8a6328, 0 8px 18px rgba(0, 0, 0, 0.55); }
+.phrase-bubble::after { content: ''; position: absolute; left: 50%; bottom: -7px; width: 12px; height: 12px; translate: -50% 0; rotate: 45deg; background: #f0d9a4; box-shadow: 1px 1px 0 #8a6328; }
+.phrase-bubble[hidden] { display: none; }
+.phrase-bubble.is-in { animation: phrase-in 0.28s cubic-bezier(0.2, 1.4, 0.4, 1) both; }
+body.no-anim .phrase-bubble.is-in { animation: none; }
+@media (prefers-reduced-motion: reduce) { .phrase-bubble.is-in { animation: none; } }
+@keyframes phrase-in { from { scale: 0.7; } to { scale: 1; } }
+@media (max-width: 900px) {
+  .phrase-bubble { top: 50%; left: auto; right: 10px; translate: 0 -50%; max-width: 55%; font-size: 14px; }
+  .phrase-bubble::after { display: none; }
+}

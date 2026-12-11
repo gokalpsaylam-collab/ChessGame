@@ -212,7 +212,9 @@ export function createApp(opts: AppOptions): App {
       const token = fromApp(req) ? bearer(req) : readCookie(req, COOKIE);
       const me = token ? (await service.playerByToken(token))?.id : undefined;
       const pub = (rows: Leaderboard['ranked']) => rows.map((r) => ({ name: r.name, civ: r.civ, ...(r.avatar ? { avatar: r.avatar } : {}), score: r.score, ...(r.games != null ? { games: r.games } : {}), ...(me && r.id === me ? { you: true } : {}) }));
-      return json(res, 200, { ranked: pub(board.data.ranked), achievement: pub(board.data.achievement) }, { ...cors, 'cache-control': 'no-store' });
+      // the asking player's own place on both boards (not cached: it is theirs alone)
+      const standing = me ? await service.standing(me) : null;
+      return json(res, 200, { ranked: pub(board.data.ranked), achievement: pub(board.data.achievement), ...(standing ? { me: standing } : {}) }, { ...cors, 'cache-control': 'no-store' });
     }
     if (url.pathname === '/api/progress') {
       const app = fromApp(req);

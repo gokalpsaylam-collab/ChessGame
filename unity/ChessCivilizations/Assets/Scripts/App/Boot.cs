@@ -19,6 +19,14 @@ namespace ChessCiv.App
         protected RectTransform root;
         public void Attach(Boot app, RectTransform root) { this.app = app; this.root = root; }
         public abstract void Build();
+
+        /// <summary>The language filter's message for a name (English key, shown through Lang.T), or null when it may be used.</summary>
+        public static string NameError(string name) => NameFilter.Check(name) switch
+        {
+            NameProblem.Offensive => "This name can’t be used: it contains an inappropriate word.",
+            NameProblem.Reserved => "This name is reserved for the game’s staff. Pick another one.",
+            _ => null,
+        };
         public virtual void Tick() { }
         public virtual void Leave() { }
         /// <summary>The app goes to the background or quits.</summary>

@@ -6,6 +6,7 @@
  * Game points, achievements and the rating mirror (`progress`) change only through
  * applyResult / syncRating, which are idempotent per result id.
  */
+import { nameProblem } from '../moderation/nameFilter';
 import type { CivilizationId } from '../civ/CivilizationManager';
 import type { Color, GameOverReason } from '../core/ChessEngine';
 import type { Difficulty } from '../ai/AIController';
@@ -115,6 +116,14 @@ export function defaultProfile(): Profile {
     createdAt: new Date().toISOString(),
     onboarded: false,
   };
+}
+
+/** What is wrong with a username (the i18n key of the message), or null: length first, then the language filter. */
+export function usernameError(name: string): 'profile.usernameError' | 'profile.nameOffensive' | 'profile.nameReserved' | null {
+  const n = cleanUsername(name);
+  if (n.length < 2) return 'profile.usernameError';
+  const p = nameProblem(n);
+  return p === 'offensive' ? 'profile.nameOffensive' : p === 'reserved' ? 'profile.nameReserved' : null;
 }
 
 export function cleanUsername(name: string): string {

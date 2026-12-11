@@ -272,7 +272,7 @@ export class MenuView {
     const p = profiles.get();
     for (const kind of ['ranked', 'achievement'] as const) {
       const box = el.querySelector<HTMLElement>(`.mm-board-${kind}`);
-      if (box) paintHall(box, kind, this.boards?.[kind] ?? [], state, { civ: p.civ, avatarId: p.avatarId });
+      if (box) paintHall(box, kind, this.boards?.[kind] ?? [], state, { civ: p.civ, avatarId: p.avatarId }, this.boards?.me?.[kind]);
     }
   }
 

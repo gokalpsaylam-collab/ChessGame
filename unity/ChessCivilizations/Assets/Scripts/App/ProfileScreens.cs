@@ -607,6 +607,7 @@ namespace ChessCiv.App
         {
             var nm = Profile.CleanName(draft.username);
             if (nm.Length < 2) { error = "Your name needs 2–18 characters."; Paint(); return; }
+            if (ScreenBase.NameError(nm) is string bad) { error = bad; Paint(); return; }
             draft.username = nm;
             draft.Normalize();
             error = "";
@@ -672,6 +673,8 @@ namespace ChessCiv.App
             }
             y -= 64 + 3 * 62 + 14 + 26;
             Toggle(body, Lang.T("Battle cries"), Lang.T("Each army calls \"Check!\" in its own language"), 44, y, colW, s.battleCries, v => s.battleCries = v);
+            if (Net.Supported)
+                Toggle(body, Lang.T("Opponent messages"), Lang.T("Show the quick messages your online opponent sends"), 44, y - 96, colW, s.opponentPhrases, v => s.opponentPhrases = v);
 
             // gameplay column
             float gx = 44 + colW + 60, gw = 1500 - gx - 44;

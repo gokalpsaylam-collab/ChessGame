@@ -5,6 +5,7 @@
  *   src/core/openings.ts    → unity/…/Core/Openings.cs (end-position keys, computed here with chess.js)
  * usage: npx tsx scripts/gen-unity-data.ts
  */
+import { LOOK_ALIKE, preparedLists } from '../src/moderation/nameFilter';
 import { writeFileSync } from 'node:fs';
 import { Chess } from 'chess.js';
 import { LESSONS } from '../src/progress/lessons';
@@ -99,6 +100,25 @@ namespace ChessCiv.Core
         {
 ${rows.join('\n')}
         };
+    }
+}
+`,
+);
+// ── the name filter's lists, already normalized (src/moderation/nameFilter.ts)
+const lists = preparedLists();
+const arr = (xs: readonly string[]) => xs.map(s).join(', ');
+writeFileSync(
+  CORE + 'NameFilterData.cs',
+  `${HEAD}using System.Collections.Generic;
+
+namespace ChessCiv.Core
+{
+    public static partial class NameFilter
+    {
+        static readonly HashSet<string> Words = new HashSet<string> { ${arr(lists.words)} };
+        static readonly string[] Stems = { ${arr(lists.stems)} };
+        static readonly HashSet<string> Reserved = new HashSet<string> { ${arr(lists.reserved)} };
+        static readonly Dictionary<char, char> LookAlike = new Dictionary<char, char> { ${Object.entries(LOOK_ALIKE).map(([k, v]) => `{ '${k === "'" ? "\\'" : k}', '${v}' }`).join(', ')} };
     }
 }
 `,

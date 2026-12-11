@@ -309,6 +309,7 @@ namespace ChessCiv.App
         {
             var name = Profile.CleanName(username);
             if (name.Length < 2) { error = "Enter a name of 2–18 characters."; Paint(); return; }
+            if (NameError(name) is string bad) { error = bad; Paint(); return; }
             var p = Store.Profile;
             p.username = name; p.Civ = civ; p.avatar = avatar; p.onboarded = true;
             // a new profile starts with the classic look (board, hall) and the Ivory & Ebony pieces

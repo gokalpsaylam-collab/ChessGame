@@ -13,7 +13,8 @@ import { canStillMate } from '../src/core/rules';
 import { RATING, rate } from '../src/core/balance';
 import { withTx, type Db, type Tx } from './db';
 import { log } from './log';
-import { INVITE_ALPHABET, INVITE_CODE_LEN, TIME_CONTROLS, normalizeInviteCode, type Command, type ColorPref, type TcId } from './validate';
+import { PHRASE_GAP_MS } from '../src/online/phrases';
+import { INVITE_ALPHABET, INVITE_CODE_LEN, TIME_CONTROLS, normalizeInviteCode, shownName, type Command, type ColorPref, type TcId } from './validate';
 
 export type MatchStatus = 'open' | 'pending' | 'active' | 'finished' | 'cancelled';
 
@@ -66,6 +67,11 @@ export interface BoardRow {
   avatar: string | null;
   score: number;
   games?: number;
+}
+/** A player's own place on a board: rank 1 = first, out of `of` listed players. */
+export interface Standing {
+  ranked: { rank: number; of: number; score: number; games: number } | null;
+  achievement: { rank: number; of: number; score: number } | null;
 }
 /** Leaderboard rows as stored in the server cache: the player id stays on the server (see app.ts). */
 export interface Leaderboard {
@@ -214,6 +220,9 @@ export class MatchService {
     this.queueGraceMs = opts.queueGraceMs ?? 5_000;
   }
 
+  /** When each player last sent a quick phrase (for PHRASE_GAP_MS). */
+  private readonly lastSaid = new Map<string, number>();
+
   /** Where state pushes go (the WebSocket layer). */
   onPush(l: Listener): void {
     this.listener = l;
@@ -281,13 +290,34 @@ export class MatchService {
   async leaderboard(limit = 10): Promise<Leaderboard> {
     const q = (sql: string) =>
       this.db.query<{ id: string; name: string; civ: string; avatar: string | null; score: string | number; games?: string | number }>(sql, [limit]).then((r) =>
-        r.rows.map((x) => ({ id: x.id, name: x.name, civ: x.civ, avatar: x.avatar ?? null, score: Number(x.score), ...(x.games != null ? { games: Number(x.games) } : {}) })),
+        r.rows.map((x) => ({ id: x.id, name: shownName(x.name), civ: x.civ, avatar: x.avatar ?? null, score: Number(x.score), ...(x.games != null ? { games: Number(x.games) } : {}) })),
       );
     const [ranked, achievement] = await Promise.all([
       q('SELECT id, name, civ, avatar, mmr AS score, rated_games AS games FROM players WHERE rated_games > 0 ORDER BY mmr DESC, rated_games DESC, created_at ASC LIMIT $1'),
       q('SELECT id, name, civ, avatar, ach_points AS score FROM players WHERE ach_points > 0 ORDER BY ach_points DESC, created_at ASC LIMIT $1'),
     ]);
     return { ranked, achievement };
+  }
+
+  /** The player's own place on both boards (same order as `leaderboard`), out of how many are listed there;
+   *  null on a board the player is not on yet (no rated game / no achievement points). */
+  async standing(id: string): Promise<Standing> {
+    const r = await this.db.query<{ mmr: number; rated_games: number; ach_points: number; rrank: string; rof: string; arank: string; aof: string }>(
+      `SELECT me.mmr, me.rated_games, me.ach_points,
+         (SELECT count(*) FROM players o WHERE o.rated_games > 0 AND (o.mmr > me.mmr OR (o.mmr = me.mmr AND (o.rated_games > me.rated_games
+           OR (o.rated_games = me.rated_games AND o.created_at < me.created_at))))) AS rrank,
+         (SELECT count(*) FROM players WHERE rated_games > 0) AS rof,
+         (SELECT count(*) FROM players o WHERE o.ach_points > 0 AND (o.ach_points > me.ach_points OR (o.ach_points = me.ach_points AND o.created_at < me.created_at))) AS arank,
+         (SELECT count(*) FROM players WHERE ach_points > 0) AS aof
+       FROM players me WHERE me.id = $1`,
+      [id],
+    );
+    const x = r.rows[0];
+    if (!x) return { ranked: null, achievement: null };
+    return {
+      ranked: x.rated_games > 0 ? { rank: Number(x.rrank) + 1, of: Number(x.rof), score: x.mmr, games: x.rated_games } : null,
+      achievement: x.ach_points > 0 ? { rank: Number(x.arank) + 1, of: Number(x.aof), score: x.ach_points } : null,
+    };
   }
 
   /** A socket of this player connected; returns the welcome payload. */
@@ -416,6 +446,19 @@ export class MatchService {
           if (row.status === 'pending' && row.opponent_id && both) Object.assign(patch, this.startPatch(row));
           return this.save(tx, row, patch);
         });
+      case 'match.say': {
+        // passed straight to the opponent: not stored, and the phrase is not logged
+        const row = await this.load(this.db, cmd.matchId);
+        const me = this.member(row, playerId);
+        if (row.status !== 'pending' && row.status !== 'active' && row.status !== 'finished') throw new CommandError('not_now');
+        const now = this.now();
+        if (now - (this.lastSaid.get(playerId) ?? -Infinity) < PHRASE_GAP_MS) throw new CommandError('too_soon');
+        this.lastSaid.set(playerId, now);
+        if (this.lastSaid.size > 10_000) for (const [id, at] of this.lastSaid) if (now - at >= PHRASE_GAP_MS) this.lastSaid.delete(id);
+        const otherId = me === 'creator' ? row.opponent_id : row.creator_id;
+        if (otherId) this.listener(otherId, { type: 'phrase', matchId: row.id, phrase: cmd.phrase });
+        return ack(null);
+      }
       case 'match.move':
         return this.withMatch(playerId, cmd, true, async (row, tx) => {
           const color = this.activeSide(row, playerId);
@@ -920,8 +963,8 @@ export class MatchService {
       tc: { id: tcId(row), initialMs: row.tc_initial_ms, incrementMs: row.tc_increment_ms },
       you,
       role,
-      creator: { ...creator, online: this.online.has(creator.id) },
-      opponent: opp ? { ...opp, online: this.online.has(opp.id) } : null,
+      creator: { ...creator, name: shownName(creator.name), online: this.online.has(creator.id) },
+      opponent: opp ? { ...opp, name: shownName(opp.name), online: this.online.has(opp.id) } : null,
       white: row.white_id,
       black: row.black_id,
       ready: role === 'creator' ? { you: row.ready_creator, opponent: row.ready_opponent } : { you: row.ready_opponent, opponent: row.ready_creator },

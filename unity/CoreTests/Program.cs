@@ -281,6 +281,16 @@ foreach (SoundName n in Enum.GetValues(typeof(SoundName)))
 }
 Check("sounds render for 3 packs x 12 events", true);
 
+// the name filter (same lists and cases as tests/unit/nameFilter.test.ts)
+{
+    var bad = new[] { "orospu", "0r0spu", "or.os.pu", "S1KT1R", "siiiiktir git", "A.M.K", "f.u.c.k", "FuCkEr99", "b1tch", "dalyarak", "p1ç", "yavsak", "s i k", "Heil Hitler", "göt", "KKK", "boooobs", "Yarrrrak", "Fuuuuck" };
+    var good = new[] { "Işık", "Musiki", "Amina", "Ameliyat", "Scunthorpe", "Cockburn", "Fukuoka", "Torpedo", "Sayarak", "Gökalp", "Assassin", "Dickens", "Sikke", "Ananas", "Bob", "Ahmet K", "Gök Han", "Niger", "Silik", "As Roma", "Hassan", "Basilik", "Admiral" };
+    var missed = bad.Where(n => NameFilter.Check(n) != NameProblem.Offensive).Concat(good.Where(n => NameFilter.Check(n) != NameProblem.None)).ToList();
+    Check("name filter: offensive names flagged, ordinary names allowed", missed.Count == 0, string.Join(", ", missed));
+    Check("name filter: staff names reserved", NameFilter.Check("Admin") == NameProblem.Reserved && NameFilter.Check("Yönetici") == NameProblem.Reserved && NameFilter.Check("M0derator") == NameProblem.Reserved);
+    Check("name filter: Turkish letters and look-alikes", NameFilter.Normalize("İŞĞÜÖÇ ı") == "isguoc i" && NameFilter.Normalize("Ré$ume 4ll") == "resume all", NameFilter.Normalize("İŞĞÜÖÇ ı"));
+}
+
 // progression: game points, levels, achievements (same rules as the web game)
 Check("levels at 50/150/300/500 game points", Balance.LevelFromPoints(49) == 1 && Balance.LevelFromPoints(50) == 2 && Balance.LevelFromPoints(150) == 3 && Balance.LevelFromPoints(300) == 4 && Balance.LevelFromPoints(500) == 5);
 Check("54 achievements with unique ids (14 tutorial)", Achievements.All.Length == 54 && Achievements.All.Select(a => a.Id).Distinct().Count() == 54 && Achievements.All.Count(a => a.Family == "tutorial") == 14);
@@ -426,6 +436,16 @@ Lang.Set("en");
         Check("leaderboard: a valid avatar and the rated games are kept, a bad avatar dropped",
             av.Ranked[0].Avatar == "japanese-3" && av.Ranked[0].Games == 27 && av.Ranked[1].Avatar == null && av.Ranked[1].Games == -1);
         Check("leaderboard: a missing body gives two empty boards", Boards.From(null).Ranked.Count == 0 && Boards.From(Json.Parse("{}")).Achievement.Count == 0);
+        // quick phrases: the same ids, in the same order, as the web game and the server (src/online/phrases.ts)
+        var tsPhrases = System.IO.File.ReadAllText(System.IO.Path.Combine(AppContext.BaseDirectory, "../../../../../src/online/phrases.ts"));
+        var tsIds = System.Text.RegularExpressions.Regex.Match(tsPhrases, @"QUICK_PHRASES = \[([^\]]*)\]").Groups[1].Value.Split(',').Select(x => x.Trim().Trim('\'')).Where(x => x.Length > 0).ToArray();
+        Check("quick phrases: the same ids as the web game and the server", tsIds.SequenceEqual(QuickPhrases.Ids), string.Join(",", tsIds));
+        Check("quick phrases: only known ids are valid; each has a Turkish text", !QuickPhrases.IsValid("you are bad") && !QuickPhrases.IsValid(null) && QuickPhrases.Ids.All(QuickPhrases.IsValid)
+            && QuickPhrases.Ids.All(id => { Lang.Set("tr"); var tr = QuickPhrases.Text(id); Lang.Set("en"); return tr.Length > 0 && tr != QuickPhrases.Text(id); }));
+        var mine = Boards.From(Json.Parse("{\"ranked\":[],\"achievement\":[],\"me\":{\"ranked\":{\"rank\":33,\"of\":40,\"score\":1097,\"games\":2},\"achievement\":null}}"));
+        Check("leaderboard: your own place is read; a board you are not on is null", mine.HasMe && mine.MeRanked?.Rank == 33 && mine.MeRanked.Of == 40 && mine.MeRanked.Score == 1097 && mine.MeRanked.Games == 2 && mine.MeAchievement == null);
+        var bad = Boards.From(Json.Parse("{\"me\":{\"ranked\":{\"rank\":50,\"of\":40,\"score\":1},\"achievement\":{\"rank\":1.5,\"of\":4,\"score\":1}}}"));
+        Check("leaderboard: an impossible place is dropped; no session, no place", bad.HasMe && bad.MeRanked == null && bad.MeAchievement == null && !Boards.From(Json.Parse("{}")).HasMe);
     }
     Check("request ids fit the server's pattern", System.Text.RegularExpressions.Regex.IsMatch(OnlineRules.NewRequestId(), "^[A-Za-z0-9_-]{8,64}$"));
 
@@ -607,7 +627,7 @@ async System.Threading.Tasks.Task OnlineIntegration(string url)
     // the menu's leaderboards: the winner is on the ranked board, marked as this client
     var boards = await a.Leaderboard();
     Check("integration: the leaderboard lists the rated players", boards != null && boards.Ranked.Count > 0 && boards.Ranked.Count <= Boards.Rows
-        && boards.Ranked.Exists(row => row.You), $"rows {boards?.Ranked.Count}");
+        && boards.Ranked.Exists(row => row.You) && boards.HasMe && boards.MeRanked != null && boards.MeRanked.Rank >= 1, $"rows {boards?.Ranked.Count}");
 
     // a dropped socket reconnects with the same session and gets its state back
     var sync = await a.Send("session.sync");

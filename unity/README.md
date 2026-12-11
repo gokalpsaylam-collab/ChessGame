@@ -124,7 +124,10 @@ migration of old XP saves, and the Turkish texts (placeholders, case endings in 
 It also replays every puzzle (and refuses a wrong move), checks the opening names (transpositions included)
 and the analysis maths (Scholar's mate: 3… Nf6 is a blunder, the mate is the best move).
 
-The lessons, puzzles and openings are generated from the web game's TypeScript by
+It checks the name filter (flagged, allowed and staff names, the same cases as the web), the quick-phrase ids
+against `src/online/phrases.ts`, and the leaderboard's own place (`me`).
+
+The lessons, puzzles, openings and the name filter's word list are generated from the web game's TypeScript by
 `npx tsx scripts/gen-unity-data.ts` (run from the repository root after changing them).
 
 It also checks the online protocol helpers (invite codes, request ids, state replay, ranked events) and
@@ -173,6 +176,17 @@ CC_TEST_SERVER=http://127.0.0.1:4192 dotnet run -c Release
   claims and a rematch run on the server. **Ranked** (its own tab in the menu) is the rated queue: pick a
   time control, the server pairs players and rates the result (MMR, peak); the ranked reward and the
   ranked achievements count only from the server's record.
+- **Quick messages** (online) – the speech-bubble button (top bar; in the phone tool row) opens eight fixed
+  phrases (Hello!, Good luck!, Nice move!, Thanks!, Oops!, Let me think…, Well played!, Rematch?). Only the
+  phrase id is sent (`match.say`), never text; the server passes it to the opponent alone, at most one per
+  3 s per player. It shows for 4 s in a bubble on the sender's banner (strip on a phone), in each game's own
+  language. Settings → Opponent messages hides the opponent's.
+- **Leaderboards** – your own place under the ten ("Your place: 33 of 40 · 1097 MMR") when you are not among
+  them, or how to get onto a board you are not on yet (from the server's `me` standing).
+- **Name filter** – the profile name goes through the web game's word list (`Core/NameFilter.cs`, list
+  generated into `Core/NameFilterData.cs`): Turkish and English swear words, slurs and sexual words, also
+  written with look-alike digits, stretched letters or dots between the letters, and staff names (Admin,
+  Moderator, Yönetici…). The server applies the same list and shows a flagged name as "Guest".
 - **Server address.** Settings → Online server (empty = not configured). The server must allow the app's
   origin: start it with `APP_ORIGINS=app://chess-civilizations` (the app sends that `Origin`, a bearer token
   and the `cc.v1` WebSocket subprotocol). A WebGL build can use it only when served from an allowed origin.

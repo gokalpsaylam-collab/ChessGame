@@ -56,6 +56,13 @@ try {
   check('setup does not show level/XP/locked rewards', (await page.locator('.setup-flow .xpbar, .setup-flow .locked, .setup-flow .pcard-rank').count()) === 0);
   await page.click('.avatar-choice[data-avatar="turkish-4"]');
   check('an optional photo appears in the live preview', /avatars\/turkish\/avatar-4\.webp$/.test(await page.locator('.sf-preview .pframe img').getAttribute('src')));
+  // the language filter: an offensive name (also spelled with look-alikes) and a staff name are refused
+  for (const [bad, want] of [['0r0spu', /inappropriate word/], ['f.u.c.k', /inappropriate word/], ['Admin', /reserved/]]) {
+    await page.fill('#profile-username', bad);
+    await page.click('[data-act="create"]');
+    const msg = await page.locator('#username-msg').textContent();
+    check(`the name "${bad}" is refused with a clear message`, want.test(msg) && (await page.locator('#username-msg.is-error').count()) === 1 && (await page.locator('.setup-flow #profile-username').count()) === 1, msg);
+  }
   await page.fill('#profile-username', 'Commander Ada');
   check('nothing is stored before "Create profile"', await page.evaluate(() => !JSON.parse(localStorage.getItem('chess-civilizations.profile.v1') || '{}').onboarded));
   await page.waitForTimeout(300);
@@ -344,7 +351,7 @@ try {
   // Settings round trip.
   await page.click('[data-act="settings"]');
   await page.waitForSelector('.screen-settings');
-  check('settings screen has 8 options (incl. sound pack, battle cries, background motion, language and the app row); no music slider without a music track', (await page.locator('.setting').count()) === 8 && (await page.locator('input[data-key="backgroundMotion"]').count()) === 1 && (await page.locator('input[data-key="musicVolume"]').count()) === 0);
+  check('settings screen has 9 options (incl. sound pack, battle cries, background motion, opponent messages, language and the app row); no music slider without a music track', (await page.locator('.setting').count()) === 9 && (await page.locator('input[data-key="backgroundMotion"]').count()) === 1 && (await page.locator('input[data-key="opponentPhrases"]:checked').count()) === 1 && (await page.locator('input[data-key="musicVolume"]').count()) === 0);
   await page.waitForTimeout(900);
   await page.screenshot({ path: `${OUT}/01b-settings.png` });
   await page.click('[data-act="back"]');

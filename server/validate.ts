@@ -3,6 +3,9 @@
  * exactly (unknown type, extra/missing field, wrong format) is rejected before it
  * reaches the match logic.
  */
+import { nameProblem, publicName } from '../src/moderation/nameFilter';
+import { isQuickPhrase, type QuickPhrase } from '../src/online/phrases';
+
 export const INVITE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // 32 symbols, no I/O/0/1
 export const INVITE_CODE_LEN = 8;
 
@@ -34,7 +37,8 @@ export type Command =
   | { type: 'match.acceptDraw'; requestId: string; matchId: string; version: number }
   | { type: 'match.declineDraw'; requestId: string; matchId: string; version: number }
   | { type: 'match.claimDraw'; requestId: string; matchId: string; version: number; claim: DrawClaimId }
-  | { type: 'match.move'; requestId: string; matchId: string; version: number; from: string; to: string; promotion?: 'q' | 'r' | 'b' | 'n' };
+  | { type: 'match.move'; requestId: string; matchId: string; version: number; from: string; to: string; promotion?: 'q' | 'r' | 'b' | 'n' }
+  | { type: 'match.say'; requestId: string; matchId: string; phrase: QuickPhrase };
 
 type FieldCheck = (v: unknown) => boolean;
 const isStr = (re: RegExp): FieldCheck => (v) => typeof v === 'string' && re.test(v);
@@ -59,6 +63,8 @@ const SCHEMAS: Record<Command['type'], { req: Record<string, FieldCheck>; opt?: 
   'match.declineDraw': { req: { matchId: UUID, version: VERSION } },
   'match.claimDraw': { req: { matchId: UUID, version: VERSION, claim: oneOf('threefold_repetition', 'fifty_moves') } },
   'match.move': { req: { matchId: UUID, version: VERSION, from: SQUARE, to: SQUARE }, opt: { promotion: oneOf('q', 'r', 'b', 'n') } },
+  // a quick phrase: an id from the fixed list, never free text
+  'match.say': { req: { matchId: UUID, phrase: isQuickPhrase } },
 };
 
 const REQUEST_ID = isStr(/^[A-Za-z0-9_-]{8,64}$/);
@@ -97,13 +103,17 @@ export function normalizeInviteCode(code: string): string | null {
   return c;
 }
 
-/** Player display name: printable, trimmed, 1–24 characters. */
+/** Player display name: printable, trimmed, 1–24 characters; a name the language filter flags
+ *  (offensive or posing as staff) is never stored and becomes "Guest". */
 export function cleanName(v: unknown): string {
   if (typeof v !== 'string') return 'Guest';
   // eslint-disable-next-line no-control-regex
   const s = v.replace(/[\u0000-\u001f\u007f<>]/g, '').trim().slice(0, 24);
-  return s || 'Guest';
+  return s && !nameProblem(s) ? s : 'Guest';
 }
+
+/** A stored name as other players see it: names saved before the filter flagged them show as "Guest". */
+export const shownName = (name: string): string => publicName(name, 'Guest');
 
 export const CIVS = ['japanese', 'roman', 'turkish', 'egyptian'] as const;
 export function cleanCiv(v: unknown): string {

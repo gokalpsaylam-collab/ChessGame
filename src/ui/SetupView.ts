@@ -10,7 +10,7 @@
 import type { CivilizationId } from '../civ/CivilizationManager';
 import { civilizations } from '../civ/CivilizationManager';
 import { t } from '../i18n/i18n';
-import { profiles, normalize, cleanUsername, USERNAME_MAX, type Profile, type ProfileStore } from '../profile/ProfileStore';
+import { profiles, normalize, usernameError, USERNAME_MAX, type Profile, type ProfileStore } from '../profile/ProfileStore';
 import { findById, AVATARS } from '../profile/catalog';
 import { h, esc, icon } from './kit';
 import { appBar, windowHead, footBar, plate } from './window';
@@ -228,8 +228,8 @@ export class SetupView {
   }
 
   private validate(): boolean {
-    const n = cleanUsername(this.draft.username).length;
-    this.error = n < 2 ? t('profile.usernameError') : '';
+    const err = usernameError(this.draft.username);
+    this.error = err ? t(err) : '';
     return !this.error;
   }
 
@@ -237,7 +237,7 @@ export class SetupView {
     const input = e.target as HTMLInputElement;
     if (input.id !== 'profile-username') return;
     this.draft.username = input.value;
-    if (this.error && cleanUsername(input.value).length >= 2) {
+    if (this.error && !usernameError(input.value)) {
       this.error = '';
       const msg = this.el.querySelector<HTMLElement>('#username-msg')!;
       msg.textContent = t('profile.usernameHint');

@@ -82,7 +82,8 @@ namespace ChessCiv.App
             var flip = Phone.IconButton(c, "Flip", "flip", Lang.T("Flip"), () => { view.SetBottom(Piece.Other(view.Bottom)); PlaceBanners(); });
             var hist = Phone.IconButton(c, "Moves", "edit", Lang.T("Move history"), OpenMovesSheet);
             var menu = Phone.IconButton(c, "MatchMenu", "menu", Lang.T("Menu"), () => menuPop.gameObject.SetActive(!menuPop.gameObject.activeSelf));
-            var tools = Hotseat || Online ? new[] { takeBackBtn, redoBtn, flip, hist, menu } : new[] { takeBackBtn, redoBtn, hintBtn, flip, hist, menu };
+            var say = Online ? Phone.IconButton(c, "Phrases", "chat", Lang.T("Quick messages"), TogglePhrases) : null;
+            var tools = Online ? new[] { takeBackBtn, redoBtn, say, flip, hist, menu } : Hotseat ? new[] { takeBackBtn, redoBtn, flip, hist, menu } : new[] { takeBackBtn, redoBtn, hintBtn, flip, hist, menu };
             float toolTop = -(CBoard - StripH - 10 - L.Touch);   // just above the player's strip
             float gap = Mathf.Min(18, (ColW - tools.Length * L.Touch) / (tools.Length - 1));
             for (int i = 0; i < tools.Length; i++) tools[i].GetComponent<RectTransform>().At(i * (L.Touch + gap), toolTop, L.Touch, L.Touch, 0, 1);
@@ -100,6 +101,7 @@ namespace ChessCiv.App
                 b.GetComponent<RectTransform>().At(0, -10 - i * 80, 296, L.Touch, 0.5f, 1);
             }
             menuPop.gameObject.SetActive(false);
+            if (Online) BuildPhrasePop(c, new Vector2(0, toolTop + 8), 230, L.Touch, 18, true);
         }
 
         /// <summary>A player strip: portrait, name, civilization · side, turn flag and clock.</summary>

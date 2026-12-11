@@ -345,6 +345,28 @@ try {
     await ctx.close();
   }
 
+  // ── the player's own place under the ten: "Your place: 33 of 40" on Ranked, a hint on a board they are not on yet ──
+  for (const [w, h] of [[1350, 1166], [1672, 941], [1920, 1080]]) {
+    const { ctx, page } = await fresh({ width: w, height: h });
+    const people = ['Atlas', 'Vega', 'Lyra', 'Orion', 'Selin', 'Arda', 'Mira', 'Eren', 'Nova', 'Kaan'];
+    await page.route('**/api/leaderboard', (r) => r.fulfill({ json: { ranked: people.map((n, i) => ({ name: n, civ: 'roman', score: 2000 - i, games: 30 - i })), achievement: people.map((n, i) => ({ name: n, civ: 'roman', score: 900 - i })),
+      me: { ranked: { rank: 33, of: 40, score: 1097, games: 2 }, achievement: null } } }));
+    await page.route('**/api/progress', (r) => r.fulfill({ status: 401, json: {} }));
+    await openMenu(page);
+    await page.waitForSelector('.mm-board-ranked[data-state="ready"]');
+    await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.effect?.getTiming().iterations !== Infinity).map((a) => a.finished.catch(() => null))));
+    const M = await page.evaluate(() => {
+      const one = (k) => { const el = document.querySelector(`.mm-board-${k} .hc-me`), niche = document.querySelector(`.mm-board-${k} .mm-niche`).getBoundingClientRect(), b = el.getBoundingClientRect(), last = document.querySelector(`.mm-board-${k} .hc-row:last-child`).getBoundingClientRect();
+        return { text: el.textContent, hidden: el.hidden, hint: el.classList.contains('is-hint'), inside: b.bottom <= niche.bottom + 0.5 && b.top >= last.bottom - 0.5, oneLine: b.height < 2.2 * parseFloat(getComputedStyle(el).lineHeight || '16'), rowH: last.height }; };
+      return { r: one('ranked'), a: one('achievement') };
+    });
+    const tag = `${w}×${h} own place`;
+    check(`${tag}: Ranked shows "Your place: 33 of 40 · 1097 Elo" under the ten, inside the cloth, on one line`, !M.r.hidden && /33/.test(M.r.text) && /40/.test(M.r.text) && /1097/.test(M.r.text) && !M.r.hint && M.r.inside && M.r.oneLine && M.r.rowH > 14, JSON.stringify(M.r));
+    check(`${tag}: Achievement, where the player has no place yet, shows how to get one`, !M.a.hidden && M.a.hint && /achievement/i.test(M.a.text) && M.a.inside, JSON.stringify(M.a));
+    if (w === 1672) await page.screenshot({ path: `${OUT}/menu-own-place.png` });
+    await ctx.close();
+  }
+
   // ── the bottom menu: one near-full-width strip of modes, right under it the base with Profile · Play · Settings ──
   for (const [w, h] of [[1672, 941], [390, 844]]) {
     const { ctx, page } = await fresh({ width: w, height: h });

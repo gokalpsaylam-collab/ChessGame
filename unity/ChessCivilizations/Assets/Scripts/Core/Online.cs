@@ -45,11 +45,41 @@ namespace ChessCiv.Core
         public bool You;
     }
 
+    /// <summary>Quick phrases in online matches (web: src/online/phrases.ts, same ids in the same order). Only the id
+    /// travels; each game shows it in its own language. The English text is also the translation key.</summary>
+    public static class QuickPhrases
+    {
+        public static readonly string[] Ids = { "hello", "good_luck", "nice_move", "thanks", "oops", "thinking", "well_played", "rematch" };
+        static readonly string[] English = { "Hello!", "Good luck!", "Nice move!", "Thanks!", "Oops!", "Let me think…", "Well played!", "Rematch?" };
+        /// <summary>At most one phrase per player in this many seconds (the server enforces it too).</summary>
+        public const float GapSeconds = 3f;
+        public static bool IsValid(string id) => id != null && Array.IndexOf(Ids, id) >= 0;
+        public static string Text(string id) { int i = Array.IndexOf(Ids, id); return i < 0 ? "" : Lang.T(English[i]); }
+    }
+
+    /// <summary>The asking player's own place on one board: `Rank` among `Of` listed players.</summary>
+    public class Standing
+    {
+        public int Rank, Of, Score, Games = -1;
+
+        public static Standing From(object o)
+        {
+            if (!(o is Dictionary<string, object> d)) return null;
+            bool Whole(string k, out int v) { v = 0; if (!d.TryGetValue(k, out var x) || !(x is double n) || double.IsNaN(n) || double.IsInfinity(n) || n < 0 || n != Math.Floor(n)) return false; v = (int)n; return true; }
+            if (!Whole("rank", out int rank) || !Whole("of", out int of) || rank < 1 || rank > of) return null;
+            if (!d.TryGetValue("score", out var sc) || !(sc is double score) || double.IsNaN(score) || double.IsInfinity(score)) return null;
+            return new Standing { Rank = rank, Of = of, Score = (int)Math.Round(score), Games = Whole("games", out int g) ? g : -1 };
+        }
+    }
+
     /// <summary>The main menu's two boards (web: OnlineClient.leaderboard): ranked MMR and achievement points.</summary>
     public class Boards
     {
         public const int Rows = 10;
         public List<BoardRow> Ranked = new List<BoardRow>(), Achievement = new List<BoardRow>();
+        /// <summary>Only with a session (`HasMe`): the player's place on each board, null while they are not on it.</summary>
+        public bool HasMe;
+        public Standing MeRanked, MeAchievement;
 
         /// <summary>Reads GET /api/leaderboard; malformed rows are dropped, each board is sorted high to low and cut to ten.</summary>
         public static Boards From(object body)
@@ -57,6 +87,13 @@ namespace ChessCiv.Core
             var b = new Boards();
             b.Ranked = RowsOf(Json.Arr(body, "ranked"));
             b.Achievement = RowsOf(Json.Arr(body, "achievement"));
+            var me = Json.Obj(body, "me");
+            if (me != null)
+            {
+                b.HasMe = true;
+                b.MeRanked = me.TryGetValue("ranked", out var r) ? Standing.From(r) : null;
+                b.MeAchievement = me.TryGetValue("achievement", out var a) ? Standing.From(a) : null;
+            }
             return b;
         }
 

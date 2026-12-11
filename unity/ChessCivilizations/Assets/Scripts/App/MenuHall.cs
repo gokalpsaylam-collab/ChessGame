@@ -35,7 +35,7 @@ namespace ChessCiv.App
         {
             public bool Ranked;
             public HallPlace[] Places = new HallPlace[Boards.Rows];
-            public Text Note;
+            public Text Note, Me;
             public HallAnim Anim;
         }
         readonly BoardCells[] cells = new BoardCells[2];
@@ -104,7 +104,9 @@ namespace ChessCiv.App
             Thread(podium, 0.06f, 0.55f);
 
             // places 4 to 10
-            float listTop = PodTop + podH + 0.8f * u, rowH = Mathf.Min(3.6f * u, (H - listTop) / (Boards.Rows - 3));
+            // (the last line under the places is kept for the player's own place)
+            float meH = Mathf.Max(18, 2.3f * u);
+            float listTop = PodTop + podH + 0.8f * u, rowH = Mathf.Min(3.6f * u, (H - listTop - meH) / (Boards.Rows - 3));
             for (int r = 3; r < Boards.Rows; r++)
             {
                 var slot = Ui.Rect("Place" + (r + 1), body);
@@ -117,6 +119,13 @@ namespace ChessCiv.App
             note.rectTransform.Place(new Vector2(0, 1), new Vector2(1, 1), new Vector2(0.5f, 0.5f), new Vector2(0, -listTop - 2.5f * rowH), new Vector2(-24, 44));
             Shade(note, 0.95f, 2);
             c.Note = note;
+
+            // your own place below the ten ("Your place: 33 of 40 · 1097 MMR"), or how to get onto this board
+            var mine = Ui.Label(body, "Me", "", Theme.Name, 14, Theme.Hex("#ffe3a0"), TextAnchor.MiddleCenter, FontStyle.Bold);
+            mine.rectTransform.Place(new Vector2(0, 1), new Vector2(1, 1), new Vector2(0.5f, 1), new Vector2(0, -listTop - (Boards.Rows - 3) * rowH - 0.25f * u), new Vector2(-12, meH));
+            Fit(mine, 9);
+            Shade(mine, 0.9f, 2);
+            c.Me = mine;
         }
 
         /// <summary>A gold hairline along the bottom of `rt`, fading at both ends (`inset` of the width on each side).</summary>
@@ -360,8 +369,26 @@ namespace ChessCiv.App
                     c.Anim.Target(p.Group, row == null ? (p.Champ ? 0.42f : 0.3f) : state == "loading" ? 0.5f : 1f);
                 }
                 c.Note.text = rows.Count > 0 ? "" : Lang.T(state == "loading" ? "Loading the leaderboard…" : state == "offline" ? "The leaderboard cannot be reached right now." : "No players on this board yet.");
+                PaintStanding(c, k, rows, unit);
                 if (rows.Count > 0) c.Anim.Reveal(System.Array.ConvertAll(c.Places, x => (x.Root, x.Group)));
             }
+        }
+
+        /// <summary>The line under the places: your rank when it is below the ten shown, a hint when you have a session
+        /// but no place on this board yet, nothing otherwise (web: paintStanding).</summary>
+        static void PaintStanding(BoardCells c, int k, List<BoardRow> rows, string unit)
+        {
+            if (c.Me == null) return;
+            string text = "";
+            bool listed = rows.Exists(r => r.You);
+            var mine = boards == null || !boards.HasMe ? null : k == 0 ? boards.MeRanked : boards.MeAchievement;
+            if (mine != null && !listed && mine.Rank > Boards.Rows)
+                text = Lang.F("Your place: {0} of {1} · {2}", mine.Rank, mine.Of, $"{mine.Score} {unit}");
+            else if (boards != null && boards.HasMe && mine == null && !listed)
+                text = Lang.T(k == 0 ? "Play a ranked game to take your place here." : "Earn achievements to take your place here.");
+            c.Me.text = text;
+            c.Me.fontStyle = mine == null ? FontStyle.Italic : FontStyle.Bold;
+            c.Me.color = mine == null ? new Color(0.93f, 0.85f, 0.71f, 0.85f) : Theme.Hex("#ffe3a0");
         }
 
         // ───────── drawn art ─────────

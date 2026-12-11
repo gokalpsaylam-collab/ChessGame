@@ -8,11 +8,13 @@ import { ChessEngine, type DrawClaim, type MoveResult, type PromotionPiece, type
 import type { GameEvent, GameResult, ResultReason } from '../game/GameManager';
 import type { MatchController } from '../game/MatchController';
 import type { Ack, Color, MatchView, NetStatus, OnlineClient } from './OnlineClient';
+import { PHRASE_GAP_MS, type QuickPhrase } from './phrases';
 
 export type OnlineNotice =
   | { type: 'rejected'; error: string }
   | { type: 'info' }
-  | { type: 'next'; matchId: string };
+  | { type: 'next'; matchId: string }
+  | { type: 'phrase'; phrase: QuickPhrase };
 
 export class OnlineMatch implements MatchController {
   readonly engine = new ChessEngine();
@@ -40,6 +42,7 @@ export class OnlineMatch implements MatchController {
     this.off = client.on((e) => {
       if (e.type === 'state' && e.match.id === this.view.id) this.apply(e.match, e.receivedAt);
       if (e.type === 'welcome' && e.match?.id === this.view.id) this.apply(e.match, performance.now());
+      if (e.type === 'phrase' && e.matchId === this.view.id) this.notify({ type: 'phrase', phrase: e.phrase });
       if (e.type === 'presence' && e.matchId === this.view.id) {
         this.opponentOnline = e.online;
         this.notify({ type: 'info' });
@@ -169,6 +172,20 @@ export class OnlineMatch implements MatchController {
   }
   declineDraw(): Promise<Ack | null> {
     return this.command('match.declineDraw');
+  }
+  private lastSaid = -Infinity;
+  /** When the next quick phrase may go (performance.now() time). */
+  get phraseReadyAt(): number {
+    return this.lastSaid + PHRASE_GAP_MS;
+  }
+  /** Sends a quick phrase (an id, never text) and says at once whether it went out: too soon or offline,
+   *  nothing is sent. A refusal from the server is not shown as an error (the picker simply waits). */
+  say(phrase: QuickPhrase): boolean {
+    const now = performance.now();
+    if (now < this.phraseReadyAt || this.net !== 'online') return false;
+    this.lastSaid = now;
+    void this.client.send({ type: 'match.say', matchId: this.view.id, phrase }, 5000).catch(() => undefined);
+    return true;
   }
   rematch(): Promise<Ack | null> {
     return this.command('match.rematch', {}, false);
