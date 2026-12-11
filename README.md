@@ -66,7 +66,7 @@ Stockfish GPL-3.0 olduğu için proje de **GPL-3.0-or-later** ile lisanslanmış
     - **Sürükle-bırak:** fare, kalem ve dokunmatik ile çalışır; tıklayarak oynama da devam eder.
     - **Klavye:** tahtaya odaklanınca ok tuşları imleci taşır, Enter/Space taşı seçer ve oynar, Escape seçimi kaldırır. Seçili kare ekran okuyucuya bildirilir.
     - **Copy PGN:** maç menüsünden oyunu başlıklarıyla birlikte panoya kopyalar.
-    - **Rakip adları:** medeniyete ve zorluğa göre (ör. "Marcus the Recruit", "Shogun Nobunaga", "Pharaoh Ramesses").
+    - **Rakip adları:** medeniyete ve zorluğa göre (ör. "Marcus the Legionary", "Shogun Nobunaga", "Pharaoh Ramesses").
     - **Rövanş:** sonuç ekranında taraf değiştirerek yeniden oynama.
   - **Görsel (v7):** kumlu açık kareler ve hafif taş dokusu, fildişi taşlarda ince kontur, taş altı gölgesi, belirgin son hamle çerçevesi, hamlede yükselme, taş almada sönümlenme, şahta nabız, çerçeve köşelerinde iki tarafın amblemi, maç arkasında bulanık salon.
   - **Görsel düzen (v12):** maç hazırlığında liste madalyonları medeniyet amblemini gösterir, üstte iki şah karşı karşıya durur (tek "VS"); ekran 1366×768'e sığar. Seçili kare net bir sıcak ton ve halkayla, son hamle nötr bir tonla gösterilir; altın yalnızca seçim ve ana eylemdedir. Maç panelinde alınan taşlar büyük, altında tahtadaki malzeme dengesi çubuğu vardır; telefonda hamle listesi katlanır ve başlıkta son hamleyi gösterir. Oyuncu şeritlerinde iki isim aynı yazı tipindedir. Yeni profil kendi medeniyetinin salonu ve tahtasıyla başlar. Yazı tipleri üçe indi (Cinzel, Cormorant, Barlow); ikincil butonlar büyük harf kullanmaz. Şah çekilince şah kısa bir sarsılır; zaferde kazanan şahın üzerinden ışık geçer.

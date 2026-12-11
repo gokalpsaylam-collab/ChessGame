@@ -57,6 +57,8 @@ export const en: Record<string, string> = {
   'game.firstMove': 'No moves yet',
   'game.noCaptures': 'No pieces captured yet',
   'game.flip': 'Flip board',
+  // the dock button's visible label (the full name stays its tooltip)
+  'game.flipShort': 'Flip board',
   'game.takeBack': 'Undo',
   'game.redo': 'Redo',
   'review.title': 'Reviewing',
@@ -96,7 +98,7 @@ export const en: Record<string, string> = {
   'ai.japanese.easy': 'Taro the Ashigaru',
   'ai.japanese.normal': 'Lady Tomoe',
   'ai.japanese.hard': 'Shogun Nobunaga',
-  'ai.roman.easy': 'Marcus the Recruit',
+  'ai.roman.easy': 'Marcus the Legionary',
   'ai.roman.normal': 'Legate Agrippa',
   'ai.roman.hard': 'Imperator Caesar',
   'ai.egyptian.easy': 'Ani the Scribe',

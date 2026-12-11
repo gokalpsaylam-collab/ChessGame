@@ -45,7 +45,7 @@ try {
   await page.click('[data-act="start"]');
   await page.waitForSelector('.screen-game .piece');
   const strip = await page.evaluate(() => ({ name: document.querySelector('.strip-ai .strip-name').textContent, img: document.querySelector('.strip-ai .strip-avatar img').getAttribute('src') }));
-  check('AI opponent has a civilization name and its civilization portrait', strip.name === 'Marcus the Recruit' && /civilizations\/roman\/portrait-man\.webp$/.test(strip.img), JSON.stringify(strip));
+  check('AI opponent has a civilization name and its civilization portrait', strip.name === 'Marcus the Legionary' && /civilizations\/roman\/portrait-man\.webp$/.test(strip.img), JSON.stringify(strip));
   check('take back disabled before the first move', await page.locator('[data-act="takeback"]').isDisabled());
   const settle = () => page.waitForFunction(() => !window.__chess.game.isAiThinking && window.__chess.game.engine.turn() === 'w', null, { timeout: 30000 });
 
@@ -111,7 +111,7 @@ try {
   await page.click('[data-act="pgn"]');
   await page.waitForTimeout(300);
   const pgn = await page.evaluate(() => navigator.clipboard.readText());
-  check('Copy PGN puts the game with headers on the clipboard', /\[White "Tester"\]/.test(pgn) && /\[Black "Marcus the Recruit"\]/.test(pgn) && /1\. e4/.test(pgn), pgn.split('\n').slice(-1)[0]);
+  check('Copy PGN puts the game with headers on the clipboard', /\[White "Tester"\]/.test(pgn) && /\[Black "Marcus the Legionary"\]/.test(pgn) && /1\. e4/.test(pgn), pgn.split('\n').slice(-1)[0]);
 
   // result + rematch with swapped sides
   await page.evaluate(() => { const g = window.__chess.game; g.engine.reset('6k1/5ppp/8/8/8/8/8/K3R3 w - - 0 1'); g.emit({ type: 'reset' }); g.emit({ type: 'turn', turn: 'w', aiThinking: false }); });

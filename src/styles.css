@@ -2107,16 +2107,17 @@ body:not([data-screen="menu"]):not([data-screen="game"]) { background-color: var
   .screen-game .match-col:not(.flipped) .strip-player .mb-flag, .screen-game .match-col.flipped .strip-ai .mb-flag { right: calc(-153 * var(--u)); left: auto; }
   /* the same column on every banner: symbol · oval portrait · name · civilization · side · rank · seal */
   .screen-game .mb-content { top: calc(40 * var(--u)); bottom: auto; left: calc(18 * var(--u)); right: calc(18 * var(--u)); height: calc(470 * var(--u)); justify-content: flex-start; }
-  .screen-game .mb-symbol { width: calc(150 * var(--u)); height: calc(84 * var(--u)); max-width: none; }
-  .screen-game .mb-portrait-wrap { width: calc(226 * var(--u)); margin-top: 0; aspect-ratio: 0.955; }
+  .screen-game .mb-symbol { width: calc(150 * var(--u)); height: calc(76 * var(--u)); max-width: none; }
+  .screen-game .mb-portrait-wrap { width: calc(212 * var(--u)); margin-top: 0; aspect-ratio: 0.955; }
   .screen-game .mb-side .strip-text { margin-top: calc(4 * var(--u)); gap: calc(2 * var(--u)); }
   .screen-game .mb-side .strip-name, .screen-game .mb-side .strip-name.uname { display: block; max-width: calc(219 * var(--u)); overflow: hidden; overflow: clip visible; text-overflow: ellipsis; white-space: nowrap;
     font-size: max(13px, calc(25 * var(--u))) !important; line-height: calc(30 * var(--u)) !important; font-weight: 700; }
   .screen-game .mb-side[data-len="m"] .strip-name { font-size: max(12px, calc(20 * var(--u))) !important; letter-spacing: 0.04em !important; }
   .screen-game .mb-side[data-len="l"] .strip-name { font-size: max(11px, calc(17 * var(--u))) !important; letter-spacing: 0.02em !important; }
   .screen-game .mb-side .strip-meta { font-size: max(12px, calc(16 * var(--u))); line-height: calc(20 * var(--u)); }
-  .screen-game .mb-rank { margin-top: calc(4 * var(--u)); gap: calc(6 * var(--u)); }
-  .screen-game .mb-rank .mb-insignia { width: auto; height: calc(88 * var(--u)); }
+  /* the rank name ends above the V of the banner's trim band (about 70 % of its height), never on it */
+  .screen-game .mb-rank { margin-top: 0; gap: calc(4 * var(--u)); }
+  .screen-game .mb-rank .mb-insignia { width: auto; height: calc(64 * var(--u)); }
   .screen-game .mb-rank-name { font-size: max(12px, calc(17 * var(--u))); line-height: calc(20 * var(--u)); }
   .screen-game .mb-seal { bottom: calc(70 * var(--u)); width: calc(60 * var(--u)); height: calc(60 * var(--u)); }
   .screen-game .mb-side .turn-flag { font-size: max(10px, calc(12 * var(--u))); }

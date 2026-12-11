@@ -54,8 +54,10 @@ export function plate(label: string, opts: { act?: string; gold?: boolean; icon?
 
 /** Dock tool: a hollow carved into the match dock – metal icon on the left, engraved serif label on the right.
  *  One component for every theme; the colours come from the host theme tokens (see `.tool-btn` in styles.css). */
-export function toolButton(label: string, opts: { act: string; icon: ToolIconName; attrs?: string }): string {
-  return `<button type="button" class="tool-btn" data-act="${opts.act}" ${opts.attrs ?? ''}>${toolIcon(opts.icon)}<span class="tool-label">${esc(label)}</span></button>`;
+export function toolButton(label: string, opts: { act: string; icon: ToolIconName; attrs?: string; full?: string }): string {
+  // `full`: the whole name for the tooltip and screen readers when the visible label is a short form
+  const named = opts.full && opts.full !== label ? ` aria-label="${esc(opts.full)}" title="${esc(opts.full)}"` : '';
+  return `<button type="button" class="tool-btn" data-act="${opts.act}"${named} ${opts.attrs ?? ''}>${toolIcon(opts.icon)}<span class="tool-label">${esc(label)}</span></button>`;
 }
 
 export function footBar(status: string, actions: string): string {

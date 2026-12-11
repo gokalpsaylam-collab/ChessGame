@@ -254,7 +254,7 @@ namespace ChessCiv.App
             if (ai) aiFlag = turn; else playerFlag = turn;
 
             string name = !ai ? (Store.Profile.DisplayName.Length > 0 ? Store.Profile.DisplayName : Lang.T("You"))
-                : Online ? OpponentName : Hotseat ? Lang.T("Guest") : mode == MatchMode.Lesson ? Lang.T("Lesson") : def.AiNames[(int)level];
+                : Online ? OpponentName : Hotseat ? Lang.T("Guest") : mode == MatchMode.Lesson ? Lang.T("Lesson") : Lang.T(def.AiNames[(int)level]);
             var n = Ui.Label(c, "Name", Ui.Track(Lang.Upper(name), 0.06f), Theme.Display, 22, ink.Name, TextAnchor.MiddleCenter);
             n.fontStyle = FontStyle.Bold;
             n.rectTransform.At(0, -283, ClothW - 40, 32, 0.5f, 1);

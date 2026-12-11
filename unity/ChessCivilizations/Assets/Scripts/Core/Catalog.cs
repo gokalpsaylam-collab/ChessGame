@@ -44,7 +44,7 @@ namespace ChessCiv.Core
                 BattleCries = new[] { "Kiş melik!|Check!", "al-Malik fī khaṭar!|The king is in danger!", "Iḥdhar yā malik!|Beware, O king!" } },
             new CivDef { Id = Civ.Roman, Key = "roman", Name = "Rome", Tag = "Legions of the Eagle", Symbol = "Aquila & SPQR", Primary = "#1a1b1e", Secondary = "#c3c8cf",
                 Characters = new[] { "Emperor", "Empress", "Pontifex", "Roman Cavalry", "Praetorian Guard", "Legionary" },
-                AiNames = new[] { "Marcus the Recruit", "Legate Agrippa", "Imperator Caesar" },
+                AiNames = new[] { "Marcus the Legionary", "Legate Agrippa", "Imperator Caesar" },
                 AvatarNames = new[] { "Harbor Magistrate", "Architect of the Forum", "Mosaic Artisan", "Aqueduct Engineer" },
                 BattleCries = new[] { "Cave, rex!|Beware, king!", "Rex in periculo est!|The king is in danger!", "Ad regem!|At the king!" } },
         };

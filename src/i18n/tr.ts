@@ -247,6 +247,8 @@ export const tr: Record<string, string> = {
   'game.firstMove': 'Henüz hamle yok',
   'game.noCaptures': 'Henüz taş alınmadı',
   'game.flip': 'Tahtayı çevir',
+  // the dock button's visible label (the full name stays its tooltip)
+  'game.flipShort': 'Çevir',
   'game.takeBack': 'Geri al',
   'game.redo': 'Yinele',
   'review.title': 'İnceleme',
@@ -283,7 +285,7 @@ export const tr: Record<string, string> = {
   'ai.japanese.easy': 'Aşigaru Taro',
   'ai.japanese.normal': 'Leydi Tomoe',
   'ai.japanese.hard': 'Şogun Nobunaga',
-  'ai.roman.easy': 'Acemi Marcus',
+  'ai.roman.easy': 'Lejyoner Marcus',
   'ai.roman.normal': 'Legatus Agrippa',
   'ai.roman.hard': 'İmparator Caesar',
   'ai.egyptian.easy': 'Kâtip Ani',
