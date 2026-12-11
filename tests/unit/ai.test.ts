@@ -3,7 +3,7 @@ import { createRequire } from 'node:module';
 import { spawn } from 'node:child_process';
 import { ChessEngine } from '../../src/core/ChessEngine';
 import { searchBestMove } from '../../src/ai/simpleSearch';
-import { DIFFICULTY_PROFILES } from '../../src/ai/AIController';
+import { LEVEL_PROFILES } from '../../src/ai/AIController';
 
 const require = createRequire(import.meta.url);
 
@@ -69,9 +69,9 @@ describe('Built-in fallback AI', () => {
   });
 });
 
-describe('Stockfish AI (all difficulty profiles)', () => {
-  for (const [level, profile] of Object.entries(DIFFICULTY_PROFILES)) {
-    it(`${level}: returns legal moves in opening, middlegame and endgame`, async () => {
+describe('Stockfish AI (all eight levels)', () => {
+  for (const [level, profile] of Object.entries(LEVEL_PROFILES)) {
+    it(`level ${level}: returns legal moves in opening, middlegame and endgame`, async () => {
       for (const key of ['opening', 'middlegame', 'endgame', 'inCheck'] as const) {
         const fen = POSITIONS[key];
         const move = await stockfishBestMove(fen, profile);
@@ -80,13 +80,13 @@ describe('Stockfish AI (all difficulty profiles)', () => {
     });
   }
 
-  it('hard: finds mate in one and wins the hanging queen', async () => {
-    const hard = DIFFICULTY_PROFILES.hard;
+  it('level 8: finds mate in one and wins the hanging queen', async () => {
+    const hard = LEVEL_PROFILES[8];
     expect(await stockfishBestMove(POSITIONS.mateIn1, hard)).toBe('d1d8');
     expect(await stockfishBestMove(POSITIONS.hangingQueen, hard)).toBe('c1g5');
   });
 
-  it('normal: finds mate in one', async () => {
-    expect(await stockfishBestMove(POSITIONS.mateIn1, DIFFICULTY_PROFILES.normal)).toBe('d1d8');
+  it('level 5: finds mate in one', async () => {
+    expect(await stockfishBestMove(POSITIONS.mateIn1, LEVEL_PROFILES[5])).toBe('d1d8');
   });
 });

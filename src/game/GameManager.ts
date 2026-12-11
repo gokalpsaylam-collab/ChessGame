@@ -5,7 +5,7 @@
  * claims, clocks and the final result. It knows nothing about rendering; the UI subscribes.
  */
 import { ChessEngine, type Color, type DrawClaim, type GameOverState, type MoveResult, type PromotionPiece, type Square } from '../core/ChessEngine';
-import { AIController, type Difficulty } from '../ai/AIController';
+import { AIController, AI_LOW_CLOCK_MS, AI_REPLY_MS, LOW_CLOCK_REPLY_MS, TIER_LEVEL, type AiLevel, type Difficulty } from '../ai/AIController';
 import type { CivilizationId } from '../civ/CivilizationManager';
 import type { MatchController } from './MatchController';
 import { canStillMate } from '../core/rules';
@@ -14,7 +14,10 @@ export interface GameConfig {
   playerCiv: CivilizationId;
   aiCiv: CivilizationId;
   playerColor: Color;
+  /** The computer's tier (rewards, its name and rank) … */
   difficulty: Difficulty;
+  /** … and its exact strength, 1–8 (default: the tier's own level). */
+  level?: AiLevel;
   /** Training: start from this position (FEN) … */
   startFen?: string;
   /** … after replaying these moves (UCI), e.g. from a loaded PGN. */
@@ -24,10 +27,18 @@ export interface GameConfig {
    * are moved here; `playerColor` is the profile's side) or nobody (a lesson: only `playerColor` moves).
    */
   opponent?: 'ai' | 'human' | 'none';
-  /** Chess clock (same-device games): minutes per side and the increment in seconds. */
+  /** Chess clock: minutes per side and the increment in seconds. */
   clock?: { minutes: number; increment: number };
   /** Lessons: a legal move is played only when this accepts it (UCI); otherwise it is refused. */
   accept?: (uci: string) => boolean;
+}
+
+/** Where a saved, unfinished game stood (see snapshot / start's `resume`). */
+export interface GameSnapshot {
+  /** Every move played since the start position (UCI), after `startMoves`. */
+  moves: string[];
+  /** Remaining time per side (ms), when the game has a clock. */
+  clocks?: Record<Color, number>;
 }
 
 /** Why a game ended: the board rules, or (online) the clock, a resignation or an agreed draw. */
@@ -66,6 +77,8 @@ export class GameManager implements MatchController {
   private clocks: Record<Color, number> = { w: 0, b: 0 };
   private clockSince = 0;
   private clockTimer = 0;
+  /** Plies that belong to the start position (a training position's moves), not to the game. */
+  private startPly = 0;
   /** A legal move the lesson refused (reported to the UI). */
   onRejected: ((uci: string) => void) | null = null;
 
@@ -109,24 +122,39 @@ export class GameManager implements MatchController {
     await this.ai.init().catch(() => undefined);
   }
 
-  async start(cfg: GameConfig): Promise<void> {
+  /** Starts a game; with `resume`, carries on a saved one from where it stood (moves and clocks). */
+  async start(cfg: GameConfig, resume?: GameSnapshot): Promise<void> {
     this.cfg = cfg;
     const session = ++this.session;
     this.ai.cancel();
     this.engine.reset(cfg.startFen);
     for (const uci of cfg.startMoves ?? []) if (!this.engine.moveUci(uci)) break;
+    this.startPly = this.engine.history().length;
+    for (const uci of resume?.moves ?? []) if (!this.engine.moveUci(uci)) break;
     this.result = null;
     this.aiThinking = false;
     this.redoLine = [];
     this.stopClock();
     if (cfg.clock) {
       const ms = cfg.clock.minutes * 60_000;
-      this.clocks = { w: ms, b: ms };
+      this.clocks = resume?.clocks ? { ...resume.clocks } : { w: ms, b: ms };
+      // a resumed game's clock runs again for the side to move (time away from the game is not charged)
+      if (resume?.moves.length) {
+        this.clockSince = Date.now();
+        this.clockTimer = window.setInterval(() => this.checkFlag(), 200);
+      }
     }
     this.emit({ type: 'reset' });
-    if (this.opponent === 'ai') await this.ai.newGame(cfg.difficulty);
+    if (this.opponent === 'ai') await this.ai.newGame(cfg.level ?? TIER_LEVEL[cfg.difficulty]);
     if (session !== this.session) return;
     this.afterMove();
+  }
+
+  /** Where the game stands, to be saved and resumed later (null when it is over or not started). */
+  snapshot(): GameSnapshot | null {
+    if (!this.cfg || this.result) return null;
+    const moves = this.engine.history().slice(this.startPly).map((m) => m.lan);
+    return this.cfg.clock ? { moves, clocks: { w: this.clockMs('w'), b: this.clockMs('b') } } : { moves };
   }
 
   /** Who plays the other side. */
@@ -332,7 +360,9 @@ export class GameManager implements MatchController {
   private async runAi(): Promise<void> {
     const session = this.session;
     const fen = this.engine.fen();
-    const res = await this.ai.getMove(fen, this.engine.legalMovesUci());
+    // the computer takes a moment before it answers – unless its clock is running low
+    const low = this.cfg?.clock && this.clockMs(this.engine.turn()) < AI_LOW_CLOCK_MS;
+    const res = await this.ai.getMove(fen, this.engine.legalMovesUci(), low ? LOW_CLOCK_REPLY_MS : AI_REPLY_MS);
     if (session !== this.session || !res || this.engine.fen() !== fen) return;
 
     // The AI claims a draw it is entitled to only when it judges itself worse.
@@ -351,6 +381,7 @@ export class GameManager implements MatchController {
       return;
     }
     this.followRedo(move.lan);
+    this.pressClock(move.color);
     this.emit({ type: 'move', move, by: 'ai' });
     this.afterMove();
   }

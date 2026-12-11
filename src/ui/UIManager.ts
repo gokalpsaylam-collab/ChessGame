@@ -15,12 +15,14 @@ import { hallMarkup, paintHall, type HallState } from './hallOfChampions';
 import { parsePosition } from '../core/positionInput';
 import { explainHint, explainIllegal } from '../core/explain';
 import { hintText, illegalText } from '../i18n/explainText';
-import type { Difficulty } from '../ai/AIController';
+import { AI_LEVELS, TIER_LEVEL, isAiLevel, tierOf, type AiLevel, type Difficulty } from '../ai/AIController';
+import { clearSavedGame, loadSavedGame, storeSavedGame, type SavedGame, type SavedMode } from '../game/savedGame';
 import { BoardController, DEFAULT_BOARD_THEME } from '../board/BoardController';
 import { pieceTitle } from '../board/PieceController';
 import { civilizations, type CivilizationId } from '../civ/CivilizationManager';
 import { assets } from '../assets/AssetManager';
 import { audio, SOUND_PACKS, type SoundPackId } from '../audio/AudioManager';
+import { watchScrollEdges } from './scrollFade';
 import { voice, CIV_VOICES } from '../audio/voice';
 import { settings } from '../settings/SettingsManager';
 import { DEFAULT_THEME, findTheme, themeImage } from '../profile/menuThemes';
@@ -61,7 +63,10 @@ const PLAY_MODES: { id: PlayMode; icon: IconName }[] = [
   { id: 'training', icon: 'dice' },
 ];
 /** Same-device clock choices (minutes + increment seconds); null = no clock. */
-const HOTSEAT_CLOCKS: ({ minutes: number; increment: number } | null)[] = [null, { minutes: 5, increment: 0 }, { minutes: 10, increment: 5 }];
+/** Clock choices of a local game (same device or against the computer): none, 5+0, 10+5. */
+const CLOCKS: ({ minutes: number; increment: number } | null)[] = [null, { minutes: 5, increment: 0 }, { minutes: 10, increment: 5 }];
+/** The computer's level and the clock chosen last (kept for the next visit). */
+const SETUP_KEY = 'cc.aiSetup';
 const MODE_KEY = 'cc.playMode';
 type MenuTab = 'play' | 'ranked';
 /** How often an open menu asks the server for the boards again. */
@@ -94,7 +99,7 @@ export class UIManager {
   private screen: ScreenId = 'menu';
   private previousScreen: ScreenId = 'menu';
   private board = new BoardController();
-  private setup: GameConfig = { playerCiv: 'turkish', aiCiv: 'roman', playerColor: 'w', difficulty: 'normal' };
+  private setup: GameConfig = { playerCiv: 'turkish', aiCiv: 'roman', playerColor: 'w', difficulty: 'normal', level: 5 };
   private gameEls: Record<string, HTMLElement> = {};
   private modal: HTMLElement | null = null;
   private screenCleanup: (() => void) | null = null;
@@ -112,8 +117,12 @@ export class UIManager {
   private rankedOff: (() => void) | null = null;
   /** What the match screen is running right now. */
   private matchMode: 'local' | 'training' | 'online' | 'lesson' | 'hotseat' = 'local';
-  /** Same-device game: clock choice (index into HOTSEAT_CLOCKS). */
+  /** Same-device game: clock choice (index into CLOCKS). */
   private hotseatClock = 0;
+  /** Against the computer: clock choice (index into CLOCKS). */
+  private aiClock = 0;
+  /** The local game about to start has a clock (the screen is drawn before the game takes its config). */
+  private startingClock: boolean | null = null;
   /** The lesson on the board, its mistakes and the id of this attempt (one reward per attempt id). */
   private lesson: Lesson | null = null;
   private lessonMistakes = 0;
@@ -160,6 +169,8 @@ export class UIManager {
     document.body.classList.toggle('no-anim', !settings.get().animations);
     this.board.setShowLegalMoves(settings.get().showLegalMoves);
     void this.board.applyTheme(DEFAULT_BOARD_THEME);
+    watchScrollEdges(root);
+    this.loadAiSetup();
     // Audio may only start after a user gesture.
     window.addEventListener('pointerdown', () => audio.unlock(), { once: true });
     window.addEventListener('keydown', (e) => this.onKey(e));
@@ -191,6 +202,11 @@ export class UIManager {
         audio.play('gameStart');
       }
       else if (e.type === 'sync') this.onSync();
+      // the unfinished local game is kept after every change; a finished one is let go
+      if (this.game === this.local) {
+        if (e.type === 'over') clearSavedGame();
+        else if (e.type === 'move' || e.type === 'sync' || e.type === 'reset') this.saveLocalGame();
+      }
   }
 
   start(): void {
@@ -198,7 +214,12 @@ export class UIManager {
     window.addEventListener('hashchange', () => this.takeJoinLink());
     if (this.takeJoinLink()) return;
     this.show(profiles.isOnboarded() ? 'menu' : 'onboarding');
+    if (profiles.isOnboarded()) this.offerLocalResume();
     this.resumeOnline();
+    // the clocks are saved when the page is hidden or closed, too
+    const keep = () => this.screen === 'game' && this.saveLocalGame();
+    window.addEventListener('pagehide', keep);
+    document.addEventListener('visibilitychange', () => document.visibilityState === 'hidden' && keep());
   }
 
   /** A share link (#join=CODE) opens the friend lobby and joins right away; the code leaves the address bar. */
@@ -1064,11 +1085,29 @@ export class UIManager {
       `<button data-seg="color" data-value="${c}" class="seg-opt ${this.setup.playerColor === c ? 'selected' : ''}" aria-pressed="${this.setup.playerColor === c}">
          <span class="side-chip side-chip-${c === 'w' ? 'white' : 'black'}"></span><span class="seg-title">${esc(t(c === 'w' ? 'setup.white' : 'setup.black'))}</span>
        </button>`;
+    const level = this.aiLevel();
     const diffOpt = (d: Difficulty, i: number) =>
-      `<button data-seg="difficulty" data-value="${d}" class="seg-opt ${this.setup.difficulty === d ? 'selected' : ''}" aria-pressed="${this.setup.difficulty === d}">
+      `<button data-seg="difficulty" data-value="${d}" class="seg-opt ${tierOf(level) === d ? 'selected' : ''}" aria-pressed="${tierOf(level) === d}">
          <span class="pips">${'<i></i>'.repeat(i + 1)}</span>
          <span class="seg-title">${esc(t(`difficulty.${d}`))}</span><span class="seg-desc">${esc(t(`difficulty.${d}.desc`))}</span>
        </button>`;
+
+    // the exact level, 1–8, under the three tiers: each tier owns its run of levels
+    const levelRow = `<div class="level-row" role="group" aria-label="${esc(t('setup.level'))}">${DIFFICULTIES.map(
+      (d) =>
+        `<span class="lvl-tier">${AI_LEVELS.filter((l) => tierOf(l) === d)
+          .map(
+            (l) =>
+              `<button data-seg="level" data-value="${l}" class="lvl-chip ${l === level ? 'selected' : ''}" aria-pressed="${l === level}" aria-label="${esc(t('setup.levelName', { n: l, tier: t(`difficulty.${d}`) }))}">${l}</button>`,
+          )
+          .join('')}</span>`,
+    ).join('')}</div>`;
+    const clockGroup = (seg: 'clock' | 'ai-clock', chosen: number) =>
+      `<section class="option-group" aria-label="${esc(t('vs.clock'))}"><h3 class="option-label">${icon('history')}<span>${esc(t('vs.clock'))}</span></h3><div class="segmented">${CLOCKS.map(
+        (c, i) => `<button data-seg="${seg}" data-value="${i}" class="seg-opt ${chosen === i ? 'selected' : ''}" aria-pressed="${chosen === i}">
+           <span class="seg-title">${esc(c ? `${c.minutes}+${c.increment}` : t('vs.noClock'))}</span><span class="seg-desc">${esc(c ? t('vs.clockDesc', { m: c.minutes, s: c.increment }) : t('vs.noClockDesc'))}</span></button>`,
+      ).join('')}</div></section>`;
+    const aiClock = training ? null : CLOCKS[this.aiClock];
 
     const civName = (c: CivilizationId) => t(civilizations.get(c).nameKey);
     const faceoff = `
@@ -1103,17 +1142,15 @@ export class UIManager {
           <div class="civ-cards">${civCards('aiCiv')}</div>
         </div>
       </div>
-      <div class="setup-options w-well">
+      <div class="setup-options w-well ${!hotseat && !training ? 'has-clock' : ''}">
         <section class="option-group" aria-label="${esc(t('setup.color'))}"><h3 class="option-label">${icon('shield')}<span>${esc(t('setup.color'))}</span></h3><div class="segmented">${sideOpt('w')}${sideOpt('b')}</div></section>
         <div class="option-divider" aria-hidden="true"><i></i></div>
         ${
           hotseat
-            ? `<section class="option-group" aria-label="${esc(t('vs.clock'))}"><h3 class="option-label">${icon('history')}<span>${esc(t('vs.clock'))}</span></h3><div class="segmented">${HOTSEAT_CLOCKS.map(
-                (c, i) => `<button data-seg="clock" data-value="${i}" class="seg-opt ${this.hotseatClock === i ? 'selected' : ''}" aria-pressed="${this.hotseatClock === i}">
-                   <span class="seg-title">${esc(c ? `${c.minutes}+${c.increment}` : t('vs.noClock'))}</span><span class="seg-desc">${esc(c ? t('vs.clockDesc', { m: c.minutes, s: c.increment }) : t('vs.noClockDesc'))}</span></button>`,
-              ).join('')}</div></section>`
-            : `<section class="option-group" aria-label="${esc(t('setup.difficulty'))}"><h3 class="option-label">${icon('cpu')}<span>${esc(t('setup.difficulty'))}</span></h3><div class="segmented">${DIFFICULTIES.map(diffOpt).join('')}</div></section>`
+            ? clockGroup('clock', this.hotseatClock)
+            : `<section class="option-group" aria-label="${esc(t('setup.difficulty'))}"><h3 class="option-label">${icon('cpu')}<span>${esc(t('setup.difficulty'))}</span><em class="lvl-now">${esc(t('setup.levelName', { n: level, tier: t(`difficulty.${tierOf(level)}`) }))}</em></h3><div class="segmented">${DIFFICULTIES.map(diffOpt).join('')}</div>${levelRow}</section>`
         }
+        ${!hotseat && !training ? `<div class="option-divider" aria-hidden="true"><i></i></div>${clockGroup('ai-clock', this.aiClock)}` : ''}
       </div>
       ${trainingBlock}
         </div>
@@ -1121,7 +1158,11 @@ export class UIManager {
           `<b>${esc(t('win.setup.status', { a: civName(this.setup.playerCiv), b: civName(this.setup.aiCiv) }))}</b><span>${esc(
             hotseat
               ? t('vs.setupNote', { side: t(this.setup.playerColor === 'w' ? 'setup.white' : 'setup.black') })
-              : t('win.setup.statusNote', { side: t(this.setup.playerColor === 'w' ? 'setup.white' : 'setup.black'), level: t(`difficulty.${this.setup.difficulty}`) }),
+              : t('win.setup.statusNote', {
+                  side: t(this.setup.playerColor === 'w' ? 'setup.white' : 'setup.black'),
+                  level: t('setup.levelName', { n: level, tier: t(`difficulty.${tierOf(level)}`) }),
+                  clock: training ? '' : ` · ${aiClock ? t('vs.clockDesc', { m: aiClock.minutes, s: aiClock.increment }) : t('vs.noClock')}`,
+                }),
           )}</span>`,
           plate(t('common.back'), { act: 'back', icon: 'back' }) + plate(t('setup.start'), { act: 'start', icon: 'swords', gold: true }),
         )}
@@ -1147,8 +1188,13 @@ export class UIManager {
       const seg = target.closest<HTMLElement>('[data-seg]');
       if (seg) {
         if (seg.dataset.seg === 'color') this.setup.playerColor = seg.dataset.value as Color;
-        if (seg.dataset.seg === 'difficulty') this.setup.difficulty = seg.dataset.value as Difficulty;
+        if (seg.dataset.seg === 'difficulty') this.setAiLevel(TIER_LEVEL[seg.dataset.value as Difficulty]);
+        if (seg.dataset.seg === 'level') this.setAiLevel(Number(seg.dataset.value) as AiLevel);
         if (seg.dataset.seg === 'clock') this.hotseatClock = Number(seg.dataset.value);
+        if (seg.dataset.seg === 'ai-clock') {
+          this.aiClock = Number(seg.dataset.value);
+          this.storeAiSetup();
+        }
         audio.play('select');
         return this.rerenderKeepingFocus(`[data-seg="${seg.dataset.seg}"][data-value="${seg.dataset.value}"]`);
       }
@@ -1189,7 +1235,7 @@ export class UIManager {
         <div class="w-body st-body">
           <section class="st-col settings-group">
             ${sectionHead('', t('settings.audio'), t('win.settings.audioNote'))}
-            ${slider('musicVolume', 'music', t('settings.music'), t('settings.musicHint'))}
+            ${audio.hasMusic ? slider('musicVolume', 'music', t('settings.music'), t('settings.musicHint')) : ''}
             ${slider('sfxVolume', 'sound', t('settings.sfx'), '')}
             <div class="setting setting-packs" role="group" aria-labelledby="pack-label">${icon('sound')}<span class="setting-text"><span class="setting-label" id="pack-label">${esc(t('settings.soundPack'))}</span><span class="setting-hint">${esc(t('settings.soundPackHint'))}</span></span>
               <div class="pack-options w-well" role="radiogroup" aria-labelledby="pack-label">${SOUND_PACKS.map(
@@ -1262,12 +1308,100 @@ export class UIManager {
 
   // ───────────────────────── game screen ─────────────────────────
 
+  /** The computer's level chosen in the setup (1–8). */
+  private aiLevel(): AiLevel {
+    return this.setup.level ?? TIER_LEVEL[this.setup.difficulty];
+  }
+
+  private setAiLevel(level: AiLevel): void {
+    this.setup = { ...this.setup, level, difficulty: tierOf(level) };
+    this.storeAiSetup();
+  }
+
+  private loadAiSetup(): void {
+    try {
+      const v = JSON.parse(localStorage.getItem(SETUP_KEY) ?? 'null') as { level?: unknown; clock?: unknown } | null;
+      if (isAiLevel(v?.level)) this.setup = { ...this.setup, level: v.level, difficulty: tierOf(v.level) };
+      if (typeof v?.clock === 'number' && CLOCKS[v.clock] !== undefined) this.aiClock = v.clock;
+    } catch {
+      /* nothing stored */
+    }
+  }
+
+  private storeAiSetup(): void {
+    try {
+      localStorage.setItem(SETUP_KEY, JSON.stringify({ level: this.aiLevel(), clock: this.aiClock }));
+    } catch {
+      /* no storage */
+    }
+  }
+
+  /** Keeps the running local game (Single, Custom position, same device) so a refresh does not lose it. */
+  private saveLocalGame(): void {
+    const mode = this.matchMode;
+    if (this.game !== this.local || (mode !== 'local' && mode !== 'training' && mode !== 'hotseat')) return;
+    const snap = this.local.snapshot();
+    if (!snap || !snap.moves.length) return clearSavedGame();
+    storeSavedGame({ mode, cfg: this.local.config, snap, resultId: this.resultId, savedAt: Date.now() });
+  }
+
+  /** At start-up: an unfinished local game was kept – offer to carry on (or let it go). */
+  private offerLocalResume(): void {
+    const saved = loadSavedGame();
+    if (!saved) return;
+    const civ = (c: CivilizationId) => t(civilizations.get(c).nameKey);
+    const what =
+      saved.mode === 'hotseat'
+        ? t('resume.hotseat', { a: civ(saved.cfg.playerCiv), b: civ(saved.cfg.aiCiv) })
+        : t('resume.ai', { a: civ(saved.cfg.playerCiv), b: civ(saved.cfg.aiCiv), level: saved.cfg.level ?? TIER_LEVEL[saved.cfg.difficulty] });
+    const moves = Math.ceil(saved.snap.moves.length / 2);
+    const content = h(
+      'div',
+      'confirm resume-offer',
+      `${heading(t('resume.title'))}<p>${esc(what)}</p><p class="resume-sub">${esc(t('resume.moves', { n: moves }))}${saved.cfg.clock ? ` · ${esc(t('vs.clockDesc', { m: saved.cfg.clock.minutes, s: saved.cfg.clock.increment }))}` : ''}</p>
+        <div class="modal-buttons">${plate(t('resume.continue'), { act: 'resume', icon: 'play', gold: true })}${plate(t('resume.discard'), { act: 'discard', icon: 'close' })}</div>`,
+    );
+    content.addEventListener('click', (e) => {
+      const act = (e.target as HTMLElement).closest<HTMLElement>('[data-act]')?.dataset.act;
+      if (act === 'resume') {
+        this.closeModal();
+        void this.resumeLocalGame(saved);
+      }
+      if (act === 'discard') {
+        this.closeModal();
+        clearSavedGame();
+      }
+    });
+    // closing the dialog keeps the game for later
+    this.openModal(content, () => this.closeModal());
+  }
+
+  private async resumeLocalGame(saved: SavedGame): Promise<void> {
+    const cfg: GameConfig = { ...saved.cfg };
+    this.lesson = null;
+    this.local.onRejected = null;
+    this.matchMode = saved.mode as SavedMode;
+    this.setup = { ...this.setup, playerCiv: cfg.playerCiv, aiCiv: cfg.aiCiv, playerColor: cfg.playerColor, difficulty: cfg.difficulty, level: cfg.level };
+    this.game = this.local;
+    this.flipped = false;
+    preloadPieceSets([this.pieceStyle()]);
+    this.board.setOrientation(cfg.playerColor);
+    this.startingClock = !!cfg.clock;
+    this.show('game');
+    this.startingClock = null;
+    await this.local.start(cfg, saved.snap);
+    // the rewards of a resumed game count under its first id, once
+    this.resultId = saved.resultId;
+    this.saveLocalGame();
+  }
+
   private async startGame(): Promise<void> {
-    let cfg: GameConfig = { playerCiv: this.setup.playerCiv, aiCiv: this.setup.aiCiv, playerColor: this.setup.playerColor, difficulty: this.setup.difficulty };
+    const level = this.aiLevel();
+    let cfg: GameConfig = { playerCiv: this.setup.playerCiv, aiCiv: this.setup.aiCiv, playerColor: this.setup.playerColor, difficulty: tierOf(level), level };
     this.lesson = null;
     this.local.onRejected = null;
     if (this.matchMode === 'hotseat') {
-      const clock = HOTSEAT_CLOCKS[this.hotseatClock];
+      const clock = CLOCKS[this.hotseatClock];
       cfg = { ...cfg, opponent: 'human', clock: clock ?? undefined };
     } else if (this.matchMode === 'training') {
       if (this.trainingText.trim()) {
@@ -1279,12 +1413,19 @@ export class UIManager {
         cfg = { ...cfg, startFen: pos.fen, startMoves: pos.moves };
       }
       this.trainingError = '';
-    } else this.matchMode = 'local';
+    } else {
+      this.matchMode = 'local';
+      const clock = CLOCKS[this.aiClock];
+      if (clock) cfg = { ...cfg, clock };
+    }
+    this.setup = { ...this.setup, difficulty: cfg.difficulty, level };
     this.game = this.local;
     // the active set is fetched once, before the first board render
     preloadPieceSets([this.pieceStyle()]);
     this.board.setOrientation(this.setup.playerColor);
+    this.startingClock = !!cfg.clock;
     this.show('game');
+    this.startingClock = null;
     await this.local.start(cfg);
   }
 
@@ -1298,7 +1439,7 @@ export class UIManager {
     const onlineMode = this.matchMode === 'online';
     const hotseat = this.matchMode === 'hotseat';
     const lessonMode = this.matchMode === 'lesson';
-    const clocked = onlineMode || (hotseat && this.local.hasClock);
+    const clocked = onlineMode || (!lessonMode && this.game === this.local && (this.startingClock ?? this.local.hasClock));
     const art = (path: string) => (import.meta.env?.BASE_URL ?? './') + 'assets/' + path;
     // Each side hangs its civilization's own long banner (symbol, portrait in a laurel ring, name, side,
     // rank, seal laid over the plain cloth); the civilization's small banner hangs on its own rod outside it.
@@ -1319,6 +1460,9 @@ export class UIManager {
       const meta = [t(civ.nameKey), t(color === 'w' ? 'setup.white' : 'setup.black')];
       // same device: which side is the profile (and earns the rewards) and which is the guest
       if (hotseat) meta.unshift(t(who === 'ai' ? 'vs.guestTag' : 'vs.profileTag'));
+      // the computer's exact level, against the computer
+      const aiLevel = cfg.level ?? TIER_LEVEL[cfg.difficulty];
+      if (who === 'ai' && !onlineMode && !hotseat && !lessonMode) meta.push(t('setup.levelShort', { n: aiLevel }));
       const titleId = who === 'ai' ? (onlineMode ? 'regent' : AI_RANK[cfg.difficulty]) : civRank(pp, cfg.playerCiv).titleId;
       const title = findById(TITLES, titleId) ?? TITLES[0];
       const symbol = art(`civilizations/${civId}/symbol.webp`);
@@ -1335,7 +1479,7 @@ export class UIManager {
                 <span class="turn-flag" data-role="turn-${who}">${icon('play')}<span>${esc(t('game.toMoveShort'))}</span></span></span>
               <span class="strip-text">
                 <span class="strip-name uname" title="${esc(name)}">${esc(name)}</span>
-                <span class="strip-meta"><span class="side-chip side-chip-${color === 'w' ? 'white' : 'black'}" aria-hidden="true"></span>${meta.map(esc).join(' · ')}${who === 'ai' && !onlineMode ? `<span class="sr-only"> · ${esc(t('game.aiLevel', { level: t(`difficulty.${cfg.difficulty}`) }))}</span>` : ''}</span>
+                <span class="strip-meta"><span class="side-chip side-chip-${color === 'w' ? 'white' : 'black'}" aria-hidden="true"></span>${meta.map(esc).join(' · ')}${who === 'ai' && !onlineMode && !hotseat && !lessonMode ? `<span class="sr-only"> · ${esc(t('game.aiLevel', { level: t('setup.levelName', { n: aiLevel, tier: t(`difficulty.${cfg.difficulty}`) }) }))}</span>` : ''}</span>
               </span>
               <span class="mb-rank">${rankInsignia(title.id, 96, 'mb-insignia')}<span class="mb-rank-name">${esc(title.name)}</span></span>
             </div>
@@ -1354,6 +1498,7 @@ export class UIManager {
     el.dataset.board = pp.look.board;
     el.dataset.pieces = pp.look.pieces;
     el.dataset.mode = this.matchMode;
+    if (clocked) el.dataset.clock = '';
     el.style.setProperty('--tool-grain', `url('${new URL(art('ui/match/tool-grain.webp'), document.baseURI).href}')`);
     el.innerHTML = `
       <header class="match-bar">
@@ -1382,7 +1527,7 @@ export class UIManager {
         ${
           clocked
             ? `<section class="mp-section mp-clocks" aria-label="${esc(t('online.clocks'))}">
-            <div class="mp-clock" data-role="clock-ai"><span class="side-chip side-chip-${aiColor === 'w' ? 'white' : 'black'}" aria-hidden="true"></span><span class="mc-name uname"></span><span class="mc-net" data-role="opp-net"></span><time class="mc-time" role="timer" aria-live="off"></time></div>
+            <div class="mp-clock" data-role="clock-ai"><span class="side-chip side-chip-${aiColor === 'w' ? 'white' : 'black'}" aria-hidden="true"></span><span class="mc-name uname"></span>${onlineMode ? `<span class="mc-net" data-role="opp-net"></span>` : ''}<time class="mc-time" role="timer" aria-live="off"></time></div>
             <div class="mp-clock" data-role="clock-player"><span class="side-chip side-chip-${cfg.playerColor === 'w' ? 'white' : 'black'}" aria-hidden="true"></span><span class="mc-name uname"></span><time class="mc-time" role="timer" aria-live="off"></time></div>
             <p class="net-banner" data-role="net" role="status" aria-live="polite" hidden></p>
           </section>`
@@ -1518,6 +1663,7 @@ export class UIManager {
       if (act === 'menu')
         void this.confirmIfPlaying(onlineMode ? 'online.confirmMenu' : 'game.confirmMenu', () => {
           this.game.abandon();
+          if (this.game === this.local) clearSavedGame();
           this.show('menu');
         });
       const claim = target.closest<HTMLElement>('[data-claim]')?.dataset.claim;
@@ -1913,12 +2059,12 @@ export class UIManager {
   private renderClocks(): void {
     if (this.screen !== 'game' || !this.gameEls.clockAi) return;
     const om = this.matchMode === 'online' ? this.onlineMatch : null;
-    const local = this.matchMode === 'hotseat' && this.local.hasClock ? this.local : null;
+    const local = !om && this.matchMode !== 'lesson' && this.local.hasClock ? this.local : null;
     if (!om && !local) return;
     const me = this.setup.playerColor;
     const them: Color = me === 'w' ? 'b' : 'w';
     if (local) {
-      this.gameEls.clockAi.querySelector('.mc-name')!.textContent = t('vs.guest');
+      this.gameEls.clockAi.querySelector('.mc-name')!.textContent = this.matchMode === 'hotseat' ? t('vs.guest') : t(`ai.${this.setup.aiCiv}.${this.setup.difficulty}`);
       this.gameEls.clockPlayer.querySelector('.mc-name')!.textContent = cleanUsername(profiles.get().username) || t('game.you');
     }
     for (const [el, c] of [[this.gameEls.clockAi, them], [this.gameEls.clockPlayer, me]] as [HTMLElement, Color][]) {

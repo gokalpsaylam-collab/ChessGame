@@ -22,6 +22,8 @@ const check = (name, ok, detail = '') => {
 const browser = await chromium.launch();
 try {
   const page = await (await browser.newContext({ viewport: { width: 1366, height: 860 } })).newPage();
+  // these tests leave games half-played on purpose; the unfinished-game offer is covered by smoke.mjs
+  await page.addInitScript(() => localStorage.removeItem('chess-civilizations.savedGame.v1'));
   const errors = [];
   page.on('pageerror', (e) => errors.push(String(e)));
   page.on('console', (m) => m.type() === 'error' && !/Failed to load resource/.test(m.text()) && errors.push(m.text()));

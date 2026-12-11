@@ -344,7 +344,7 @@ try {
   // Settings round trip.
   await page.click('[data-act="settings"]');
   await page.waitForSelector('.screen-settings');
-  check('settings screen has 8 options (incl. sound pack, battle cries, background motion and language)', (await page.locator('.setting').count()) === 8 && (await page.locator('input[data-key="backgroundMotion"]').count()) === 1);
+  check('settings screen has 7 options (incl. sound pack, battle cries, background motion and language); no music slider without a music track', (await page.locator('.setting').count()) === 7 && (await page.locator('input[data-key="backgroundMotion"]').count()) === 1 && (await page.locator('input[data-key="musicVolume"]').count()) === 0);
   await page.waitForTimeout(900);
   await page.screenshot({ path: `${OUT}/01b-settings.png` });
   await page.click('[data-act="back"]');
@@ -368,7 +368,11 @@ try {
     return { minW: Math.round(Math.min(...cards.map((r) => r.width))), cols, rows, clipped, aligned, h: Math.round(firstPanel[0].height), order };
   });
   check('setup: one column of four civilizations per army, both sides aligned (no clipped text)', setupLayout.minW >= 180 && setupLayout.cols === 1 && setupLayout.rows === 4 && setupLayout.clipped === 0 && setupLayout.aligned && setupLayout.order.every((o) => o === 'turkish,japanese,egyptian,roman'), JSON.stringify(setupLayout));
-  check('setup: side and difficulty share one panel, separated by a divider', (await page.locator('.setup-options > .option-group').count()) === 2 && (await page.locator('.setup-options > .option-divider').count()) === 1);
+  check('setup: side, difficulty and clock share one panel, separated by dividers', (await page.locator('.setup-options > .option-group').count()) === 3 && (await page.locator('.setup-options > .option-divider').count()) === 2 && (await page.locator('[data-seg="ai-clock"]').count()) === 3);
+  const lv = await page.evaluate(() => ({ chips: [...document.querySelectorAll('[data-seg="level"]')].map((b) => b.dataset.value).join(''), sel: document.querySelector('[data-seg="level"].selected')?.dataset.value, now: document.querySelector('.lvl-now')?.textContent }));
+  check('difficulty: levels 1–8 under the three tiers, Easy picks level 2', lv.chips === '12345678' && lv.sel === '2' && /Level 2/.test(lv.now), JSON.stringify(lv));
+  await page.click('[data-seg="level"][data-value="1"]');
+  check('a level chip keeps its tier selected (level 1 → Easy)', (await page.locator('[data-seg="difficulty"][data-value="easy"].selected').count()) === 1 && (await page.locator('[data-seg="level"][data-value="1"].selected').count()) === 1);
   check('selected civ is highlighted', await page.locator('.civ-card.selected[data-group="playerCiv"][data-civ="egyptian"]').isVisible());
   await page.waitForTimeout(900);
   await page.screenshot({ path: `${OUT}/02-setup.png` });
@@ -432,12 +436,25 @@ try {
   check('illegal square rejected', (await page.evaluate(() => window.__chess.game.engine.history().length)) === 0);
   await page.click('.square[data-square="e2"]');
   await page.click('.square[data-square="e4"]');
+  const movedAt = Date.now();
   check('last move highlighted', await page.locator('.square.last-to[data-square="e4"]').isVisible());
 
-  // AI reply.
-  await page.waitForFunction(() => window.__chess.game.engine.history().length === 2, null, { timeout: 30000 });
+  // AI reply: never before two seconds.
+  await page.waitForFunction(() => window.__chess.game.engine.history().length === 2, null, { timeout: 30000, polling: 50 });
+  const replyMs = Date.now() - movedAt;
   const aiMove = await page.evaluate(() => window.__chess.game.engine.history()[1].san);
-  check('AI replied with a legal move', !!aiMove, aiMove);
+  check('AI replied with a legal move after about two seconds', !!aiMove && replyMs >= 1900 && replyMs < 6000, `${aiMove} in ${replyMs} ms`);
+
+  // An unfinished game against the computer survives a reload.
+  const savedMoves = await page.evaluate(() => JSON.parse(localStorage.getItem('chess-civilizations.savedGame.v1') || 'null')?.snap.moves.join(' '));
+  await page.reload();
+  await page.waitForSelector('.modal .resume-offer');
+  const offer = (await page.locator('.modal .resume-offer').textContent()).replace(/\s+/g, ' ');
+  check('after a reload the unfinished game is offered (who, level, move)', /Unfinished game/.test(offer) && /level 1/.test(offer) && /move 1/.test(offer), offer);
+  await page.click('.resume-offer [data-act="resume"]');
+  await page.waitForSelector('.screen-game .piece');
+  await page.waitForFunction(() => window.__chess.game.engine.history().length === 2);
+  check('Continue restores the same moves', savedMoves?.split(' ').length === 2 && (await page.evaluate(() => window.__chess.game.engine.history().map((m) => m.lan).join(' '))) === savedMoves, savedMoves);
   const fallback = await page.evaluate(() => window.__chess.game.aiUsesFallback);
   check('Stockfish engine in use (not fallback)', !fallback);
   const hist = await page.evaluate(() => ({ row: [...document.querySelectorAll('.move-list li:first-child > span, .move-list li:first-child > button')].map((e) => e.textContent).join(' '), latest: document.querySelectorAll('.move-list .mv.latest').length, latestText: document.querySelector('.move-list .mv.latest')?.textContent }));

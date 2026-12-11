@@ -43,6 +43,11 @@ export class AudioManager {
     }
   }
 
+  /** Whether a music track is installed (the music volume is offered only then). */
+  get hasMusic(): boolean {
+    return this.music !== null;
+  }
+
   /** Browsers require a user gesture before audio can start. */
   unlock(): void {
     if (!this.ctx) {

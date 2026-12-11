@@ -10,6 +10,22 @@ import { searchBestMove } from './simpleSearch';
 
 export type Difficulty = 'easy' | 'normal' | 'hard';
 
+/** The computer's strength, 1 (gentlest) to 8 (full strength). */
+export type AiLevel = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
+export const AI_LEVELS: readonly AiLevel[] = [1, 2, 3, 4, 5, 6, 7, 8];
+
+/** The tier a level belongs to (rewards, achievements, the AI's name and rank): 1–2 easy, 3–5 normal, 6–8 hard. */
+export const tierOf = (level: AiLevel): Difficulty => (level <= 2 ? 'easy' : level <= 5 ? 'normal' : 'hard');
+/** The level a tier starts on when it is picked (the three strengths the game had before levels). */
+export const TIER_LEVEL: Record<Difficulty, AiLevel> = { easy: 2, normal: 5, hard: 8 };
+export const isAiLevel = (v: unknown): v is AiLevel => typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= 8;
+
+/** Every reply takes at least this long (the computer "thinks"), unless its own clock runs low. */
+export const AI_REPLY_MS = 2000;
+/** With a clock below this, the computer answers as soon as its search ends (at least LOW_CLOCK_REPLY_MS). */
+export const AI_LOW_CLOCK_MS = 30_000;
+export const LOW_CLOCK_REPLY_MS = 300;
+
 export interface AIMove {
   uci: string;
   /** Evaluation in centipawns from the AI's point of view (mate ≈ ±100000), if known. */
@@ -22,10 +38,16 @@ interface StockfishProfile {
   movetime?: number;
 }
 
-export const DIFFICULTY_PROFILES: Record<Difficulty, StockfishProfile & { fallbackDepth: number; minDelayMs: number }> = {
-  easy: { skill: 0, depth: 2, fallbackDepth: 1, minDelayMs: 450 },
-  normal: { skill: 8, depth: 8, fallbackDepth: 2, minDelayMs: 450 },
-  hard: { skill: 20, movetime: 1200, fallbackDepth: 3, minDelayMs: 300 },
+/** Stockfish settings per level (skill 0–20 and a depth or a time), and the built-in search's depth as a fallback. */
+export const LEVEL_PROFILES: Record<AiLevel, StockfishProfile & { fallbackDepth: number }> = {
+  1: { skill: 0, depth: 1, fallbackDepth: 1 },
+  2: { skill: 0, depth: 2, fallbackDepth: 1 },
+  3: { skill: 3, depth: 5, fallbackDepth: 2 },
+  4: { skill: 6, depth: 7, fallbackDepth: 2 },
+  5: { skill: 8, depth: 8, fallbackDepth: 2 },
+  6: { skill: 12, depth: 10, fallbackDepth: 3 },
+  7: { skill: 16, movetime: 800, fallbackDepth: 3 },
+  8: { skill: 20, movetime: 1200, fallbackDepth: 3 },
 };
 
 const ENGINE_URL = `${import.meta.env?.BASE_URL ?? './'}engine/stockfish-19-lite-single.js`;
@@ -81,7 +103,7 @@ export class AIController {
   private sf: StockfishClient | null = null;
   private sfReady: Promise<boolean> | null = null;
   private fallback: Worker | null = null;
-  private difficulty: Difficulty = 'normal';
+  private level: AiLevel = 5;
   private requestId = 0;
   private usingFallback = false;
   /** Serializes engine access so a late `bestmove` never answers a newer request. */
@@ -120,11 +142,11 @@ export class AIController {
     return this.usingFallback;
   }
 
-  async newGame(difficulty: Difficulty): Promise<void> {
+  async newGame(level: AiLevel): Promise<void> {
     this.cancel();
-    this.difficulty = difficulty;
+    this.level = level;
     if (await this.init()) {
-      const p = DIFFICULTY_PROFILES[difficulty];
+      const p = LEVEL_PROFILES[level];
       await this.serial(async () => {
         if (!this.sf) return;
         this.sf.send('ucinewgame');
@@ -142,11 +164,12 @@ export class AIController {
 
   /**
    * Returns the AI move for the position, or null if the request was
-   * cancelled. `legalMoves` (UCI) guards against any invalid engine output.
+   * cancelled. `legalMoves` (UCI) guards against any invalid engine output. The reply comes no
+   * sooner than `minDelayMs` after the request (the computer takes its time, like a person).
    */
-  async getMove(fen: string, legalMoves: string[]): Promise<AIMove | null> {
+  async getMove(fen: string, legalMoves: string[], minDelayMs = AI_REPLY_MS): Promise<AIMove | null> {
     const id = ++this.requestId;
-    const profile = DIFFICULTY_PROFILES[this.difficulty];
+    const profile = LEVEL_PROFILES[this.level];
     const started = performance.now();
 
     let result: AIMove | null = null;
@@ -171,9 +194,9 @@ export class AIController {
       result = { uci: legalMoves[Math.floor(Math.random() * legalMoves.length)], scoreCp: null };
     }
 
-    // Small minimum delay so instant replies don't feel jarring.
+    // the computer answers after a moment, not the instant the player lets go of the piece
     const elapsed = performance.now() - started;
-    if (elapsed < profile.minDelayMs) await new Promise((r) => setTimeout(r, profile.minDelayMs - elapsed));
+    if (elapsed < minDelayMs) await new Promise((r) => setTimeout(r, minDelayMs - elapsed));
     return id === this.requestId ? result : null;
   }
 
@@ -184,7 +207,7 @@ export class AIController {
   async hint(fen: string, legalMoves: string[]): Promise<string | null> {
     let uci: string | null = null;
     if (await this.init()) {
-      const skill = DIFFICULTY_PROFILES[this.difficulty].skill;
+      const skill = LEVEL_PROFILES[this.level].skill;
       uci = await this.serial(async () => {
         const sf = this.sf;
         if (!sf) return null;
