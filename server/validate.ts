@@ -8,6 +8,8 @@ import { isQuickPhrase, type QuickPhrase } from '../src/online/phrases';
 
 export const INVITE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // 32 symbols, no I/O/0/1
 export const INVITE_CODE_LEN = 8;
+/** Watch codes are longer: they stay valid for the whole match and are shared more widely. */
+export const WATCH_CODE_LEN = 10;
 
 export const TIME_CONTROLS = {
   '3+2': { initialMs: 180_000, incrementMs: 2_000 },
@@ -38,7 +40,10 @@ export type Command =
   | { type: 'match.declineDraw'; requestId: string; matchId: string; version: number }
   | { type: 'match.claimDraw'; requestId: string; matchId: string; version: number; claim: DrawClaimId }
   | { type: 'match.move'; requestId: string; matchId: string; version: number; from: string; to: string; promotion?: 'q' | 'r' | 'b' | 'n' }
-  | { type: 'match.say'; requestId: string; matchId: string; phrase: QuickPhrase };
+  | { type: 'match.say'; requestId: string; matchId: string; phrase: QuickPhrase }
+  | { type: 'match.watch'; requestId: string; code: string }
+  | { type: 'match.unwatch'; requestId: string; matchId: string }
+  | { type: 'match.spectators'; requestId: string; matchId: string; allow: boolean };
 
 type FieldCheck = (v: unknown) => boolean;
 const isStr = (re: RegExp): FieldCheck => (v) => typeof v === 'string' && re.test(v);
@@ -65,6 +70,10 @@ const SCHEMAS: Record<Command['type'], { req: Record<string, FieldCheck>; opt?: 
   'match.move': { req: { matchId: UUID, version: VERSION, from: SQUARE, to: SQUARE }, opt: { promotion: oneOf('q', 'r', 'b', 'n') } },
   // a quick phrase: an id from the fixed list, never free text
   'match.say': { req: { matchId: UUID, phrase: isQuickPhrase } },
+  // spectators: a watch code opens a read-only, delayed view; either player can close the match to them
+  'match.watch': { req: { code: isStr(/^[A-Za-z0-9-]{4,16}$/) } },
+  'match.unwatch': { req: { matchId: UUID } },
+  'match.spectators': { req: { matchId: UUID, allow: (v) => typeof v === 'boolean' } },
 };
 
 const REQUEST_ID = isStr(/^[A-Za-z0-9_-]{8,64}$/);
@@ -96,9 +105,9 @@ export function parseCommand(raw: string): ParseResult {
 }
 
 /** Upper-cases and strips separators so "abcd-2345" and "ABCD2345" are the same code. */
-export function normalizeInviteCode(code: string): string | null {
+export function normalizeInviteCode(code: string, len = INVITE_CODE_LEN): string | null {
   const c = code.toUpperCase().replace(/-/g, '');
-  if (c.length !== INVITE_CODE_LEN) return null;
+  if (c.length !== len) return null;
   for (const ch of c) if (!INVITE_ALPHABET.includes(ch)) return null;
   return c;
 }

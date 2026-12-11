@@ -19,6 +19,10 @@ namespace ChessCiv.App
         bool moveInFlight, oppOnline = true, drawAsked, onlineStarted;
         string onlineReason;
         bool Online => mode == MatchMode.Online;
+        /// <summary>Watching someone else's game: read only, a few seconds behind, white at the bottom.</summary>
+        bool Spectating => Online && ov != null && ov.Spectating;
+        /// <summary>The bottom side's name: the profile's, or (watching) white's player.</summary>
+        string BottomName => Spectating ? ov.Seat(Side.White)?.Name ?? Lang.T("White") : Store.Profile.DisplayName.Length > 0 ? Store.Profile.DisplayName : Lang.T("You");
 
         void OnlineSetup()
         {
@@ -26,7 +30,7 @@ namespace ChessCiv.App
             net = Net.Client;
             ovAt = Time.unscaledTime;
             playerSide = ov?.You ?? Side.White;
-            playerCiv = Store.Profile.Civ;
+            playerCiv = ov != null && ov.Spectating ? ov.Seat(Side.White)?.CivEnum ?? Civ.Turkish : Store.Profile.Civ;
             var opp = ov?.OpponentInfo;
             aiCiv = opp?.CivEnum ?? (playerCiv == Civ.Roman ? Civ.Turkish : Civ.Roman);
             oppOnline = opp?.Online ?? true;
@@ -35,6 +39,8 @@ namespace ChessCiv.App
             net.State += OnOnlineState;
             net.Presence += OnPresence;
             net.Phrase += OnPhrase;
+            net.Spectators += OnSpectators;
+            net.WatchEnd += OnWatchEnd;
             net.StatusChanged += OnNetStatus;
             net.Welcome += OnNetWelcome;
             Net.Connect();
@@ -46,8 +52,17 @@ namespace ChessCiv.App
             net.State -= OnOnlineState;
             net.Presence -= OnPresence;
             net.Phrase -= OnPhrase;
+            net.Spectators -= OnSpectators;
+            net.WatchEnd -= OnWatchEnd;
             net.StatusChanged -= OnNetStatus;
             net.Welcome -= OnNetWelcome;
+            // leaving a watched game (not for its rematch, which opens this screen again): the server is told
+            if (Spectating && !(Net.Live != null && Net.Live.Spectating && Net.Live.Id != ov.Id))
+            {
+                _ = net.Send("match.unwatch", new Dictionary<string, object> { ["matchId"] = ov.Id });
+                Net.Live = null;
+                Net.WatchCode = null;
+            }
         }
 
         string OpponentName => ov?.OpponentInfo?.Name ?? Lang.T("Opponent");
@@ -69,6 +84,7 @@ namespace ChessCiv.App
                 view.SetBottom(playerSide);
                 PlaceBanners();
                 if (!ov.Finished) Sfx.Play(SoundName.GameStart);
+                if (Spectating) BuildWatchStrip();
             }
             AfterMove();
             if (ov.Finished) OnlineOver();
@@ -237,6 +253,8 @@ namespace ChessCiv.App
         void OnNetWelcome(PlayerInfo me, MatchView m, string queued, OnlineRating rating)
         {
             if (root == null || ov == null) return;
+            // a spectator simply watches again (the server forgets spectators when it restarts)
+            if (Spectating) { if (Net.WatchCode != null) _ = net.Send("match.watch", new Dictionary<string, object> { ["code"] = Net.WatchCode }); return; }
             if (m != null && m.Id == ov.Id) ApplyOnline(m, true);
             else Resync();
         }
@@ -246,6 +264,8 @@ namespace ChessCiv.App
         {
             if (v.Id != ov.Id)
             {
+                // watching: the server moves spectators into the players' rematch
+                if (Spectating) { if (v.Spectating) { app.Toast(Lang.T("The players started a rematch.")); Enter(v); } return; }
                 // the rematch started (its state can arrive before the old match's nextMatchId)
                 if (v.Id == ov.NextMatchId || (v.Active && ov.Finished && (v.Creator?.Id == ov.Creator?.Id || v.Creator?.Id == ov.Opponent?.Id))) Enter(v);
                 return;
@@ -278,7 +298,8 @@ namespace ChessCiv.App
 
             if (v.Finished && !wasFinished) OnlineOver();
             else if (!v.Finished) DrawOfferPrompt();
-            if (!string.IsNullOrEmpty(v.NextMatchId) && v.NextMatchId != ov.Id) FollowRematch(v.NextMatchId);
+            if (!Spectating && !string.IsNullOrEmpty(v.NextMatchId) && v.NextMatchId != ov.Id) FollowRematch(v.NextMatchId);
+            RefreshWatch();
             if (over && resultDialog != null) UpdateRematchButton();
         }
 
@@ -306,6 +327,7 @@ namespace ChessCiv.App
 
         void DrawOfferPrompt()
         {
+            if (Spectating) return;
             if (!OfferedToMe) { drawAsked = false; return; }
             if (drawAsked || over) return;
             drawAsked = true;
@@ -390,7 +412,7 @@ namespace ChessCiv.App
             var you = ov.You ?? playerSide;
             var outcome = OnlineSync.OutcomeFor(ov.Result, you);
             Report report = null;
-            var ev = OnlineSync.RankedEvent(ov, Looks.CivsOf(Store.Profile.look));
+            var ev = Spectating ? null : OnlineSync.RankedEvent(ov, Looks.CivsOf(Store.Profile.look));
             if (ev != null)
             {
                 var o = ov.OpponentInfo;
@@ -405,7 +427,7 @@ namespace ChessCiv.App
                 if (ov.MyRating != null) Net.Rating = ov.MyRating;
             }
             Refresh();
-            Sfx.Play(outcome == Outcome.Victory ? SoundName.Victory : outcome == Outcome.Defeat ? SoundName.Defeat : SoundName.Draw);
+            Sfx.Play(Spectating ? (winner == null ? SoundName.Draw : SoundName.Victory) : outcome == Outcome.Victory ? SoundName.Victory : outcome == Outcome.Defeat ? SoundName.Defeat : SoundName.Draw);
             app.StartCoroutine(OnlineResultLater(outcome, report));
         }
 
@@ -424,13 +446,18 @@ namespace ChessCiv.App
             glow.rectTransform.At(0, -140, 280, 240, 0.5f, 1);
             var king = Ui.Picture(d, "King", Theme.Piece(pieceSet, winSide, PieceType.King));
             king.rectTransform.At(0, -24, 210, 210, 0.5f, 1);
-            var title = Ui.Label(d, "Title", Lang.Upper(Lang.T(outcome == Outcome.Victory ? "Victory" : outcome == Outcome.Defeat ? "Defeat" : "Draw")), Theme.Display, 60, outcome == Outcome.Victory ? Theme.Gold : Theme.White, TextAnchor.MiddleCenter, FontStyle.Bold);
+            // watching: the winner by name (nobody here won or lost)
+            string heading = Spectating ? (winner == null ? Lang.T("Draw") : Lang.F("{0} wins", ov.Seat(winner.Value)?.Name ?? Lang.T(winner == Side.White ? "White" : "Black")))
+                : Lang.T(outcome == Outcome.Victory ? "Victory" : outcome == Outcome.Defeat ? "Defeat" : "Draw");
+            var title = Ui.Label(d, "Title", Lang.Upper(heading), Theme.Display, Spectating ? 48 : 60, outcome == Outcome.Victory || (Spectating && winner != null) ? Theme.Gold : Theme.White, TextAnchor.MiddleCenter, FontStyle.Bold);
+            title.resizeTextForBestFit = true; title.resizeTextMinSize = 28; title.resizeTextMaxSize = Spectating ? 48 : 60;
             title.rectTransform.At(0, -270, 660, 76, 0.5f, 1);
             var reason = Ui.Label(d, "Reason", Lang.Upper(ReasonText()) + "   ·   " + Lang.F("Total moves: {0}", (ov.Moves.Count + 1) / 2), Theme.BodyBold, 20, Theme.Text, TextAnchor.MiddleCenter);
             reason.rectTransform.At(0, -330, 660, 30, 0.5f, 1);
 
             var lines = new List<string>();
-            if (!ov.Rated) lines.Add(Lang.T("Private room · unrated"));
+            if (Spectating) lines.Add(Lang.T("The game you watched is over"));
+            else if (!ov.Rated) lines.Add(Lang.T("Private room · unrated"));
             else if (ov.RatingAborted) lines.Add(Lang.T("Aborted before both sides moved: no rating change, no rewards."));
             else if (!ov.HasRating) lines.Add(Lang.T("Waiting for the server's result…"));
             else
@@ -454,6 +481,7 @@ namespace ChessCiv.App
 
             rematchBtn = Ui.Button(d, "Rematch", Lang.T("Rematch"), Ui.ButtonKind.Primary, () => Command("match.rematch", null, false));
             rematchBtn.GetComponent<RectTransform>().At(-150, 110, 270, 60, 0.5f, 0);
+            if (Spectating) { Object.Destroy(rematchBtn.gameObject); rematchBtn = null; }
             var board = Ui.Button(d, "Board", Lang.T("Return to match"), Ui.ButtonKind.Secondary, app.CloseModal);
             board.GetComponent<RectTransform>().At(150, 110, 270, 60, 0.5f, 0);
             var menu = Ui.Button(d, "Menu", Lang.T("Main menu"), Ui.ButtonKind.Ghost, () => app.Show(ScreenId.Menu));
@@ -464,6 +492,100 @@ namespace ChessCiv.App
                 an.GetComponent<RectTransform>().At(150, 36, 270, 54, 0.5f, 0);
             }
             UpdateRematchButton();
+        }
+
+        // ───────── spectators (web: UIManager startWatching / refreshWatchers) ─────────
+        UnityEngine.UI.Button watchToggleBtn;
+        RectTransform watchChip;
+        UnityEngine.UI.Text watchChipLabel;
+
+        string WatchToggleLabel => Lang.T(ov != null && ov.HasWatch && !ov.WatchYouAllow ? "Allow spectators" : "Close to spectators");
+
+        /// <summary>The match menu: players also copy the watch code and open / close the game to spectators.</summary>
+        (string, UnityEngine.Events.UnityAction)[] MenuItems()
+        {
+            if (Spectating) return new (string, UnityEngine.Events.UnityAction)[] { (Lang.T("Copy PGN"), CopyPgn), (Lang.T("Main menu"), LeaveToMenu) };
+            if (Online) return new (string, UnityEngine.Events.UnityAction)[] { (Lang.T("Copy watch code"), CopyWatchCode), (WatchToggleLabel, ToggleWatch), (Lang.T("Copy PGN"), CopyPgn), (Lang.T("Main menu"), LeaveToMenu) };
+            return new (string, UnityEngine.Events.UnityAction)[] { (Lang.T("Restart"), Restart), (Lang.T("Copy PGN"), CopyPgn), (Lang.T("Main menu"), LeaveToMenu) };
+        }
+
+        /// <summary>Opens the match menu over everything built after it (banners, pennants).</summary>
+        void ToggleMatchMenu()
+        {
+            bool open = !menuPop.gameObject.activeSelf;
+            if (open) menuPop.SetAsLastSibling();
+            menuPop.gameObject.SetActive(open);
+        }
+
+        /// <summary>Players: "N watching" by the top-bar buttons (hidden while nobody watches).</summary>
+        void BuildWatchChip(RectTransform parent, Vector2 pos)
+        {
+            var bg = Ui.Image(parent, "Watchers", Theme.Hex("#000000", 0.5f), Theme.Rounded);
+            var rim = bg.gameObject.AddComponent<UnityEngine.UI.Outline>();
+            rim.effectColor = Theme.Hex("#c9a466", 0.6f); rim.effectDistance = new Vector2(1, -1);
+            watchChip = bg.rectTransform;
+            watchChip.At(pos.x, pos.y, 84, 40, 1, 1);
+            var ic = Ui.Picture(bg.transform, "Icon", Theme.Icon("eye"));
+            ic.color = Win.GoldHi; ic.rectTransform.At(14, 0, 24, 24, 0, 0.5f);
+            watchChipLabel = Ui.Label(bg.transform, "Count", "0", Theme.BodyBold, 20, Win.GoldHi, TextAnchor.MiddleLeft);
+            watchChipLabel.rectTransform.At(44, 0, 36, 30, 0, 0.5f);
+            RefreshWatch();
+        }
+
+        void RefreshWatch()
+        {
+            if (ov == null || Spectating) return;
+            int n = ov.HasWatch ? ov.WatchCount : 0;
+            if (watchChip != null) { watchChip.gameObject.SetActive(n > 0); watchChipLabel.text = n.ToString(); }
+            if (watchToggleBtn != null) { watchToggleBtn.SetLabel(Ui.Spaced(Lang.Upper(WatchToggleLabel), 1)); watchToggleBtn.interactable = ov.HasWatch; }
+        }
+
+        void OnSpectators(string matchId, int count)
+        {
+            if (root == null || ov == null || matchId != ov.Id) return;
+            ov.WatchCount = count;
+            RefreshWatch();
+        }
+
+        void OnWatchEnd(string matchId)
+        {
+            if (root == null || ov == null || matchId != ov.Id || !Spectating) return;
+            app.Toast(Lang.T("The players closed this game to spectators."));
+            app.Show(ScreenId.Menu);
+        }
+
+        /// <summary>Players: the code a spectator types in the lobby (Play a Friend → Watch a game).</summary>
+        void CopyWatchCode()
+        {
+            if (ov == null || !ov.HasWatch) return;
+            var code = OnlineRules.FormatWatch(ov.WatchCode);
+            GUIUtility.systemCopyBuffer = code;
+            app.Toast(Lang.F("Watch code copied: {0}", code));
+        }
+
+        void ToggleWatch()
+        {
+            if (ov == null || !ov.HasWatch) return;
+            bool allow = !ov.WatchYouAllow;
+            Command("match.spectators", new Dictionary<string, object> { ["allow"] = allow }, false);
+            app.Toast(Lang.T(allow ? "Spectators may watch (unless your opponent closed it)." : "Closed to spectators."));
+        }
+
+        /// <summary>Watching: a "live, N s behind" line over the board for the whole game.</summary>
+        void BuildWatchStrip()
+        {
+            var bg = Ui.Image(Compact ? column : root, "WatchStrip", Theme.Hex("#120e0a", 0.92f), Theme.Rounded);
+            var rim = bg.gameObject.AddComponent<UnityEngine.UI.Outline>();
+            rim.effectColor = Theme.Hex("#d2a650", 0.7f); rim.effectDistance = new Vector2(1, -1);
+            var dot = Ui.Image(bg.transform, "Live", Theme.Hex("#e0523c"), Theme.Circle);
+            dot.rectTransform.At(18, 0, 12, 12, 0, 0.5f);
+            var l = Ui.Label(bg.transform, "Text", Lang.F("Watching · live, {0} s behind", Mathf.Max(1, Mathf.RoundToInt(ov.DelayMs / 1000f))), Theme.Name, Compact ? 24 : 19, Theme.Hex("#f1e2c3"), TextAnchor.MiddleLeft);
+            l.rectTransform.Fill(40, 0, 16, 0);
+            float w = l.preferredWidth + 60;
+            // top right, left of the menu button (where a player's watcher count sits)
+            // phone: under the status lines in the side column (spectators get no hint caption there)
+            if (Compact) bg.rectTransform.At(8, -StripH - 84, w, 48, 0, 1);
+            else bg.rectTransform.At(-120, -40, w, 40, 1, 1);
         }
 
         void UpdateRematchButton()

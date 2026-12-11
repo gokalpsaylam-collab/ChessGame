@@ -27,7 +27,7 @@ let server = null;
 const logs = [];
 async function startServer() {
   server = spawn(process.execPath, ['node_modules/tsx/dist/cli.mjs', 'server/index.ts'], {
-    env: { ...process.env, DATABASE_URL: DB, PORT: String(PORT), HOST: '127.0.0.1', STATIC_DIR: 'dist', ALLOWED_ORIGINS: `http://localhost:${PORT}` },
+    env: { ...process.env, DATABASE_URL: DB, PORT: String(PORT), HOST: '127.0.0.1', STATIC_DIR: 'dist', SPECTATE_DELAY_MS: '1500', ALLOWED_ORIGINS: `http://localhost:${PORT}` },
     stdio: 'pipe',
   });
   server.stdout.on('data', (d) => logs.push(String(d)));
@@ -101,6 +101,7 @@ const state = (p) =>
       theirs: el('[data-role="clock-ai"] time')?.textContent ?? '',
       oppName: el('[data-role="clock-ai"] .mc-name')?.textContent ?? '',
       net: el('[data-role="net"]')?.hidden === false ? el('[data-role="net"]').textContent : '',
+      myName: el('[data-role="clock-player"] .mc-name')?.textContent ?? '',
     };
   });
 const waitMoves = (p, n) => p.page.waitForFunction((n) => [...document.querySelectorAll('.move-list .mv')].filter((m) => m.textContent.trim() && m.textContent.trim() !== '…').length >= n, n, { timeout: 10000 });
@@ -198,6 +199,25 @@ try {
   await B.page.waitForTimeout(800);
   check('with Opponent messages off no bubble appears', await B.page.locator('[data-role="bubble-ai"]').isHidden());
 
+  // ── spectators: a player copies the watch link; a third player watches, read only and a little behind ──
+  await A.page.click('[data-act="match-menu"]');
+  await A.page.click('[data-act="watch-link"]');
+  const watchLink = await A.page.evaluate(() => navigator.clipboard.readText());
+  check('the match menu copies a watch link', /#watch=[A-HJ-NP-Z2-9]{10}$/.test(watchLink), watchLink);
+  await C.page.goto(watchLink);
+  await C.page.waitForSelector('.screen-game[data-spectator] .piece', { timeout: 15000 });
+  await waitMoves(C, 2);
+  let sc = await state(C);
+  check('the spectator sees the game from white: both players, the moves and a "behind" strip', sc.orientation === 'w' && sc.myName === 'Alice' && sc.oppName === 'Bora' && sc.moves.join(' ') === 'e4 e5' && /behind/.test(sc.net), JSON.stringify(sc));
+  check('the spectator has no game controls: no resign, draw, messages; a Leave tool', (await C.page.locator('[data-act="resign"], [data-act="offer-draw"], [data-act="phrases"]').count()) === 0 && (await C.page.locator('[data-act="leave-watch"]').count()) === 1);
+  check('the watch link leaves the address bar', !C.page.url().includes('#watch='), C.page.url());
+  await square(C, 'g1');
+  check('the spectator cannot pick up a piece', (await C.page.locator('.square.selected').count()) === 0);
+  await A.page.waitForSelector('[data-role="watchers"]:not([hidden])', { timeout: 5000 });
+  check('the players see how many watch', (await A.page.locator('[data-role="watchers"]').textContent()).trim() === '1' && /1 watching/.test(await B.page.locator('[data-role="watchers"]').getAttribute('aria-label')));
+  await C.page.screenshot({ path: `${OUT}/online-spectator.png` });
+  await A.page.screenshot({ path: `${OUT}/online-watchers.png` });
+
   // ── server restart mid-game ──
   await stopServer();
   await A.page.waitForFunction(() => !document.querySelector('[data-role="net"]').hidden, null, { timeout: 10000 });
@@ -211,6 +231,11 @@ try {
   await move(A, 'f1', 'c4');
   await waitMoves(B, 3);
   check('play continues after the restart', (await state(B)).moves.join(' ') === 'e4 e5 Bc4');
+  // the spectator watches again by itself after the restart, still behind the players
+  const behind = (await state(C)).moves.length;
+  const t0 = Date.now();
+  await waitMoves(C, 3);
+  check('after the restart the spectator follows again, and a move reaches it only after the delay', behind === 2 && Date.now() - t0 >= 700, `${behind} ${Date.now() - t0}ms`);
 
   // ── draw offer: declined ──
   await B.page.click('[data-act="offer-draw"]');
@@ -239,6 +264,10 @@ try {
   const pgnText = require('node:fs').readFileSync(pgnPath, 'utf8');
   check('PGN download with players, time control and result', /\[White "Alice"\]/.test(pgnText) && /\[Black "Bora"\]/.test(pgnText) && /\[TimeControl "300\+3"\]/.test(pgnText) && /1-0\s*$/.test(pgnText.trim()), download.suggestedFilename());
   await A.page.screenshot({ path: `${OUT}/online-result.png` });
+  await C.page.waitForSelector('.modal .result', { timeout: 10000 });
+  const rc = await C.page.locator('.modal .result').textContent();
+  check('the spectator sees the result: the winner by name, no rematch, no rewards', /Alice wins/.test(rc) && /Checkmate/.test(rc) && (await C.page.locator('.modal [data-act="rematch"]').count()) === 0, rc.replace(/\s+/g, ' ').slice(0, 100));
+  await C.page.screenshot({ path: `${OUT}/online-spectator-result.png` });
 
   // ── rematch: both confirm → colours swap ──
   await A.page.click('[data-act="rematch"]');
@@ -252,6 +281,16 @@ try {
   sa = await state(A);
   sb = await state(B);
   check('rematch starts with colours swapped', sa.orientation === 'b' && sb.orientation === 'w', `${sa.orientation}/${sb.orientation}`);
+  await C.page.waitForFunction(() => !document.querySelector('.modal .result') && document.querySelectorAll('.move-list .mv').length === 0 && document.querySelector('[data-role="clock-player"] .mc-name')?.textContent === 'Bora', null, { timeout: 10000 });
+  check('the spectator follows the players into the rematch (the new white at the bottom)', (await state(C)).orientation === 'w');
+  // a player closes the game to spectators: the spectator is sent back to the menu
+  await B.page.click('[data-act="match-menu"]');
+  await B.page.click('[data-act="watch-toggle"]');
+  await C.page.waitForSelector('body[data-screen="menu"]', { timeout: 10000 });
+  check('closing the game to spectators sends the spectator away with a note', /closed this game to spectators/.test(await C.page.locator('.toast').last().textContent()));
+  await B.page.click('[data-act="match-menu"]');
+  check('the menu now offers to allow spectators again, without a watch link', /Allow spectators/.test(await B.page.locator('[data-act="watch-toggle"]').textContent()) && (await B.page.locator('[data-act="watch-link"]').isHidden()));
+  await B.page.keyboard.press('Escape');
 
   // ── resignation ──
   await move(B, 'd2', 'd4');

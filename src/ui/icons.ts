@@ -74,6 +74,8 @@ const TOOL_PATHS = {
   prev: '<path d="M16.4 4.2 6.6 12l9.8 7.8z" stroke-width="1.2"/>',
   next: '<path d="M7.6 4.2 17.4 12l-9.8 7.8z" stroke-width="1.2"/>',
   live: '<path d="M3.6 4.6 12.2 12l-8.6 7.4z" stroke-width="1.1"/><path d="M11.6 4.6 20.2 12l-8.6 7.4z" stroke-width="1.1"/><path d="M21.2 4v16" fill="none" stroke-width="2.2"/>',
+  // leave (stop watching): a door frame with an arrow going out
+  leave: '<path d="M10.4 3.2H4.6v17.6h5.8" fill="none" stroke-width="2.4"/><path d="M9.2 12h8.4" fill="none" stroke-width="2.4"/><path d="M15.4 7.2 21 12l-5.6 4.8z" stroke-width="1.1"/>',
   flip:
     '<path d="M4.4 11.6A7.6 7.6 0 0 1 16.4 5.4" fill="none" stroke-width="2.2"/><path d="M20.6 3.2v6.4h-6.4z" stroke-width="1"/>' +
     '<path d="M19.6 12.4A7.6 7.6 0 0 1 7.6 18.6" fill="none" stroke-width="2.2"/><path d="M3.4 20.8v-6.4h6.4z" stroke-width="1"/>',

@@ -134,6 +134,15 @@ namespace ChessCiv.Core
         public bool HasRating, RatingAborted;
         public int WBefore, WAfter, BBefore, BAfter;
         public OnlineRating MyRating;
+        /// <summary>Players, while the match is pending or live: the watch code, whether watching is open (neither player
+        /// closed it), whether this player allows it, and how many watch now. Spectators: none of it.</summary>
+        public bool HasWatch, WatchOpen, WatchYouAllow;
+        public string WatchCode;
+        public int WatchCount;
+        /// <summary>Who sits on each side (a player id; for spectators "creator" / "opponent").</summary>
+        public string White, Black;
+        /// <summary>Spectators: how far their view runs behind the game (ms).</summary>
+        public long DelayMs;
 
         static Side? SideOf(string s) => s == "w" ? Side.White : s == "b" ? Side.Black : (Side?)null;
 
@@ -151,7 +160,14 @@ namespace ChessCiv.Core
                 Result = Json.Str(o, "result"), Reason = Json.Str(o, "reason"), NextMatchId = Json.Str(o, "nextMatchId"),
                 Rated = Json.Bool(o, "rated"), InviteCode = Json.Str(o, "inviteCode"), InviteExpiresAt = Json.Long(o, "inviteExpiresAt"),
                 MyRating = OnlineRating.From(Json.Obj(o, "myRating")),
+                White = Json.Str(o, "white"), Black = Json.Str(o, "black"), DelayMs = Json.Long(o, "delayMs"),
             };
+            var w = Json.Obj(o, "watch");
+            if (w != null && Json.Str(w, "code") is string wc)
+            {
+                v.HasWatch = true; v.WatchCode = wc; v.WatchOpen = Json.Bool(w, "open"); v.WatchYouAllow = Json.Bool(w, "youAllow");
+                v.WatchCount = Math.Max(0, Json.Int(w, "count"));
+            }
             var tc = Json.Obj(o, "tc");
             v.TcId = Json.Str(tc, "id") ?? ""; v.InitialMs = Json.Long(tc, "initialMs"); v.IncrementMs = Json.Long(tc, "incrementMs");
             var ready = Json.Obj(o, "ready"); v.ReadyYou = Json.Bool(ready, "you"); v.ReadyOpponent = Json.Bool(ready, "opponent");
@@ -173,7 +189,18 @@ namespace ChessCiv.Core
             return v;
         }
 
-        public PlayerInfo OpponentInfo => Role == "creator" ? Opponent : Creator;
+        /// <summary>Watching someone else's game: no seat, read only, a few seconds behind.</summary>
+        public bool Spectating => Role == "spectator";
+        /// <summary>The player on a side (null while the seat is empty).</summary>
+        public PlayerInfo Seat(Side s)
+        {
+            var id = s == Side.White ? White : Black;
+            if (id == null) return null;
+            if (Opponent != null && Opponent.Id == id) return Opponent;
+            return Creator != null && Creator.Id == id ? Creator : null;
+        }
+        /// <summary>The top banner's player: the opponent, or (watching) black.</summary>
+        public PlayerInfo OpponentInfo => Spectating ? Seat(Side.Black) : Role == "creator" ? Opponent : Creator;
         public long ClockOf(Side s) => s == Side.White ? ClockW : ClockB;
         public bool Active => Status == "active";
         public bool Finished => Status == "finished";
@@ -188,10 +215,14 @@ namespace ChessCiv.Core
         public MatchView Match;
         public string Queued;
         public OnlineRating Rating;
+        /// <summary>match.watch: the match now watched, and the spectator delay (ms).</summary>
+        public string Watching;
+        public long DelayMs;
         public static Ack From(Dictionary<string, object> o) => new Ack
         {
             RequestId = Json.Str(o, "requestId"), Ok = Json.Bool(o, "ok"), Error = Json.Str(o, "error"),
             Match = MatchView.From(Json.Obj(o, "match")), Queued = Json.Str(o, "queued"), Rating = OnlineRating.From(Json.Obj(o, "rating")),
+            Watching = Json.Str(o, "watching"), DelayMs = Json.Long(o, "delayMs"),
         };
         public static Ack Failed(string error) => new Ack { Ok = false, Error = error };
     }
@@ -213,6 +244,20 @@ namespace ChessCiv.Core
         }
 
         public static string FormatInvite(string code) => code != null && code.Length == 8 ? code.Substring(0, 4) + "-" + code.Substring(4) : code ?? "";
+
+        /// <summary>Watch codes are ten symbols from the same alphabet ("abcde-23456" = "ABCDE23456"); a whole watch
+        /// link ("…#watch=CODE") works too. Null when it cannot be one.</summary>
+        public static string NormalizeWatch(string code)
+        {
+            if (code == null) return null;
+            int at = code.IndexOf("#watch=", StringComparison.Ordinal);
+            if (at >= 0) code = code.Substring(at + 7);
+            var c = code.Trim().ToUpperInvariant().Replace("-", "").Replace(" ", "");
+            if (c.Length != 10 || c.Any(ch => InviteAlphabet.IndexOf(ch) < 0)) return null;
+            return c;
+        }
+
+        public static string FormatWatch(string code) => code != null && code.Length == 10 ? code.Substring(0, 5) + "-" + code.Substring(5) : code ?? "";
 
         /// <summary>A request id the server accepts ([A-Za-z0-9_-]{8,64}).</summary>
         public static string NewRequestId() => "r" + Guid.NewGuid().ToString("N");

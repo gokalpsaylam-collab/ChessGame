@@ -14,7 +14,9 @@ export type OnlineNotice =
   | { type: 'rejected'; error: string }
   | { type: 'info' }
   | { type: 'next'; matchId: string }
-  | { type: 'phrase'; phrase: QuickPhrase };
+  | { type: 'phrase'; phrase: QuickPhrase }
+  /** Spectators: a player closed the match to them. */
+  | { type: 'watchEnd' };
 
 export class OnlineMatch implements MatchController {
   readonly engine = new ChessEngine();
@@ -30,11 +32,17 @@ export class OnlineMatch implements MatchController {
   private moveInFlight = false;
   private off: () => void;
 
+  /** Players: how many watch now (from the view, then from the server's count pushes). */
+  spectatorCount = 0;
+
+  /** @param watchCode  spectators: the code they watch with (sent again after a reconnect) */
   constructor(
     private client: OnlineClient,
     view: MatchView,
+    readonly watchCode: string | null = null,
   ) {
     this.view = view;
+    this.spectatorCount = view.watch?.count ?? 0;
     this.net = client.status;
     this.opponentOnline = !!this.opponentOf(view)?.online;
     this.rebuild(view);
@@ -43,6 +51,11 @@ export class OnlineMatch implements MatchController {
       if (e.type === 'state' && e.match.id === this.view.id) this.apply(e.match, e.receivedAt);
       if (e.type === 'welcome' && e.match?.id === this.view.id) this.apply(e.match, performance.now());
       if (e.type === 'phrase' && e.matchId === this.view.id) this.notify({ type: 'phrase', phrase: e.phrase });
+      if (e.type === 'spectators' && e.matchId === this.view.id) {
+        this.spectatorCount = e.count;
+        this.notify({ type: 'info' });
+      }
+      if (e.type === 'watch_end' && e.matchId === this.view.id && this.spectating) this.notify({ type: 'watchEnd' });
       if (e.type === 'presence' && e.matchId === this.view.id) {
         this.opponentOnline = e.online;
         this.notify({ type: 'info' });
@@ -50,14 +63,36 @@ export class OnlineMatch implements MatchController {
       if (e.type === 'status') {
         this.net = e.status;
         this.notify({ type: 'info' });
-        // back online: make sure nothing was missed while away
-        if (e.status === 'online') void this.client.send({ type: 'match.sync', matchId: this.view.id }).catch(() => undefined);
+        // back online: make sure nothing was missed while away (a spectator simply watches again)
+        if (e.status === 'online' && this.spectating && this.watchCode) void this.client.send({ type: 'match.watch', code: this.watchCode }).catch(() => undefined);
+        else if (e.status === 'online') void this.client.send({ type: 'match.sync', matchId: this.view.id }).catch(() => undefined);
       }
     });
   }
 
   get id(): string {
     return this.view.id;
+  }
+
+  /** Watching someone else's game: no seat, nothing to send but leaving. */
+  get spectating(): boolean {
+    return this.view.role === 'spectator';
+  }
+
+  /** The player on a side (for spectators: white sits at the bottom, black at the top). */
+  seat(color: Color) {
+    const id = color === 'w' ? this.view.white : this.view.black;
+    return id && this.view.opponent?.id === id ? this.view.opponent : id === this.view.creator.id ? this.view.creator : null;
+  }
+
+  /** Players: open or close the match to spectators (it is open only while neither player closed it). */
+  allowSpectators(allow: boolean): Promise<Ack | null> {
+    return this.command('match.spectators', { allow }, false);
+  }
+
+  /** Spectators: stop watching. */
+  unwatch(): void {
+    if (this.spectating) void this.client.send({ type: 'match.unwatch', matchId: this.view.id }, 5000).catch(() => undefined);
   }
 
   get playerColor(): Color {
@@ -220,6 +255,7 @@ export class OnlineMatch implements MatchController {
     if (view.id !== this.view.id) return;
     if (!force && view.version < this.view.version) return; // an older push arriving late
     this.view = view;
+    if (view.watch) this.spectatorCount = view.watch.count;
     this.receivedAt = receivedAt;
     const opp = this.opponentOf(view);
     if (opp) this.opponentOnline = !!opp.online;
@@ -260,13 +296,15 @@ export class OnlineMatch implements MatchController {
   private resultOf(view: MatchView): GameResult | null {
     if (view.status !== 'finished' || !view.result) return null;
     const winner: Color | null = view.result === '1-0' ? 'w' : view.result === '0-1' ? 'b' : null;
-    const outcome = winner === null ? 'draw' : winner === view.you ? 'victory' : 'defeat';
+    // a spectator sees the game from white's side
+    const outcome = winner === null ? 'draw' : winner === (view.you ?? 'w') ? 'victory' : 'defeat';
     const reason = (view.reason ?? 'agreement') as ResultReason;
     const claimed = reason === 'threefold_repetition' || reason === 'fifty_moves';
     return { winner, reason, outcome, fullMoves: Math.ceil(view.moves.length / 2), claimedBy: claimed ? (view.turn === view.you ? 'player' : 'ai') : undefined };
   }
 
   private opponentOf(view: MatchView) {
+    if (view.role === 'spectator') return (view.black && view.black === view.opponent?.id ? view.opponent : view.black === view.creator.id ? view.creator : null) ?? null;
     return view.role === 'creator' ? view.opponent : view.creator;
   }
 

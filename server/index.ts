@@ -45,6 +45,7 @@ const dist = env.STATIC_DIR ?? path.join(root, 'dist');
 const app = createApp({
   db,
   inviteSecret,
+  ...(env.SPECTATE_DELAY_MS ? { spectateDelayMs: Math.max(0, Math.min(30_000, Number(env.SPECTATE_DELAY_MS) || 0)) } : {}),
   allowedOrigins: (env.ALLOWED_ORIGINS ?? '').split(',').map((s) => s.trim()).filter(Boolean),
   appOrigins: (env.APP_ORIGINS ?? '').split(',').map((s) => s.trim()).filter(Boolean),
   secureCookies: env.COOKIE_SECURE === '1',

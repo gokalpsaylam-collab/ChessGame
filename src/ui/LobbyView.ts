@@ -28,6 +28,8 @@ export interface LobbyDeps {
   autoSearch?: boolean;
   /** The match is active (or already finished): open the match screen. */
   play(view: MatchView): void;
+  /** Watch someone else's game with its watch code. */
+  watch(code: string): void;
   menu(): void;
   toast(message: string): void;
 }
@@ -50,6 +52,7 @@ export class LobbyView {
   private off: (() => void) | null = null;
   private ticker = 0;
   private code = '';
+  private watchCode = '';
 
   constructor(private deps: LobbyDeps) {
     this.tc = deps.kind === 'friend' ? '10+0' : '5+3';
@@ -62,9 +65,15 @@ export class LobbyView {
     this.el.addEventListener('input', (e) => {
       const input = e.target as HTMLInputElement;
       if (input.dataset.role === 'code') this.code = input.value;
+      if (input.dataset.role === 'watch-code') {
+        this.watchCode = input.value;
+        this.el.querySelector<HTMLButtonElement>('[data-act="watch"]')?.toggleAttribute('disabled', !this.watchCode.trim() || this.deps.client.status !== 'online');
+      }
+      if (input.dataset.role === 'code') this.el.querySelector<HTMLButtonElement>('[data-act="join"]')?.toggleAttribute('disabled', !this.code.trim() || this.busy || this.deps.client.status !== 'online');
     });
     this.el.addEventListener('keydown', (e) => {
       if (e.key === 'Enter' && (e.target as HTMLElement).dataset.role === 'code') void this.join();
+      if (e.key === 'Enter' && (e.target as HTMLElement).dataset.role === 'watch-code' && this.watchCode.trim()) this.deps.watch(this.watchCode.trim());
     });
     this.off = this.deps.client.on((e) => this.onEvent(e));
     this.paint();
@@ -106,7 +115,8 @@ export class LobbyView {
       }
       return this.paint();
     }
-    if (e.type === 'state') this.onView(e.match);
+    // a spectator's picture belongs to the match screen, not to the lobby
+    if (e.type === 'state' && e.match.role !== 'spectator') this.onView(e.match);
   }
 
   private async sync(): Promise<void> {
@@ -203,6 +213,9 @@ export class LobbyView {
       }
       case 'join':
         return this.join();
+      case 'watch':
+        if (this.watchCode.trim()) this.deps.watch(this.watchCode.trim());
+        return;
       case 'search':
       case 'again':
         return this.search();
@@ -237,10 +250,7 @@ export class LobbyView {
 
   /** The invite as a link to the web game ('' in the app when its build names no web address). */
   private shareLink(code: string): string {
-    if (isNative() && !publicWebUrl()) return '';
-    const u = new URL(isNative() ? publicWebUrl() : location.href);
-    u.hash = `join=${code}`;
-    return u.href;
+    return webLink(`join=${code}`);
   }
 
   private tick(): void {
@@ -269,7 +279,7 @@ export class LobbyView {
           ? `<b>${esc(t('net.online'))}</b><span>${esc(t(kind === 'friend' ? 'lobby.friend.note' : 'lobby.queue.note'))}</span>`
           : `<b>${esc(t('net.connecting'))}</b><span>${esc(t('net.connectingNote'))}</span>`;
     const focus = document.activeElement instanceof HTMLElement && this.el.contains(document.activeElement) ? document.activeElement.dataset : null;
-    const focusSel = focus?.act ? `[data-act="${focus.act}"]` : focus?.tc ? `[data-tc="${focus.tc}"]` : focus?.color ? `[data-color="${focus.color}"]` : focus?.role === 'code' ? '[data-role="code"]' : '';
+    const focusSel = focus?.act ? `[data-act="${focus.act}"]` : focus?.tc ? `[data-tc="${focus.tc}"]` : focus?.color ? `[data-color="${focus.color}"]` : focus?.role === 'code' || focus?.role === 'watch-code' ? `[data-role="${focus.role}"]` : '';
     this.el.dataset.net = net;
     this.el.innerHTML = `
       ${appBar(t('lobby.section'))}
@@ -328,6 +338,13 @@ export class LobbyView {
             <input data-role="code" class="lb-input" value="${esc(this.code)}" maxlength="16" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCD-2345"></label>
           <p class="lb-hint">${esc(t('lobby.joinHint'))}</p>
           <div class="lb-actions">${plate(t('lobby.join'), { act: 'join', icon: 'next', attrs: dis(!this.code.trim()) })}</div>
+          <div class="lb-watch">
+            <h3 class="lb-h">${esc(t('watch.title'))}</h3>
+            <label class="lb-field"><span>${esc(t('watch.code'))}</span>
+              <input data-role="watch-code" class="lb-input" value="${esc(this.watchCode)}" maxlength="16" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCDE-23456"></label>
+            <p class="lb-hint">${esc(t('watch.hint'))}</p>
+            <div class="lb-actions">${plate(t('watch.go'), { act: 'watch', icon: 'eye', attrs: !this.watchCode.trim() || !online ? 'disabled' : '' })}</div>
+          </div>
         </div>
       </div>`;
   }
@@ -361,6 +378,14 @@ export class LobbyView {
         </div>
       </div>`;
   }
+}
+
+/** A link to the web game with this hash ('' in the app when its build names no web address). */
+export function webLink(hash: string): string {
+  if (isNative() && !publicWebUrl()) return '';
+  const u = new URL(isNative() ? publicWebUrl() : location.href);
+  u.hash = hash;
+  return u.href;
 }
 
 function fmt(ms: number): string {

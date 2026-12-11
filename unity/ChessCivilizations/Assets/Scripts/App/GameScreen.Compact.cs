@@ -74,34 +74,41 @@ namespace ChessCiv.App
             claimRow = Ui.Rect("Claims", c).Place(new Vector2(0, 1), new Vector2(0, 1), new Vector2(0, 1), new Vector2(0, capY - 80), new Vector2(ColW, 44));
 
             // the tools: icon buttons with thumb-sized hit areas; their names show on a long press
-            takeBackBtn = Online ? Phone.IconButton(c, "Resign", "exit", Lang.T("Resign"), Resign) : Phone.IconButton(c, "TakeBack", "undo", Lang.T("Undo"), TakeBack);
+            takeBackBtn = Spectating ? Phone.IconButton(c, "LeaveWatch", "exit", Lang.T("Leave"), LeaveToMenu)
+                : Online ? Phone.IconButton(c, "Resign", "exit", Lang.T("Resign"), Resign) : Phone.IconButton(c, "TakeBack", "undo", Lang.T("Undo"), TakeBack);
             redoBtn = Online ? Phone.IconButton(c, "Draw", "swap", Lang.T("Offer draw"), DrawButton) : Phone.IconButton(c, "Redo", "undo", Lang.T("Redo"), Redo);
             if (!Online) redoBtn.transform.Find("Icon").localScale = new Vector3(-1, 1, 1);
             hintBtn = Phone.IconButton(c, "Hint", "bulb", Lang.T("Hint"), Hint);
             hintBtn.gameObject.SetActive(!Hotseat && !Online);
             var flip = Phone.IconButton(c, "Flip", "flip", Lang.T("Flip"), () => { view.SetBottom(Piece.Other(view.Bottom)); PlaceBanners(); });
             var hist = Phone.IconButton(c, "Moves", "edit", Lang.T("Move history"), OpenMovesSheet);
-            var menu = Phone.IconButton(c, "MatchMenu", "menu", Lang.T("Menu"), () => menuPop.gameObject.SetActive(!menuPop.gameObject.activeSelf));
-            var say = Online ? Phone.IconButton(c, "Phrases", "chat", Lang.T("Quick messages"), TogglePhrases) : null;
-            var tools = Online ? new[] { takeBackBtn, redoBtn, say, flip, hist, menu } : Hotseat ? new[] { takeBackBtn, redoBtn, flip, hist, menu } : new[] { takeBackBtn, redoBtn, hintBtn, flip, hist, menu };
+            var menu = Phone.IconButton(c, "MatchMenu", "menu", Lang.T("Menu"), ToggleMatchMenu);
+            var say = Online && !Spectating ? Phone.IconButton(c, "Phrases", "chat", Lang.T("Quick messages"), TogglePhrases) : null;
+            if (Spectating) redoBtn.gameObject.SetActive(false);
+            var tools = Spectating ? new[] { takeBackBtn, flip, hist, menu }
+                : Online ? new[] { takeBackBtn, redoBtn, say, flip, hist, menu } : Hotseat ? new[] { takeBackBtn, redoBtn, flip, hist, menu } : new[] { takeBackBtn, redoBtn, hintBtn, flip, hist, menu };
             float toolTop = -(CBoard - StripH - 10 - L.Touch);   // just above the player's strip
             float gap = Mathf.Min(18, (ColW - tools.Length * L.Touch) / (tools.Length - 1));
             for (int i = 0; i < tools.Length; i++) tools[i].GetComponent<RectTransform>().At(i * (L.Touch + gap), toolTop, L.Touch, L.Touch, 0, 1);
 
             // the match menu above the tools, at the right
             menuPop = Ui.Panel(c, "MatchMenuItems", Theme.Hex("#241912", 0.98f)).rectTransform;
-            var items = Online ? new (string, UnityEngine.Events.UnityAction)[] { (Lang.T("Copy PGN"), CopyPgn), (Lang.T("Main menu"), LeaveToMenu) }
-                : new (string, UnityEngine.Events.UnityAction)[] { (Lang.T("Restart"), Restart), (Lang.T("Copy PGN"), CopyPgn), (Lang.T("Main menu"), LeaveToMenu) };
-            float mh = items.Length * 80 + 12;
-            menuPop.At(0, toolTop + 8 + mh, 320, mh, 1, 1);
+            var items = MenuItems();
+            float mh = items.Length * 80 + 12, mw = Online && !Spectating ? 420 : 320;
+            menuPop.At(0, toolTop + 8 + mh, mw, mh, 1, 1);
             for (int i = 0; i < items.Length; i++)
             {
                 var it = items[i];
                 var b = Win.Plate(menuPop, "Item" + i, it.Item1, false, () => { menuPop.gameObject.SetActive(false); it.Item2(); }, 18);
-                b.GetComponent<RectTransform>().At(0, -10 - i * 80, 296, L.Touch, 0.5f, 1);
+                b.GetComponent<RectTransform>().At(0, -10 - i * 80, mw - 24, L.Touch, 0.5f, 1);
+                if (it.Item1 == WatchToggleLabel) watchToggleBtn = b;
             }
             menuPop.gameObject.SetActive(false);
-            if (Online) BuildPhrasePop(c, new Vector2(0, toolTop + 8), 230, L.Touch, 18, true);
+            if (Online && !Spectating)
+            {
+                BuildPhrasePop(c, new Vector2(0, toolTop + 8), 230, L.Touch, 18, true);
+                BuildWatchChip(c, new Vector2(0, toolTop - (L.Touch - 40) / 2));   // right end of the tool row
+            }
         }
 
         /// <summary>A player strip: portrait, name, civilization · side, turn flag and clock.</summary>
@@ -119,9 +126,9 @@ namespace ChessCiv.App
             var mask = Ui.Image(ring.transform, "Mask", Theme.Hex("#241614"), Theme.Circle);
             mask.rectTransform.Fill(2.5f, 2.5f, 2.5f, 2.5f);
             mask.gameObject.AddComponent<UnityEngine.UI.Mask>().showMaskGraphic = true;
-            var face = Ui.Image(mask.transform, "Face", Color.white, ai || Store.Profile.avatar == 0 || Store.Profile.Civ != civ ? Theme.Piece(civ, side, PieceType.King, "bust/") : Theme.Avatar(civ, Store.Profile.avatar));
+            var face = Ui.Image(mask.transform, "Face", Color.white, ai || Spectating || Store.Profile.avatar == 0 || Store.Profile.Civ != civ ? Theme.Piece(civ, side, PieceType.King, "bust/") : Theme.Avatar(civ, Store.Profile.avatar));
             face.rectTransform.Fill();
-            string name = !ai ? (Store.Profile.DisplayName.Length > 0 ? Store.Profile.DisplayName : Lang.T("You"))
+            string name = !ai ? BottomName
                 : Online ? OpponentName : Hotseat ? Lang.T("Guest") : mode == MatchMode.Lesson ? Lang.T(puzzle != null ? "Defender" : "Lesson") : Lang.T(def.AiNames[(int)level]);
             var n = Ui.Label(strip.transform, "Name", name, Theme.Name, 26, Win.Ivory, TextAnchor.MiddleLeft, FontStyle.Bold);
             n.rectTransform.At(94, 14, ColW - 94 - 170, 34, 0, 0.5f);

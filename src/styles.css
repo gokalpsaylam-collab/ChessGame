@@ -3496,3 +3496,23 @@ body.no-anim .phrase-bubble.is-in { animation: none; }
   .phrase-bubble { top: 50%; left: auto; right: 10px; translate: 0 -50%; max-width: 55%; font-size: 14px; }
   .phrase-bubble::after { display: none; }
 }
+
+/* ── spectators: the "watching, N s behind" strip, the players' watcher count, the lobby's watch field ── */
+.net-banner[data-tone="watch"] { display: inline-flex; align-items: center; gap: 8px; padding: 7px 16px; border-color: color-mix(in srgb, var(--metal, #d2a650) 70%, transparent);
+  background: rgba(18, 14, 10, 0.9); color: #f1e2c3; font-size: 14px; }
+.net-banner[data-tone="watch"][hidden] { display: none; }
+.net-banner[data-tone="watch"]::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: #e0523c; box-shadow: 0 0 0 3px rgba(224, 82, 60, 0.25); flex: none; }
+.watch-chip { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 10px; border-radius: 16px; font: 700 14px/1 var(--f-ui); font-variant-numeric: tabular-nums;
+  color: var(--metal-hi, #f3d89a); background: rgba(0, 0, 0, 0.45); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--metal, #c9a466) 55%, transparent); }
+.watch-chip[hidden] { display: none; }
+.watch-chip .icon { width: 16px; height: 16px; }
+.lb-watch { display: flex; flex-direction: column; gap: 12px; margin-top: 6px; padding-top: 16px; border-top: 1px solid color-mix(in srgb, var(--w-gold, #c9a466) 30%, transparent); }
+.match-menu [role="menuitem"][hidden] { display: none; }
+/* the match menu's longer items (spectator link, open / close) stay on one line */
+.match-menu button { white-space: nowrap; }
+.match-menu button .icon { flex: none; }
+/* phones: the "watching" strip sits in the panel under the clocks instead of over the opponent's banner */
+@media (max-width: 900px) {
+  .net-banner[data-tone="watch"] { position: static; transform: none; display: flex; justify-content: center; max-width: none; margin: 8px 0 0; padding: 6px 12px; font-size: 13px; box-shadow: none; }
+}
+@media (max-width: 480px) { .match-menu button { white-space: normal; } }

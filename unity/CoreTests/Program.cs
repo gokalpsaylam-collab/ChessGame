@@ -447,6 +447,8 @@ Lang.Set("en");
         var bad = Boards.From(Json.Parse("{\"me\":{\"ranked\":{\"rank\":50,\"of\":40,\"score\":1},\"achievement\":{\"rank\":1.5,\"of\":4,\"score\":1}}}"));
         Check("leaderboard: an impossible place is dropped; no session, no place", bad.HasMe && bad.MeRanked == null && bad.MeAchievement == null && !Boards.From(Json.Parse("{}")).HasMe);
     }
+    Check("watch codes: ten letters, dash, case, a pasted link", OnlineRules.NormalizeWatch(" abcde-23456 ") == "ABCDE23456" && OnlineRules.NormalizeWatch("https://x.example/#watch=ABCDE-23456") == "ABCDE23456"
+        && OnlineRules.NormalizeWatch("ABCD2345") == null && OnlineRules.NormalizeWatch("ABCDE2345O") == null && OnlineRules.FormatWatch("ABCDE23456") == "ABCDE-23456");
     Check("request ids fit the server's pattern", System.Text.RegularExpressions.Regex.IsMatch(OnlineRules.NewRequestId(), "^[A-Za-z0-9_-]{8,64}$"));
 
     var l = new System.Collections.Generic.List<string> { "e2e4", "e7e5" };
@@ -465,6 +467,19 @@ Lang.Set("en");
     var v = MatchView.From((System.Collections.Generic.Dictionary<string, object>)Json.Parse(Finished("0-1", "checkmate", "b", true, "{\"w\":{\"before\":1000,\"after\":984},\"b\":{\"before\":1000,\"after\":1016}}")));
     Check("match view: players, clocks, moves, rating", v.You == Side.Black && v.OpponentInfo.Name == "Bo" && v.OpponentInfo.CivEnum == Civ.Japanese && !v.OpponentInfo.Online
         && v.ClockB == 2000 && v.Running == null && v.Moves.Count == 4 && v.HasRating && v.BAfter == 1016 && v.RematchOpponent && v.Winner == Side.Black && v.TcId == "5+3");
+    Check("match view: a player's view has no watch block once finished", !v.HasWatch && !v.Spectating);
+    {
+        // what a spectator gets: masked ids, white/black aliases, a delay, no seat of its own
+        var sv = MatchView.From((System.Collections.Generic.Dictionary<string, object>)Json.Parse(Finished("*", "", "w", false, "null")
+            .Replace("\"you\":\"w\"", "\"you\":null").Replace("\"role\":\"creator\"", "\"role\":\"spectator\"")
+            .Replace("\"id\":\"p1\"", "\"id\":\"creator\"").Replace("\"id\":\"p2\"", "\"id\":\"opponent\"")
+            .Replace("\"status\":\"finished\"", "\"status\":\"active\",\"white\":\"opponent\",\"black\":\"creator\",\"delayMs\":3000")));
+        Check("match view: a spectator's view names the seats by colour", sv.Spectating && sv.Seat(Side.White)?.Name == "Bo" && sv.Seat(Side.Black)?.Name == "Ada"
+            && sv.OpponentInfo.Name == "Ada" && sv.DelayMs == 3000 && !sv.HasWatch, $"{sv.Role} {sv.Seat(Side.White)?.Name}");
+        var pv = MatchView.From((System.Collections.Generic.Dictionary<string, object>)Json.Parse(Finished("*", "", "w", false, "null")
+            .Replace("\"status\":\"finished\"", "\"status\":\"active\",\"watch\":{\"code\":\"ABCDE23456\",\"open\":false,\"youAllow\":true,\"count\":2}")));
+        Check("match view: a player reads the watch code, who closed it and the count", pv.HasWatch && pv.WatchCode == "ABCDE23456" && !pv.WatchOpen && pv.WatchYouAllow && pv.WatchCount == 2);
+    }
     var ev = OnlineSync.RankedEvent(v, new LookCivs());
     Check("ranked event from the server's record", ev != null && ev.Id == "ranked:m1" && ev.Outcome == Outcome.Victory && ev.Side == Side.Black && ev.ChangeBefore == 1000 && ev.ChangeAfter == 1016 && ev.Stats.Mated);
     var aborted = MatchView.From((System.Collections.Generic.Dictionary<string, object>)Json.Parse(Finished("0-1", "resignation", "b", true, "{\"aborted\":true}")));
@@ -597,6 +612,31 @@ async System.Threading.Tasks.Task OnlineIntegration(string url)
     Check("integration: a move on an old version is refused with the current state", !stale.Ok && stale.Error == "stale_version");
     var illegal = await b.Send("match.move", F(("matchId", id), ("version", lastB.Version), ("from", "e7"), ("to", "e3")));
     Check("integration: an illegal move is refused", !illegal.Ok && illegal.Error == "illegal_move");
+    // a spectator: a third client watches with the code from the players' view, read only
+    {
+        string tokC = "";
+        var c = new NetClient(() => tokC, t => tokC = t);
+        c.SetServer(url);
+        MatchView lastC = null; int seen = -1;
+        c.State += m => lastC = m;
+        a.Spectators += (mid, n) => { if (mid == id) seen = n; };
+        await c.Connect("Cem", "roman");
+        await Until(() => c.Status == NetStatus.Online);
+        var own = await a.Send("match.watch", F(("code", lastA.WatchCode ?? "")));
+        Check("integration: a player cannot watch their own game", lastA.HasWatch && !own.Ok && own.Error == "watch_own_match", own.Error ?? "");
+        var wa = await c.Send("match.watch", F(("code", OnlineRules.FormatWatch(lastA.WatchCode).ToLowerInvariant())));
+        Check("integration: the spectator watches with the code", wa.Ok && await Until(() => lastC != null && lastC.Id == id && lastC.Spectating && lastC.Moves.Count == 1)
+            && lastC.Seat(Side.White)?.Name == "Ada" && lastC.DelayMs > 0, wa.Error ?? "");
+        Check("integration: the players are told how many watch", await Until(() => seen == 1));
+        var cm = await c.Send("match.move", F(("matchId", id), ("version", lastC.Version), ("from", "e7"), ("to", "e5")));
+        Check("integration: a spectator's move is refused", !cm.Ok);
+        bool ended = false;
+        c.WatchEnd += mid => { if (mid == id) ended = true; };
+        var closeW = await a.Send("match.spectators", F(("matchId", id), ("allow", false)));
+        Check("integration: a player closes the game; the spectator is sent away", closeW.Ok && await Until(() => ended && seen == 0), closeW.Error ?? "");
+        await a.Send("match.spectators", F(("matchId", id), ("allow", true)));
+        c.Disconnect();
+    }
     var res = await b.Send("match.resign", F(("matchId", id), ("version", lastB.Version)));
     Check("integration: resign ends the game for both", res.Ok && res.Match.Finished && res.Match.Result == "1-0" && res.Match.Reason == "resignation" && await Until(() => lastA.Finished));
     Check("integration: a friend game gives no ranked event", OnlineSync.RankedEvent(lastA, new LookCivs()) == null);

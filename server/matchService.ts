@@ -14,7 +14,7 @@ import { RATING, rate } from '../src/core/balance';
 import { withTx, type Db, type Tx } from './db';
 import { log } from './log';
 import { PHRASE_GAP_MS } from '../src/online/phrases';
-import { INVITE_ALPHABET, INVITE_CODE_LEN, TIME_CONTROLS, normalizeInviteCode, shownName, type Command, type ColorPref, type TcId } from './validate';
+import { INVITE_ALPHABET, INVITE_CODE_LEN, TIME_CONTROLS, WATCH_CODE_LEN, normalizeInviteCode, shownName, type Command, type ColorPref, type TcId } from './validate';
 
 export type MatchStatus = 'open' | 'pending' | 'active' | 'finished' | 'cancelled';
 
@@ -48,6 +48,11 @@ export interface MatchRow {
   /** Ranked (queue) match: finishing it changes both players' ratings. */
   rated: boolean;
   rating: RatingChange | null;
+  /** sha256 of the watch code (the code itself is derived from the id with the server secret). */
+  watch_code_hash: Buffer | null;
+  /** Each player can close the match to spectators; it is open only while neither has. */
+  watch_closed_creator: boolean;
+  watch_closed_opponent: boolean;
   created_at: Date;
   started_at: Date | null;
   ended_at: Date | null;
@@ -100,7 +105,8 @@ export interface MatchView {
   version: number;
   tc: { id: string; initialMs: number; incrementMs: number };
   you: Color | null;
-  role: 'creator' | 'opponent';
+  /** 'spectator': a read-only view for someone watching (no seat, no ids, no codes). */
+  role: 'creator' | 'opponent' | 'spectator';
   creator: PlayerInfo & { online: boolean };
   opponent: (PlayerInfo & { online: boolean }) | null;
   white: string | null;
@@ -126,6 +132,11 @@ export interface MatchView {
   myRating?: Rating;
   inviteCode?: string;
   inviteExpiresAt?: number;
+  /** Players only, while the match is pending or live: the code to share with spectators, whether
+   *  watching is open (neither player closed it), whether this player allows it, and how many watch now. */
+  watch?: { code: string; open: boolean; youAllow: boolean; count: number };
+  /** Spectators only: how far behind the live game their view runs. */
+  delayMs?: number;
 }
 
 export interface Ack {
@@ -137,6 +148,9 @@ export interface Ack {
   queued?: string | null;
   /** session.sync: the player's rating. */
   rating?: Rating;
+  /** match.watch: the match now watched and how far behind its pictures run. */
+  watching?: string;
+  delayMs?: number;
 }
 
 export class CommandError extends Error {
@@ -156,6 +170,10 @@ export interface ServiceOptions {
   inviteTtlMs?: number;
   /** Grace before a disconnected player is taken out of the pairing queue. */
   queueGraceMs?: number;
+  /** How far spectators' view runs behind the live game (default 3 s). */
+  spectateDelayMs?: number;
+  /** Most spectators one match takes (default 50). */
+  maxSpectators?: number;
 }
 
 type Listener = (playerId: string, msg: unknown) => void;
@@ -218,7 +236,15 @@ export class MatchService {
     this.readyTimeoutMs = opts.readyTimeoutMs ?? 30_000;
     this.inviteTtlMs = opts.inviteTtlMs ?? 30 * 60_000;
     this.queueGraceMs = opts.queueGraceMs ?? 5_000;
+    this.spectateDelayMs = opts.spectateDelayMs ?? 3_000;
+    this.maxSpectators = opts.maxSpectators ?? 50;
   }
+
+  /** Who watches which match (in memory: a spectator who reconnects simply watches again). */
+  private readonly spectators = new Map<string, Set<string>>();
+  private readonly watching = new Map<string, string>();
+  private readonly spectateDelayMs: number;
+  private readonly maxSpectators: number;
 
   /** When each player last sent a quick phrase (for PHRASE_GAP_MS). */
   private readonly lastSaid = new Map<string, number>();
@@ -235,6 +261,8 @@ export class MatchService {
     const rows = (await this.db.query<MatchRow>(`SELECT * FROM matches WHERE status IN ('pending','active')`)).rows;
     let finished = 0;
     for (const row of rows) {
+      // matches started before spectators existed get their watch code now
+      if (!row.watch_code_hash) await this.db.query('UPDATE matches SET watch_code_hash = $2 WHERE id = $1', [row.id, sha256(this.watchCode(row.id))]);
       if (row.status === 'active') {
         this.engineFor(row);
         if (this.remaining(row).left <= 0) {
@@ -338,6 +366,7 @@ export class MatchService {
     const n = (this.online.get(playerId) ?? 1) - 1;
     if (n > 0) return void this.online.set(playerId, n);
     this.online.delete(playerId);
+    this.stopWatching(playerId);
     if (this.queue.has(playerId) && !this.closed) {
       const t = setTimeout(() => {
         this.queueDrop.delete(playerId);
@@ -413,9 +442,9 @@ export class MatchService {
           for (let attempt = 0; !row && attempt < 5; attempt++) {
             const id = randomUUID();
             const res = await tx.query<MatchRow>(
-              `INSERT INTO matches (id, kind, status, invite_code_hash, invite_expires_at, creator_id, color_pref, tc_initial_ms, tc_increment_ms, start_fen, clock_w_ms, clock_b_ms)
-               VALUES ($1, 'invite', 'open', $2, $3, $4, $5, $6, $7, $8, $6, $6) ON CONFLICT (invite_code_hash) DO NOTHING RETURNING *`,
-              [id, sha256(this.inviteCode(id)), new Date(this.now() + this.inviteTtlMs), playerId, cmd.color, tc.initialMs, tc.incrementMs, STARTING_FEN],
+              `INSERT INTO matches (id, kind, status, invite_code_hash, invite_expires_at, creator_id, color_pref, tc_initial_ms, tc_increment_ms, start_fen, clock_w_ms, clock_b_ms, watch_code_hash)
+               VALUES ($1, 'invite', 'open', $2, $3, $4, $5, $6, $7, $8, $6, $6, $9) ON CONFLICT (invite_code_hash) DO NOTHING RETURNING *`,
+              [id, sha256(this.inviteCode(id)), new Date(this.now() + this.inviteTtlMs), playerId, cmd.color, tc.initialMs, tc.incrementMs, STARTING_FEN, sha256(this.watchCode(id))],
             );
             row = res.rows[0] ?? null;
           }
@@ -459,6 +488,21 @@ export class MatchService {
         if (otherId) this.listener(otherId, { type: 'phrase', matchId: row.id, phrase: cmd.phrase });
         return ack(null);
       }
+      case 'match.watch':
+        return this.watch(playerId, cmd.code, ack);
+      case 'match.unwatch': {
+        if (this.watching.get(playerId) === cmd.matchId) this.stopWatching(playerId);
+        return ack(null);
+      }
+      case 'match.spectators':
+        return this.withMatch(playerId, cmd, false, async (row, tx, me, after) => {
+          const key = me === 'creator' ? 'watch_closed_creator' : 'watch_closed_opponent';
+          if (row[key] === !cmd.allow) return row;
+          const saved = await this.save(tx, row, { [key]: !cmd.allow });
+          // closing sends everyone watching away at once
+          if (!cmd.allow) after.push(() => this.endWatching(row.id, 'closed'));
+          return saved;
+        });
       case 'match.move':
         return this.withMatch(playerId, cmd, true, async (row, tx) => {
           const color = this.activeSide(row, playerId);
@@ -531,6 +575,7 @@ export class MatchService {
             patch.next_match_id = next.id;
             after.push(() => {
               this.scheduleFlag(next);
+              this.moveSpectators(row.id, next);
               void this.broadcast(next);
             });
           }
@@ -549,6 +594,108 @@ export class MatchService {
     let out = '';
     for (let i = 0; i < INVITE_CODE_LEN; i++) out += INVITE_ALPHABET[mac[i] % INVITE_ALPHABET.length];
     return out;
+  }
+
+  /** The match's watch code: derived like the invite code but from its own domain, so one never reveals the other. */
+  watchCode(matchId: string): string {
+    const mac = createHmac('sha256', this.opts.inviteSecret).update(`watch:${matchId}`).digest();
+    let out = '';
+    for (let i = 0; i < WATCH_CODE_LEN; i++) out += INVITE_ALPHABET[mac[i] % INVITE_ALPHABET.length];
+    return out;
+  }
+
+  // ───────────────────────── spectators ─────────────────────────
+
+  private async watch(playerId: string, rawCode: string, ack: (m: MatchView | null, extra?: Partial<Ack>) => Ack): Promise<Ack> {
+    const code = normalizeInviteCode(rawCode, WATCH_CODE_LEN);
+    // a wrong code and a match that is over look the same from outside
+    if (!code) throw new CommandError('watch_invalid');
+    const found = await this.db.query<MatchRow>(`SELECT * FROM matches WHERE watch_code_hash = $1 AND status IN ('pending','active') ORDER BY created_at DESC LIMIT 1`, [sha256(code)]);
+    const row = found.rows[0];
+    if (!row) throw new CommandError('watch_invalid');
+    if (row.creator_id === playerId || row.opponent_id === playerId) throw new CommandError('watch_own_match');
+    if (row.watch_closed_creator || row.watch_closed_opponent) throw new CommandError('watch_closed');
+    if (await this.liveMatchOf(playerId)) throw new CommandError('already_in_match');
+    const set = this.spectators.get(row.id);
+    if (!set?.has(playerId) && (set?.size ?? 0) >= this.maxSpectators) throw new CommandError('watch_full');
+    this.stopWatching(playerId);
+    const watchers = set ?? new Set<string>();
+    watchers.add(playerId);
+    this.spectators.set(row.id, watchers);
+    this.watching.set(playerId, row.id);
+    log('watch', { matchId: row.id });
+    this.pushCount(row);
+    // the first picture runs behind the game like every later one
+    void this.feedSpectators(row, [playerId]);
+    return ack(null, { watching: row.id, delayMs: this.spectateDelayMs });
+  }
+
+  /** The spectator's view: both seats from white's side, no ids, no codes, nothing only a player may see. */
+  private async spectatorView(row: MatchRow): Promise<MatchView> {
+    const v = await this.view(row, null);
+    const alias = (id: string | null) => (id === row.creator_id ? 'creator' : id && id === row.opponent_id ? 'opponent' : null);
+    v.creator = { ...v.creator, id: 'creator' };
+    if (v.opponent) v.opponent = { ...v.opponent, id: 'opponent' };
+    v.white = alias(row.white_id);
+    v.black = alias(row.black_id);
+    v.delayMs = this.spectateDelayMs;
+    return v;
+  }
+
+  /** Sends the match as it is now to its spectators, after the spectator delay. */
+  private async feedSpectators(row: MatchRow, only?: string[]): Promise<void> {
+    const ids = only ?? [...(this.spectators.get(row.id) ?? [])];
+    if (!ids.length) return;
+    const match = await this.spectatorView(row);
+    const t = setTimeout(() => {
+      for (const sid of ids) if (this.watching.get(sid) === row.id) this.listener(sid, { type: 'state', match });
+    }, this.spectateDelayMs);
+    t.unref();
+  }
+
+  private pushCount(row: MatchRow): void {
+    const count = this.spectators.get(row.id)?.size ?? 0;
+    for (const pid of [row.creator_id, row.opponent_id]) if (pid) this.listener(pid, { type: 'spectators', matchId: row.id, count });
+  }
+
+  /** The spectator stops watching (left, disconnected or watching another match). */
+  private stopWatching(playerId: string): void {
+    const matchId = this.watching.get(playerId);
+    if (!matchId) return;
+    this.watching.delete(playerId);
+    const set = this.spectators.get(matchId);
+    set?.delete(playerId);
+    if (set && !set.size) this.spectators.delete(matchId);
+    void this.load(this.db, matchId).then((row) => this.pushCount(row), () => undefined);
+  }
+
+  /** Sends every spectator of a match away (a player closed it to them). */
+  private endWatching(matchId: string, reason: 'closed'): void {
+    const set = this.spectators.get(matchId);
+    if (!set) return;
+    this.spectators.delete(matchId);
+    for (const sid of set) {
+      this.watching.delete(sid);
+      this.listener(sid, { type: 'watch_end', matchId, reason });
+    }
+    void this.load(this.db, matchId).then((row) => this.pushCount(row), () => undefined);
+  }
+
+  /** A rematch: whoever watched the last game watches the next one, unless a player closed it. */
+  private moveSpectators(fromId: string, next: MatchRow): void {
+    const set = this.spectators.get(fromId);
+    if (!set) return;
+    this.spectators.delete(fromId);
+    if (next.watch_closed_creator || next.watch_closed_opponent) {
+      for (const sid of set) {
+        this.watching.delete(sid);
+        this.listener(sid, { type: 'watch_end', matchId: fromId, reason: 'closed' });
+      }
+      return;
+    }
+    this.spectators.set(next.id, set);
+    for (const sid of set) this.watching.set(sid, next.id);
+    this.pushCount(next);
   }
 
   private async joinRoom(playerId: string, requestId: string, rawCode: string): Promise<Ack> {
@@ -629,10 +776,11 @@ export class MatchService {
             withTx(this.db, async (tx) => {
               for (const pid of [a, b]) if (await this.liveMatchOf(pid, tx)) throw new CommandError(pid);
               const t = TIME_CONTROLS[tc];
+              const id = randomUUID();
               const res = await tx.query<MatchRow>(
-                `INSERT INTO matches (kind, status, creator_id, opponent_id, color_pref, tc_initial_ms, tc_increment_ms, start_fen, clock_w_ms, clock_b_ms, rated)
-                 VALUES ('queue', 'pending', $1, $2, 'random', $3, $4, $5, $3, $3, true) RETURNING *`,
-                [a, b, t.initialMs, t.incrementMs, STARTING_FEN],
+                `INSERT INTO matches (id, kind, status, creator_id, opponent_id, color_pref, tc_initial_ms, tc_increment_ms, start_fen, clock_w_ms, clock_b_ms, rated, watch_code_hash)
+                 VALUES ($6, 'queue', 'pending', $1, $2, 'random', $3, $4, $5, $3, $3, true, $7) RETURNING *`,
+                [a, b, t.initialMs, t.incrementMs, STARTING_FEN, id, sha256(this.watchCode(id))],
               );
               const row = res.rows[0];
               log('paired', { matchId: row.id });
@@ -835,11 +983,14 @@ export class MatchService {
 
   private async createRematch(tx: Tx, row: MatchRow): Promise<MatchRow> {
     const now = new Date(this.now());
+    const id = randomUUID();
+    // the rematch keeps each player's choice about spectators (and gets its own watch code)
     const res = await tx.query<MatchRow>(
-      `INSERT INTO matches (kind, status, creator_id, opponent_id, color_pref, white_id, black_id, tc_initial_ms, tc_increment_ms, start_fen,
-         clock_w_ms, clock_b_ms, turn_started_at, started_at, ready_creator, ready_opponent, rematch_of, rated)
-       VALUES ($1, 'active', $2, $3, 'random', $4, $5, $6, $7, $8, $6, $6, $9, $9, true, true, $10, $11) RETURNING *`,
-      [row.kind, row.creator_id, row.opponent_id, row.black_id, row.white_id, row.tc_initial_ms, row.tc_increment_ms, row.start_fen, now, row.id, row.rated],
+      `INSERT INTO matches (id, kind, status, creator_id, opponent_id, color_pref, white_id, black_id, tc_initial_ms, tc_increment_ms, start_fen,
+         clock_w_ms, clock_b_ms, turn_started_at, started_at, ready_creator, ready_opponent, rematch_of, rated, watch_code_hash, watch_closed_creator, watch_closed_opponent)
+       VALUES ($12, $1, 'active', $2, $3, 'random', $4, $5, $6, $7, $8, $6, $6, $9, $9, true, true, $10, $11, $13, $14, $15) RETURNING *`,
+      [row.kind, row.creator_id, row.opponent_id, row.black_id, row.white_id, row.tc_initial_ms, row.tc_increment_ms, row.start_fen, now, row.id, row.rated,
+        id, sha256(this.watchCode(id)), row.watch_closed_creator, row.watch_closed_opponent],
     );
     log('rematch', { matchId: res.rows[0].id });
     return res.rows[0];
@@ -946,9 +1097,10 @@ export class MatchService {
     return p;
   }
 
-  async view(row: MatchRow, playerId: string): Promise<MatchView> {
+  /** A player's view of the match (playerId null: the spectator's, see spectatorView). */
+  async view(row: MatchRow, playerId: string | null): Promise<MatchView> {
     const eng = this.engineFor(row);
-    const role = row.creator_id === playerId ? 'creator' : 'opponent';
+    const role = playerId === null ? 'spectator' : row.creator_id === playerId ? 'creator' : 'opponent';
     const you: Color | null = row.white_id === playerId ? 'w' : row.black_id === playerId ? 'b' : null;
     const creator = await this.playerInfo(row.creator_id);
     const opp = row.opponent_id ? await this.playerInfo(row.opponent_id) : null;
@@ -967,7 +1119,7 @@ export class MatchService {
       opponent: opp ? { ...opp, name: shownName(opp.name), online: this.online.has(opp.id) } : null,
       white: row.white_id,
       black: row.black_id,
-      ready: role === 'creator' ? { you: row.ready_creator, opponent: row.ready_opponent } : { you: row.ready_opponent, opponent: row.ready_creator },
+      ready: role !== 'opponent' ? { you: row.ready_creator, opponent: row.ready_opponent } : { you: row.ready_opponent, opponent: row.ready_creator },
       startFen: row.start_fen,
       moves: eng.history().map((m) => ({ uci: m.lan, san: m.san })),
       fen: eng.fen(),
@@ -978,15 +1130,20 @@ export class MatchService {
       claims: row.status === 'active' && you === eng.turn() ? eng.availableDrawClaims() : [],
       result: row.result,
       reason: row.reason,
-      rematch: role === 'creator' ? { you: row.rematch_creator, opponent: row.rematch_opponent } : { you: row.rematch_opponent, opponent: row.rematch_creator },
+      rematch: role !== 'opponent' ? { you: row.rematch_creator, opponent: row.rematch_opponent } : { you: row.rematch_opponent, opponent: row.rematch_creator },
       nextMatchId: row.next_match_id,
       rated: !!row.rated,
       rating: row.rating ?? null,
     };
+    if (playerId === null) return v;
     if (row.rated) v.myRating = await this.ratingOf(playerId);
     if (role === 'creator' && row.kind === 'invite' && row.status === 'open') {
       v.inviteCode = this.inviteCode(row.id);
       v.inviteExpiresAt = row.invite_expires_at?.getTime();
+    }
+    if (row.status === 'pending' || row.status === 'active') {
+      const youAllow = !(role === 'creator' ? row.watch_closed_creator : row.watch_closed_opponent);
+      v.watch = { code: this.watchCode(row.id), open: !row.watch_closed_creator && !row.watch_closed_opponent, youAllow, count: this.spectators.get(row.id)?.size ?? 0 };
     }
     return v;
   }
@@ -1011,6 +1168,7 @@ export class MatchService {
         /* a failed push is recovered by the client's sync */
       }
     }
+    await this.feedSpectators(row).catch(() => undefined);
   }
 
   private clearTimer(map: Map<string, NodeJS.Timeout>, id: string): void {

@@ -17,6 +17,8 @@ namespace ChessCiv.App
 
         /// <summary>The match the lobby hands to the match screen.</summary>
         public static MatchView Live;
+        /// <summary>Watching: the normalised watch code (sent again after a reconnect), or null.</summary>
+        public static string WatchCode;
         /// <summary>The last rating the server sent (null: not known in this run).</summary>
         public static OnlineRating Rating;
 
@@ -80,6 +82,10 @@ namespace ChessCiv.App
             "already_queued" => "You are already searching for a game.",
             "rate_limited" => "Too many attempts – wait a moment.",
             "own_room" => "This is your own room.",
+            "watch_invalid" => "That watch code is not valid, or the game is over.",
+            "watch_own_match" => "This is your own game.",
+            "watch_closed" => "The players closed this game to spectators.",
+            "watch_full" => "Too many spectators already – try again later.",
             "timeout" => "The server did not answer. Try again.",
             _ => "Something went wrong on the server. Try again.",
         });
@@ -115,7 +121,7 @@ namespace ChessCiv.App
         string notice;
         bool noticeAgain, busy;
         float searchSince;
-        string tc = "5+3", color = "random", code = "";
+        string tc = "5+3", color = "random", code = "", watch = "";
         UnityEngine.UI.Text elapsed, expires, statusLine;
         NetClient net;
 
@@ -174,6 +180,14 @@ namespace ChessCiv.App
         void OnView(MatchView v)
         {
             if (root == null) return;
+            // spectator views only open the game being watched (the one just asked for)
+            if (v.Spectating)
+            {
+                if (watchPending == null || v.Id != watchPending) return;
+                watchPending = null;
+                Net.Live = v; app.Mode = MatchMode.Online; app.Show(ScreenId.Game);
+                return;
+            }
             if (view != null && view.Id == v.Id && v.Version < view.Version) return;
             if (v.Active) { Net.Live = v; app.Mode = MatchMode.Online; app.Show(ScreenId.Game); return; }
             if (v.Status == "cancelled")
@@ -237,6 +251,20 @@ namespace ChessCiv.App
             if (c == null) { phase = Phase.Notice; notice = Net.LobbyError("invite_invalid"); noticeAgain = false; Paint(); return; }
             var ack = await Run("room.join", new Dictionary<string, object> { ["code"] = c });
             if (ack != null && ack.Ok && ack.Match != null && root != null) OnView(ack.Match);
+        }
+
+        string watchPending;
+
+        /// <summary>Watch a friend's game by its watch code (read only, a few seconds behind).</summary>
+        async void Watch()
+        {
+            var c = OnlineRules.NormalizeWatch(watch);
+            if (c == null) { app.Toast(Net.LobbyError("watch_invalid")); return; }
+            var ack = await Run("match.watch", new Dictionary<string, object> { ["code"] = c });
+            if (ack == null || !ack.Ok || root == null) return;
+            Net.WatchCode = c;
+            if (ack.Match != null) { watchPending = ack.Match.Id; if (ack.Match.Spectating) OnView(ack.Match); }
+            else app.Toast(Lang.T("Connecting to the game…"));
         }
 
         async void CancelSearch() { await Run("queue.leave"); phase = Phase.Choose; Paint(); }
@@ -407,6 +435,16 @@ namespace ChessCiv.App
             var join = Win.Plate(f.Body, "Join", Lang.T("Join"), false, Join, 18, "next");
             join.GetComponent<RectTransform>().At(jx, jy - 170, 260, 62, 0, 1);
             join.interactable = online;
+
+            // watch a game: the code a player copies from their match menu
+            Win.Caption(f.Body, "WatchLabel", Lang.T("Watch a game"), jx, jy - 262, 400);
+            var wf = Win.Field(f.Body, "WatchCode", watch, "ABCDE-23456", 14);
+            wf.GetComponent<RectTransform>().At(jx, jy - 290, jw - 280, 62, 0, 1);
+            wf.onValueChanged.AddListener(v => watch = v);
+            wf.onEndEdit.AddListener(_ => { if (Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter)) Watch(); });
+            var wb = Win.Plate(f.Body, "Watch", Lang.T("Watch"), false, Watch, 18, "eye");
+            wb.GetComponent<RectTransform>().At(jx + jw - 260, jy - 290, 260, 62, 0, 1);
+            wb.interactable = online;
 
             Win.Status(f, Lang.T("Play a Friend"), Lang.T("Private room · unrated"));
             Win.Actions(f, (Lang.T("Back"), false, Exit));

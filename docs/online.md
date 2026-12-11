@@ -81,6 +81,20 @@ tarayıcı ──HTTP──▶ POST /api/session   (misafir oturumu, HttpOnly ç
 - Arayüz: maç ekranının üst çubuğunda konuşma balonu düğmesi (telefonda araç sırasında); seçilen mesaj gönderenin sancağının üstünde, rakibin ekranında da rakip sancağının üstünde 4 saniye balon olarak görünür.
 - Ayarlar → **Rakip mesajları** kapatılırsa gelen mesajlar gösterilmez (kendi mesajların yine gider).
 
+### İzleyici modu
+
+- Oyuncular kendi maçlarını arkadaşlarına izletebilir. Maç menüsünde **İzleme bağlantısını kopyala** (`…/#watch=KOD`, Unity'de **İzleme kodunu kopyala**) ve **İzleyicilere kapat / aç** vardır.
+- İzleme kodu 10 karakterdir (`ABCDE-23456`). Davet kodu gibi maç kimliğinden sunucu sırrıyla (HMAC, `'watch:'` önekiyle) türetilir; veritabanında yalnızca özeti (`matches.watch_code_hash`) tutulur. Kod yalnızca iki oyuncuya, maç beklerken ya da sürerken gönderilir.
+- İzleyici, lobide **Arkadaşla Oyna → Maç izle** alanına kodu (ya da bağlantının tamamını) yazar veya bağlantıyı açar.
+- **Salt okunur:** izleyici hamle, teklif, terk, rövanş ya da hızlı mesaj gönderemez; sunucu bu komutları `not_a_member` ile reddeder. İzleyicinin görünümünde oyuncu kimlikleri yoktur (`creator`/`opponent` takma adları), davet kodu, izleme kodu ve puan bilgisi gösterilmez.
+- **Gecikmeli:** izleyici durumu `SPECTATE_DELAY_MS` kadar (varsayılan 3 sn) geriden alır. Ekranda "İzleyici · canlı, 3 sn gecikmeli" yazar. Böylece izleyici, oyunculardan birine hamle fısıldayamaz.
+- Oyuncular **"N kişi izliyor"** göstergesini (göz simgesi) görür: `{ type: 'spectators', matchId, count }`. Kimse izlemiyorsa gizlidir.
+- **Kapatma:** oyunculardan biri izlemeyi kapatırsa maç izlenemez; o an izleyenlere `{ type: 'watch_end', matchId, reason: 'closed' }` gider ve ana menüye dönerler. Tercih oyuncu başına saklanır (`watch_closed_creator/opponent`) ve rövanşa taşınır. Yeniden açmak için iki oyuncunun da izni gerekir.
+- Rövanş başlarsa izleyiciler yeni maça kendiliğinden geçer. Maç bitince izleyici sonucu ("Selin kazandı") görür; ödül, puan veya rövanş düğmesi yoktur.
+- Komutlar: `match.watch { code }`, `match.unwatch { matchId }`, `match.spectators { matchId, allow }`.
+- Hatalar: `watch_invalid` (kod yok ya da maç bitti), `watch_own_match`, `watch_closed`, `watch_full`, `already_in_match` (kendi maçı süren oyuncu izleyemez), `rate_limited`.
+- Maç başına en çok 50 izleyici. İzleyici kaydı bellektedir; sunucu yeniden başlarsa istemci aynı kodla yeniden bağlanır. İzleyicinin son bağlantısı koparsa izleme biter.
+
 ### Komutlar
 
 - Her komutun benzersiz bir `requestId` alanı vardır. Maç komutları ayrıca beklenen `version` değerini taşır.
@@ -154,14 +168,15 @@ tarayıcı ──HTTP──▶ POST /api/session   (misafir oturumu, HttpOnly ç
 
 - Komutlar oyuncu başına saniyede 10, anlık en çok 20 olabilir.
 - Oturum oluşturma IP başına dakikada 10'dur.
-- Davet kodu denemesi oyuncu başına dakikada 8'dir.
+- Davet kodu ve izleme kodu denemesi oyuncu başına dakikada 8'dir (ortak sınır).
+- Maç başına en çok 50 izleyici olabilir.
 - Hızlı mesaj oyuncu başına 3 saniyede birdir.
 - Mesaj en çok 2 KB, WebSocket çerçevesi en çok 4 KB olabilir.
 
 ### Günlük
 
 - Satırlarda yalnızca şu alanlar bulunur: olay adı, maç kimliği, kısa bir kod ve bir sayı (`server/log.ts`).
-- Oturum belirteci, çerez, davet kodu, oyuncu adı, hızlı mesaj içeriği ve IP adresi **hiçbir zaman** yazılmaz. Bu bir testle doğrulanır.
+- Oturum belirteci, çerez, davet kodu, izleme kodu, oyuncu adı, hızlı mesaj içeriği ve IP adresi **hiçbir zaman** yazılmaz. Bu bir testle doğrulanır.
 - Telemetri gönderilmez.
 
 > Tek süreç varsayımı: kilitler, eşleştirme sırası ve hız sınırları bellektedir. Birden fazla sunucu süreci gerekirse bunlar Redis veya PostgreSQL danışma kilitlerine taşınmalıdır. Açık maddelere bakın.
@@ -246,6 +261,7 @@ DATABASE_URL=postgres://chess:chess-dev@localhost:5432/chess_dev npm run server
 | `STATIC_DIR` | varsa `dist/` | Sunulacak istemci derlemesi |
 | `MIGRATE_ONLY` | — | `1` = göçleri uygula ve çık |
 | `TEST_DATABASE_URL` | `postgres://chess:chess-dev@localhost:5432/chess_test` | Sunucu testleri ve çevrimiçi e2e testi için. Bu veritabanı **silinip yeniden kurulur**. |
+| `SPECTATE_DELAY_MS` | `3000` | İzleyicilerin oyunu ne kadar geriden gördüğü (0–30000 ms). |
 | `ONLINE_SERVER` | `http://127.0.0.1:8787` | Vite geliştirme vekilinin hedefi |
 
 Sırları depoya koymayın. `INVITE_SECRET` ve `DATABASE_URL` dağıtım ortamının gizli değişkenlerinden gelmelidir.
@@ -287,7 +303,7 @@ NODE_ENV=production COOKIE_SECURE=1 TRUST_PROXY=1 ALLOWED_ORIGINS=https://chess.
 | Komut | Ne doğrular |
 |---|---|
 | `npm test` | Birim testleri. Bunlara eklenenler: `canStillMate` kuralı, FEN/PGN okuma ve eski motor yanıtlarının yok sayılması (yeni oyun, geri alma, moddan çıkma, eski ipucu). |
-| `npm run test:server` | Gerçek PostgreSQL ve gerçek WebSocket istemcileriyle 37 senaryo. Aşağıda listelenmiştir. |
+| `npm run test:server` | Gerçek PostgreSQL ve gerçek WebSocket istemcileriyle 41 senaryo. Aşağıda listelenmiştir. |
 | `npm run test:e2e` | Mevcut tarayıcı testleri ve `training.mjs`. |
 | `npm run test:e2e:online` | İki bağımsız tarayıcıyla uçtan uca test (önce `npm run build`). Aşağıda listelenmiştir. |
 | `npm run typecheck` | İstemci ve sunucu TypeScript kontrolü |
@@ -312,6 +328,7 @@ NODE_ENV=production COOKIE_SECURE=1 TRUST_PROXY=1 ALLOWED_ORIGINS=https://chess.
 - günlükte sır ve mesaj içeriği olmaması
 - sıralamada oyuncunun kendi yeri (`me`), uygunsuz ve yetkili adların "Guest" olması
 - hızlı mesajlar: yalnızca rakibe, serbest metin ve yabancı oyuncu reddi, 3 saniye sınırı, bitmiş maçta da çalışması
+- izleyiciler: gecikmeli ve maskeli görünüm, salt okunur komutlar, izleyici sayısı, geçersiz/kendi/bitmiş maç kodları, 50 izleyici sınırı, kapatma ve yeniden açma kuralları, bağlantı kopunca çıkış, rövanşa geçiş, günlükte izleme kodu olmaması
 
 `npm run test:e2e:online` şunları kapsar:
 
@@ -328,6 +345,7 @@ NODE_ENV=production COOKIE_SECURE=1 TRUST_PROXY=1 ALLOWED_ORIGINS=https://chess.
 - iptal
 - iki tarafta aynı konum ve saat
 - hızlı mesajlar (sabit liste, iki ekranda balon, 3 saniye bekleme, "Rakip mesajları" kapalıyken gösterilmemesi)
+- izleyici modu: üçüncü bir tarayıcı izleme bağlantısıyla girer, tahta salt okunurdur, oyuncularda "1 kişi izliyor" görünür, sunucu yeniden başlayınca izleme sürer, gecikme ölçülür, mat sonrası "Alice kazandı" görünür, rövanşa geçer, oyuncu kapatınca ana menüye döner
 
 ## Bilinen motor eksikleri ve açık kabul maddeleri
 

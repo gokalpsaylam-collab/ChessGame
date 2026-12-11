@@ -643,8 +643,131 @@ describe('the iOS app (bearer token instead of the cookie)', () => {
   });
 });
 
+describe('spectators', () => {
+  it('a watch code opens a read-only view that runs behind the game; players see how many watch', async () => {
+    const a = await client('Alice');
+    const b = await client('Bora');
+    const s = await client('Sena');
+    const { id, a: ma } = await startInviteMatch(a, b);
+    expect(ma.watch).toMatchObject({ open: true, youAllow: true, count: 0 });
+    const code = ma.watch.code as string;
+    expect(code).toMatch(/^[A-HJ-NP-Z2-9]{10}$/);
+    // the same code for both players, and not the invite code
+    expect((await b.state(id)).watch.code).toBe(code);
+    const w = await s.send({ type: 'match.watch', code: `${code.slice(0, 5)}-${code.slice(5).toLowerCase()}` });
+    expect(w).toMatchObject({ ok: true, watching: id, delayMs: 150 });
+    expect(w.match).toBeFalsy(); // the first picture comes after the delay, like every later one
+    const count = await a.waitFor((m) => m.type === 'spectators' && m.count === 1);
+    expect(count).toMatchObject({ matchId: id, count: 1 });
+    await b.waitFor((m) => m.type === 'spectators' && m.count === 1);
+    const first = await s.state(id);
+    expect(first.role).toBe('spectator');
+    expect(first.you).toBeNull();
+    expect(first.creator.id).toBe('creator');
+    expect(first.opponent.id).toBe('opponent');
+    expect(first.white).toBe('creator');
+    expect(first.watch).toBeUndefined();
+    expect(first.inviteCode).toBeUndefined();
+    expect(first.myRating).toBeUndefined();
+    expect(JSON.stringify(first)).not.toContain(a.welcome.you.id);
+    expect(JSON.stringify(first)).not.toContain(b.welcome.you.id);
+    // a move reaches the spectator only after the delay
+    const t0 = Date.now();
+    await play(a, id, 'e2e4', ma.version);
+    const after = await s.state(id, (m) => m.moves.length === 1);
+    expect(Date.now() - t0).toBeGreaterThanOrEqual(140);
+    expect(after.moves[0].san).toBe('e4');
+    // read only: no seat, no commands
+    expect((await s.send({ type: 'match.move', matchId: id, version: after.version, from: 'e7', to: 'e5' })).error).toBe('not_a_member');
+    expect((await s.send({ type: 'match.resign', matchId: id, version: after.version })).error).toBe('not_a_member');
+    expect((await s.send({ type: 'match.say', matchId: id, phrase: 'hello' })).error).toBe('not_a_member');
+    expect((await s.send({ type: 'match.sync', matchId: id })).error).toBe('not_a_member');
+    // leaving lowers the count
+    expect((await s.send({ type: 'match.unwatch', matchId: id })).ok).toBe(true);
+    await a.waitFor((m) => m.type === 'spectators' && m.count === 0);
+  });
+
+  it('refuses wrong codes, the players themselves, finished games, and too many spectators', async () => {
+    const a = await client('A');
+    const b = await client('B');
+    const s = await client('S');
+    const { id, code: invite, a: ma } = await startInviteMatch(a, b);
+    const code = ma.watch.code as string;
+    expect((await s.send({ type: 'match.watch', code: 'ZZZZZZZZZZ' })).error).toBe('watch_invalid');
+    expect((await s.send({ type: 'match.watch', code: invite })).error).toBe('watch_invalid');
+    expect((await s.send({ type: 'match.watch', code: 'bad code!' })).error).toBe('invalid_field');
+    expect((await a.send({ type: 'match.watch', code })).error).toBe('watch_own_match');
+    // a player in a game of their own cannot watch another
+    const c = await client('C');
+    const d = await client('D');
+    await startInviteMatch(c, d);
+    expect((await c.send({ type: 'match.watch', code })).error).toBe('already_in_match');
+    // the cap (lowered for the test)
+    await app.close();
+    ({ app, base } = await startApp(db, clock, { maxSpectators: 1 }));
+    for (const x of [a, b, s, c]) await x.connect(base);
+    expect((await s.send({ type: 'match.watch', code })).ok).toBe(true);
+    const e = await client('E');
+    expect((await e.send({ type: 'match.watch', code })).error).toBe('watch_full');
+    // over: nothing to watch any more
+    const v = (await a.send({ type: 'match.sync', matchId: id })).match;
+    await a.send({ type: 'match.resign', matchId: id, version: v.version });
+    expect((await e.send({ type: 'match.watch', code })).error).toBe('watch_invalid');
+    expect((await a.send({ type: 'match.sync', matchId: id })).match.watch).toBeUndefined();
+  });
+
+  it('either player can close the match to spectators: those watching are sent away, new ones refused', async () => {
+    const a = await client('A');
+    const b = await client('B');
+    const s = await client('S');
+    const { id, a: ma } = await startInviteMatch(a, b);
+    const code = ma.watch.code as string;
+    await s.send({ type: 'match.watch', code });
+    await s.state(id);
+    const closed = await b.send({ type: 'match.spectators', matchId: id, allow: false });
+    expect(closed.ok).toBe(true);
+    expect(closed.match.watch).toMatchObject({ open: false, youAllow: false });
+    expect(await s.waitFor((m) => m.type === 'watch_end')).toMatchObject({ matchId: id, reason: 'closed' });
+    const seenByA = await a.state(id, (m) => m.watch?.open === false);
+    expect(seenByA.watch.youAllow).toBe(true);
+    await a.waitFor((m) => m.type === 'spectators' && m.count === 0);
+    expect((await s.send({ type: 'match.watch', code })).error).toBe('watch_closed');
+    // the other player cannot open it again: it opens when the one who closed it allows it
+    await a.send({ type: 'match.spectators', matchId: id, allow: true });
+    expect((await s.send({ type: 'match.watch', code })).error).toBe('watch_closed');
+    await b.send({ type: 'match.spectators', matchId: id, allow: true });
+    expect((await s.send({ type: 'match.watch', code })).ok).toBe(true);
+    // outsiders cannot change it
+    expect((await s.send({ type: 'match.spectators', matchId: id, allow: false })).error).toBe('not_a_member');
+  });
+
+  it('a spectator who disconnects stops counting; spectators follow the players into the rematch', async () => {
+    const a = await client('A');
+    const b = await client('B');
+    const s = await client('S');
+    const t = await client('T');
+    const { id, a: ma } = await startInviteMatch(a, b);
+    const code = ma.watch.code as string;
+    await s.send({ type: 'match.watch', code });
+    await t.send({ type: 'match.watch', code });
+    await a.waitFor((m) => m.type === 'spectators' && m.count === 2);
+    await t.close();
+    await a.waitFor((m) => m.type === 'spectators' && m.count === 1);
+    await a.send({ type: 'match.resign', matchId: id, version: ma.version });
+    await s.state(id, (m) => m.status === 'finished');
+    await a.send({ type: 'match.rematch', matchId: id });
+    const r = await b.send({ type: 'match.rematch', matchId: id });
+    const next = (await b.state(id, (m) => !!m.nextMatchId)).nextMatchId ?? r.match.nextMatchId;
+    const seen = await s.state(next, (m) => m.status === 'active');
+    expect(seen.role).toBe('spectator');
+    const na = await a.state(next);
+    expect(na.watch.count).toBe(1);
+    expect(na.watch.code).not.toBe(code);
+  });
+});
+
 describe('privacy', () => {
-  it('never logs session tokens, cookies or invite codes', async () => {
+  it('never logs session tokens, cookies, invite or watch codes', async () => {
     const lines: string[] = [];
     const orig = console.log;
     const { setQuiet } = await import('../../server/log');
@@ -658,8 +781,13 @@ describe('privacy', () => {
       await play(a, id, 'e2e4', m.version);
       await b.send({ type: 'match.say', matchId: id, phrase: 'nice_move' });
       await b.send({ type: 'match.say', matchId: id, phrase: 'oops' }); // too soon: rejected, and logged without the phrase
+      const watcher = await client('W');
+      await watcher.send({ type: 'match.watch', code: m.watch.code });
+      await watcher.send({ type: 'match.watch', code: 'QQQQQQQQQQ' });
       await a.send({ type: 'match.resign', matchId: id, version: m.version + 1 });
       const text = lines.join('\n');
+      expect(text).not.toContain(m.watch.code);
+      expect(text).not.toContain('QQQQQQQQQQ');
       expect(lines.length).toBeGreaterThan(3);
       expect(text).not.toContain(code);
       expect(text).not.toContain(a.cookie.split('=')[1]);

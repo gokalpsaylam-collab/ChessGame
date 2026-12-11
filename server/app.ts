@@ -315,7 +315,7 @@ export function createApp(opts: AppOptions): App {
       const parsed = parseCommand(raw);
       if (!parsed.ok) return ws.send(JSON.stringify({ type: 'ack', requestId: parsed.requestId ?? null, ok: false, error: parsed.error }));
       const cmd = parsed.cmd;
-      if (!cmdLimit.take(playerId) || (cmd.type === 'room.join' && !joinLimit.take(playerId)))
+      if (!cmdLimit.take(playerId) || ((cmd.type === 'room.join' || cmd.type === 'match.watch') && !joinLimit.take(playerId)))
         return ws.send(JSON.stringify({ type: 'ack', requestId: cmd.requestId, ok: false, error: 'rate_limited' }));
       const ack = await service.handle(playerId, cmd);
       if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(ack));

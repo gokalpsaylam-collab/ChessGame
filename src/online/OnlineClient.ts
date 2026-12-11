@@ -30,7 +30,8 @@ export interface MatchView {
   version: number;
   tc: { id: string; initialMs: number; incrementMs: number };
   you: Color | null;
-  role: 'creator' | 'opponent';
+  /** 'spectator': watching someone else's game (read only, delayed). */
+  role: 'creator' | 'opponent' | 'spectator';
   creator: PlayerInfo;
   opponent: PlayerInfo | null;
   white: string | null;
@@ -56,6 +57,10 @@ export interface MatchView {
   myRating?: Rating;
   inviteCode?: string;
   inviteExpiresAt?: number;
+  /** Players: the code spectators watch with, whether watching is open, whether you allow it, how many watch. */
+  watch?: { code: string; open: boolean; youAllow: boolean; count: number };
+  /** Spectators: how far the view runs behind the game. */
+  delayMs?: number;
 }
 
 /** Ranked rating as the server keeps it. */
@@ -77,6 +82,9 @@ export interface Ack {
   match?: MatchView | null;
   queued?: string | null;
   rating?: Rating;
+  /** match.watch: the match now watched, and the spectator delay. */
+  watching?: string;
+  delayMs?: number;
 }
 
 type ServerMsg =
@@ -84,7 +92,9 @@ type ServerMsg =
   | { type: 'welcome'; you: PlayerInfo; match: MatchView | null; queued: string | null; serverNow: number; rating?: Rating }
   | { type: 'state'; match: MatchView }
   | { type: 'presence'; matchId: string; online: boolean }
-  | { type: 'phrase'; matchId: string; phrase: string };
+  | { type: 'phrase'; matchId: string; phrase: string }
+  | { type: 'spectators'; matchId: string; count: number }
+  | { type: 'watch_end'; matchId: string; reason: string };
 
 export type ClientEvent =
   | { type: 'status'; status: NetStatus }
@@ -92,7 +102,11 @@ export type ClientEvent =
   | { type: 'state'; match: MatchView; receivedAt: number }
   | { type: 'presence'; matchId: string; online: boolean }
   /** The opponent picked a quick phrase (an id from QUICK_PHRASES; anything else is dropped). */
-  | { type: 'phrase'; matchId: string; phrase: QuickPhrase };
+  | { type: 'phrase'; matchId: string; phrase: QuickPhrase }
+  /** How many people watch the player's match now. */
+  | { type: 'spectators'; matchId: string; count: number }
+  /** A player closed the watched match to spectators. */
+  | { type: 'watch_end'; matchId: string; reason: string };
 
 const newRequestId = (): string =>
   typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : `r${Date.now().toString(36)}${Math.random().toString(36).slice(2, 12)}`;
@@ -317,6 +331,8 @@ export class OnlineClient {
     if (msg.type === 'state') this.emit({ type: 'state', match: msg.match, receivedAt: performance.now() });
     if (msg.type === 'presence') this.emit(msg);
     if (msg.type === 'phrase' && typeof msg.matchId === 'string' && isQuickPhrase(msg.phrase)) this.emit({ type: 'phrase', matchId: msg.matchId, phrase: msg.phrase });
+    if (msg.type === 'spectators' && typeof msg.matchId === 'string' && Number.isInteger(msg.count) && msg.count >= 0) this.emit({ type: 'spectators', matchId: msg.matchId, count: msg.count });
+    if (msg.type === 'watch_end' && typeof msg.matchId === 'string') this.emit({ type: 'watch_end', matchId: msg.matchId, reason: String(msg.reason) });
   }
 
   private setStatus(s: NetStatus): void {

@@ -187,25 +187,26 @@ namespace ChessCiv.App
                 line.rectTransform.At(i * (brand.preferredWidth / 2 + 90), -38, 110, 1.5f, 0.5f, 1);
                 if (i < 0) line.rectTransform.localScale = Vector3.one; else line.rectTransform.localScale = new Vector3(-1, 1, 1);
             }
-            var menuBtn = Win.Plate(root, "MatchMenu", "", false, () => menuPop.gameObject.SetActive(!menuPop.gameObject.activeSelf), 16, null);
+            var menuBtn = Win.Plate(root, "MatchMenu", "", false, ToggleMatchMenu, 16, null);
             menuBtn.GetComponent<RectTransform>().At(-58, -38, 58, 52, 1, 1);
             var mi = Ui.Picture(menuBtn.transform, "Icon", Theme.Icon("menu"));
             mi.color = Win.GoldHi; mi.rectTransform.At(0, 0, 26, 26);
             menuPop = Ui.Panel(root, "MatchMenuItems", Theme.Hex("#241912", 0.97f)).rectTransform;
-            menuPop.At(-30, -74, 250, 196, 1, 1);
-            var items = Online ? new (string, UnityEngine.Events.UnityAction)[] { (Lang.T("Copy PGN"), CopyPgn), (Lang.T("Main menu"), LeaveToMenu) }
-                : new (string, UnityEngine.Events.UnityAction)[] { (Lang.T("Restart"), Restart), (Lang.T("Copy PGN"), CopyPgn), (Lang.T("Main menu"), LeaveToMenu) };
+            var items = MenuItems();
+            menuPop.At(-30, -74, Online && !Spectating ? 330 : 250, items.Length * 60 + 16, 1, 1);
             for (int i = 0; i < items.Length; i++)
             {
                 var it = items[i];
                 var b = Win.Plate(menuPop, "Item" + i, it.Item1, false, () => { menuPop.gameObject.SetActive(false); it.Item2(); }, 15);
-                b.GetComponent<RectTransform>().At(0, -12 - i * 60, 226, 54, 0.5f, 1);
+                b.GetComponent<RectTransform>().At(0, -12 - i * 60, Online && !Spectating ? 306 : 226, 54, 0.5f, 1);
+                if (it.Item1 == WatchToggleLabel) watchToggleBtn = b;
             }
             menuPop.gameObject.SetActive(false);
 
-            // online: quick phrases, left of the menu (a fixed list, never free text)
-            if (Online)
+            // online: quick phrases, left of the menu (a fixed list, never free text); how many watch, left of them
+            if (Online && !Spectating)
             {
+                BuildWatchChip(root, new Vector2(-206, -38));
                 var say = Win.Plate(root, "Phrases", "", false, TogglePhrases, 16, null);
                 say.GetComponent<RectTransform>().At(-128, -38, 58, 52, 1, 1);
                 var si = Ui.Picture(say.transform, "Icon", Theme.Icon("chat"));
@@ -252,9 +253,9 @@ namespace ChessCiv.App
             // (Art/Ui/portrait-ring, cut from the portrait; face oval 187 × 197 at 27, 26 of 238 × 245) – the avatar you
             // chose when you play your profile's civilization, else that civilization's emblem (as the web)
             var wrap = Ui.Rect("Portrait", c).At(0, -72, 200, 210, 0.5f, 1);
-            if (ai)
+            if (ai || Spectating)   // watching: both sides show their civilization's portrait
             {
-                var face = Ui.Picture(wrap, "Face", Theme.Art($"Civ/{def.Key}/portrait-man"));
+                var face = Ui.Picture(wrap, "Face", Theme.Art($"Civ/{def.Key}/portrait-{(ai ? "man" : "woman")}"));
                 face.rectTransform.Fill();
             }
             else
@@ -280,7 +281,7 @@ namespace ChessCiv.App
             pill.enabled = false;
             if (ai) aiFlag = turn; else playerFlag = turn;
 
-            string name = !ai ? (Store.Profile.DisplayName.Length > 0 ? Store.Profile.DisplayName : Lang.T("You"))
+            string name = !ai ? BottomName
                 : Online ? OpponentName : Hotseat ? Lang.T("Guest") : mode == MatchMode.Lesson ? Lang.T(puzzle != null ? "Defender" : "Lesson") : Lang.T(def.AiNames[(int)level]);
             var n = Ui.Label(c, "Name", Ui.Track(Lang.Upper(name), 0.06f), Theme.Display, 22, ink.Name, TextAnchor.MiddleCenter);
             n.fontStyle = FontStyle.Bold;
@@ -292,7 +293,7 @@ namespace ChessCiv.App
             var m = Ui.Label(c, "Meta", meta, Theme.Name, 17, ink.Meta, TextAnchor.MiddleCenter);
             m.rectTransform.At(0, -312, ClothW - 50, 24, 0.5f, 1);
 
-            var titleId = ai ? AiRank[(int)level] : Store.Profile.RankOf(civ).titleId;
+            var titleId = ai || Spectating ? AiRank[(int)level] : Store.Profile.RankOf(civ).titleId;
             var title = Catalog.Title(titleId);
             var ins = Ui.Picture(c, "Insignia", Theme.Art("Ranks/" + title.Id));
             ins.color = metal;
@@ -398,7 +399,8 @@ namespace ChessCiv.App
 
             float tx = histW + capW + 24, tw = (W - tx - 24 - 3 * 10) / 4;
             // online: Resign and the draw offer in place of Undo and Redo (no take-backs, no engine help)
-            takeBackBtn = Online ? Win.Plate(t, "Resign", Lang.T("Resign"), false, Resign, 16, "exit") : Win.Plate(t, "TakeBack", Lang.T("Undo"), false, TakeBack, 16, "undo");
+            takeBackBtn = Spectating ? Win.Plate(t, "LeaveWatch", Lang.T("Leave"), false, LeaveToMenu, 16, "exit")
+                : Online ? Win.Plate(t, "Resign", Lang.T("Resign"), false, Resign, 16, "exit") : Win.Plate(t, "TakeBack", Lang.T("Undo"), false, TakeBack, 16, "undo");
             redoBtn = Online ? Win.Plate(t, "Draw", Lang.T("Offer draw"), false, DrawButton, 16, "swap") : Win.Plate(t, "Redo", Lang.T("Redo"), false, Redo, 16, "undo");
             if (!Online) redoBtn.transform.Find("Icon").localScale = new Vector3(-1, 1, 1);   // the undo arrow, mirrored
             hintBtn = Win.Plate(t, "Hint", Lang.T("Hint"), false, Hint, 16, "bulb");
@@ -864,6 +866,7 @@ namespace ChessCiv.App
             else if (over) { status.text = overReason == GameOverReason.Checkmate ? Lang.T("Checkmate") : winner == null ? Lang.T("Draw") : Lang.T("Game over"); }
             else if (check) { status.text = Lang.T("Check!"); status.color = Theme.Danger; }
             else if (Hotseat) status.text = Lang.F("{0} to move", side);
+            else if (Spectating) status.text = !ov.Active ? Lang.T("Game over") : Lang.F("{0} to move", ov.Seat(board.Turn)?.Name ?? side);
             else if (Online) status.text = !ov.Active ? Lang.T("Game over") : board.Turn == playerSide ? Lang.T("Your move") : Lang.T("Opponent's move");
             else { status.text = playerTurn ? Lang.T("Your move") : Lang.T("Opponent thinking…"); }
             if (!check || over) status.color = Theme.Hex("#f3e3c0");
@@ -889,7 +892,8 @@ namespace ChessCiv.App
             bool tools = !clocked && !Tutor;   // no take-backs in lessons or clocked games
             takeBackBtn.interactable = tools && !over && timeline.CanTakeBack;
             redoBtn.interactable = tools && !over && aiTask == null && timeline.CanRedo;
-            if (Online)
+            if (Spectating) takeBackBtn.interactable = true;   // Leave
+            else if (Online)
             {
                 takeBackBtn.interactable = !over && ov.Active;
                 redoBtn.interactable = !over && ov.Active && !OfferedByMe;
@@ -897,7 +901,7 @@ namespace ChessCiv.App
             }
             hintBtn.interactable = canMove && hintTask == null;
             // Redo only shows while there is a move to bring back (as the web); online it is the draw offer and stays
-            bool showRedo = Online || Compact || redoBtn.interactable;   // the phone icon row keeps its fixed slots
+            bool showRedo = !Spectating && (Online || Compact || redoBtn.interactable);   // the phone icon row keeps its fixed slots
             if (redoBtn.gameObject.activeSelf != showRedo) { redoBtn.gameObject.SetActive(showRedo); LayoutTools(); }
 
             // claims
@@ -1080,7 +1084,7 @@ namespace ChessCiv.App
 
         void CopyPgn()
         {
-            string me = Store.Profile.DisplayName.Length > 0 ? Store.Profile.DisplayName : "You";
+            string me = Spectating ? BottomName : Store.Profile.DisplayName.Length > 0 ? Store.Profile.DisplayName : "You";
             string ai = Online ? OpponentName : Hotseat ? "Guest" : puzzle != null ? "Defender" : lesson != null ? "Coach" : Catalog.Get(aiCiv).AiNames[(int)level];
             string result = Online && ov.Finished && !string.IsNullOrEmpty(ov.Result) ? ov.Result : !over ? "*" : winner == Side.White ? "1-0" : winner == Side.Black ? "0-1" : "1/2-1/2";
             var headers = new Dictionary<string, string>
@@ -1095,6 +1099,7 @@ namespace ChessCiv.App
 
         void LeaveToMenu()
         {
+            if (Spectating) { app.Show(ScreenId.Menu); return; }   // the server is told in Leave
             if (Online)
             {
                 // leaving the board does not end an online game: the clock keeps running

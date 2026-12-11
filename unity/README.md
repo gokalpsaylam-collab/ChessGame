@@ -130,9 +130,10 @@ against `src/online/phrases.ts`, and the leaderboard's own place (`me`).
 The lessons, puzzles, openings and the name filter's word list are generated from the web game's TypeScript by
 `npx tsx scripts/gen-unity-data.ts` (run from the repository root after changing them).
 
-It also checks the online protocol helpers (invite codes, request ids, state replay, ranked events) and
-the UCI bridge (with the web game's Stockfish build run by Node, skipped when missing). With a running server
-it plays a friend game and a ranked game against it:
+It also checks the online protocol helpers (invite codes, watch codes, request ids, state replay, ranked events,
+a spectator's view and a player's watch block) and the UCI bridge (with the web game's Stockfish build run by Node,
+skipped when missing). With a running server it plays a friend game (with a third client watching it: read only,
+the players' count, closing it sends the spectator away) and a ranked game against it:
 
 ```
 DATABASE_URL=postgres://… PORT=4192 APP_ORIGINS=app://chess-civilizations npx tsx server/index.ts
@@ -181,6 +182,12 @@ CC_TEST_SERVER=http://127.0.0.1:4192 dotnet run -c Release
   phrase id is sent (`match.say`), never text; the server passes it to the opponent alone, at most one per
   3 s per player. It shows for 4 s in a bubble on the sender's banner (strip on a phone), in each game's own
   language. Settings → Opponent messages hides the opponent's.
+- **Spectators** (online) – the match menu copies the 10-letter watch code ("Copy watch code") and opens or
+  closes the game to spectators; an eye with a count ("3") by the top-bar buttons (at the end of the phone tool
+  row) shows how many watch. A friend types the code (or the whole `#watch=` link) under Play a Friend →
+  Watch a game: the board is read only, white at the bottom, a "Watching · live, 3 s behind" line on top,
+  Leave / Flip / History / Menu tools, the winner's name at the end and no rewards. A rematch takes the spectator
+  along; when a player closes the game, the spectator is sent back to the menu.
 - **Leaderboards** – your own place under the ten ("Your place: 33 of 40 · 1097 MMR") when you are not among
   them, or how to get onto a board you are not on yet (from the server's `me` standing).
 - **Name filter** – the profile name goes through the web game's word list (`Core/NameFilter.cs`, list

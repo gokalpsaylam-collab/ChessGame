@@ -23,7 +23,7 @@ export class FakeClock {
 
 export async function startApp(db: Db, clock?: FakeClock, extra: Record<string, unknown> = {}): Promise<{ app: App; base: string; port: number }> {
   setQuiet(true);
-  const app = createApp({ db, inviteSecret: 'test-secret-0123456789', now: clock?.now, readyTimeoutMs: 60_000, ...extra });
+  const app = createApp({ db, inviteSecret: 'test-secret-0123456789', now: clock?.now, readyTimeoutMs: 60_000, spectateDelayMs: 150, ...extra });
   const port = await app.listen(0);
   return { app, base: `http://127.0.0.1:${port}`, port };
 }

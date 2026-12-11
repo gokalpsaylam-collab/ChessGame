@@ -36,6 +36,10 @@ namespace ChessCiv.Core
         public event Action<string, bool> Presence;
         /// <summary>The opponent's quick phrase: match id, phrase id (only ids from QuickPhrases reach this).</summary>
         public event Action<string, string> Phrase;
+        /// <summary>How many people watch the player's match now: match id, count.</summary>
+        public event Action<string, int> Spectators;
+        /// <summary>A player closed the watched match to spectators: match id.</summary>
+        public event Action<string> WatchEnd;
 
         readonly Func<string> loadToken;
         readonly Action<string> saveToken;
@@ -199,6 +203,12 @@ namespace ChessCiv.Core
                 case "phrase":
                     var said = Json.Str(m, "phrase");
                     if (QuickPhrases.IsValid(said) && Json.Str(m, "matchId") is string pm) Phrase?.Invoke(pm, said);
+                    break;
+                case "spectators":
+                    if (Json.Str(m, "matchId") is string sm && Json.Has(m, "count")) Spectators?.Invoke(sm, Math.Max(0, Json.Int(m, "count")));
+                    break;
+                case "watch_end":
+                    if (Json.Str(m, "matchId") is string em) WatchEnd?.Invoke(em);
                     break;
             }
         }
