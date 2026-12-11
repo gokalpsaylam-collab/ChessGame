@@ -43,7 +43,9 @@ namespace ChessCiv.App
         {
             if (!Configured) return;
             var p = Store.Profile;
-            _ = Client.Connect(p.DisplayName.Length > 0 ? p.DisplayName : "Guest", Catalog.Get(p.Civ).Key);
+            var key = Catalog.Get(p.Civ).Key;
+            // the leaderboard portrait: the chosen avatar ("turkish-2"); none for the civilization emblem
+            _ = Client.Connect(p.DisplayName.Length > 0 ? p.DisplayName : "Guest", key, p.avatar > 0 ? key + "-" + p.avatar : null);
         }
 
         /// <summary>The server's rating for this player: the local mirror, MMR cosmetics and MMR achievements follow it.</summary>

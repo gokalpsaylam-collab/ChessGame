@@ -11,6 +11,7 @@ import type { MatchController } from '../game/MatchController';
 import { online, type Boards, type MatchView, type Rating } from '../online/OnlineClient';
 import { OnlineMatch, type OnlineNotice } from '../online/OnlineMatch';
 import { LobbyView, type LobbyKind } from './LobbyView';
+import { hallMarkup, paintHall, type HallState } from './hallOfChampions';
 import { parsePosition } from '../core/positionInput';
 import { explainHint, explainIllegal } from '../core/explain';
 import { hintText, illegalText } from '../i18n/explainText';
@@ -63,9 +64,7 @@ const PLAY_MODES: { id: PlayMode; icon: IconName }[] = [
 const HOTSEAT_CLOCKS: ({ minutes: number; increment: number } | null)[] = [null, { minutes: 5, increment: 0 }, { minutes: 10, increment: 5 }];
 const MODE_KEY = 'cc.playMode';
 type MenuTab = 'play' | 'ranked';
-type BoardKind = 'ranked' | 'achievement';
-/** Rows on each main-menu board, and how often an open menu asks the server again. */
-const BOARD_ROWS = 10;
+/** How often an open menu asks the server for the boards again. */
 const BOARD_REFRESH_MS = 20_000;
 type RankedState = 'loading' | 'ready' | 'offline';
 /** Set once this browser has a guest session on the game server (so a refresh can reconnect). */
@@ -233,7 +232,7 @@ export class UIManager {
         } else if (e.type === 'welcome') off();
       }
     });
-    void online.connect(cleanUsername(p.username) || t('game.you'), p.civ);
+    void online.connect(cleanUsername(p.username) || t('game.you'), p.civ, p.avatarId);
   }
 
   // ───────────────────────── play modes ─────────────────────────
@@ -276,6 +275,7 @@ export class UIManager {
       kind: this.lobbyKind,
       name: cleanUsername(p.username) || t('game.you'),
       civ: p.civ,
+      avatar: p.avatarId,
       joinCode: this.joinCode,
       autoSearch: this.lobbyAutoSearch,
       play: (v) => this.enterOnline(v),
@@ -649,7 +649,7 @@ export class UIManager {
     el.dataset.civ = p.civ;
     el.dataset.theme = theme.id;
     el.dataset.tab = this.menuTab;
-    el.setAttribute('style', `--mm-stone:${art('stone-tile.webp')};--mm-grain:url('${new URL(`${base}assets/ui/match/tool-grain.webp`, document.baseURI).href}');--sw:${size.width};--sh:${size.height};${civStyle(p.civ)}`);
+    el.setAttribute('style', `--mm-stone:${art('stone-tile.webp')};--hc-crown:${art('crown.webp')};--hc-laurel:url('${new URL(`${base}assets/ui/match/laurel-ring.webp`, document.baseURI).href}');--mm-grain:url('${new URL(`${base}assets/ui/match/tool-grain.webp`, document.baseURI).href}');--sw:${size.width};--sh:${size.height};${civStyle(p.civ)}`);
     el.innerHTML = `
       <div class="mm-stage" aria-hidden="true">
         <div class="mm-scene">
@@ -684,8 +684,8 @@ export class UIManager {
       </header>
       <div class="mm-boards">
         <div class="mm-arcade" aria-hidden="true"><i class="mm-arcade-star"></i></div>
-        ${this.boardMarkup('ranked', `${base}assets/ui/menu/banner-ranked.webp`)}
-        ${this.boardMarkup('achievement', `${base}assets/ui/menu/banner-achievement.webp`)}
+        ${hallMarkup('ranked', `${base}assets/ui/menu/banner-ranked.webp`)}
+        ${hallMarkup('achievement', `${base}assets/ui/menu/banner-achievement.webp`)}
       </div>
       <section class="mm-panel mm-dock" id="mm-panel" role="tabpanel" aria-labelledby="mm-tab-${this.menuTab}">
         <i class="w-gem mm-dock-gem" aria-hidden="true"></i>
@@ -808,25 +808,6 @@ export class UIManager {
     return el;
   }
 
-  /** One sunken leaderboard beside its pennant: a title, the column names and ten rows (filled by paintBoard). */
-  private boardMarkup(kind: BoardKind, pennant: string | null): string {
-    const head = pennant ? `<img class="mm-pennant-img" src="${pennant}" alt="" draggable="false">` : '';
-    const rows = Array.from({ length: BOARD_ROWS }, (_, i) => `<tr data-row="${i}"><td class="mm-b-rank">${i + 1}</td><td class="mm-b-name"></td><td class="mm-b-civ"></td><td class="mm-b-score"></td></tr>`).join('');
-    return `<section class="mm-board mm-board-${kind}" data-board="${kind}" aria-labelledby="mm-board-${kind}-h">
-        ${kind === 'ranked' ? head : ''}
-        <div class="mm-niche">
-          <i class="mm-niche-key" aria-hidden="true"></i>
-          <h2 class="mm-board-title" id="mm-board-${kind}-h">${esc(t(`board.${kind}`))}</h2>
-          <table class="mm-board-table" aria-describedby="mm-board-${kind}-note">
-            <thead><tr><th scope="col" class="mm-b-rank">#</th><th scope="col" class="mm-b-name">${esc(t('board.player'))}</th><th scope="col" class="mm-b-civ">${esc(t('board.civ'))}</th><th scope="col" class="mm-b-score">${esc(t(kind === 'ranked' ? 'board.elo' : 'board.points'))}</th></tr></thead>
-            <tbody>${rows}</tbody>
-          </table>
-          <p class="mm-board-note" id="mm-board-${kind}-note" role="status"></p>
-        </div>
-        ${kind === 'achievement' ? head : ''}
-      </section>`;
-  }
-
   /** Asks the server for both boards (after sending this profile's achievement points) and repaints them. */
   private refreshBoards(first = false): void {
     if (!this.menuEl) return;
@@ -843,31 +824,14 @@ export class UIManager {
 
   private boards: Boards | null = null;
 
-  /** Writes the rows: highest score first, ten at most; an unknown civilization leaves its cell empty. */
-  private paintBoards(state: 'loading' | 'ready' | 'offline'): void {
+  /** Writes both halls: podium and plates, highest score first, ten at most. */
+  private paintBoards(state: HallState): void {
     const el = this.menuEl;
     if (!el) return;
+    const p = profiles.get();
     for (const kind of ['ranked', 'achievement'] as const) {
       const box = el.querySelector<HTMLElement>(`.mm-board-${kind}`);
-      if (!box) continue;
-      const rows = [...(this.boards?.[kind] ?? [])].sort((a, b) => b.score - a.score).slice(0, BOARD_ROWS);
-      box.dataset.state = state === 'ready' || rows.length ? (rows.length ? 'ready' : 'empty') : state;
-      box.setAttribute('aria-busy', String(state === 'loading'));
-      box.querySelectorAll<HTMLTableRowElement>('tbody tr').forEach((tr, i) => {
-        const r = rows[i];
-        tr.classList.toggle('is-empty', !r);
-        tr.classList.toggle('is-you', !!r?.you);
-        if (r?.you) tr.setAttribute('aria-current', 'true');
-        else tr.removeAttribute('aria-current');
-        const [, nameCell, civCell, scoreCell] = tr.cells;
-        const name = r ? cleanUsername(r.name) : '';
-        nameCell.textContent = name;
-        nameCell.title = name;
-        civCell.innerHTML = r ? civFlagHtml(r.civ) : '';
-        scoreCell.textContent = r ? r.score.toLocaleString(getLanguage(), { useGrouping: false }) : '';
-      });
-      const note = box.querySelector<HTMLElement>('.mm-board-note')!;
-      note.textContent = rows.length ? '' : t(state === 'loading' ? 'board.loading' : state === 'offline' ? 'board.offline' : 'board.empty');
+      if (box) paintHall(box, kind, this.boards?.[kind] ?? [], state, { civ: p.civ, avatarId: p.avatarId });
     }
   }
 
@@ -1018,7 +982,7 @@ export class UIManager {
     });
     this.rankedOff = off;
     const p = profiles.get();
-    void online.connect(cleanUsername(p.username) || t('game.you'), p.civ);
+    void online.connect(cleanUsername(p.username) || t('game.you'), p.civ, p.avatarId);
   }
 
   private paintRanked(): void {

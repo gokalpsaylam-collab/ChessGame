@@ -43,7 +43,7 @@ namespace ChessCiv.Core
         bool wanted;
         int retry;
         Task<bool> pending;
-        string name = "Guest", civ = "turkish";
+        string name = "Guest", civ = "turkish", avatar;
         readonly SemaphoreSlim sendLock = new SemaphoreSlim(1, 1);
         readonly Dictionary<string, (string payload, TaskCompletionSource<Ack> done)> inflight = new Dictionary<string, (string, TaskCompletionSource<Ack>)>();
 
@@ -64,9 +64,9 @@ namespace ChessCiv.Core
         bool Open => ws != null && ws.State == WebSocketState.Open;
 
         /// <summary>Creates (or refreshes) the guest session, then opens the socket.</summary>
-        public Task<bool> Connect(string playerName, string playerCiv)
+        public Task<bool> Connect(string playerName, string playerCiv, string playerAvatar = null)
         {
-            name = playerName; civ = playerCiv;
+            name = playerName; civ = playerCiv; avatar = playerAvatar;
             wanted = true;
             if (ws != null && (ws.State == WebSocketState.Open || ws.State == WebSocketState.Connecting)) return Task.FromResult(true);
             if (pending != null && !pending.IsCompleted) return pending;
@@ -90,7 +90,7 @@ namespace ChessCiv.Core
             {
                 var req = new HttpRequestMessage(HttpMethod.Post, BaseUrl + "/api/session")
                 {
-                    Content = new StringContent(Json.Write(new Dictionary<string, object> { ["name"] = name, ["civ"] = civ }), Encoding.UTF8, "application/json"),
+                    Content = new StringContent(Json.Write(avatar == null ? new Dictionary<string, object> { ["name"] = name, ["civ"] = civ } : new Dictionary<string, object> { ["name"] = name, ["civ"] = civ, ["avatar"] = avatar }), Encoding.UTF8, "application/json"),
                 };
                 req.Headers.TryAddWithoutValidation("Origin", AppOrigin);
                 if (!string.IsNullOrEmpty(token)) req.Headers.TryAddWithoutValidation("Authorization", "Bearer " + token);
@@ -276,7 +276,7 @@ namespace ChessCiv.Core
         async Task Later(int delay)
         {
             await Task.Delay(delay);
-            if (wanted && !Open) await Connect(name, civ);
+            if (wanted && !Open) await Connect(name, civ, avatar);
         }
 
         public void Disconnect()

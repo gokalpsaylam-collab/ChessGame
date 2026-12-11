@@ -2,8 +2,9 @@
 //  · a 64-unit top bar: pawn mark, brand, PLAY / RANKED tabs, the nameplate (avatar, name, and under it the
 //    civilization selector that opens a short list of the four civilizations), a hairline, exit;
 //  · a bronze cornice right under the bar with a star in the middle;
-//  · two arched bays hanging from it (left 8–36 %, right 64–92 % of the width, bottom edge at 44 % of the height),
-//    each holding a leaderboard (Ranked: MMR, Achievement: points) filled from the server, with a pennant outside;
+//  · two arched bays hanging from it (left 8–36 %, right 64–92 % of the width, bottom edge at 60 % of the height),
+//    each holding a leaderboard as a Hall of Champions (MenuHall.cs: Ranked by MMR, Achievement by points) filled
+//    from the server, with a pennant outside;
 //  · the bottom menu in the windows' foot-bar language: a stone strip with the gold rule and its diamond, a sunken
 //    well with the five modes as carved plates (the chosen one is the gold plate), and under it Profile · PLAY ·
 //    Settings as window plates (1 : 1.2 : 1). On the Ranked tab the well shows MMR and the rated record and PLAY
@@ -24,8 +25,8 @@ namespace ChessCiv.App
             WGoldHi = Theme.Hex("#e3c287"), Brand = Theme.Hex("#ead7ad"), PlateInk = Theme.Hex("#2f1f0b"), PlateText = Theme.Hex("#e8dfcf"),
             BoardGold = Theme.Hex("#f2cf86"), Amber = Theme.Hex("#ffd08a");
         const float TopH = 64, CorniceH = 14, BayTop = TopH + CorniceH, DockH = 175, DockPad = 27, ModesH = 64, BandH = 73;
-        /// <summary>The bays end at 44 % of the height (web: --bh = 44vh − bar − cornice).</summary>
-        static float BayH => 0.44f * Boot.RefH - TopH - CorniceH;
+        /// <summary>The bays end at 60 % of the height (web: --bh = 60vh − bar − cornice).</summary>
+        static float BayH => 0.60f * Boot.RefH - TopH - CorniceH;
 
         /// <summary>The selected mode (kept while the game runs, as the web game keeps it).</summary>
         static int playMode;
@@ -300,16 +301,6 @@ namespace ChessCiv.App
             star.rectTransform.anchoredPosition = new Vector2(0, -CorniceH / 2 - 44 * 0.12f);
         }
 
-        // per board: the rows' cells, filled by PaintBoards
-        class BoardCells
-        {
-            public Text[] Name = new Text[Boards.Rows], CivName = new Text[Boards.Rows], Score = new Text[Boards.Rows];
-            public Image[] Flag = new Image[Boards.Rows], You = new Image[Boards.Rows];
-            public Text Note;
-            public RectTransform Body;
-        }
-        readonly BoardCells[] cells = new BoardCells[2];
-
         void Bay(bool ranked)
         {
             float a0 = ranked ? 0.08f : 0.64f, a1 = a0 + 0.28f;
@@ -363,76 +354,8 @@ namespace ChessCiv.App
             var ps = pennant.gameObject.AddComponent<Shadow>();
             ps.effectColor = new Color(0, 0, 0, 0.55f); ps.effectDistance = new Vector2(0, -12);
 
-            // inside: the title over a diamond rule, the column names, ten rows; a note in the middle when it is empty
-            var body = Ui.Rect("Table", niche.transform);
-            body.Fill(21, Arch * 0.42f, 21, 8);
-            var c = cells[ranked ? 0 : 1] = new BoardCells { Body = body };
-            var title = Ui.Label(body, "Title", Ui.Track(Lang.Upper(Lang.T(ranked ? "Ranked" : "Achievement")), 0.22f), Theme.Display, 23, BoardGold, TextAnchor.MiddleCenter);
-            title.horizontalOverflow = HorizontalWrapMode.Overflow;
-            title.rectTransform.Place(new Vector2(0, 1), new Vector2(1, 1), new Vector2(0.5f, 1), Vector2.zero, new Vector2(0, 28));
-            Shade(title, 0.85f, 3);
-            var glow = title.gameObject.AddComponent<Outline>();
-            glow.effectColor = new Color(0.95f, 0.7f, 0.35f, 0.18f); glow.effectDistance = new Vector2(1.5f, -1.5f);
-            var rule = Ui.Image(body, "Rule", Color.white, Theme.Gradient(false, 0, new Color(0.87f, 0.71f, 0.44f, 0), new Color(0.87f, 0.71f, 0.44f, 0.85f), new Color(0.87f, 0.71f, 0.44f, 0.85f), new Color(0.87f, 0.71f, 0.44f, 0)));
-            rule.rectTransform.Place(new Vector2(0.21f, 1), new Vector2(0.79f, 1), new Vector2(0.5f, 0.5f), new Vector2(0, -33), new Vector2(0, 1));
-            var dia = Ui.Image(body, "Diamond", Theme.Hex("#ecc67e"), Diamond);
-            dia.rectTransform.At(0, -33, 8, 8, 0.5f, 1);
-            dia.rectTransform.pivot = new Vector2(0.5f, 0.5f);
-
-            // columns: # 9 %, player 43 %, civilization 33 %, score 15 % (right-aligned)
-            float[] cut = { 0, 0.09f, 0.52f, 0.85f, 1 };
-            string[] heads = { "#", Lang.T("Player"), Lang.T("Civ"), Lang.T(ranked ? "MMR" : "Pts") };
-            const float HeadY = -47, HeadH = 18;
-            for (int k = 0; k < 4; k++)
-            {
-                var h = Ui.Label(body, "Head" + k, Ui.Track(Lang.Upper(heads[k]), 0.16f), Theme.Display, 12, k == 0 ? new Color(0.95f, 0.81f, 0.53f, 0.9f) : new Color(0.93f, 0.86f, 0.73f, 0.82f), k == 3 ? TextAnchor.MiddleRight : TextAnchor.MiddleLeft);
-                h.horizontalOverflow = HorizontalWrapMode.Overflow;
-                h.rectTransform.Place(new Vector2(cut[k], 1), new Vector2(cut[k + 1], 1), new Vector2(0.5f, 1), new Vector2(0, HeadY), new Vector2(k == 3 ? 0 : -4, HeadH));
-            }
-            var headLine = Ui.Image(body, "HeadRule", new Color(0.85f, 0.68f, 0.42f, 0.4f));
-            headLine.rectTransform.Place(new Vector2(0, 1), new Vector2(1, 1), new Vector2(0.5f, 1), new Vector2(0, HeadY - HeadH - 4), new Vector2(0, 1));
-            float rowsTop = -HeadY + HeadH + 5, rowH = (BayH - 3 - Plinth - Arch * 0.42f - 8 - rowsTop) / Boards.Rows;
-            for (int r = 0; r < Boards.Rows; r++)
-            {
-                var row = Ui.Rect("Row" + r, body);
-                row.Place(new Vector2(0, 1), new Vector2(1, 1), new Vector2(0.5f, 1), new Vector2(0, -rowsTop - r * rowH), new Vector2(0, rowH));
-                var you = Ui.Image(row, "You", Color.white, Theme.Gradient(true, 0, new Color(1, 0.82f, 0.51f, 0.17f), new Color(0.9f, 0.67f, 0.31f, 0.1f)));
-                you.rectTransform.Fill(-3, 0, -3, 0);
-                var yo = you.gameObject.AddComponent<Outline>();
-                yo.effectColor = new Color(1, 0.77f, 0.43f, 0.75f); yo.effectDistance = new Vector2(1, -1);
-                you.enabled = false;
-                c.You[r] = you;
-                if (r < Boards.Rows - 1)
-                {
-                    var sep = Ui.Image(row, "Line", new Color(0.75f, 0.8f, 0.89f, 0.1f));
-                    sep.rectTransform.Place(new Vector2(0, 0), new Vector2(1, 0), new Vector2(0.5f, 0), Vector2.zero, new Vector2(0, 1));
-                }
-                var rank = Ui.Label(row, "Rank", (r + 1).ToString(), Theme.Name, 16, new Color(0.95f, 0.81f, 0.53f, 0.9f), TextAnchor.MiddleLeft);
-                rank.rectTransform.Place(new Vector2(cut[0], 0), new Vector2(cut[1], 1), new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
-                Shade(rank, 0.85f, 2);
-                var nm = Ui.Label(row, "Name", "", Theme.Name, 16, WIvory, TextAnchor.MiddleLeft);
-                nm.horizontalOverflow = HorizontalWrapMode.Wrap; nm.verticalOverflow = VerticalWrapMode.Truncate;
-                nm.rectTransform.Place(new Vector2(cut[1], 0), new Vector2(cut[2], 1), new Vector2(0.5f, 0.5f), new Vector2(-4, 0), new Vector2(-8, 0));
-                Shade(nm, 0.85f, 2);
-                c.Name[r] = nm;
-                var cell = Ui.Rect("Civ", row);
-                cell.Place(new Vector2(cut[2], 0), new Vector2(cut[3], 1), new Vector2(0.5f, 0.5f), new Vector2(-3, 0), new Vector2(-6, 0));
-                var fl = Ui.Picture(cell, "Flag", null);
-                fl.rectTransform.At(0, 0, 20, 20, 0, 0.5f);
-                fl.enabled = false;
-                c.Flag[r] = fl;
-                var cn = Ui.Label(cell, "Name", "", Theme.Name, 15, Theme.Hex("#e6d8bd"), TextAnchor.MiddleLeft);
-                cn.rectTransform.Place(new Vector2(0, 0), new Vector2(1, 1), new Vector2(0, 0.5f), new Vector2(27, 0), new Vector2(-27, 0));
-                Shade(cn, 0.85f, 2);
-                c.CivName[r] = cn;
-                var sc = Ui.Label(row, "Score", "", Theme.Name, 16, WIvory, TextAnchor.MiddleRight);
-                sc.rectTransform.Place(new Vector2(cut[3], 0), new Vector2(cut[4], 1), new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
-                Shade(sc, 0.85f, 2);
-                c.Score[r] = sc;
-            }
-            var note = Ui.Label(niche.transform, "Note", "", Theme.Name, 15, new Color(0.91f, 0.84f, 0.69f, 0.8f), TextAnchor.MiddleCenter, FontStyle.Italic);
-            note.rectTransform.Place(new Vector2(0, 0.42f), new Vector2(1, 0.42f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(-36, 44));
-            c.Note = note;
+            // inside: the Hall of Champions (MenuHall.cs)
+            BuildHall(niche.rectTransform, ranked, width - 2 * Col);
         }
 
         // ───────── the leaderboards' data ─────────
@@ -459,31 +382,6 @@ namespace ChessCiv.App
         public override void Tick()
         {
             if (!Compact && cells[0] != null && Time.unscaledTime >= nextBoards) RefreshBoards();
-        }
-
-        /// <summary>Writes the rows (the server's order, ten at most); an unknown civilization leaves its cell empty.</summary>
-        void PaintBoards(string state)
-        {
-            for (int k = 0; k < 2; k++)
-            {
-                var c = cells[k];
-                if (c == null) continue;
-                var rows = boards == null ? new List<BoardRow>() : k == 0 ? boards.Ranked : boards.Achievement;
-                for (int r = 0; r < Boards.Rows; r++)
-                {
-                    var row = r < rows.Count ? rows[r] : null;
-                    var civ = row == null ? null : System.Array.Find(Catalog.Civs, d => d.Key == row.Civ);
-                    c.Name[r].text = row == null ? "" : Clean(row.Name);
-                    c.Score[r].text = row == null ? "" : row.Score.ToString(System.Globalization.CultureInfo.InvariantCulture);
-                    c.CivName[r].text = civ == null ? "" : Lang.T(civ.Name);
-                    c.Flag[r].sprite = civ == null ? null : Theme.Emblem(civ.Id);
-                    c.Flag[r].enabled = civ != null;
-                    c.You[r].enabled = k == 0 && row != null && row.You;
-                }
-                c.Note.text = rows.Count > 0 ? "" : Lang.T(state == "loading" ? "Loading the leaderboard…" : state == "offline" ? "The leaderboard cannot be reached right now." : "No players on this board yet.");
-                float fade = state == "loading" ? 0.5f : 1;
-                for (int r = 0; r < Boards.Rows; r++) foreach (Graphic g in new Graphic[] { c.Name[r], c.Score[r], c.CivName[r], c.Flag[r] }) { var col = g.color; col.a = fade; g.color = col; }
-            }
         }
 
         /// <summary>A board name as the web shows it: control characters out, spaces folded, at most 18 letters.</summary>

@@ -369,6 +369,9 @@ Lang.Set("en");
         var bd = Boards.From(Json.Parse("{\"ranked\":" + rows + ",\"achievement\":[]}"));
         Check("leaderboard: malformed rows dropped, highest first, ten at most, own row marked",
             bd.Ranked.Count == 10 && bd.Ranked[0].Score == 1077 && bd.Ranked[9].Score == 1014 && bd.Ranked.Count(r => r.You) == 1 && bd.Ranked.First(r => r.You).Name == "P3" && bd.Achievement.Count == 0);
+        var av = Boards.From(Json.Parse("{\"ranked\":[{\"name\":\"A\",\"civ\":\"japanese\",\"score\":9,\"avatar\":\"japanese-3\",\"games\":27},{\"name\":\"B\",\"civ\":\"roman\",\"score\":8,\"avatar\":\"../x\"}],\"achievement\":[]}"));
+        Check("leaderboard: a valid avatar and the rated games are kept, a bad avatar dropped",
+            av.Ranked[0].Avatar == "japanese-3" && av.Ranked[0].Games == 27 && av.Ranked[1].Avatar == null && av.Ranked[1].Games == -1);
         Check("leaderboard: a missing body gives two empty boards", Boards.From(null).Ranked.Count == 0 && Boards.From(Json.Parse("{}")).Achievement.Count == 0);
     }
     Check("request ids fit the server's pattern", System.Text.RegularExpressions.Regex.IsMatch(OnlineRules.NewRequestId(), "^[A-Za-z0-9_-]{8,64}$"));

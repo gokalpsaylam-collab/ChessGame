@@ -21,6 +21,7 @@ export interface LobbyDeps {
   kind: LobbyKind;
   name: string;
   civ: string;
+  avatar?: string | null;
   /** A code from a share link (#join=CODE) to join right away. */
   joinCode?: string;
   /** Queue only: start searching (default time control) as soon as the server answers – "Find Match". */
@@ -69,7 +70,7 @@ export class LobbyView {
     this.paint();
     // already connected (no new welcome will come): ask for the current room / search
     if (this.deps.client.status === 'online') void this.sync();
-    else void this.deps.client.connect(this.deps.name, this.deps.civ);
+    else void this.deps.client.connect(this.deps.name, this.deps.civ, this.deps.avatar ?? null);
     this.ticker = window.setInterval(() => this.tick(), 1000);
     return this.el;
   }

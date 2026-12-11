@@ -184,8 +184,12 @@ CC_TEST_SERVER=http://127.0.0.1:4192 dotnet run -c Release
 - Main menu (`App/MenuDesk.cs`), the web menu at 1920 × 1080: a 64-unit top bar (pawn mark, Play / Ranked tabs,
   exit, and the nameplate: avatar, name and a civilization selector that opens a list of the four civilizations
   with the current one ticked), a gold cornice, two leaderboards in carved arched bays under bronze columns
-  (Ranked by MMR and Achievement by points, ten rows each, the player's row highlighted, with a red and a blue
-  pennant outside the columns) and a stone dock in the window design: the five mode plates in a well (one selected;
+  (Ranked by MMR and Achievement by points, the bays ending at 60 % of the height, with a red and a blue pennant
+  outside the columns). Each board is a Hall of Champions (`App/MenuHall.cs`, the web's `src/ui/hallOfChampions.ts`):
+  the first three on a podium of gold (laurel, crown, slow rays), silver and bronze medallions with the player's
+  avatar or the civilization's symbol on its colours, places 4–10 as plates with the civilization's two-colour edge,
+  your own place lit in gold on both boards; the podium rises, the plates slide in and sparks drift up unless
+  animations are off and a stone dock in the window design: the five mode plates in a well (one selected;
   a double click starts it), then Profile, PLAY and Settings. The boards come from the web server
   (`GET /api/leaderboard`, refreshed every 20 s; the achievement points are reported first with `POST /api/progress`
   when signed in) and show a note while loading, when unreachable or empty. The Ranked tab shows the MMR and record

@@ -49,7 +49,8 @@ tarayıcı ──HTTP──▶ POST /api/session   (misafir oturumu, HttpOnly ç
 - `GET /api/leaderboard` herkese açıktır ve iki listeyi birlikte döndürür:
   - `ranked`: derecelendirmeli maçı olan oyuncular, güncel derecelendirme puanına (`mmr`) göre
   - `achievement`: toplanan başarım puanına (`ach_points`) göre
-  - Her listede en fazla 10 satır vardır. Satırlarda yalnızca `name`, `civ` ve `score` bulunur; kimlik, belirteç ya da oturum bilgisi yoktur.
+  - Her listede en fazla 10 satır vardır. Satırlarda yalnızca `name`, `civ`, `score`, varsa `avatar` ve Ranked listesinde `games` (derecelendirmeli maç sayısı) bulunur; kimlik, belirteç ya da oturum bilgisi yoktur.
+  - `avatar`, oyuncunun oturumu açarken (`POST /api/session`) gönderdiği avatar kimliğidir (`japanese-3` gibi). Sunucu yalnızca oyuncunun kendi medeniyetine ait `medeniyet-1..9` biçimini kabul eder, başka her değeri boş sayar. Yeni sürümle bağlanmamış oyuncularda alan yoktur; tablo o zaman medeniyet simgesini gösterir.
   - İstek bir oturumla gelirse (web'de çerez, uygulamada bearer) o oyuncunun kendi satırına `you: true` eklenir. Oyuncu kimliği yalnızca sunucu önbelleğinde kalır, yanıta yazılmaz.
   - Yanıt sunucuda 10 saniye önbellekte tutulur. İstemci menü açıkken her 20 saniyede bir ve sekmeye dönüldüğünde yeniden ister.
 - `POST /api/progress` (`{ achievementPoints }`) profilin başarım puanı toplamını bildirir.
@@ -57,7 +58,7 @@ tarayıcı ──HTTP──▶ POST /api/session   (misafir oturumu, HttpOnly ç
   - İzin verilmeyen `Origin` için `403` döner.
   - Değer 0 ile başarım kataloğunun en yüksek toplamı arasında bir tam sayı olmalıdır; değilse `400 bad_points` döner.
   - Puan istemcide hesaplanır. Sunucu yalnızca biçimini ve üst sınırını doğrular. Bu yüzden Başarım tablosu yalnızca çevrim içi oturumu olan oyuncuları listeler.
-- Veritabanı değişiklikleri `server/migrations/003_leaderboard.sql` içindedir: `players.ach_points` sütunu ve iki tablo için kısmi indeksler.
+- Veritabanı değişiklikleri `server/migrations/003_leaderboard.sql` (`players.ach_points` sütunu ve iki tablo için kısmi indeksler) ve `004_board_avatar.sql` (`players.avatar` sütunu) içindedir.
 
 ### Komutlar
 

@@ -36,11 +36,12 @@ namespace ChessCiv.Core
     }
 
     /// <summary>One match as the server shows it to this player.</summary>
-    /// <summary>One leaderboard row: public name, civilization id, score; `You` marks the asking player's own row.</summary>
+    /// <summary>One leaderboard row: public name, civilization id, the chosen avatar ("turkish-2", or null), score,
+    /// rated games (Ranked board, else -1); `You` marks the asking player's own row.</summary>
     public class BoardRow
     {
-        public string Name, Civ;
-        public int Score;
+        public string Name, Civ, Avatar;
+        public int Score, Games = -1;
         public bool You;
     }
 
@@ -67,7 +68,10 @@ namespace ChessCiv.Core
             {
                 var name = Json.Str(o, "name"); var civ = Json.Str(o, "civ");
                 if (name == null || civ == null || !(o is Dictionary<string, object> d) || !(d.TryGetValue("score", out var sc) && sc is double n) || double.IsNaN(n) || double.IsInfinity(n)) continue;
-                rows.Add(new BoardRow { Name = name, Civ = civ, Score = (int)Math.Round(n), You = Json.Bool(o, "you") });
+                var avatar = Json.Str(o, "avatar");
+                if (avatar != null && !System.Text.RegularExpressions.Regex.IsMatch(avatar, "^[a-z]+-[1-9]$")) avatar = null;
+                int games = d.TryGetValue("games", out var g) && g is double gn && !double.IsNaN(gn) && !double.IsInfinity(gn) ? (int)Math.Round(gn) : -1;
+                rows.Add(new BoardRow { Name = name, Civ = civ, Avatar = avatar, Score = (int)Math.Round(n), Games = games, You = Json.Bool(o, "you") });
             }
             rows.Sort((x, y) => y.Score.CompareTo(x.Score));
             if (rows.Count > Rows) rows.RemoveRange(Rows, rows.Count - Rows);

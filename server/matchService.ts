@@ -58,11 +58,14 @@ export interface PlayerInfo {
   civ: string;
 }
 
-/** One leaderboard row: the player's public name, civilization id and score. */
+/** One leaderboard row: the player's public name, civilization id, chosen avatar (if sent) and score;
+ *  on the Ranked board also the number of rated games. */
 export interface BoardRow {
   name: string;
   civ: string;
+  avatar: string | null;
   score: number;
+  games?: number;
 }
 /** Leaderboard rows as stored in the server cache: the player id stays on the server (see app.ts). */
 export interface Leaderboard {
@@ -256,14 +259,14 @@ export class MatchService {
     return p;
   }
 
-  async createPlayer(token: string, name: string, civ: string): Promise<PlayerInfo> {
-    const r = await this.db.query<PlayerInfo>('INSERT INTO players (token_hash, name, civ) VALUES ($1, $2, $3) RETURNING id, name, civ', [sha256(token), name, civ]);
+  async createPlayer(token: string, name: string, civ: string, avatar: string | null = null): Promise<PlayerInfo> {
+    const r = await this.db.query<PlayerInfo>('INSERT INTO players (token_hash, name, civ, avatar) VALUES ($1, $2, $3, $4) RETURNING id, name, civ', [sha256(token), name, civ, avatar]);
     this.players.set(r.rows[0].id, r.rows[0]);
     return r.rows[0];
   }
 
-  async updatePlayer(id: string, name: string, civ: string): Promise<PlayerInfo> {
-    const r = await this.db.query<PlayerInfo>('UPDATE players SET name = $2, civ = $3 WHERE id = $1 RETURNING id, name, civ', [id, name, civ]);
+  async updatePlayer(id: string, name: string, civ: string, avatar: string | null = null): Promise<PlayerInfo> {
+    const r = await this.db.query<PlayerInfo>('UPDATE players SET name = $2, civ = $3, avatar = $4 WHERE id = $1 RETURNING id, name, civ', [id, name, civ, avatar]);
     this.players.set(id, r.rows[0]);
     return r.rows[0];
   }
@@ -274,12 +277,15 @@ export class MatchService {
   }
 
   /** The main menu's two boards: the ten best ratings (rated players only) and the ten highest achievement totals.
-   *  Only the public name, civilization and score leave the server – never an id or a token. */
+   *  Only the public name, civilization, avatar, score and game count leave the server – never an id or a token. */
   async leaderboard(limit = 10): Promise<Leaderboard> {
-    const q = (sql: string) => this.db.query<BoardRow & { id: string }>(sql, [limit]).then((r) => r.rows.map((x) => ({ id: x.id, name: x.name, civ: x.civ, score: Number(x.score) })));
+    const q = (sql: string) =>
+      this.db.query<{ id: string; name: string; civ: string; avatar: string | null; score: string | number; games?: string | number }>(sql, [limit]).then((r) =>
+        r.rows.map((x) => ({ id: x.id, name: x.name, civ: x.civ, avatar: x.avatar ?? null, score: Number(x.score), ...(x.games != null ? { games: Number(x.games) } : {}) })),
+      );
     const [ranked, achievement] = await Promise.all([
-      q('SELECT id, name, civ, mmr AS score FROM players WHERE rated_games > 0 ORDER BY mmr DESC, rated_games DESC, created_at ASC LIMIT $1'),
-      q('SELECT id, name, civ, ach_points AS score FROM players WHERE ach_points > 0 ORDER BY ach_points DESC, created_at ASC LIMIT $1'),
+      q('SELECT id, name, civ, avatar, mmr AS score, rated_games AS games FROM players WHERE rated_games > 0 ORDER BY mmr DESC, rated_games DESC, created_at ASC LIMIT $1'),
+      q('SELECT id, name, civ, avatar, ach_points AS score FROM players WHERE ach_points > 0 ORDER BY ach_points DESC, created_at ASC LIMIT $1'),
     ]);
     return { ranked, achievement };
   }

@@ -97,7 +97,11 @@ const newRequestId = (): string =>
 export interface BoardRow {
   name: string;
   civ: string;
+  /** The avatar the player chose ("turkish-2"); absent until their game has sent one. */
+  avatar?: string;
   score: number;
+  /** Ranked board: rated games played. */
+  games?: number;
   /** This row is the asking player (set by the server from the session). */
   you?: boolean;
 }
@@ -115,7 +119,7 @@ export class OnlineClient {
   private retry = 0;
   private retryTimer = 0;
   private wanted = false;
-  private profile: { name: string; civ: string } = { name: 'Guest', civ: 'turkish' };
+  private profile: { name: string; civ: string; avatar?: string | null } = { name: 'Guest', civ: 'turkish' };
 
   /** @param base  origin of the online service ('' = this page's origin)
    *  @param tokenAuth  send the session as a bearer token instead of the cookie (the iOS app) */
@@ -134,8 +138,8 @@ export class OnlineClient {
   }
 
   /** Creates (or refreshes) the guest session cookie, then opens the socket. */
-  connect(name: string, civ: string): Promise<boolean> {
-    this.profile = { name, civ };
+  connect(name: string, civ: string, avatar: string | null = null): Promise<boolean> {
+    this.profile = { name, civ, avatar };
     this.wanted = true;
     if (this.ws && this.ws.readyState <= WebSocket.OPEN) return Promise.resolve(true);
     this.pending ??= this.doConnect().finally(() => (this.pending = null));
@@ -181,7 +185,15 @@ export class OnlineClient {
       if (!res.ok) return null;
       const body = (await res.json()) as Boards;
       const rows = (v: unknown): BoardRow[] =>
-        Array.isArray(v) ? v.filter((r): r is BoardRow => !!r && typeof r.name === 'string' && typeof r.civ === 'string' && Number.isFinite(r.score)).map((r) => ({ name: r.name, civ: r.civ, score: r.score, ...(r.you === true ? { you: true } : {}) })) : [];
+        Array.isArray(v) ? v.filter((r): r is BoardRow => !!r && typeof r.name === 'string' && typeof r.civ === 'string' && Number.isFinite(r.score)).map((r) => ({
+              name: r.name,
+              civ: r.civ,
+              ...(typeof r.avatar === 'string' && /^[a-z]+-[1-9]$/.test(r.avatar) ? { avatar: r.avatar } : {}),
+              score: r.score,
+              ...(Number.isFinite(r.games) ? { games: r.games } : {}),
+              ...(r.you === true ? { you: true } : {}),
+            }))
+        : [];
       return { ranked: rows(body?.ranked), achievement: rows(body?.achievement) };
     } catch {
       return null;
@@ -260,7 +272,7 @@ export class OnlineClient {
     clearTimeout(this.retryTimer);
     const delay = Math.min(8000, 500 * 2 ** this.retry++) + Math.random() * 300;
     // a new session request also covers an expired cookie
-    this.retryTimer = window.setTimeout(() => void this.connect(this.profile.name, this.profile.civ), delay);
+    this.retryTimer = window.setTimeout(() => void this.connect(this.profile.name, this.profile.civ, this.profile.avatar), delay);
   }
 
   private onMessage(msg: ServerMsg): void {

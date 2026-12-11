@@ -22,7 +22,7 @@ import { WebSocketServer, WebSocket } from 'ws';
 import type { Db } from './db';
 import { MatchService, type Leaderboard, type ServiceOptions } from './matchService';
 import { RateLimiter } from './rateLimit';
-import { parseCommand, cleanName, cleanCiv } from './validate';
+import { parseCommand, cleanName, cleanCiv, cleanAvatar } from './validate';
 import { log } from './log';
 import { ACHIEVEMENTS } from '../src/progress/achievements';
 
@@ -180,11 +180,16 @@ export function createApp(opts: AppOptions): App {
         }
         const name = cleanName(body?.name);
         const civ = cleanCiv(body?.civ);
+        const avatar = cleanAvatar(body?.avatar, civ);
         const existing = token ? await service.playerByToken(token) : null;
-        if (existing) return json(res, 200, { player: await service.updatePlayer(existing.id, name, civ) }, cors);
+        if (existing) {
+          const p = await service.updatePlayer(existing.id, name, civ, avatar);
+          board = null; // a new name, civilization or avatar shows on the boards at once
+          return json(res, 200, { player: p }, cors);
+        }
         if (!sessionLimit.take(clientIp(req))) return json(res, 429, { error: 'rate_limited' }, cors);
         const fresh = randomBytes(32).toString('base64url');
-        const p = await service.createPlayer(fresh, name, civ);
+        const p = await service.createPlayer(fresh, name, civ, avatar);
         log('session_created');
         // the app keeps the token itself; the web page gets the HttpOnly cookie and never sees it
         if (app) return json(res, 200, { player: p, token: fresh }, cors);
@@ -206,7 +211,7 @@ export function createApp(opts: AppOptions): App {
       // public fields only; the asking player's own rows (if any) are marked `you` so the menu can light them
       const token = fromApp(req) ? bearer(req) : readCookie(req, COOKIE);
       const me = token ? (await service.playerByToken(token))?.id : undefined;
-      const pub = (rows: Leaderboard['ranked']) => rows.map((r) => ({ name: r.name, civ: r.civ, score: r.score, ...(me && r.id === me ? { you: true } : {}) }));
+      const pub = (rows: Leaderboard['ranked']) => rows.map((r) => ({ name: r.name, civ: r.civ, ...(r.avatar ? { avatar: r.avatar } : {}), score: r.score, ...(r.games != null ? { games: r.games } : {}), ...(me && r.id === me ? { you: true } : {}) }));
       return json(res, 200, { ranked: pub(board.data.ranked), achievement: pub(board.data.achievement) }, { ...cors, 'cache-control': 'no-store' });
     }
     if (url.pathname === '/api/progress') {

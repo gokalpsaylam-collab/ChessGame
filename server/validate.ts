@@ -109,3 +109,10 @@ export const CIVS = ['japanese', 'roman', 'turkish', 'egyptian'] as const;
 export function cleanCiv(v: unknown): string {
   return typeof v === 'string' && (CIVS as readonly string[]).includes(v) ? v : 'turkish';
 }
+
+/** A leaderboard portrait: one of the civilization's own avatars ("turkish-2"), else none (the board shows the emblem). */
+export function cleanAvatar(v: unknown, civ: string): string | null {
+  if (typeof v !== 'string') return null;
+  const m = /^([a-z]+)-([1-9])$/.exec(v);
+  return m && m[1] === civ ? v : null;
+}

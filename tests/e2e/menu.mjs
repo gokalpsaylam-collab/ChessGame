@@ -1,6 +1,6 @@
 // Browser test for the main menu: one shared panoramic layout for all four civilizations. The hall (the
-// profile's menu theme) spans the width; under the top bar two sunken leaderboards (Ranked, Achievement) sit
-// in stone niches beside the Ranked and Achievement pennants; the window tab tray holds
+// profile's menu theme) spans the width; under the top bar two leaderboards (Ranked, Achievement) stand as
+// Halls of Champions (a podium for the first three, plates for 4–10) in arched bays beside their pennants; the window tab tray holds
 // the five modes as stone plates (the chosen one gold) and below it Profile · PLAY · Settings as window plates. The civilization selector sits top right under the player name. Every civilization name and flag
 // in the selector and both boards is compared with the game's own catalog (src/civ + src/i18n), in English
 // and Turkish. Play and Ranked share the dock (the main button never moves); Ranked shows rating + Wins /
@@ -278,7 +278,7 @@ try {
   for (const [w, h] of [[1350, 1166], [1672, 941], [1920, 1080]]) {
     const { ctx, page } = await fresh({ width: w, height: h });
     const people = ['Atlas', 'Vega', 'Gökalp', 'Lyra', 'Orion', 'Selin', 'Arda', 'Mira', 'Eren', 'Nova'];
-    await page.route('**/api/leaderboard', (r) => r.fulfill({ json: { ranked: people.map((n, i) => ({ name: n, civ: 'roman', score: 2000 - i, ...(n === 'Gökalp' ? { you: true } : {}) })), achievement: people.map((n, i) => ({ name: n, civ: 'roman', score: 900 - i, ...(n === 'Gökalp' ? { you: true } : {}) })) } }));
+    await page.route('**/api/leaderboard', (r) => r.fulfill({ json: { ranked: people.map((n, i) => ({ name: n, civ: 'roman', score: 2000 - i, games: 30 - i, ...(n === 'Atlas' ? { avatar: 'roman-2' } : {}), ...(n === 'Gökalp' ? { you: true } : {}) })), achievement: people.map((n, i) => ({ name: n, civ: 'roman', score: 900 - i, ...(n === 'Gökalp' ? { you: true } : {}) })) } }));
     await page.route('**/api/progress', (r) => r.fulfill({ status: 401, json: {} }));
     await openMenu(page);
     await page.waitForSelector('.mm-board-ranked[data-state="ready"]');
@@ -286,22 +286,36 @@ try {
     await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.effect?.getTiming().iterations !== Infinity).map((a) => a.finished.catch(() => null))));
     const G = await page.evaluate(() => {
       const r = (e) => { const b = (typeof e === 'string' ? document.querySelector(e) : e).getBoundingClientRect(); return { l: b.left, t: b.top, r: b.right, b: b.bottom, w: b.width, h: b.height }; };
-      const last = (k) => r(document.querySelector(`.mm-board-${k} tbody tr:last-child`));
-      const you = (k) => [...document.querySelectorAll(`.mm-board-${k} tbody tr`)].map((tr) => tr.classList.contains('is-you') && getComputedStyle(tr.cells[0]).borderTopStyle !== 'none');
+      const last = (k) => r(document.querySelector(`.mm-board-${k} .hc-row:last-child`));
+      const places = (k) => [...document.querySelectorAll(`.mm-board-${k} .hc-champ, .mm-board-${k} .hc-row`)].sort((a, b) => a.dataset.place - b.dataset.place);
+      const you = (k) => places(k).map((el) => el.classList.contains('is-you') && el.getAttribute('aria-current') === 'true' && !!el.querySelector('.hc-you-tag:not([hidden])'));
       return { top: r('.mm-top'), cornice: r('.mm-arcade'), rk: r('.mm-board-ranked'), ac: r('.mm-board-achievement'), rn: r('.mm-board-ranked .mm-niche'), an: r('.mm-board-achievement .mm-niche'),
         rl: last('ranked'), al: last('achievement'), rp: r('.mm-board-ranked .mm-pennant-img'), ap: r('.mm-board-achievement .mm-pennant-img'), king: r('.mm-scene'), dock: r('.mm-dock'), strip: r('.mm-panel-body'), band: r('.mm-band'),
+        portraits: ['1', '2'].map((n) => { const p = document.querySelector(`.mm-board-ranked .hc-champ[data-place="${n}"] .hc-portrait`); return [p.dataset.kind, p.querySelector('img').getAttribute('src')]; }),
+        games: document.querySelector('.mm-board-ranked .hc-row[data-place="4"] .hc-games')?.textContent,
         main: r('.mm-main'), profile: r('.mm-profile'), settings: r('.mm-settings'), youR: you('ranked'), youA: you('achievement'),
-        rows: [...document.querySelectorAll('.mm-board-ranked tbody tr')].filter((tr) => tr.getBoundingClientRect().height > 8).length,
+        rows: places('ranked').filter((el) => el.getBoundingClientRect().height > 8).length,
+        podium: ['1', '2', '3'].map((n) => r(`.mm-board-ranked .hc-champ[data-place="${n}"] .hc-medal`)),
         dice: document.querySelector('.mm-mode[data-mode="training"] .mm-mode-icon svg')?.querySelectorAll('circle').length, vw: innerWidth, vh: innerHeight };
     });
     const pc = (v, of) => (v / of) * 100;
     const tag = `${w}×${h} building`;
     check(`${tag}: a cornice runs the full width right under the bar, both bays hang from it`, G.cornice.l <= 0 && G.cornice.r >= G.vw && Math.abs(G.cornice.t - G.top.b) <= 2 && Math.abs(G.rk.t - G.cornice.b) <= 1 && Math.abs(G.ac.t - G.cornice.b) <= 1, JSON.stringify({ c: G.cornice, rk: G.rk.t }));
-    check(`${tag}: left bay 8–36 %, right 64–92 % of the width, bottom at 44 % of the height, same size`,
-      Math.abs(pc(G.rk.l, G.vw) - 8) < 1 && Math.abs(pc(G.rk.r, G.vw) - 36) < 1 && Math.abs(pc(G.ac.l, G.vw) - 64) < 1 && Math.abs(pc(G.ac.r, G.vw) - 92) < 1 && Math.abs(pc(G.rk.b, G.vh) - 44) < 1 && Math.abs(G.rk.w - G.ac.w) < 1 && Math.abs(G.rk.h - G.ac.h) < 1,
+    check(`${tag}: left bay 8–36 %, right 64–92 % of the width, bottom at 60 % of the height, same size`,
+      Math.abs(pc(G.rk.l, G.vw) - 8) < 1 && Math.abs(pc(G.rk.r, G.vw) - 36) < 1 && Math.abs(pc(G.ac.l, G.vw) - 64) < 1 && Math.abs(pc(G.ac.r, G.vw) - 92) < 1 && Math.abs(pc(G.rk.b, G.vh) - 60) < 1 && Math.abs(G.rk.w - G.ac.w) < 1 && Math.abs(G.rk.h - G.ac.h) < 1,
       JSON.stringify([pc(G.rk.l, G.vw), pc(G.rk.r, G.vw), pc(G.ac.l, G.vw), pc(G.ac.r, G.vw), pc(G.rk.b, G.vh)].map((v) => v.toFixed(1))));
-    check(`${tag}: ten rows inside each bay, the pennants outside the columns`, G.rows === 10 && G.rl.b <= G.rn.b && G.al.b <= G.an.b && G.rp.r <= G.rk.l && G.ap.l >= G.ac.r, JSON.stringify({ rl: G.rl.b, rn: G.rn.b, rp: G.rp, ap: G.ap }));
-    check(`${tag}: the player's own row is outlined on the Ranked board only`, G.youR.filter(Boolean).length === 1 && G.youR[2] && !G.youA.some(Boolean), JSON.stringify({ r: G.youR, a: G.youA }));
+    check(`${tag}: a podium (the first in the middle, highest and largest) over seven plates, the pennants outside the columns`,
+      G.podium[1].r <= G.podium[0].l && G.podium[0].r <= G.podium[2].l && G.podium[0].t < G.podium[1].t && G.podium[0].t < G.podium[2].t && G.podium[0].w > G.podium[1].w && G.rows === 10 && G.rl.b <= G.rn.b && G.al.b <= G.an.b && G.rp.r <= G.rk.l && G.ap.l >= G.ac.r, JSON.stringify({ rl: G.rl.b, rn: G.rn.b, rp: G.rp, ap: G.ap }));
+    check(`${tag}: the player's own place is lit with a "You" tag on both boards, no other`, G.youR.filter(Boolean).length === 1 && G.youR[2] && G.youA.filter(Boolean).length === 1 && G.youA[2], JSON.stringify({ r: G.youR, a: G.youA }));
+    check(`${tag}: a player's chosen avatar on the podium, the civilization's symbol where none was sent; rated games on the plates`,
+      G.portraits[0][0] === 'avatar' && /avatars\/roman\/avatar-2/.test(G.portraits[0][1]) && G.portraits[1][0] === 'symbol' && /civilizations\/roman\/symbol/.test(G.portraits[1][1]) && /27/.test(G.games ?? ''), JSON.stringify({ p: G.portraits, g: G.games }));
+    if (w === 1672) {
+      // Animations off: the hall stands still (no light, sheen or sparks running)
+      await page.evaluate(() => document.body.classList.add('no-anim'));
+      const moving = await page.evaluate(() => document.getAnimations().filter((a) => a.playState === 'running' && a.effect?.target?.closest?.('.hc-board')).length);
+      check(`${tag}: with Animations off nothing in the hall moves`, moving === 0, String(moving));
+      await page.evaluate(() => document.body.classList.remove('no-anim'));
+    }
     check(`${tag}: the strip and the base together take about the last 14 % of the height, on the bottom edge`, Math.abs(pc(G.vh - G.strip.t, G.vh) - 14) < 2.2 && G.vh - G.band.b <= 14, (100 - pc(G.strip.t, G.vh)).toFixed(1));
     check(`${tag}: Profile · Play · Settings on one axis, Play about 20 % wider`, Math.abs((G.main.t + G.main.b) - (G.profile.t + G.profile.b)) < 2 && Math.abs((G.main.t + G.main.b) - (G.settings.t + G.settings.b)) < 2 && Math.abs(G.main.w / G.profile.w - 1.2) < 0.08 && Math.abs(G.profile.w - G.settings.w) < 1, (G.main.w / G.profile.w).toFixed(2));
     check(`${tag}: Custom Position has the dice icon`, G.dice === 5);
@@ -390,7 +404,8 @@ try {
         await page.waitForSelector('.mm-board-achievement[data-state="ready"]');
         const seen = await page.evaluate(() => {
           const flag = (el) => el && { src: el.querySelector('.civ-flag-img')?.getAttribute('src') ?? null, name: el.querySelector('.civ-flag-name')?.textContent ?? null, civ: el.dataset.civ ?? null, empty: el.classList.contains('is-empty') };
-          const board = (k) => [...document.querySelectorAll(`.mm-board-${k} tbody tr`)].map((tr) => ({ rank: tr.cells[0].textContent, name: tr.cells[1].textContent, score: Number(tr.cells[3].textContent), flag: flag(tr.cells[2].querySelector('.civ-flag')) }));
+          const board = (k) => [...document.querySelectorAll(`.mm-board-${k} .hc-champ, .mm-board-${k} .hc-row`)].sort((a, b) => a.dataset.place - b.dataset.place)
+            .map((el) => ({ rank: el.dataset.place, name: el.querySelector('.hc-name').textContent, score: Number(el.querySelector('.hc-num').textContent), flag: flag(el.querySelector('.civ-flag')) }));
           return { sel: flag(document.querySelector('.mm-civsel .civ-flag')), ranked: board('ranked'), achievement: board('achievement'), heads: [...document.querySelectorAll('.mm-board-title')].map((h) => h.textContent) };
         });
         const ok = (f, id) => f && f.src?.endsWith(`civilizations/${id}/emblem.webp`) && f.name === lang[lng][keys[id]];
@@ -416,7 +431,7 @@ try {
       await page.waitForSelector('.mm-board-ranked[data-state="ready"]');
       const picked = await page.evaluate(() => {
         const f = (el) => ({ src: el?.querySelector('.civ-flag-img')?.getAttribute('src'), name: el?.querySelector('.civ-flag-name')?.textContent });
-        return { sel: f(document.querySelector('.mm-civsel .civ-flag')), rows: [...document.querySelectorAll('.mm-board tbody tr')].map((tr) => ({ player: tr.cells[1].textContent, ...f(tr.cells[2].querySelector('.civ-flag')) })) };
+        return { sel: f(document.querySelector('.mm-civsel .civ-flag')), rows: [...document.querySelectorAll('.mm-board .hc-champ, .mm-board .hc-row')].map((el) => ({ player: el.querySelector('.hc-name').textContent, ...f(el.querySelector('.civ-flag')) })) };
       });
       const civOf = (n) => data.ranked.find((r) => r.name === n)?.civ;
       check(`${lng}: after choosing ${pick} in the selector it shows the catalog name "${lang[lng][keys[pick]]}" and flag`, picked.sel.src?.endsWith(`civilizations/${pick}/emblem.webp`) && picked.sel.name === lang[lng][keys[pick]], JSON.stringify(picked.sel));
@@ -424,8 +439,8 @@ try {
       // a score changes → the order follows on the next refresh
       data = { ranked: data.ranked.map((r) => (r.name === 'Kaan' ? { ...r, score: 3000 } : r)), achievement: data.achievement };
       await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
-      await page.waitForFunction(() => document.querySelector('.mm-board-ranked tbody tr')?.cells[1].textContent === 'Kaan', null, { timeout: 5000 }).catch(() => null);
-      const top = await page.evaluate(() => [...document.querySelectorAll('.mm-board-ranked tbody tr')].slice(0, 2).map((tr) => tr.cells[1].textContent));
+      await page.waitForFunction(() => document.querySelector('.mm-board-ranked .hc-champ[data-place="1"] .hc-name')?.textContent === 'Kaan', null, { timeout: 5000 }).catch(() => null);
+      const top = await page.evaluate(() => ['1', '2'].map((n) => document.querySelector(`.mm-board-ranked .hc-champ[data-place="${n}"] .hc-name`).textContent));
       check(`${lng}: a new score re-orders the ranked board`, top.join() === 'Kaan,Atlas', top.join());
       data = { ranked: rows(2140, 15), achievement: rows(960, 20) };
       await ctx.close();

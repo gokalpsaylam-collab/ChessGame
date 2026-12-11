@@ -43,7 +43,7 @@ describe('leaderboards', () => {
     await db.query(`UPDATE players SET mmr = 3000, rated_games = 0 WHERE name = 'Player 12'`);
     const b = await board();
     expect(b.ranked).toHaveLength(10);
-    expect(b.ranked[0]).toEqual({ name: 'Player 11', civ: 'roman', score: 1077 });
+    expect(b.ranked[0]).toEqual({ name: 'Player 11', civ: 'roman', score: 1077, games: 3 });
     expect(b.ranked.map((r: any) => r.score)).toEqual([...b.ranked.map((r: any) => r.score)].sort((x: number, y: number) => y - x));
     expect(b.ranked.some((r: any) => r.name === 'Player 12')).toBe(false);
     expect(b.achievement).toHaveLength(10);
@@ -72,5 +72,19 @@ describe('leaderboards', () => {
     expect((await board()).achievement[0].score).toBe(65);
     const count = await db.query('SELECT count(*)::int AS n FROM players');
     expect(count.rows[0].n).toBe(2);
+  });
+
+  it('shows the avatar the session sent, only one of the civilization\'s own', async () => {
+    const send = (c: Client, body: object) =>
+      fetch(`${base}/api/session`, { method: 'POST', headers: { 'content-type': 'application/json', origin: base, cookie: c.cookie }, body: JSON.stringify({ name: c.name, ...body }) });
+    const c = await guest('Ada');
+    expect((await report(c, 40)).status).toBe(200);
+    expect((await send(c, { civ: 'japanese', avatar: 'japanese-3' })).status).toBe(200);
+    expect((await board()).achievement).toEqual([{ name: 'Ada', civ: 'japanese', avatar: 'japanese-3', score: 40 }]);
+    // another civilization's avatar, a made-up id or none: the board shows the emblem (no avatar field)
+    for (const avatar of ['roman-2', 'japanese-10', '../x', 7, undefined]) {
+      expect((await send(c, { civ: 'japanese', avatar })).status).toBe(200);
+      expect((await board()).achievement[0]).toEqual({ name: 'Ada', civ: 'japanese', score: 40 });
+    }
   });
 });
