@@ -88,9 +88,9 @@ namespace ChessCiv.Core
             }
         }
 
-        public async Task<ChessAI.Result> Choose(ChessBoard board, Difficulty d)
+        public async Task<ChessAI.Result> Choose(ChessBoard board, int level)
         {
-            var (s, depth, movetime) = UciEngine.Profile(d);
+            var (s, depth, movetime) = UciEngine.Profile(level);
             return ToResult(board, await BestMove(board.Fen(), s, depth, movetime));
         }
 

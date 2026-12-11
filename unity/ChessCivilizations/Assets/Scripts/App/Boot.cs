@@ -21,6 +21,8 @@ namespace ChessCiv.App
         public abstract void Build();
         public virtual void Tick() { }
         public virtual void Leave() { }
+        /// <summary>The app goes to the background or quits.</summary>
+        public virtual void OnPause() { }
         public virtual bool OnEscape() => false;
         /// <summary>The screen has a phone layout (unity/PHONE-LAYOUT.md); the others keep the regular one.</summary>
         public virtual bool SupportsCompact => false;
@@ -61,7 +63,13 @@ namespace ChessCiv.App
         /// <summary>Settings for the next match (kept between screens).</summary>
         public Civ MatchPlayerCiv, MatchAiCiv;
         public Side MatchPlayerSide = Side.White;
-        public Difficulty MatchDifficulty = Difficulty.Normal;
+        /// <summary>The computer's level 1–8 (AiLevels); the tier (Easy/Normal/Hard) follows from it. Kept between starts.</summary>
+        public int MatchLevel = AiLevels.Default;
+        public Difficulty MatchDifficulty => AiLevels.Tier(MatchLevel);
+        /// <summary>Clock against the computer (index into Clocks). Kept between starts.</summary>
+        public int AiClock;
+        /// <summary>An unfinished game to pick up on the next Game screen (set by the resume offer).</summary>
+        public SavedGame Resume;
         public MatchMode Mode = MatchMode.Single;
         /// <summary>Same-device clock: 0 none, 1 = 5+0, 2 = 10+5.</summary>
         public int HotseatClock;
@@ -131,12 +139,17 @@ namespace ChessCiv.App
 
             MatchPlayerCiv = Store.Profile.Civ;
             MatchAiCiv = Store.Profile.Civ == Civ.Roman ? Civ.Turkish : Civ.Roman;
+            (MatchLevel, AiClock) = Store.AiSetup();
         }
+
+        void OnApplicationPause(bool paused) { if (paused) current?.OnPause(); }
+        void OnApplicationQuit() => current?.OnPause();
 
         void Start()
         {
             Speech.Warm();   // the voice list loads in the background, ready by the first check
             Show(Store.Profile.onboarded ? ScreenId.Menu : ScreenId.Onboarding);
+            if (Store.Profile.onboarded) OfferResume();
         }
 
         // new labels are fitted once their boxes are set, before the frame is drawn
@@ -310,6 +323,43 @@ namespace ChessCiv.App
             no.GetComponent<RectTransform>().At(-120, 40, 210, 62, 0.5f, 0);
             var ok = Win.Plate(d, "Yes", yes, true, () => { CloseModal(); onYes(); });
             ok.GetComponent<RectTransform>().At(120, 40, 210, 62, 0.5f, 0);
+        }
+
+        /// <summary>An unfinished local game from the last start: Continue picks it up, "Let it go" forgets it
+        /// (closing the dialog keeps it for the next start).</summary>
+        public void OfferResume()
+        {
+            var g = Store.LoadGame();
+            if (g == null) return;
+            string civ(int c) => Lang.T(Catalog.Get((Civ)c).Name);
+            string what = g.mode == "hotseat" ? Lang.F("{0} vs {1} · two players on this device", civ(g.playerCiv), civ(g.aiCiv))
+                : Lang.F("{0} vs {1} · against the computer, level {2}", civ(g.playerCiv), civ(g.aiCiv), g.level);
+            string sub = Lang.F("Stopped after move {0}", g.FullMoves);
+            if (g.clock > 0) sub += " · " + Lang.F("{0} min · +{1} s per move", Clocks[g.clock].minutes, Clocks[g.clock].increment);
+            var d = OpenModal(700, 320);
+            var k = Ui.Label(d, "Kicker", Ui.Spaced(Lang.Upper(Lang.T("Unfinished game")), 1), Theme.BodyBold, 15, Win.Gold, TextAnchor.MiddleCenter);
+            k.rectTransform.At(0, -34, 500, 24, 0.5f, 1);
+            var t = Ui.Label(d, "Message", what, Theme.Name, 26, Win.Ivory, TextAnchor.MiddleCenter);
+            t.horizontalOverflow = HorizontalWrapMode.Wrap;
+            t.rectTransform.At(0, -96, 620, 70, 0.5f, 1);
+            var st = Ui.Label(d, "Sub", sub, Theme.Name, 20, Win.Muted, TextAnchor.MiddleCenter);
+            st.rectTransform.At(0, -150, 620, 30, 0.5f, 1);
+            var no = Win.Plate(d, "Discard", Lang.T("Let it go"), false, () => { Store.ClearGame(); CloseModal(); });
+            no.GetComponent<RectTransform>().At(-130, 40, 230, 62, 0.5f, 0);
+            var ok = Win.Plate(d, "Continue", Lang.T("Continue"), true, () => { CloseModal(); ResumeGame(g); });
+            ok.GetComponent<RectTransform>().At(130, 40, 230, 62, 0.5f, 0);
+        }
+
+        void ResumeGame(SavedGame g)
+        {
+            Mode = g.mode == "hotseat" ? MatchMode.Hotseat : g.mode == "training" ? MatchMode.Training : MatchMode.Single;
+            MatchPlayerCiv = (Civ)g.playerCiv; MatchAiCiv = (Civ)g.aiCiv; MatchPlayerSide = (Side)g.playerSide;
+            MatchLevel = g.level;
+            if (Mode == MatchMode.Hotseat) HotseatClock = g.clock; else AiClock = g.clock;
+            StartFen = string.IsNullOrEmpty(g.startFen) ? null : g.startFen;
+            StartMoves = new System.Collections.Generic.List<string>(g.startMoves);
+            Resume = g;
+            Show(ScreenId.Game);
         }
 
         public void Toast(string message)

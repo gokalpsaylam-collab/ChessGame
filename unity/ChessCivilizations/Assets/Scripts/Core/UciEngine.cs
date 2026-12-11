@@ -60,13 +60,8 @@ namespace ChessCiv.Core
 
     public sealed class UciEngine : IDisposable
     {
-        /// <summary>The web game's levels: Stockfish skill (0–20) and depth or move time per difficulty.</summary>
-        public static (int skill, int depth, int movetime) Profile(Difficulty d) => d switch
-        {
-            Difficulty.Easy => (0, 2, 0),
-            Difficulty.Normal => (8, 8, 0),
-            _ => (20, 0, 1200),
-        };
+        /// <summary>The web game's levels: Stockfish skill (0–20) and depth or move time per level 1–8.</summary>
+        public static (int skill, int depth, int movetime) Profile(int level) => AiLevels.Uci(level);
 
         readonly IUciPipe process;
         readonly BlockingCollection<string> lines = new BlockingCollection<string>();
@@ -141,9 +136,9 @@ namespace ChessCiv.Core
         }
 
         /// <summary>The engine's move as a legal move of the board (copy), or a result with Found = false.</summary>
-        public ChessAI.Result Choose(ChessBoard board, Difficulty d)
+        public ChessAI.Result Choose(ChessBoard board, int level)
         {
-            var (s, depth, movetime) = Profile(d);
+            var (s, depth, movetime) = Profile(level);
             return ToResult(board, BestMove(board.Fen(), s, depth, movetime));
         }
 

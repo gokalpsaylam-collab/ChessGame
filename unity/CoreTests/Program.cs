@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Linq;
 using System;
 using System.Diagnostics;
@@ -227,12 +228,47 @@ var rnd = new Random(3); var g = new ChessBoard(); int plies = 0;
 var sw2 = Stopwatch.StartNew();
 while (plies < 60 && g.AutomaticEnd() == GameOverReason.None)
 {
-    var lvl = (Difficulty)(plies % 3);
+    var lvl = 1 + plies % AiLevels.Max;   // every level 1–8 in turn
     var r = ai.Choose(g, lvl);
     if (!r.Found || g.TryPlay(r.Move.From, r.Move.To, r.Move.Promotion) == null) { Check("AI legal move", false, r.Move.Uci); break; }
     plies++;
 }
 Check("AI plays a 60-ply game with legal moves", plies >= 60 || g.AutomaticEnd() != GameOverReason.None, $"{plies} plies in {sw2.ElapsedMilliseconds} ms");
+
+// AI levels: eight under three tiers, the same Stockfish table as the web game, the reply delay
+Check("levels: 1–2 Easy, 3–5 Normal, 6–8 Hard; tiers pick 2 · 5 · 8",
+    AiLevels.Tier(1) == Difficulty.Easy && AiLevels.Tier(2) == Difficulty.Easy && AiLevels.Tier(3) == Difficulty.Normal && AiLevels.Tier(5) == Difficulty.Normal
+    && AiLevels.Tier(6) == Difficulty.Hard && AiLevels.Tier(8) == Difficulty.Hard
+    && AiLevels.Of(Difficulty.Easy) == 2 && AiLevels.Of(Difficulty.Normal) == 5 && AiLevels.Of(Difficulty.Hard) == 8
+    && string.Join(",", AiLevels.In(Difficulty.Normal)) == "3,4,5");
+{
+    bool rising = true;
+    for (int l = 2; l <= AiLevels.Max; l++) if (AiLevels.Uci(l).skill < AiLevels.Uci(l - 1).skill) rising = false;
+    Check("levels: Stockfish skill rises with the level (1 = skill 0 depth 1, 8 = skill 20 for 1.2 s)", rising && AiLevels.Uci(1) == (0, 1, 0) && AiLevels.Uci(8) == (20, 0, 1200) && AiLevels.Uci(5) == (8, 8, 0));
+}
+Check("the computer answers after 2 s, 0.3 s under 30 s on its clock", AiLevels.ReplyDelay(-1) == 2f && AiLevels.ReplyDelay(300) == 2f && AiLevels.ReplyDelay(29.5f) == 0.3f);
+foreach (var lvl in new[] { 6, 8 }) { var r = ai.Choose(mate1, lvl); Check($"AI level {lvl} finds mate in one", r.Move.Uci == "e1e8", r.Move.Uci); }
+
+// an unfinished game kept between starts: only a sound record is offered again
+{
+    var sg = new SavedGame { mode = "single", playerCiv = 0, aiCiv = 3, playerSide = 0, level = 6, clock = 1, moves = new List<string> { "e2e4", "e7e5", "g1f3" }, whiteClock = 290, blackClock = 296 };
+    Check("saved game: a sound record is valid; 3 plies = move 2", sg.Valid(3) && sg.FullMoves == 2);
+    // fields only, as Unity's JsonUtility stores them
+    var jo = new System.Text.Json.JsonSerializerOptions { IncludeFields = true };
+    var json = System.Text.Json.JsonSerializer.Serialize(sg, jo);
+    var back = System.Text.Json.JsonSerializer.Deserialize<SavedGame>(json, jo);
+    Check("saved game: survives a JSON round trip", back != null && back.Valid(3) && string.Join(" ", back.moves) == "e2e4 e7e5 g1f3" && back.blackClock == 296 && back.level == 6, json);
+    var bad = new[] {
+        new SavedGame { mode = "online", moves = new List<string> { "e2e4" } },
+        new SavedGame { level = 9, moves = new List<string> { "e2e4" } },
+        new SavedGame { moves = new List<string>() },
+        new SavedGame { moves = new List<string> { "e2e9" } },
+        new SavedGame { clock = 1, moves = new List<string> { "e2e4" } },
+        new SavedGame { clock = 5, moves = new List<string> { "e2e4" } },
+        new SavedGame { aiCiv = 7, moves = new List<string> { "e2e4" } },
+    };
+    Check("saved game: a broken record is let go (mode, level, moves, clock, civilization)", bad.All(x => !x.Valid(3)));
+}
 
 // sound synthesis: every event renders, variants differ, no NaN
 foreach (SoundPack pack in Enum.GetValues(typeof(SoundPack)))
@@ -431,10 +467,10 @@ Lang.Set("en");
         var mateIn1 = new ChessBoard("6k1/5ppp/8/8/8/8/5PPP/R5K1 w - - 0 1");
         var hint = sf.Hint(mateIn1);
         Check("UCI: full strength finds the back-rank mate", hint.Found && hint.Move.Uci == "a1a8", hint.Found ? hint.Move.Uci : "none");
-        var easy = sf.Choose(new ChessBoard(), Difficulty.Easy);
+        var easy = sf.Choose(new ChessBoard(), 2);
         Check("UCI: an easy move is a legal move of the position", easy.Found && new ChessBoard().LegalMoves().Contains(easy.Move));
         var black = new ChessBoard(); black.TryPlayUci("e2e4");
-        var reply = sf.Choose(black, Difficulty.Normal);
+        var reply = sf.Choose(black, 5);
         Check("UCI: it answers for the side to move", reply.Found && black[reply.Move.From] != 0 && Piece.SideOf(black[reply.Move.From]) == Side.Black);
         Check("UCI: a mated position has no move", sf.BestMove("rnb1kbnr/pppp1ppp/8/4p3/6Pq/5P2/PPPPP2P/RNBQKBNR w KQkq - 1 3", 20, 4, 0, 5000) == null);
         sf.Dispose();
@@ -453,12 +489,12 @@ Lang.Set("en");
         var mate = new ChessBoard("6k1/5ppp/8/8/8/8/5PPP/R5K1 w - - 0 1");
         // two searches asked at once run one after the other
         var first = ua.Hint(mate);
-        var second = ua.Choose(new ChessBoard(), Difficulty.Easy);
+        var second = ua.Choose(new ChessBoard(), 2);
         Check("async UCI: full strength finds the back-rank mate", Run(first) is var h && h.Found && h.Move.Uci == "a1a8", first.Result.Found ? first.Result.Move.Uci : "none");
         Check("async UCI: a second search waits its turn and gives a legal move", Run(second) is var e2 && e2.Found && new ChessBoard().LegalMoves().Contains(e2.Move));
         // an engine that never answers: the clock ends the wait with no move
         var mute = new UciAsync(_ => { });
-        var dead = mute.Choose(new ChessBoard(), Difficulty.Easy);
+        var dead = mute.Choose(new ChessBoard(), 2);
         mute.Poll(0); mute.Poll(1000);
         Check("async UCI: a silent engine times out with no move", dead.Wait(2000) && !dead.Result.Found && !mute.Alive);
         pipe.Write("quit"); pipe.Close(1000); pipe.Dispose();

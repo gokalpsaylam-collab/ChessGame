@@ -64,14 +64,14 @@ namespace ChessCiv.App
 #endif
         }
 
-        /// <summary>The engine's move for the position at the level, or null when Stockfish is not ready (use the built-in engine).</summary>
-        public static Task<ChessAI.Result> Choose(ChessBoard board, Difficulty d)
+        /// <summary>The engine's move for the position at the level (1–8), or null when Stockfish is not ready (use the built-in engine).</summary>
+        public static Task<ChessAI.Result> Choose(ChessBoard board, int level)
         {
 #if UNITY_WEBGL && !UNITY_EDITOR
-            return Web.Ready ? Web.Uci.Choose(board, d) : null;
+            return Web.Ready ? Web.Uci.Choose(board, level) : null;
 #else
             var sf = Engine;
-            return sf == null ? null : Task.Run(() => sf.Choose(board, d));
+            return sf == null ? null : Task.Run(() => sf.Choose(board, level));
 #endif
         }
 

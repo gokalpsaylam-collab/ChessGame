@@ -84,9 +84,11 @@ All UI is built from code at runtime, so there are no prefabs to wire up.
   50-move rule can be claimed. Moves are shown in SAN; PGN can be copied.
 - The built-in engine plays vs Computer, lessons and custom positions everywhere:
   iterative-deepening alpha-beta with quiescence search and piece-square tables, on a worker thread.
-  Easy picks among the better moves with some randomness, Normal searches about 0.7 s, Hard about 1.6 s.
-- **Stockfish in Training**, with the web game's profiles (Easy skill 0 / depth 2, Normal skill 8 / depth 8,
-  Hard skill 20 / 1.2 s; the hint is full strength for 0.7 s). `App/Engine.cs` picks the way per platform:
+  Eight levels under the three tiers (Easy 1–2, Normal 3–5, Hard 6–8; `Core/AiLevels.cs`): levels 1–2 pick
+  among the better moves with some randomness, 3–8 search deeper and longer (0.5 s up to 1.6 s). The computer's
+  move shows two seconds after the player's (0.3 s when its own clock is under 30 s).
+- **Stockfish in Training**, with the web game's level table (`AiLevels.Uci`: level 1 skill 0 / depth 1 …
+  level 5 skill 8 / depth 8 … level 8 skill 20 / 1.2 s; the hint is full strength for 0.7 s). `App/Engine.cs` picks the way per platform:
   - Desktop (Windows, macOS, Linux): `Core/UciEngine.cs` runs a UCI engine as its own process. Put it at
     `Assets/StreamingAssets/Stockfish/stockfish` (`stockfish.exe` on Windows; on macOS and Linux mark it executable).
   - Android: the arm64 Stockfish build (for example `stockfish-android-armv8` from stockfishchess.org), renamed
@@ -128,9 +130,13 @@ CC_TEST_SERVER=http://127.0.0.1:4192 dotnet run -c Release
 
 ## Modes
 
-- **Play vs Computer** – both civilizations, side and difficulty. Game points by result and difficulty
-  (win 10 / 20 / 35, draw 4 / 8 / 14, loss 1 / 2 / 3, +5 for a checkmate win); a game needs at least
-  5 of the player's moves.
+- **Play vs Computer** – both civilizations, side, difficulty with its level (1–8) and an optional clock
+  (5+0 or 10+5; the computer's thinking runs on its own clock). Level and clock are remembered. Game points by
+  result and tier (win 10 / 20 / 35, draw 4 / 8 / 14, loss 1 / 2 / 3, +5 for a checkmate win); a game needs at
+  least 5 of the player's moves.
+- **Unfinished game** – a game vs the computer, a custom position or a local match is kept after every move
+  (and when the app goes to the background); the next start offers Continue / Let it go. Moves, clocks and the
+  reward id come back; time away is not charged. A finished game is let go.
 - **Local Match** – two people on one device. The profile's side earns the rewards (win 6, draw 4, loss 2,
   at least 10 of its moves); the other side is the guest. Optional clock 5+0 or 10+5 (runs from the first
   move; a flag fall loses unless the other side cannot mate). Undo and Redo step one move, only without a clock.

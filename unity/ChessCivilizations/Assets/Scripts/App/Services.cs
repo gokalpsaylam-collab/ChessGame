@@ -40,6 +40,46 @@ namespace ChessCiv.App
             PlayerPrefs.Save();
         }
 
+        // ───────── the computer's level and clock, and an unfinished local game ─────────
+        const string AiSetupKey = "chess-civilizations.aiSetup.v1", SavedGameKey = "chess-civilizations.savedGame.v1";
+
+        /// <summary>The last chosen level and clock against the computer.</summary>
+        public static (int level, int clock) AiSetup()
+        {
+            int lv = PlayerPrefs.GetInt(AiSetupKey + ".level", AiLevels.Default), ck = PlayerPrefs.GetInt(AiSetupKey + ".clock", 0);
+            return (AiLevels.Clamp(lv), ck >= 0 && ck < Boot.Clocks.Length ? ck : 0);
+        }
+
+        public static void SaveAiSetup(int level, int clock)
+        {
+            PlayerPrefs.SetInt(AiSetupKey + ".level", AiLevels.Clamp(level));
+            PlayerPrefs.SetInt(AiSetupKey + ".clock", clock);
+            PlayerPrefs.Save();
+        }
+
+        /// <summary>The unfinished game, or null (a record that does not make sense is let go).</summary>
+        public static SavedGame LoadGame()
+        {
+            var g = Read<SavedGame>(SavedGameKey);
+            if (g != null && g.Valid(Boot.Clocks.Length)) return g;
+            if (g != null) ClearGame();
+            return null;
+        }
+
+        public static void SaveGame(SavedGame g)
+        {
+            g.savedAt = System.DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+            PlayerPrefs.SetString(SavedGameKey, JsonUtility.ToJson(g));
+            PlayerPrefs.Save();
+        }
+
+        public static void ClearGame()
+        {
+            if (!PlayerPrefs.HasKey(SavedGameKey)) return;
+            PlayerPrefs.DeleteKey(SavedGameKey);
+            PlayerPrefs.Save();
+        }
+
         public static void ResetProfile()
         {
             Profile = new Profile();

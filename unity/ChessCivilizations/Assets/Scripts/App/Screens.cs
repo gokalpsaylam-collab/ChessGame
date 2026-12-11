@@ -361,36 +361,53 @@ namespace ChessCiv.App
             vsText.rectTransform.Fill();
             vsText.rectTransform.localRotation = Quaternion.Euler(0, 0, -45);
 
-            // side + difficulty (same device: the clock) share one well, split by a rule with a diamond
+            // side + difficulty + clock (same device: side + clock; training: side + difficulty) share one well,
+            // split by rules; under each difficulty tier sit its levels (Easy 1–2, Normal 3–5, Hard 6–8)
             var opts = Win.Well(f.Body, "Options");
             opts.rectTransform.At(44, -26 - ArmyH - 14, 1680 - 88, 172, 0, 1);
+            bool vsAi = !hotseat && !training;
+            float sideW = vsAi ? 360 : aw - 30, diffX = vsAi ? 430 : aw + 50, diffW = vsAi ? 640 : aw - 30;
             Win.Caption(opts.transform, "SideLabel", Lang.T("Your side"), 26, -24, 300);
-            Segment(opts.transform, new[] { Lang.T("White"), Lang.T("Black") }, new[] { "", "" }, app.MatchPlayerSide == Side.White ? 0 : 1, 26, aw - 30, i => { app.MatchPlayerSide = i == 0 ? Side.White : Side.Black; Paint(); });
-            var rule = Ui.Image(opts.transform, "Rule", Win.Line);
-            rule.rectTransform.At(aw + 20, -18, 1.5f, 136, 0, 1);
+            Segment(opts.transform, new[] { Lang.T("White"), Lang.T("Black") }, new[] { "", "" }, app.MatchPlayerSide == Side.White ? 0 : 1, 26, sideW, i => { app.MatchPlayerSide = i == 0 ? Side.White : Side.Black; Paint(); });
+            Rule(opts.transform, 26 + sideW + 20);
+            var labels = new string[Boot.Clocks.Length]; var subs = new string[Boot.Clocks.Length];
+            for (int i = 0; i < labels.Length; i++)
+            {
+                var c = Boot.Clocks[i];
+                labels[i] = c.minutes == 0 ? Lang.T("No clock") : $"{c.minutes}+{c.increment}";
+                subs[i] = c.minutes == 0 ? Lang.T(hotseat ? "Take-backs allowed" : "Untimed") : Lang.F("{0} min · +{1} s per move", c.minutes, c.increment);
+            }
             if (hotseat)
             {
                 Win.Caption(opts.transform, "ClockLabel", Lang.T("Clock"), aw + 50, -24, 300);
-                var labels = new string[Boot.Clocks.Length]; var subs = new string[Boot.Clocks.Length];
-                for (int i = 0; i < labels.Length; i++)
-                {
-                    var c = Boot.Clocks[i];
-                    labels[i] = c.minutes == 0 ? Lang.T("No clock") : $"{c.minutes}+{c.increment}";
-                    subs[i] = c.minutes == 0 ? Lang.T("Take-backs allowed") : Lang.F("{0} min · +{1} s per move", c.minutes, c.increment);
-                }
                 Segment(opts.transform, labels, subs, app.HotseatClock, aw + 50, aw - 30, i => { app.HotseatClock = i; Paint(); });
             }
             else
             {
-                Win.Caption(opts.transform, "DiffLabel", Lang.T("AI difficulty"), aw + 50, -24, 300);
-                Segment(opts.transform, new[] { Lang.T("Easy"), Lang.T("Normal"), Lang.T("Hard") }, new[] { Lang.T("Relaxed play"), Lang.T("A worthy rival"), Lang.T("Grandmaster strength") }, (int)app.MatchDifficulty, aw + 50, aw - 30, i => { app.MatchDifficulty = (Difficulty)i; Paint(); });
+                var tier = app.MatchDifficulty;
+                Win.Caption(opts.transform, "DiffLabel", Lang.T("AI difficulty"), diffX, -24, 300);
+                var now = Ui.Label(opts.transform, "LevelNow", LevelName(app.MatchLevel), Theme.Name, 17, Win.GoldHi, TextAnchor.MiddleRight, FontStyle.Italic);
+                now.rectTransform.At(diffX + diffW - 300, -24, 300, 22, 0, 1);
+                const float tierH = 64;
+                Segment(opts.transform, new[] { Lang.T("Easy"), Lang.T("Normal"), Lang.T("Hard") }, new[] { Lang.T("Levels 1–2"), Lang.T("Levels 3–5"), Lang.T("Levels 6–8") }, (int)tier, diffX, diffW,
+                    i => { app.MatchLevel = AiLevels.Of((Difficulty)i); Store.SaveAiSetup(app.MatchLevel, app.AiClock); Paint(); }, tierH, 19, 15);
+                LevelChips(opts.transform, diffX, diffW, -54 - tierH - 8);
+                if (vsAi)
+                {
+                    Rule(opts.transform, diffX + diffW + 20);
+                    float cx = diffX + diffW + 44, cw = 1592 - 26 - cx;
+                    Win.Caption(opts.transform, "ClockLabel", Lang.T("Clock"), cx, -24, 300);
+                    Segment(opts.transform, labels, subs, app.AiClock, cx, cw, i => { app.AiClock = i; Store.SaveAiSetup(app.MatchLevel, app.AiClock); Paint(); }, 100, 20, 15);
+                }
             }
 
             var pc = Catalog.Get(app.MatchPlayerCiv); var ac = Catalog.Get(app.MatchAiCiv);
             string side = Lang.T(app.MatchPlayerSide == Side.White ? "White" : "Black");
+            var ck = Boot.Clocks[Mathf.Clamp(app.AiClock, 0, Boot.Clocks.Length - 1)];
+            string clockNote = ck.minutes > 0 ? $" · {ck.minutes}+{ck.increment}" : "";
             string note = hotseat ? Lang.F("Rewards go to your profile's side ({0}) only.", side)
                 : training ? Lang.T("Position games give no rewards.") + "   ·   " + Stockfish.Line()
-                : Lang.F("You play {0} · {1} AI. Different civilizations, the same rules.", side, Lang.T(app.MatchDifficulty.ToString()));
+                : Lang.F("You play {0} · computer {1}{2}. Different civilizations, the same rules.", side, LevelName(app.MatchLevel), clockNote);
             Win.Status(f, Lang.F("{0} vs {1}", Lang.T(pc.Name), Lang.T(ac.Name)), note);
             Win.Actions(f, (Lang.T("Back"), false, () => app.Show(ScreenId.Menu)), (Lang.T("Begin battle"), true, Begin));
         }
@@ -481,7 +498,7 @@ namespace ChessCiv.App
             }
         }
 
-        static void Segment(Transform parent, string[] labels, string[] subs, int selected, float x, float w, System.Action<int> pick)
+        static void Segment(Transform parent, string[] labels, string[] subs, int selected, float x, float w, System.Action<int> pick, float h = 100, int labelSize = 22, int subSize = 17)
         {
             float bw = (w - (labels.Length - 1) * 12) / labels.Length;
             for (int i = 0; i < labels.Length; i++)
@@ -489,13 +506,41 @@ namespace ChessCiv.App
                 int idx = i;
                 bool sel = i == selected;
                 var b = Win.Choice(parent, labels[i], sel, () => pick(idx));
-                b.GetComponent<RectTransform>().At(x + i * (bw + 12), -54, bw, 100, 0, 1);
-                var l = Ui.Label(b.transform, "Label", Ui.Spaced(Lang.Upper(labels[i]), 1), Theme.Display, 22, Win.Ivory, TextAnchor.MiddleCenter);
-                l.rectTransform.At(0, subs[i].Length > 0 ? 14 : 0, bw - 16, 32);
+                b.GetComponent<RectTransform>().At(x + i * (bw + 12), -54, bw, h, 0, 1);
+                var l = Ui.Label(b.transform, "Label", Ui.Spaced(Lang.Upper(labels[i]), 1), Theme.Display, labelSize, Win.Ivory, TextAnchor.MiddleCenter);
+                l.rectTransform.At(0, subs[i].Length > 0 ? h * 0.14f : 0, bw - 16, labelSize + 10);
                 if (subs[i].Length > 0)
                 {
-                    var s = Ui.Label(b.transform, "Sub", subs[i], Theme.Name, 17, Theme.Hex("#cdb994"), TextAnchor.MiddleCenter);
-                    s.rectTransform.At(0, -20, bw - 16, 24);
+                    var s = Ui.Label(b.transform, "Sub", subs[i], Theme.Name, subSize, Theme.Hex("#cdb994"), TextAnchor.MiddleCenter);
+                    s.rectTransform.At(0, -h * 0.2f, bw - 16, subSize + 7);
+                }
+            }
+        }
+
+        static void Rule(Transform parent, float x)
+        {
+            var rule = Ui.Image(parent, "Rule", Win.Line);
+            rule.rectTransform.At(x, -18, 1.5f, 136, 0, 1);
+        }
+
+        static string LevelName(int level) => Lang.F("Level {0} · {1}", level, Lang.T(AiLevels.Tier(level).ToString()));
+
+        /// <summary>The levels 1–8 as small chips, each under its tier's button (same thirds as the tier row).</summary>
+        void LevelChips(Transform parent, float x, float w, float y)
+        {
+            float bw = (w - 2 * 12) / 3;
+            foreach (Difficulty t in new[] { Difficulty.Easy, Difficulty.Normal, Difficulty.Hard })
+            {
+                var lv = AiLevels.In(t);
+                float cw = (bw - (lv.Length - 1) * 6) / lv.Length;
+                for (int i = 0; i < lv.Length; i++)
+                {
+                    int n = lv[i];
+                    bool sel = n == app.MatchLevel;
+                    var b = Win.Choice(parent, "Level" + n, sel, () => { app.MatchLevel = n; Store.SaveAiSetup(app.MatchLevel, app.AiClock); Paint(); });
+                    b.GetComponent<RectTransform>().At(x + (int)t * (bw + 12) + i * (cw + 6), y, cw, 30, 0, 1);
+                    var l = Ui.Label(b.transform, "N", n.ToString(), Theme.Display, 17, sel ? Win.GoldHi : Win.Ivory, TextAnchor.MiddleCenter);
+                    l.rectTransform.Fill();
                 }
             }
         }

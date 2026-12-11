@@ -148,7 +148,8 @@ Yeni profil yalnızca ad ister ve klasik tahta, salon ve taşlarla başlar. Ana 
 
 - **Dersler:** altı ders (kısa rok ilk sırada, sonra uzun rok, geçerken alma, terfi, arka sıra matı, at çatalı). İlk tamamlama bir kez oyun puanı verir; dersler tekrar oynanabilir. Ders listesi diğer pencerelerle aynı düzendedir: başlık, gömme liste, altta kaç dersin tamamlandığını söyleyen taş şerit ve Geri Dön.
 - **Mod adları her yerde aynıdır:** Dersler, Bilgisayara Karşı, Yerel Maç, Arkadaşla Oyna, Özel Pozisyon; oyun puanı payları, başarım grupları ve maç geçmişi de bu adları kullanır (iki oyunculu modlar birlikte "Oyuncuya karşı").
-- **Single:** bilgisayara karşı üç zorluk.
+- **Single:** bilgisayara karşı üç zorluk (Kolay, Normal, Zor) altında 1–8 seviye, isteğe bağlı saat (5+0, 10+5). Bilgisayar her hamlesini 2 saniye bekledikten sonra yapar (kendi saatinde 30 saniyeden az kaldıysa 0,3 sn); düşünme süresi kendi saatinden düşer. Seçilen seviye ve saat hatırlanır.
+- **Yarım kalan maç:** bilgisayara karşı, özel pozisyon ve aynı cihazdaki maçlar her hamleden sonra cihaza kaydedilir; sayfa yenilenir ya da uygulama kapanırsa bir sonraki açılışta "Devam et" / "Bırak" diye sorulur (hamleler ve saatler aynen geri gelir, uzakta geçen süre sayılmaz). Biten maç kaydedilmez.
 - **VS:** aynı cihazda iki kişi (profil tarafı ve misafir tarafı, isteğe bağlı saat; ödül yalnızca profil tarafına, MMR yok), **sıralı çevrimiçi** (sunucu doğrular, MMR değişir) veya puansız arkadaş maçı (davet bağlantısı ve kodu).
 - **Position:** FEN/PGN'den başlayan eğitim oyunu (ödül yok).
 
@@ -335,11 +336,18 @@ src/
 
 ### Zorluk seviyeleri
 
-| Seviye | Stockfish ayarı |
-|---|---|
-| Kolay | Skill Level 0, derinlik 2 |
-| Normal | Skill Level 8, derinlik 8 |
-| Zor | Skill Level 20, hamle başına 1,2 sn |
+Her zorluk düğmesi kendi grubunun ortadaki seviyesini seçer (Kolay 2, Normal 5, Zor 8); altındaki küçük düğmelerle tam seviye seçilir.
+
+| Seviye | Grup | Stockfish ayarı |
+|---|---|---|
+| 1 | Kolay | Skill Level 0, derinlik 1 |
+| 2 | Kolay | Skill Level 0, derinlik 2 |
+| 3 | Normal | Skill Level 3, derinlik 5 |
+| 4 | Normal | Skill Level 6, derinlik 7 |
+| 5 | Normal | Skill Level 8, derinlik 8 |
+| 6 | Zor | Skill Level 12, derinlik 10 |
+| 7 | Zor | Skill Level 16, hamle başına 0,8 sn |
+| 8 | Zor | Skill Level 20, hamle başına 1,2 sn |
 
 ### Beraberlik kuralları
 

@@ -211,37 +211,43 @@ namespace ChessCiv.Core
             return res;
         }
 
-        /// <summary>A move for the given difficulty. Easy and Normal sometimes play a weaker move.</summary>
-        public Result Choose(ChessBoard source, Difficulty level)
+        /// <summary>A move for a difficulty tier (its middle level).</summary>
+        public Result Choose(ChessBoard source, Difficulty tier) => Choose(source, AiLevels.Of(tier));
+
+        /// <summary>A move for a level 1–8 (AiLevels). Levels 1–2 sometimes play a weaker move; from 3 up the search
+        /// grows deeper and longer.</summary>
+        public Result Choose(ChessBoard source, int level)
         {
-            switch (level)
+            switch (AiLevels.Clamp(level))
             {
-                case Difficulty.Easy:
-                {
-                    // shallow search, then pick among the reasonable moves with some randomness
-                    var b = source.Clone();
-                    var scored = new List<(Move m, int s)>();
-                    foreach (var m in b.LegalMoves())
-                    {
-                        b.MakeMove(m);
-                        clock = Stopwatch.StartNew(); deadline = 400; stopped = false;
-                        int s = -Search(b, 1, -Mate - 1, Mate + 1, 1);
-                        b.UnmakeMove();
-                        scored.Add((m, s + rng.Next(-60, 61)));
-                    }
-                    if (scored.Count == 0) return new Result();
-                    scored.Sort((a, c) => c.s.CompareTo(a.s));
-                    var pick = scored[Math.Min(scored.Count - 1, rng.Next(0, 3))];
-                    return new Result { Move = pick.m, Score = pick.s, Depth = 2, Found = true };
-                }
-                case Difficulty.Normal:
-                {
-                    var r = Think(source, 4, 700);
-                    return r;
-                }
-                default:
-                    return Think(source, 7, 1600);
+                case 1: return Loose(source, 6, 120);
+                case 2: return Loose(source, 3, 60);
+                case 3: return Think(source, 3, 500);
+                case 4: return Think(source, 4, 600);
+                case 5: return Think(source, 4, 700);
+                case 6: return Think(source, 5, 1000);
+                case 7: return Think(source, 6, 1300);
+                default: return Think(source, 7, 1600);
             }
+        }
+
+        /// <summary>A shallow search, then a pick among the <paramref name="among"/> best moves with some noise.</summary>
+        Result Loose(ChessBoard source, int among, int noise)
+        {
+            var b = source.Clone();
+            var scored = new List<(Move m, int s)>();
+            foreach (var m in b.LegalMoves())
+            {
+                b.MakeMove(m);
+                clock = Stopwatch.StartNew(); deadline = 400; stopped = false;
+                int s = -Search(b, 1, -Mate - 1, Mate + 1, 1);
+                b.UnmakeMove();
+                scored.Add((m, s + rng.Next(-noise, noise + 1)));
+            }
+            if (scored.Count == 0) return new Result();
+            scored.Sort((a, c) => c.s.CompareTo(a.s));
+            var pick = scored[Math.Min(scored.Count - 1, rng.Next(0, among))];
+            return new Result { Move = pick.m, Score = pick.s, Depth = 2, Found = true };
         }
     }
 }

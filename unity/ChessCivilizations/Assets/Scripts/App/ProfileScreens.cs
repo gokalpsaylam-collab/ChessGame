@@ -636,7 +636,7 @@ namespace ChessCiv.App
             // the heading's note sits at the right of the audio column, not of the whole window
             var audio = Ui.Rect("Audio", body);
             audio.Place(new Vector2(0, 0), new Vector2(0, 1), new Vector2(0, 0.5f), new Vector2(0, 0), new Vector2(colW + 88, 0));
-            float y = Win.SectionHead(audio, "", Lang.T("Audio"), Lang.T("Music, effects and the voice of your army."), -26);
+            float y = Win.SectionHead(audio, "", Lang.T("Audio"), Lang.T("Effects and the voice of your army."), -26);
             Row(body, Lang.T("Effects volume"), "", 44, y, colW);
             var sliderBg = Ui.Image(body, "Slider", Theme.Hex("#120d0a"), Theme.Rounded, true);
             sliderBg.rectTransform.At(44 + colW - 250, y - 22, 240, 8, 0, 1);

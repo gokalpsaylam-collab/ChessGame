@@ -21,6 +21,8 @@ namespace ChessCiv.App
         Civ playerCiv, aiCiv;
         Side playerSide;
         Difficulty level;
+        int aiLevel = AiLevels.Default;   // 1–8 under the tier
+        SavedGame resume;                 // an unfinished game being picked up
         GameOverReason overReason = GameOverReason.None;
         Side? winner;
         bool over;
@@ -31,7 +33,7 @@ namespace ChessCiv.App
         string startFen = ChessBoard.StartFen;
         List<string> startMoves = new List<string>();
         string pieceSet;
-        // same-device clock (seconds left per side; runs from the first move)
+        // local clock, on one device or against the computer (seconds left per side; runs from the first move)
         readonly float[] clocks = new float[2];
         float clockInc;
         bool clocked;
@@ -101,7 +103,8 @@ namespace ChessCiv.App
         public override void Build()
         {
             mode = app.Mode;
-            playerCiv = app.MatchPlayerCiv; aiCiv = app.MatchAiCiv; playerSide = app.MatchPlayerSide; level = app.MatchDifficulty;
+            playerCiv = app.MatchPlayerCiv; aiCiv = app.MatchAiCiv; playerSide = app.MatchPlayerSide; level = app.MatchDifficulty; aiLevel = app.MatchLevel;
+            resume = app.Resume; app.Resume = null;
             if (mode == MatchMode.Lesson)
             {
                 lesson = Lessons.Get(app.LessonId) ?? Lessons.All[0];
@@ -110,8 +113,8 @@ namespace ChessCiv.App
             }
             else if (mode == MatchMode.Training && !string.IsNullOrEmpty(app.StartFen)) { startFen = app.StartFen; startMoves = new List<string>(app.StartMoves); }
             if (mode == MatchMode.Training) Stockfish.Warm();
-            var clock = Boot.Clocks[Mathf.Clamp(app.HotseatClock, 0, Boot.Clocks.Length - 1)];
-            clocked = Hotseat && clock.minutes > 0;
+            var clock = Boot.Clocks[ClockIndex];
+            clocked = (Hotseat || mode == MatchMode.Single) && clock.minutes > 0;
             clockInc = clock.increment;
             if (mode == MatchMode.Online) OnlineSetup();
             timeline = new MoveTimeline(playerSide, startFen, Hotseat);
@@ -260,6 +263,7 @@ namespace ChessCiv.App
             n.horizontalOverflow = HorizontalWrapMode.Wrap; n.resizeTextForBestFit = true; n.resizeTextMinSize = 14; n.resizeTextMaxSize = 22;
             string meta = $"{Lang.T(def.Name)} · {Lang.T(side == Side.White ? "White" : "Black")}";
             if (Hotseat) meta = Lang.T(ai ? "Guest" : "Profile") + " · " + meta;
+            else if (ai && VsAi) meta += " · " + Lang.F("Lv {0}", aiLevel);
             var m = Ui.Label(c, "Meta", meta, Theme.Name, 17, ink.Meta, TextAnchor.MiddleCenter);
             m.rectTransform.At(0, -312, ClothW - 50, 24, 0.5f, 1);
 
@@ -513,9 +517,19 @@ namespace ChessCiv.App
             over = false; overReason = GameOverReason.None; winner = null; timedOut = false;
             lessonMistakes = 0;
             runId = $"{mode.ToString().ToLowerInvariant()}:{lesson?.Id ?? ""}:{System.Guid.NewGuid():N}";
-            var clock = Boot.Clocks[Mathf.Clamp(app.HotseatClock, 0, Boot.Clocks.Length - 1)];
+            var clock = Boot.Clocks[ClockIndex];
             clocks[0] = clocks[1] = clock.minutes * 60f;
             clockSince = -1;
+            if (resume != null)
+            {
+                // the unfinished game: its moves on top of the start position, its clocks, its reward id
+                foreach (var uci in resume.moves) if (timeline.Play(Sq.Parse(uci.Substring(0, 2)), Sq.Parse(uci.Substring(2, 2)), uci.Length > 4 ? PromoOf(uci[4]) : PieceType.None) == null) break;
+                timeline.ClearRedo();
+                if (clocked && resume.whiteClock >= 0) { clocks[0] = resume.whiteClock; clocks[1] = resume.blackClock; }
+                if (clocked && board.History.Count > startMoves.Count) clockSince = Time.unscaledTime;   // time away from the game is not charged
+                if (!string.IsNullOrEmpty(resume.runId)) runId = resume.runId;
+                resume = null;
+            }
             view.SetBottom(playerSide);
             PlaceBanners();
             view.SetPosition(board);
@@ -581,6 +595,7 @@ namespace ChessCiv.App
         void AfterMove()
         {
             PositionChanged();
+            SaveLocal();
             if (!timeline.Reviewing) MarkLive();
             if (Online) { Refresh(); return; }   // the server ends the game
             if (lesson != null && board.History.Count > 0) { CompleteLesson(); return; }
@@ -626,7 +641,7 @@ namespace ChessCiv.App
         {
             aiEngine = new ChessAI();
             var copy = board.Clone();
-            var lvl = level;
+            var lvl = aiLevel;
             aiStartedAt = Time.unscaledTime;
 #if UNITY_WEBGL && !UNITY_EDITOR
             // Training: the Stockfish WASM worker when it is ready, else the built-in engine (no threads in the browser)
@@ -657,7 +672,28 @@ namespace ChessCiv.App
             aiTask = null; hintTask = null;
         }
 
-        // ───────── same-device clock ─────────
+        // ───────── an unfinished game, kept after every move ─────────
+        /// <summary>The clock choice of this match: the same-device one, or the one against the computer.</summary>
+        int ClockIndex => Mathf.Clamp(Hotseat ? app.HotseatClock : mode == MatchMode.Single ? app.AiClock : 0, 0, Boot.Clocks.Length - 1);
+
+        /// <summary>Keeps the local game (vs the computer, a training position, or two on one device) so the next
+        /// start can offer it again; nothing is kept before the first move, a lesson or an online game.</summary>
+        void SaveLocal()
+        {
+            if (Online || lesson != null || over || (mode != MatchMode.Single && mode != MatchMode.Hotseat && mode != MatchMode.Training)) return;
+            if (board.History.Count <= startMoves.Count) { Store.ClearGame(); return; }
+            var g = new SavedGame
+            {
+                mode = Hotseat ? "hotseat" : mode == MatchMode.Training ? "training" : "single",
+                playerCiv = (int)playerCiv, aiCiv = (int)aiCiv, playerSide = (int)playerSide, level = aiLevel, clock = clocked ? ClockIndex : 0,
+                startFen = startFen == ChessBoard.StartFen ? "" : startFen, startMoves = new List<string>(startMoves), runId = runId,
+            };
+            for (int i = startMoves.Count; i < board.History.Count; i++) g.moves.Add(board.History[i].Move.Uci);
+            if (clocked) { g.whiteClock = ClockLeft(Side.White); g.blackClock = ClockLeft(Side.Black); }
+            Store.SaveGame(g);
+        }
+
+        // ───────── local clock (one device, or against the computer) ─────────
         float clockSince = -1;   // time the running side's clock started (-1: not running)
         bool timedOut;
         static int Ix(Side s) => s == Side.White ? 0 : 1;
@@ -716,7 +752,8 @@ namespace ChessCiv.App
         public override void Tick()
         {
             TickClock();
-            if (aiTask != null && aiTask.IsCompleted && Time.unscaledTime - aiStartedAt >= 0.45f)
+            // the computer's move shows two seconds after the player's (0.3 s when its own clock is low)
+            if (aiTask != null && aiTask.IsCompleted && Time.unscaledTime - aiStartedAt >= AiLevels.ReplyDelay(clocked ? ClockLeft(Piece.Other(playerSide)) : -1))
             {
                 var task = aiTask; aiTask = null;
                 if (!task.IsFaulted && task.Result.Found && !over)
@@ -979,12 +1016,14 @@ namespace ChessCiv.App
                 return;
             }
             var to = lesson != null ? ScreenId.Lessons : ScreenId.Menu;
-            if (!over && board.History.Count > startMoves.Count && lesson == null) app.Confirm(Lang.T("Leave this match? It will not be counted."), Lang.T("Leave"), () => { CancelThinking(); app.Show(to); });
+            if (!over && board.History.Count > startMoves.Count && lesson == null) app.Confirm(Lang.T("Leave this match? It will not be counted."), Lang.T("Leave"), () => { CancelThinking(); Store.ClearGame(); app.Show(to); });
             else { CancelThinking(); app.Show(to); }
         }
 
         public override bool OnEscape() { if (timeline.Reviewing) ReturnToMatch(); else LeaveToMenu(); return true; }
         public override void Leave() { CancelThinking(); OnlineLeave(); }
+        /// <summary>The app goes to the background or quits: keep the clocks as they stand.</summary>
+        public override void OnPause() => SaveLocal();
 
         // ───────── battle cry ─────────
         /// <summary>"Check!" in the checking army's language, said by the device's voice for it and shown over the board
@@ -1097,6 +1136,7 @@ namespace ChessCiv.App
             }
             else winner = reason == GameOverReason.Checkmate ? Piece.Other(board.Turn) : (Side?)null;
             over = true; overReason = reason;
+            Store.ClearGame();   // a finished game is not offered again
             CancelThinking();
             ReturnToMatch();   // the result is shown on the final position
             string outcome = winner == null ? "draw" : winner == playerSide ? "victory" : "defeat";
