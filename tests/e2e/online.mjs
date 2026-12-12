@@ -4,7 +4,7 @@
 // pairing, the same match flow). Needs `npm run build` and PostgreSQL (TEST_DATABASE_URL, default
 // the local chess_test database). Screenshots go to test-results/online-*.png.
 import { spawn } from 'node:child_process';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { onboard } from './lib.mjs';
 const require = createRequire(import.meta.url);
@@ -17,8 +17,6 @@ const OUT = 'test-results';
 const DB = process.env.TEST_DATABASE_URL ?? 'postgres://chess:chess-dev@localhost:5432/chess_test';
 mkdirSync(OUT, { recursive: true });
 // sign-up codes land here instead of going out by SMS or e-mail
-const OUTBOX = `${OUT}/online-outbox.jsonl`;
-writeFileSync(OUTBOX, '');
 
 // fresh database
 const admin = new pg.Client({ connectionString: DB });
@@ -30,7 +28,7 @@ let server = null;
 const logs = [];
 async function startServer() {
   server = spawn(process.execPath, ['node_modules/tsx/dist/cli.mjs', 'server/index.ts'], {
-    env: { ...process.env, DATABASE_URL: DB, PORT: String(PORT), HOST: '127.0.0.1', STATIC_DIR: 'dist', SPECTATE_DELAY_MS: '1500', ABANDON_MS: '5000', AUTH_OUTBOX_FILE: OUTBOX, ALLOWED_ORIGINS: `http://localhost:${PORT}` },
+    env: { ...process.env, DATABASE_URL: DB, PORT: String(PORT), HOST: '127.0.0.1', STATIC_DIR: 'dist', SPECTATE_DELAY_MS: '1500', ABANDON_MS: '5000', ALLOWED_ORIGINS: `http://localhost:${PORT}` },
     stdio: 'pipe',
   });
   server.stdout.on('data', (d) => logs.push(String(d)));
@@ -84,22 +82,13 @@ const mode = async (p, m) => {
     await p.page.click('.mm-band [data-act="play"]');
   }
 };
-/** The newest code sent to `to` (phone in E.164 or e-mail). */
-const lastCode = (to) => readFileSync(OUTBOX, 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)).filter((m) => m.to === to && m.code).at(-1)?.code;
-/** Signs up on the account screen (already open): phone code, then e-mail code. */
-async function signUp(p, phone, e164, email) {
-  await p.page.waitForSelector('.screen-account [data-role="addr"]');
-  await p.page.fill('[data-role="addr"]', phone);
-  await p.page.click('[data-act="send"]');
-  await p.page.waitForSelector('[data-role="code"]');
-  await p.page.fill('[data-role="code"]', lastCode(e164));
-  await p.page.click('[data-act="verify"]');
-  await p.page.waitForSelector('.acc-steps');
-  await p.page.fill('[data-role="addr"]', email);
-  await p.page.click('[data-act="send"]');
-  await p.page.waitForSelector('[data-role="code"]');
-  await p.page.fill('[data-role="code"]', lastCode(email));
-  await p.page.click('[data-act="verify"]');
+const PASSWORD = 'satranç-1234';
+/** Signs up on the account screen (already open): an e-mail address or a phone number, and a password. */
+async function signUp(p, id) {
+  await p.page.waitForSelector('.screen-account [data-role="id"]');
+  await p.page.fill('[data-role="id"]', id);
+  await p.page.fill('[data-role="pw"]', PASSWORD);
+  await p.page.click('[data-act="signup"]');
   await p.page.waitForSelector('.acc-facts');
 }
 const prof = (p) => p.page.evaluate(() => JSON.parse(localStorage.getItem('chess-civilizations.profile.v1')));
@@ -331,17 +320,21 @@ try {
   await A.page.waitForSelector('.lb-actions [data-act="account"]', { timeout: 10000 });
   check('a guest\'s ranked search asks for an account', /account/i.test(await A.page.locator('.screen-lobby').textContent()));
   await A.page.click('.lb-actions [data-act="account"]');
-  await signUp(A, '+90 532 000 11 22', '+905320001122', 'alice@example.com');
-  check('sign-up by phone and e-mail code shows the masked addresses', /\+90 ••• 11 22/.test(await A.page.locator('.acc-facts').textContent()) && /a•••@example\.com/.test(await A.page.locator('.acc-facts').textContent()));
+  await signUp(A, 'Alice@Example.com');
+  check('sign-up with an e-mail address and a password shows the masked address (no phone yet)', /a•••@example\.com/.test(await A.page.locator('.acc-facts').textContent()) && /Not added/.test(await A.page.locator('.acc-facts').textContent()));
   await A.page.screenshot({ path: `${OUT}/online-account.png` });
-  const outbox = readFileSync(OUTBOX, 'utf8');
-  check('the server log has no phone number, e-mail address or code', !logs.join('').includes('532000') && !logs.join('').includes('alice@') && !/"code":"\d{6}"/.test(logs.join('')));
-  check('codes were only "sent" to the outbox (one SMS, one e-mail)', outbox.trim().split('\n').length === 2);
+  check('the server log has no e-mail address or password', !logs.join('').includes('alice@') && !logs.join('').includes(PASSWORD));
+  await A.page.waitForTimeout(500);
+  const q = new pg.Client({ connectionString: DB });
+  await q.connect();
+  const stored = (await q.query("SELECT cloud_save FROM players WHERE email = 'alice@example.com'")).rows[0]?.cloud_save;
+  await q.end();
+  check('the sign-up carried the guest\'s progress to the account (cloud save)', stored?.profile?.username === 'Alice' && stored?.v === 1, JSON.stringify(stored?.profile ?? null).slice(0, 120));
   await B.page.goto(URL + '#');
   await B.page.waitForSelector('.screen-menu');
   await B.page.click('.mm-profile');
   await B.page.click('[data-act="account"]');
-  await signUp(B, '+90 532 000 33 44', '+905320003344', 'bora@example.com');
+  await signUp(B, '0532 000 33 44');
 
   // ── Ranked online: search, cancel, pairing ──
   await mode(A, 'online');
@@ -449,6 +442,30 @@ try {
   const ab = await A.page.locator('.modal .result').textContent();
   check('claiming ends the game as a win: "The opponent left the game"', /Victory/.test(ab) && /opponent left the game/.test(ab), ab.replace(/\s+/g, ' ').slice(0, 160));
   await A.page.click('.modal [data-act="menu"]');
+
+  // ── The account's progress on another device: sign in with the password, sign out again ──
+  const aPoints = (await prof(A)).progress.points;
+  const D = await player('Dora', 'japanese');
+  await D.page.click('.mm-profile');
+  await D.page.click('[data-act="account"]');
+  await D.page.waitForSelector('[data-mode="login"]');
+  await D.page.click('[data-mode="login"]');
+  await D.page.fill('[data-role="id"]', 'alice@example.com');
+  await D.page.fill('[data-role="pw"]', 'wrong password');
+  await D.page.click('[data-act="login"]');
+  await D.page.waitForSelector('.acc-error');
+  check('a wrong password is refused', /Wrong e-mail \/ phone or password/.test(await D.page.locator('.acc-error').textContent()));
+  await D.page.fill('[data-role="pw"]', PASSWORD);
+  await D.page.click('[data-act="login"]');
+  await D.page.waitForSelector('.acc-facts');
+  await D.page.waitForFunction(() => JSON.parse(localStorage.getItem('chess-civilizations.profile.v1')).username === 'Alice', null, { timeout: 10000 });
+  const dp = await prof(D);
+  check('signing in on another device brings the account\'s progress, name and rating', dp.username === 'Alice' && dp.civ === (await prof(A)).civ && dp.progress.points.vs === aPoints.vs && dp.progress.rating?.mmr === (await prof(A)).progress.rating?.mmr, JSON.stringify({ name: dp.username, vs: dp.progress.points.vs, mmr: dp.progress.rating?.mmr }));
+  await D.page.screenshot({ path: `${OUT}/online-signed-in.png` });
+  await D.page.click('[data-act="logout"]');
+  await D.page.click('.modal [data-v="1"]');
+  await D.page.waitForFunction(() => JSON.parse(localStorage.getItem('chess-civilizations.profile.v1')).username === 'Dora', null, { timeout: 10000 });
+  check('signing out gives the device its guest profile back', (await prof(D)).civ === 'japanese');
 
   const leaked = logs.join('').match(new RegExp(code.replace('-', ''), 'g'));
   check('server log never contains the invite code', !leaked);

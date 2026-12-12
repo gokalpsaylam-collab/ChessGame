@@ -12,6 +12,7 @@
  * something changed). Previewing a look never changes the draft: only SELECT does, and only
  * for an open choice.
  */
+import { cloud } from '../online/cloudSync';
 import { civilizations, type CivilizationId } from '../civ/CivilizationManager';
 import { assets } from '../assets/AssetManager';
 import { getLanguage, t } from '../i18n/i18n';
@@ -670,6 +671,8 @@ export class ProfileView {
       case 'reset':
         if (!(await this.deps.confirm(t('profile.confirmReset')))) return;
         this.store.reset();
+        // signed in: the account's progress starts over too (not joined back from the server)
+        void cloud.send(true);
         this.deps.afterReset();
         return;
       case 'account':

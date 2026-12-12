@@ -1,12 +1,13 @@
 /**
- * Accounts against a real server + PostgreSQL: sign-up with a phone code then an e-mail code,
- * one account per number, sign-in on another device, the code rules, changing addresses,
- * signing out, deleting, the archive, data export, blocking and reporting.
+ * Accounts against a real server + PostgreSQL: sign-up with an e-mail address or a phone number and a
+ * password, one account per address / number, sign-in on another device, the password rules and
+ * limits, adding / changing addresses, signing out, deleting, the cloud save, the archive, data export,
+ * blocking and reporting.
  */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { freshDb, startApp, Client, FakeClock, startInviteMatch, play, outbox, testAddresses } from './helpers';
-import { normalizeEmail, normalizePhone, maskPhone, maskEmail, httpDelivery, messageText } from '../../server/auth';
-import { configureReporter, lastReports } from '../../server/report';
+import { freshDb, startApp, Client, FakeClock, startInviteMatch, play, TEST_PASSWORD } from './helpers';
+import { normalizeEmail, normalizePhone, maskPhone, maskEmail, parseIdentifier, hashPassword, verifyPassword } from '../../server/auth';
+import { mergeCloudSaves, normalizeCloudSave } from '../../src/online/cloudSave';
 import type { Db } from '../../server/db';
 import type { App } from '../../server/app';
 
@@ -20,8 +21,21 @@ const client = async (name: string, account = false) => {
   clients.push(c);
   return c;
 };
-const code = (c: Client, body: Record<string, unknown>) => c.api('POST', '/api/auth/code', { lang: 'en', ...body });
-const verify = (c: Client, body: Record<string, unknown>) => c.api('POST', '/api/auth/verify', { lang: 'en', ...body });
+const signup = (c: Client, id: string, password = TEST_PASSWORD, extra: Record<string, unknown> = {}) => c.api('POST', '/api/auth/signup', { id, password, ...extra });
+const login = (c: Client, id: string, password = TEST_PASSWORD) => c.api('POST', '/api/auth/login', { id, password });
+
+/** A minimal cloud save (what the clients send). */
+function save(over: { updatedAt?: number; username?: string; single?: number; awards?: { achievementId: string; tier: number; points: number; at: string }[]; counters?: Record<string, number>; solved?: Record<string, boolean>; processed?: string[] } = {}) {
+  return {
+    v: 1,
+    updatedAt: over.updatedAt ?? 1000,
+    profile: { username: over.username ?? 'Ali', civ: 'roman', avatar: 2, look: { board: 'classic', hall: 'classic', pieces: 'ivory-ebony' }, menuThemeId: 'endless-observatory', ranks: {}, onboarded: true, createdAt: '2026-01-01T00:00:00.000Z' },
+    stats: { matches: 3, victories: 2, defeats: 1, draws: 0, checkmates: 1 },
+    history: [{ at: '2026-01-02T10:00:00.000Z', mode: 'single', civ: 'roman', opponentCiv: 'turkish', color: 'w', outcome: 'victory', reason: 'checkmate', moves: 30, points: 12 }],
+    progress: { points: { tutorial: 20, single: over.single ?? 50, vs: 0 }, awards: over.awards ?? [], counters: over.counters ?? {}, sets: {}, lessons: { castle: 1 }, processed: over.processed ?? ['r1'], unlocksSeen: [] },
+    puzzles: { solved: over.solved ?? {} },
+  };
+}
 
 beforeAll(async () => {
   db = await freshDb();
@@ -31,7 +45,6 @@ afterAll(async () => {
 });
 beforeEach(async () => {
   await db.query('TRUNCATE match_commands, matches, players, rate_buckets, server_nodes CASCADE');
-  outbox.sent.length = 0;
   clock = new FakeClock();
   ({ app, base } = await startApp(db, clock));
 });
@@ -50,116 +63,121 @@ async function finishedGame(a: Client, b: Client) {
   return g;
 }
 
-describe('addresses', () => {
-  it('normalises phone numbers and e-mail addresses, and masks them', () => {
+describe('addresses and passwords', () => {
+  it('normalises phone numbers and e-mail addresses, tells them apart, and masks them', () => {
     expect(normalizePhone('+90 532 123 45 67')).toEqual({ e164: '+905321234567', country: 'TR' });
     expect(normalizePhone('+1 (415) 555-2671')?.e164).toBe('+14155552671');
-    expect(normalizePhone('05321234567')).toBeNull(); // the country code is required
-    expect(normalizePhone('+90 212 123 45 67')).toBeNull(); // an Istanbul landline cannot take an SMS
+    expect(normalizePhone('0532 123 45 67')?.e164).toBe('+905321234567'); // read as Turkish without "+"
+    expect(normalizePhone('(415) 555-2671', 'US')?.e164).toBe('+14155552671');
+    expect(normalizePhone('+90 212 123 45 67')).toBeNull(); // a landline
     expect(normalizePhone('+90 532')).toBeNull();
     expect(normalizeEmail('  Ali.Veli@Example.COM ')).toBe('ali.veli@example.com');
-    for (const bad of ['a@b', 'a..b@example.com', '@example.com', 'a@example..com', 'x'.repeat(65) + '@example.com', 'a b@example.com']) expect(normalizeEmail(bad)).toBeNull();
+    expect(normalizeEmail('a..b@example.com')).toBeNull();
+    expect(parseIdentifier('Ali@Example.com')).toEqual({ kind: 'email', value: 'ali@example.com' });
+    expect(parseIdentifier('0532 123 45 67')).toEqual({ kind: 'phone', value: '+905321234567' });
+    expect(parseIdentifier('ali')).toBeNull();
     expect(maskPhone('+905321234567')).toBe('+90 ••• 45 67');
-    expect(maskEmail('ali.veli@example.com')).toBe('a•••@example.com');
+    expect(maskEmail('ali@example.com')).toBe('a•••@example.com');
   });
 
-  it('sends SMS through Twilio and e-mail through Resend with the code only', async () => {
-    const calls: { url: string; init: RequestInit }[] = [];
-    const d = httpDelivery({
-      twilio: { sid: 'AC123', token: 'tok', from: '+15005550006' },
-      resend: { key: 're_key', from: 'Game <no-reply@example.com>' },
-      host: 'chess.example.com',
-      fetchImpl: (async (url: string, init: RequestInit) => {
-        calls.push({ url, init });
-        return new Response('{}', { status: 200 });
-      }) as unknown as typeof fetch,
-    });
-    await d.send({ channel: 'sms', to: '+905321234567', kind: 'code', code: '123456', lang: 'tr' });
-    await d.send({ channel: 'email', to: 'a@example.com', kind: 'code', code: '654321', lang: 'en' });
-    expect(calls[0].url).toBe('https://api.twilio.com/2010-04-01/Accounts/AC123/Messages.json');
-    const form = new URLSearchParams(String(calls[0].init.body));
-    expect(form.get('To')).toBe('+905321234567');
-    expect(form.get('Body')).toMatch(/^123456 .*\n\n@chess\.example\.com #123456$/s);
-    expect((calls[0].init.headers as Record<string, string>).authorization).toBe(`Basic ${Buffer.from('AC123:tok').toString('base64')}`);
-    expect(calls[1].url).toBe('https://api.resend.com/emails');
-    expect(JSON.parse(String(calls[1].init.body))).toMatchObject({ to: ['a@example.com'], subject: 'Chess Civilizations sign-in code' });
-    expect(messageText({ channel: 'email', to: 'x', kind: 'no_account', lang: 'tr' }).text).not.toMatch(/\d{6}/);
+  it('keeps only a salted scrypt hash and checks it', async () => {
+    const h = await hashPassword('şifre-1234');
+    expect(h).toMatch(/^scrypt\$32768\$8\$1\$[A-Za-z0-9_-]+\$[A-Za-z0-9_-]+$/);
+    expect(h).not.toContain('şifre');
+    expect(await hashPassword('şifre-1234')).not.toBe(h); // a new salt each time
+    expect(await verifyPassword('şifre-1234', h)).toBe(true);
+    expect(await verifyPassword('şifre-1235', h)).toBe(false);
+    expect(await verifyPassword('şifre-1234', null)).toBe(false);
+    expect(await verifyPassword(undefined, h)).toBe(false);
   });
 });
 
 describe('sign-up and sign-in', () => {
-  it('signs a guest up with a phone code and then an e-mail code; the guest keeps its id and becomes the account', async () => {
-    const a = await client('Ayşe');
-    const guestId = a.welcome.you.id;
-    const addr = testAddresses();
-    const sent = await code(a, { channel: 'sms', to: addr.phone, purpose: 'login' });
-    expect(sent.status).toBe(200);
-    expect(sent.body).toMatchObject({ ok: true, ttlMs: 600_000, resendMs: 60_000, to: maskPhone(addr.phone) });
-    // the code went by SMS to the number, and only a hash of it is stored
-    expect(outbox.sent.at(-1)).toMatchObject({ channel: 'sms', to: addr.phone, kind: 'code', lang: 'en' });
-    const stored = await db.query('SELECT code_hash FROM auth_codes');
-    expect(String(stored.rows[0].code_hash)).not.toContain(outbox.codeFor(addr.phone));
-    const v1 = await verify(a, { channel: 'sms', to: addr.phone, purpose: 'login', code: outbox.codeFor(addr.phone) });
-    expect(v1.body).toEqual({ result: 'next', next: 'email' });
-    // the e-mail step: the number is not an account yet
-    expect((await a.api('GET', '/api/session')).body.account).toBeNull();
-    expect((await code(a, { channel: 'email', to: addr.email, purpose: 'signup' })).status).toBe(200);
-    const v2 = await verify(a, { channel: 'email', to: addr.email, purpose: 'signup', code: outbox.codeFor(addr.email) });
-    expect(v2.body.result).toBe('account_created');
-    expect(v2.body.account).toMatchObject({ phone: maskPhone(addr.phone), email: maskEmail(addr.email) });
-    const me = await a.api('GET', '/api/session');
-    expect(me.body.player.id).toBe(guestId);
-    expect(me.body.account.phone).toBe(maskPhone(addr.phone));
-    // the full addresses never come back to the client
-    expect(JSON.stringify(me.body)).not.toContain(addr.phone);
-    expect(JSON.stringify(me.body)).not.toContain(addr.email);
-    // and the account may play ranked
-    expect((await a.send({ type: 'queue.join', tc: '5+3' })).ok).toBe(true);
+  it('signs a guest up with an e-mail address and a password; the guest keeps its id and becomes the account', async () => {
+    const a = await client('Alice');
+    const before = a.welcome.you.id;
+    const r = await signup(a, 'Alice@Example.com');
+    expect(r.body).toMatchObject({ result: 'account_created', account: { email: 'a•••@example.com', phone: null } });
+    const s = await a.api('GET', '/api/session');
+    expect(s.body.player.id).toBe(before);
+    expect(s.body.account.email).toBe('a•••@example.com');
+    const row = (await db.query('SELECT email, phone, password_hash FROM players WHERE id = $1', [before])).rows[0];
+    expect(row.email).toBe('alice@example.com');
+    expect(row.password_hash).not.toContain(TEST_PASSWORD);
+    expect((await signup(a, 'other@example.com')).body.error).toBe('already_signed_in');
   });
 
-  it('one account per phone number: the number signs in to its account instead; an address in use is refused', async () => {
-    const a = await client('Ali', true);
-    const accountId = a.welcome.you.id;
-    // another device (a new guest) with the same number: the code signs it in to Ali's account
-    const b = await client('NewPhone');
-    await code(b, { channel: 'sms', to: a.addresses!.phone, purpose: 'login' });
-    const v = await verify(b, { channel: 'sms', to: a.addresses!.phone, purpose: 'login', code: outbox.codeFor(a.addresses!.phone) });
-    expect(v.body.result).toBe('signed_in');
-    expect(v.body.player).toMatchObject({ id: accountId, name: 'Ali' });
-    expect(v.setCookie).toMatch(/^cc_session=[A-Za-z0-9_-]{40,}; Path=\/; HttpOnly; SameSite=Lax; Max-Age=15552000/);
-    // the account's e-mail hears about the new device (no code in it)
-    const notice = outbox.sent.find((m) => m.kind === 'new_login');
-    expect(notice).toMatchObject({ channel: 'email', to: a.addresses!.email });
-    expect(notice!.code).toBeUndefined();
-    // the guest that device used before is gone (it had no games)
-    await b.close();
-    expect((await db.query('SELECT 1 FROM players WHERE name = $1', ['NewPhone'])).rowCount).toBe(0);
-    await b.connect();
-    expect(b.welcome.you.id).toBe(accountId);
-    // a third device signs up with a new number but Ali's e-mail address: refused
-    const c = await client('Cem');
-    const addr = testAddresses();
-    await code(c, { channel: 'sms', to: addr.phone, purpose: 'login' });
-    await verify(c, { channel: 'sms', to: addr.phone, purpose: 'login', code: outbox.codeFor(addr.phone) });
-    expect((await code(c, { channel: 'email', to: a.addresses!.email, purpose: 'signup' })).body.error).toBe('email_taken');
-    // the database itself keeps both unique
-    await expect(db.query('UPDATE players SET phone = $1, email = $2, account_at = now() WHERE name = $3', [a.addresses!.phone, 'other@example.com', 'Cem'])).rejects.toThrow(/players_phone_key/);
+  it('or with a phone number; then one e-mail address may be added (one per account, each address once)', async () => {
+    const a = await client('A');
+    expect((await signup(a, '0532 000 11 22')).body.account).toMatchObject({ phone: '+90 ••• 11 22', email: null });
+    const add = (c: Client, kind: string, value: string, password = TEST_PASSWORD) => c.api('POST', '/api/account/contact', { kind, value, password });
+    expect((await add(a, 'email', 'a@example.com', 'wrong pass 1')).body.error).toBe('wrong_password');
+    expect((await add(a, 'email', 'not-an-address')).body.error).toBe('invalid_email');
+    expect((await add(a, 'email', 'a@example.com')).body.account).toMatchObject({ phone: '+90 ••• 11 22', email: 'a•••@example.com' });
+    // the account has one e-mail: adding again replaces it
+    expect((await add(a, 'email', 'a2@example.com')).body.account.email).toBe('a•••@example.com');
+    expect((await db.query('SELECT email FROM players WHERE id = $1', [a.welcome.you.id])).rows[0].email).toBe('a2@example.com');
+    expect((await add(a, 'email', 'a2@example.com')).body.error).toBe('same_address');
+    // a number or an address in use cannot open or join another account
+    const b = await client('B');
+    expect((await signup(b, '+905320001122')).body.error).toBe('phone_taken');
+    expect((await signup(b, 'A2@example.com')).body.error).toBe('email_taken');
+    await signup(b, 'b@example.com');
+    expect((await add(b, 'email', 'a2@example.com')).body.error).toBe('email_taken');
+    expect((await add(b, 'phone', '0532 000 11 22')).body.error).toBe('phone_taken');
+    expect((await add(b, 'phone', 'b@example.com')).body.error).toBe('invalid_phone');
+    // a guest has nothing to change
+    const g = await client('G');
+    expect((await add(g, 'email', 'g@example.com')).status).toBe(403);
   });
 
-  it('signs in on a new device with an e-mail code; an unknown address gets a notice instead of a code', async () => {
-    const a = await client('Deniz', true);
-    const b = await client('Laptop');
-    await code(b, { channel: 'email', to: a.addresses!.email.toUpperCase(), purpose: 'login' });
-    const v = await verify(b, { channel: 'email', to: a.addresses!.email, purpose: 'login', code: outbox.codeFor(a.addresses!.email) });
-    expect(v.body).toMatchObject({ result: 'signed_in', player: { id: a.welcome.you.id } });
-    // nothing about the new sign-in by e-mail goes out by SMS (cost)
-    expect(outbox.sent.filter((m) => m.channel === 'sms' && m.kind !== 'code')).toHaveLength(0);
-    const c = await client('Nobody');
-    const r = await code(c, { channel: 'email', to: 'nobody@example.com', purpose: 'login' });
-    expect(r.status).toBe(200); // the answer is the same as for a known address
-    expect(outbox.sent.at(-1)).toMatchObject({ to: 'nobody@example.com', kind: 'no_account' });
-    expect(outbox.sent.at(-1)!.code).toBeUndefined();
-    expect((await verify(c, { channel: 'email', to: 'nobody@example.com', purpose: 'login', code: '000000' })).body.error).toBe('invalid_code');
+  it('refuses a weak password or a bad address; at most ten sign-ups an hour from one IP', async () => {
+    const a = await client('A');
+    expect((await signup(a, 'a@example.com', 'short')).body.error).toBe('weak_password');
+    expect((await signup(a, 'a@example.com', '        ')).body.error).toBe('weak_password');
+    expect((await signup(a, 'a@example.com', 'x'.repeat(129))).body.error).toBe('weak_password');
+    expect((await signup(a, 'nobody')).body.error).toBe('invalid_id');
+    await app.close();
+    ({ app, base } = await startApp(db, clock, { signupsPerHour: 2 }));
+    const res: number[] = [];
+    for (let i = 0; i < 3; i++) res.push((await signup(await client(`S${i}`), `s${i}@example.com`)).status);
+    expect(res).toEqual([200, 200, 429]);
+  });
+
+  it('signs in on another device with the address or the number; a wrong password and an unknown address get the same answer', async () => {
+    const a = await client('Alice', true);
+    const b = await client('Device2');
+    const guest = b.welcome.you.id;
+    expect((await login(b, a.addresses!.email, 'wrong password')).body.error).toBe('bad_credentials');
+    expect((await login(b, 'nobody@example.com')).body.error).toBe('bad_credentials');
+    expect((await login(b, 'garbage')).body.error).toBe('bad_credentials');
+    const r = await login(b, a.addresses!.email.toUpperCase());
+    expect(r.body).toMatchObject({ result: 'signed_in', player: { id: a.welcome.you.id } });
+    expect(r.setCookie).toMatch(/^cc_session=/);
+    // the device's guest (no games) is gone
+    expect((await db.query('SELECT 1 FROM players WHERE id = $1', [guest])).rowCount).toBe(0);
+    // by phone too, written locally
+    const c = await client('Device3');
+    const local = '0' + a.addresses!.phone.slice(3);
+    expect((await login(c, local)).body.player.id).toBe(a.welcome.you.id);
+    expect((await login(c, a.addresses!.email)).body.error).toBe('already_signed_in');
+  });
+
+  it('ten wrong passwords lock the address for a while (other addresses still work)', async () => {
+    const a = await client('A', true);
+    const x = await client('X');
+    for (let i = 0; i < 10; i++) expect((await login(x, a.addresses!.email, `wrong pass ${i}`)).status).toBe(401);
+    expect((await login(x, a.addresses!.email)).status).toBe(429);
+    const b = await client('B', true);
+    expect((await login(x, b.addresses!.email)).body.result).toBe('signed_in');
+  });
+
+  it('cannot sign in while playing as the guest', async () => {
+    const a = await client('A', true);
+    const b = await client('B');
+    const c = await client('C');
+    await startInviteMatch(b, c);
+    expect((await login(b, a.addresses!.email)).body.error).toBe('finish_match_first');
   });
 
   it('the app gets its new token in the body (no cookie)', async () => {
@@ -167,156 +185,130 @@ describe('sign-up and sign-in', () => {
     const APP = 'capacitor://localhost';
     ({ app, base } = await startApp(db, clock, { appOrigins: [APP] }));
     const a = await client('Web', true);
-    const post = (path: string, body: unknown, token: string) =>
-      fetch(`${base}${path}`, { method: 'POST', headers: { origin: APP, 'content-type': 'application/json', authorization: `Bearer ${token}` }, body: JSON.stringify(body) });
     const s = (await (await fetch(`${base}/api/session`, { method: 'POST', headers: { origin: APP, 'content-type': 'application/json' }, body: '{"name":"Phone","civ":"roman"}' })).json()) as any;
-    await post('/api/auth/code', { channel: 'sms', to: a.addresses!.phone, purpose: 'login' }, s.token);
-    const res = await post('/api/auth/verify', { channel: 'sms', to: a.addresses!.phone, purpose: 'login', code: outbox.codeFor(a.addresses!.phone) }, s.token);
+    const res = await fetch(`${base}/api/auth/login`, {
+      method: 'POST',
+      headers: { origin: APP, 'content-type': 'application/json', authorization: `Bearer ${s.token}` },
+      body: JSON.stringify({ id: a.addresses!.phone, password: TEST_PASSWORD }),
+    });
     expect(res.headers.get('set-cookie')).toBeNull();
     expect(res.headers.get('access-control-allow-origin')).toBe(APP);
     const body = (await res.json()) as any;
     expect(body.token).toMatch(/^[A-Za-z0-9_-]{40,}$/);
-    // the old token is dead, the new one is the account
     expect((await fetch(`${base}/api/session`, { headers: { origin: APP, authorization: `Bearer ${s.token}` } })).status).toBe(401);
     const me = (await (await fetch(`${base}/api/session`, { headers: { origin: APP, authorization: `Bearer ${body.token}` } })).json()) as any;
     expect(me.player.id).toBe(a.welcome.you.id);
   });
-});
 
-describe('code rules', () => {
-  it('five wrong tries spend a code; a code expires; a resend waits a minute; a code works only where it was asked for', async () => {
-    const a = await client('A');
-    const { phone } = testAddresses();
-    await code(a, { channel: 'sms', to: phone, purpose: 'login' });
-    const right = outbox.codeFor(phone)!;
-    const wrong = right === '000000' ? '111111' : '000000';
-    for (let i = 4; i >= 1; i--) expect((await verify(a, { channel: 'sms', to: phone, purpose: 'login', code: wrong })).body).toEqual({ error: 'invalid_code', attemptsLeft: i });
-    expect((await verify(a, { channel: 'sms', to: phone, purpose: 'login', code: wrong })).body.error).toBe('too_many_attempts');
-    expect((await verify(a, { channel: 'sms', to: phone, purpose: 'login', code: right })).body.error).toBe('too_many_attempts');
-    // a resend too soon says how long to wait
-    const soon = await code(a, { channel: 'sms', to: phone, purpose: 'login' });
-    expect(soon.status).toBe(429);
-    expect(soon.body.error).toBe('too_soon');
-    expect(soon.body.retryMs).toBeGreaterThan(0);
-    clock.advance(61_000);
-    expect((await code(a, { channel: 'sms', to: phone, purpose: 'login' })).status).toBe(200);
-    // the code expires after ten minutes
-    clock.advance(10 * 60_000 + 1);
-    expect((await verify(a, { channel: 'sms', to: phone, purpose: 'login', code: outbox.codeFor(phone) })).body.error).toBe('invalid_code');
-    // another device cannot use a code asked for here
-    await code(a, { channel: 'sms', to: phone, purpose: 'login' });
-    const b = await client('B');
-    expect((await verify(b, { channel: 'sms', to: phone, purpose: 'login', code: outbox.codeFor(phone) })).body.error).toBe('invalid_code');
-    expect((await verify(a, { channel: 'sms', to: phone, purpose: 'login', code: outbox.codeFor(phone) })).body.result).toBe('next');
-  });
-
-  it('at most five codes an hour to one address; the e-mail step expires; bad input is refused', async () => {
-    const a = await client('A');
-    const { phone, email } = testAddresses();
-    for (let i = 0; i < 5; i++) {
-      expect((await code(a, { channel: 'sms', to: phone, purpose: 'login' })).status).toBe(200);
-      clock.advance(61_000);
-    }
-    expect((await code(a, { channel: 'sms', to: phone, purpose: 'login' })).body.error).toBe('too_soon');
-    clock.advance(3_600_000);
-    expect((await code(a, { channel: 'sms', to: phone, purpose: 'login' })).status).toBe(200);
-    await verify(a, { channel: 'sms', to: phone, purpose: 'login', code: outbox.codeFor(phone) });
-    // the e-mail must follow within 15 minutes
-    clock.advance(15 * 60_000 + 1);
-    expect((await code(a, { channel: 'email', to: email, purpose: 'signup' })).body.error).toBe('signup_expired');
-    expect((await code(a, { channel: 'sms', to: '+90 212 123 45 67', purpose: 'login' })).body.error).toBe('invalid_phone');
-    expect((await code(a, { channel: 'email', to: 'not-an-address', purpose: 'login' })).body.error).toBe('invalid_email');
-    expect((await code(a, { channel: 'fax', to: email, purpose: 'login' })).body.error).toBe('bad_channel');
-    expect((await code(a, { channel: 'sms', to: phone, purpose: 'admin' })).body.error).toBe('bad_purpose');
-    // a cross-site page cannot ask for codes with the player's cookie
-    expect((await a.api('POST', '/api/auth/code', { channel: 'sms', to: phone, purpose: 'login' }, { origin: 'https://evil.example' })).status).toBe(403);
-    // no session, no code
-    const anon = await fetch(`${base}/api/auth/code`, { method: 'POST', headers: { origin: base, 'content-type': 'application/json' }, body: '{}' });
-    expect(anon.status).toBe(401);
-  });
-
-  it('SMS only to allowed countries, a daily SMS cap, and the per-IP limit', async () => {
-    await app.close();
-    ({ app, base } = await startApp(db, clock, { smsCountries: ['TR'], smsDailyCap: 2, ipCodesPerHour: 3 }));
-    const a = await client('A');
-    expect((await code(a, { channel: 'sms', to: '+14155552671', purpose: 'login' })).body.error).toBe('sms_country');
-    expect((await code(a, { channel: 'sms', to: testAddresses().phone, purpose: 'login' })).status).toBe(200);
-    expect((await code(a, { channel: 'sms', to: testAddresses().phone, purpose: 'login' })).status).toBe(200);
-    expect((await code(a, { channel: 'sms', to: testAddresses().phone, purpose: 'login' })).body.error).toBe('accounts_busy');
-    expect((await code(a, { channel: 'email', to: 'x@example.com', purpose: 'login' })).body.error).toBe('rate_limited');
-  });
-
-  it('without a delivery service accounts are off (and ranked play with them)', async () => {
-    await app.close();
-    const { noDelivery } = await import('../../server/auth');
-    ({ app, base } = await startApp(db, clock, { delivery: noDelivery }));
-    const a = await client('A');
-    expect((await code(a, { channel: 'sms', to: testAddresses().phone, purpose: 'login' })).status).toBe(503);
-  });
-
-  it('a provider failure is reported without the address or the code', async () => {
-    await app.close();
-    const sent: string[] = [];
-    configureReporter({ webhookUrl: 'http://127.0.0.1:9/none' });
-    ({ app, base } = await startApp(db, clock, {
-      delivery: { sms: true, email: true, send: async (m: { to: string }) => (sent.push(m.to), Promise.reject(new Error(`boom for ${m.to}`))) },
-    }));
-    const a = await client('A');
-    const { phone } = testAddresses();
-    const r = await code(a, { channel: 'sms', to: phone, purpose: 'login' });
-    expect(r.status).toBe(502);
-    expect(r.body.error).toBe('delivery_failed');
-    expect(sent).toEqual([phone]);
-    const rep = lastReports.find((x) => x.event === 'code_delivery_failed')!;
-    expect(rep.code).toBe('sms');
-    expect(JSON.stringify(rep)).not.toContain(phone.slice(3));
-    // the failed code was not kept: asking again works at once
-    expect((await code(a, { channel: 'sms', to: phone, purpose: 'login' })).status).toBe(502);
-    configureReporter({});
-  });
-});
-
-describe('changing addresses, signing out, deleting', () => {
-  it('a new e-mail address needs its own code and a code to the phone; a new number its code and one to the e-mail', async () => {
+  it('rating and games stay with the account on every device', async () => {
     const a = await client('A', true);
-    const old = a.addresses!;
-    const newEmail = testAddresses().email;
-    const r = await code(a, { channel: 'email', to: newEmail, purpose: 'change' });
-    expect(r.body).toMatchObject({ to: maskEmail(newEmail), confirmTo: maskPhone(old.phone) });
-    expect(outbox.codeFor(old.phone)).toBeDefined();
-    // the new address's code alone is not enough
-    expect((await verify(a, { channel: 'email', to: newEmail, purpose: 'change', code: outbox.codeFor(newEmail) })).body.error).toBe('invalid_code');
-    const ok = await verify(a, { channel: 'email', to: newEmail, purpose: 'change', code: outbox.codeFor(newEmail), confirmCode: outbox.codeFor(old.phone) });
-    expect(ok.body).toMatchObject({ result: 'changed', account: { email: maskEmail(newEmail) } });
-    const newPhone = testAddresses().phone;
-    clock.advance(61_000);
-    await code(a, { channel: 'sms', to: newPhone, purpose: 'change' });
-    const ok2 = await verify(a, { channel: 'sms', to: newPhone, purpose: 'change', code: outbox.codeFor(newPhone), confirmCode: outbox.codeFor(newEmail) });
-    expect(ok2.body.result).toBe('changed');
-    expect((await db.query('SELECT phone, email FROM players WHERE id = $1', [a.welcome.you.id])).rows[0]).toEqual({ phone: newPhone, email: newEmail });
-    // the old number is free again; someone else's number is not
     const b = await client('B', true);
-    expect((await code(b, { channel: 'sms', to: newPhone, purpose: 'change' })).body.error).toBe('phone_taken');
-    expect((await code(b, { channel: 'sms', to: b.addresses!.phone, purpose: 'change' })).body.error).toBe('same_address');
-    // a guest has nothing to change
-    const g = await client('G');
-    expect((await code(g, { channel: 'sms', to: old.phone, purpose: 'change' })).status).toBe(403);
+    // a ranked game: the winner's MMR rises on the account
+    await a.send({ type: 'queue.join', tc: '5+3' });
+    await b.send({ type: 'queue.join', tc: '5+3' });
+    const pa = await a.waitFor((x) => x.type === 'state' && x.match.kind === 'queue');
+    const id = pa.match.id;
+    const pb = await b.state(id);
+    await a.send({ type: 'match.ready', matchId: id, version: pb.version });
+    const st = await b.send({ type: 'match.ready', matchId: id, version: pb.version + 1 });
+    const white = st.match.you === 'w' ? b : a;
+    const black = white === a ? b : a;
+    // a game with moves (a game without any is cancelled, unrated); then white resigns
+    let v = (await play(white, id, 'e2e4', st.match.version)).match.version;
+    v = (await play(black, id, 'e7e5', v)).match.version;
+    const loser = white;
+    await loser.send({ type: 'match.resign', matchId: id, version: v });
+    await a.state(id, (x) => x.status === 'finished');
+    const winner = loser === a ? b : a;
+    const mmr = (await db.query('SELECT mmr FROM players WHERE id = $1', [winner.welcome.you.id])).rows[0].mmr;
+    expect(mmr).toBeGreaterThan(1000);
+    const d = await client('NewDevice');
+    await login(d, winner.addresses!.email);
+    const s = await d.api('GET', '/api/session');
+    expect(s.body.player.id).toBe(winner.welcome.you.id);
+    expect((await d.api('GET', '/api/matches')).body.matches).toHaveLength(1);
+  });
+});
+
+describe('cloud save', () => {
+  it('merges two devices\' progress: counts take the larger, awards and puzzles join, the newer profile wins', () => {
+    const a = normalizeCloudSave(save({ updatedAt: 1, username: 'Old', single: 80, awards: [{ achievementId: 'first-win', tier: 1, points: 10, at: '2026-01-01' }], counters: { 'single.wins': 4, 'puzzles.dailyLast': 100, 'puzzles.dailyStreak': 9 }, solved: { p1: false }, processed: ['r1', 'r2'] }))!;
+    const b = normalizeCloudSave(save({ updatedAt: 2, username: 'New', single: 50, awards: [{ achievementId: 'first-win', tier: 1, points: 10, at: '2026-01-03' }, { achievementId: 'mates', tier: 1, points: 20, at: '2026-01-04' }], counters: { 'single.wins': 6, 'puzzles.dailyLast': 90, 'puzzles.dailyStreak': 12 }, solved: { p1: true, p2: false }, processed: ['r3'] }))!;
+    const m = mergeCloudSaves(a, b);
+    expect(m.profile.username).toBe('New');
+    expect(m.progress.points.single).toBe(80);
+    expect(m.progress.awards.map((x) => `${x.achievementId}@${x.at}`)).toEqual(['first-win@2026-01-01', 'mates@2026-01-04']);
+    expect(m.progress.counters['single.wins']).toBe(6);
+    // the streak of the later day, not the larger number
+    expect(m.progress.counters['puzzles.dailyLast']).toBe(100);
+    expect(m.progress.counters['puzzles.dailyStreak']).toBe(9);
+    expect(m.puzzles.solved).toEqual({ p1: true, p2: false });
+    expect(m.progress.processed).toEqual(['r1', 'r2', 'r3']);
+    expect(mergeCloudSaves(m, b)).toEqual(m); // merging again changes nothing
+    expect(normalizeCloudSave({ v: 2 })).toBeNull();
+    expect(normalizeCloudSave('x')).toBeNull();
+    const junk = normalizeCloudSave({ v: 1, profile: { username: '<b>x</b>'.repeat(9), civ: 'mars', avatar: 99 }, history: [{ at: 'never' }], progress: { counters: { 'bad key!': 5, ok: -3 } } })!;
+    expect(junk.profile).toMatchObject({ civ: 'turkish', avatar: 4 });
+    expect(junk.profile.username).not.toContain('<');
+    expect(junk.history).toEqual([]);
+    expect(junk.progress.counters).toEqual({ ok: 0 });
+  });
+
+  it('is stored with the account, merged on every save, read on another device; guests have none', async () => {
+    const g = await client('Guest');
+    expect((await g.api('GET', '/api/account/save')).status).toBe(403);
+    expect((await g.api('POST', '/api/account/save', { save: save() })).status).toBe(403);
+    // sign-up carries the guest's progress up
+    const r = await signup(g, 'g@example.com', TEST_PASSWORD, { save: save({ single: 40, awards: [{ achievementId: 'first-win', tier: 1, points: 15, at: '2026-01-01' }] }) });
+    expect(r.status).toBe(200);
+    expect((await g.api('GET', '/api/account/save')).body.save.progress.points.single).toBe(40);
+    // the achievement board follows the save
+    expect((await db.query('SELECT ach_points FROM players WHERE id = $1', [g.welcome.you.id])).rows[0].ach_points).toBe(15);
+    // a later save from this device merges
+    const put = await g.api('POST', '/api/account/save', { save: save({ updatedAt: 5000, single: 30, username: 'Renamed' }) });
+    expect(put.body.save.progress.points.single).toBe(40);
+    expect(put.body.save.profile.username).toBe('Renamed');
+    expect(put.body.save.progress.awards).toHaveLength(1);
+    // another device signs in and reads it
+    const d = await client('Phone');
+    await login(d, 'g@example.com');
+    const got = await d.api('GET', '/api/account/save');
+    expect(got.body.save.profile.username).toBe('Renamed');
+    expect(got.body.savedAt).toBeGreaterThan(0);
+    // a profile reset replaces it
+    const reset = await d.api('POST', '/api/account/save', { save: save({ updatedAt: 9000, single: 0 }), replace: true });
+    expect(reset.body.save.progress.points.single).toBe(0);
+    expect((await g.api('POST', '/api/account/save', { save: { v: 1, junk: true } })).body.save.progress.points.single).toBe(0);
+    expect((await g.api('POST', '/api/account/save', { save: 'nope' })).body.error).toBe('bad_save');
+  });
+});
+
+describe('password, signing out, deleting', () => {
+  it('changes the password with the old one; other devices are signed out', async () => {
+    const a = await client('A', true);
+    const other = await client('Other');
+    await login(other, a.addresses!.email);
+    expect((await a.api('POST', '/api/account/password', { password: 'wrong pass 1', newPassword: 'new password 1' })).body.error).toBe('wrong_password');
+    expect((await a.api('POST', '/api/account/password', { password: TEST_PASSWORD, newPassword: 'short' })).body.error).toBe('weak_password');
+    expect((await a.api('POST', '/api/account/password', { password: TEST_PASSWORD, newPassword: 'new password 1' })).body.result).toBe('changed');
+    expect((await a.api('GET', '/api/session')).status).toBe(200);
+    expect((await other.api('GET', '/api/session')).status).toBe(401);
+    const d = await client('D');
+    expect((await login(d, a.addresses!.email)).status).toBe(401);
+    expect((await login(d, a.addresses!.email, 'new password 1')).body.result).toBe('signed_in');
   });
 
   it('signs out this device, or every device (their sockets close)', async () => {
     const a = await client('A', true);
     const other = await client('Other');
-    await code(other, { channel: 'email', to: a.addresses!.email, purpose: 'login' });
-    await verify(other, { channel: 'email', to: a.addresses!.email, purpose: 'login', code: outbox.codeFor(a.addresses!.email) });
+    await login(other, a.addresses!.email);
     await other.close();
     await other.connect();
-    // this device only: its cookie is cleared, the other device stays in
     const cookieA = a.cookie;
     const out = await a.api('POST', '/api/auth/logout', {});
     expect(out.setCookie).toMatch(/^cc_session=; .*Max-Age=0/);
     expect((await fetch(`${base}/api/session`, { headers: { cookie: cookieA } })).status).toBe(401);
     expect((await other.api('GET', '/api/session')).status).toBe(200);
-    // everywhere: the other device's socket hears it and closes
     const closed = new Promise<number>((r) => other.ws.once('close', (c) => r(c)));
     const cookieOther = other.cookie;
     await other.api('POST', '/api/auth/logout', { all: true });
@@ -325,39 +317,30 @@ describe('changing addresses, signing out, deleting', () => {
     expect((await fetch(`${base}/api/session`, { headers: { cookie: cookieOther } })).status).toBe(401);
   });
 
-  it('deletes an account with codes to both addresses; old games stay for the opponent as "Deleted"; the number is free again', async () => {
+  it('deletes an account with its password; old games stay for the opponent as "Deleted"; the address is free again', async () => {
     const a = await client('Silinecek', true);
     const b = await client('B', true);
     const g = await startInviteMatch(a, b);
-    await code(a, { purpose: 'delete' });
-    const codes = { code: outbox.codeFor(a.addresses!.phone), confirmCode: outbox.codeFor(a.addresses!.email) };
-    // not in the middle of a game
-    expect((await verify(a, { purpose: 'delete', ...codes })).body.error).toBe('finish_match_first');
+    expect((await a.api('POST', '/api/account/delete', { password: 'wrong pass 1' })).body.error).toBe('wrong_password');
+    expect((await a.api('POST', '/api/account/delete', { password: TEST_PASSWORD })).body.error).toBe('finish_match_first');
     await a.send({ type: 'match.resign', matchId: g.id, version: g.a.version });
     await b.state(g.id, (m) => m.status === 'finished');
-    clock.advance(61_000);
-    await code(a, { purpose: 'delete' });
-    const res = await verify(a, { purpose: 'delete', code: outbox.codeFor(a.addresses!.phone), confirmCode: outbox.codeFor(a.addresses!.email) });
+    const res = await a.api('POST', '/api/account/delete', { password: TEST_PASSWORD });
     expect(res.body.result).toBe('deleted');
     expect(res.setCookie).toMatch(/Max-Age=0/);
     expect((await a.api('GET', '/api/session')).status).toBe(401);
-    const row = (await db.query('SELECT name, phone, email, avatar, deleted_at FROM players WHERE id = $1', [a.welcome.you.id])).rows[0];
-    expect(row).toMatchObject({ name: 'Deleted', phone: null, email: null, avatar: null });
+    const row = (await db.query('SELECT name, phone, email, avatar, password_hash, cloud_save, deleted_at FROM players WHERE id = $1', [a.welcome.you.id])).rows[0];
+    expect(row).toMatchObject({ name: 'Deleted', phone: null, email: null, avatar: null, password_hash: null, cloud_save: null });
     expect(row.deleted_at).not.toBeNull();
-    const arch = await b.api('GET', '/api/matches');
-    expect(arch.body.matches[0].opponent).toMatchObject({ name: 'Deleted', deleted: true });
-    // the number can open a new account
+    expect((await b.api('GET', '/api/matches')).body.matches[0].opponent).toMatchObject({ name: 'Deleted', deleted: true });
     const c = await client('C');
-    await code(c, { channel: 'sms', to: a.addresses!.phone, purpose: 'login' });
-    expect((await verify(c, { channel: 'sms', to: a.addresses!.phone, purpose: 'login', code: outbox.codeFor(a.addresses!.phone) })).body.result).toBe('next');
+    expect((await signup(c, a.addresses!.email)).body.result).toBe('account_created');
   });
 
-  it('a guest deletes itself with its session alone; an account cannot skip the codes', async () => {
+  it('a guest deletes itself with its session alone', async () => {
     const g = await client('Guesty');
-    expect((await g.api('DELETE', '/api/account')).body.result).toBe('deleted');
+    expect((await g.api('POST', '/api/account/delete', {})).body.result).toBe('deleted');
     expect((await db.query('SELECT name FROM players WHERE id = $1', [g.welcome.you.id])).rows[0].name).toBe('Deleted');
-    const a = await client('A', true);
-    expect((await a.api('DELETE', '/api/account')).body.error).toBe('codes_required');
   });
 });
 
@@ -407,6 +390,7 @@ describe('archive and data export', () => {
     expect(r.body.player).toMatchObject({ name: 'Veri', account: { phone: a.addresses!.phone, email: a.addresses!.email } });
     expect(r.body.games[0].moves).toHaveLength(2);
     expect(r.body.devicesSignedIn).toBe(1);
+    expect(r.body.progress).toBeNull();
   });
 });
 
@@ -472,7 +456,7 @@ describe('blocking and reporting', () => {
 });
 
 describe('privacy of accounts', () => {
-  it('never logs a phone number, an e-mail address or a code', async () => {
+  it('never logs a phone number, an e-mail address or a password', async () => {
     const lines: string[] = [];
     const orig = console.log;
     const { setQuiet } = await import('../../server/log');
@@ -481,13 +465,14 @@ describe('privacy of accounts', () => {
     try {
       const a = await client('A', true);
       const b = await client('B');
-      await code(b, { channel: 'email', to: a.addresses!.email, purpose: 'login' });
-      await verify(b, { channel: 'email', to: a.addresses!.email, purpose: 'login', code: '123456' });
+      await login(b, a.addresses!.email, 'a wrong password');
+      await login(b, a.addresses!.phone);
       const text = lines.join('\n');
       expect(lines.length).toBeGreaterThan(2);
       expect(text).not.toContain(a.addresses!.phone.slice(3));
       expect(text).not.toContain(a.addresses!.email);
-      for (const m of outbox.sent) if (m.code) expect(text).not.toContain(m.code);
+      expect(text).not.toContain(TEST_PASSWORD);
+      expect(text).not.toContain('a wrong password');
       for (const l of lines) expect(Object.keys(JSON.parse(l)).every((k) => ['t', 'event', 'matchId', 'code', 'n'].includes(k))).toBe(true);
     } finally {
       console.log = orig;

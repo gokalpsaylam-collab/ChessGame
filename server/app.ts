@@ -9,10 +9,13 @@
  *   GET  /ws            WebSocket; authenticated by the session cookie, Origin-checked
  *
  * Accounts (server/accounts.ts; every call needs the session, changes need the page's own origin):
- *   POST /api/auth/code        {channel, to, purpose, lang} → a code by SMS or e-mail
- *   POST /api/auth/verify      {channel, to, code, purpose, confirmCode?} → signed in / next step / done
+ *   POST /api/auth/signup      {id, password, region?, save?} → this guest becomes an account (id: e-mail or phone)
+ *   POST /api/auth/login       {id, password} → this device signs in to the account (a new session)
  *   POST /api/auth/logout      {all?} → this device (or every device) signed out
- *   DELETE /api/account        a guest deletes itself (an account deletes with codes: purpose "delete")
+ *   POST /api/account/contact  {kind, value, password} → adds or changes the e-mail / phone
+ *   POST /api/account/password {password, newPassword} → other devices are signed out
+ *   POST /api/account/delete   {password?} → the account (password) or the guest is deleted
+ *   GET|POST /api/account/save the account's progress (POST {save, replace?} merges and returns the result)
  *   GET  /api/account/export   everything kept about the player, as JSON
  *   GET  /api/matches          the player's finished games (?before=<endedAt>&limit=)
  *   GET  /api/matches/:id      one of them with its moves
@@ -34,7 +37,6 @@ import { WebSocketServer, WebSocket } from 'ws';
 import type { Db } from './db';
 import { MatchService, type Leaderboard, type ServiceOptions } from './matchService';
 import { Accounts, AccountError } from './accounts';
-import { noDelivery, type Delivery } from './auth';
 import { RateLimiter, SharedRateLimiter } from './rateLimit';
 import { report, reportStats } from './report';
 import { parseCommand, cleanName, cleanCiv, cleanAvatar } from './validate';
@@ -57,12 +59,9 @@ export interface AppOptions extends ServiceOptions {
   staticDir?: string | null;
   /** Bearer token for /metrics; without it /metrics answers loopback requests only. */
   metricsToken?: string;
-  /** How sign-in codes leave the server (none: accounts are off, ranked play with them). */
-  delivery?: Delivery;
-  /** ISO countries SMS may go to (empty = any) and the most SMS a day. */
-  smsCountries?: string[];
-  smsDailyCap?: number;
-  ipCodesPerHour?: number;
+  /** Sign-ups one IP address may make in an hour (10) and sign-in tries in 10 minutes (30). */
+  signupsPerHour?: number;
+  loginsPerIp?: number;
 }
 
 const COOKIE = 'cc_session';
@@ -125,12 +124,10 @@ export function createApp(opts: AppOptions): App {
   const accounts = new Accounts({
     db: opts.db,
     service,
-    delivery: opts.delivery ?? noDelivery,
     secret: opts.inviteSecret,
     now: opts.now,
-    smsCountries: opts.smsCountries,
-    smsDailyCap: opts.smsDailyCap,
-    ipCodesPerHour: opts.ipCodesPerHour,
+    signupsPerHour: opts.signupsPerHour,
+    loginsPerIp: opts.loginsPerIp,
   });
   // shared by every process (a load balancer may send each attempt elsewhere)
   const sessionLimit = new SharedRateLimiter(opts.db, opts.inviteSecret, 'session', 10, 10 / 60); // per IP: 10 sessions, refills 10/min
@@ -339,7 +336,8 @@ export function createApp(opts: AppOptions): App {
     let body: Record<string, unknown> = {};
     if (req.method === 'POST') {
       try {
-        body = ((await readBody(req)) ?? {}) as Record<string, unknown>;
+        const big = url.pathname === '/api/account/save' || url.pathname === '/api/auth/signup';
+        body = ((await readBody(req, big ? 512 * 1024 : 4096)) ?? {}) as Record<string, unknown>;
         if (typeof body !== 'object' || Array.isArray(body)) throw new Error('shape');
       } catch {
         return json(res, 400, { error: 'bad_body' }, cors);
@@ -350,26 +348,40 @@ export function createApp(opts: AppOptions): App {
     const idParam = url.pathname.split('/').pop() ?? '';
     try {
       switch (route) {
-        case 'POST /api/auth/code':
-          return json(res, 200, await accounts.requestCode(me.id, ip, body), cors);
-        case 'POST /api/auth/verify': {
-          const out = await accounts.verify(me.id, ip, body);
-          if ('signIn' in out) {
-            // this device now plays as the account: a new session for it, the guest's goes
-            const fresh = randomBytes(32).toString('base64url');
-            await opts.db.query('INSERT INTO sessions (token_hash, player_id) VALUES ($1, $2)', [sha(fresh), out.signIn]);
-            await opts.db.query('DELETE FROM sessions WHERE token_hash = $1', [sha(token!)]);
-            await accounts.dropGuest(out.previous);
-            const player = await service.playerByToken(fresh);
-            const body = { result: 'signed_in', player, account: await accounts.publicAccount(out.signIn) };
-            if (app) return json(res, 200, { ...body, token: fresh }, cors);
-            return json(res, 200, body, { 'set-cookie': cookieHeader(fresh) });
-          }
-          if ('next' in out) return json(res, 200, { result: 'next', next: out.next }, cors);
-          if (out.done === 'deleted') return json(res, 200, { result: 'deleted' }, app ? cors : { 'set-cookie': clearCookie() });
+        case 'POST /api/auth/signup':
+          await accounts.signup(me.id, ip, body);
           board = null;
-          return json(res, 200, { result: out.done, account: await accounts.publicAccount(me.id) }, cors);
+          return json(res, 200, { result: 'account_created', account: await accounts.publicAccount(me.id) }, cors);
+        case 'POST /api/auth/login': {
+          if (await accounts.account(me.id)) return json(res, 400, { error: 'already_signed_in' }, cors);
+          const accountId = await accounts.login(ip, body);
+          if (await service.hasLiveMatch(me.id)) return json(res, 409, { error: 'finish_match_first' }, cors);
+          // this device now plays as the account: a new session for it, the guest's goes
+          const fresh = randomBytes(32).toString('base64url');
+          await opts.db.query('INSERT INTO sessions (token_hash, player_id) VALUES ($1, $2)', [sha(fresh), accountId]);
+          await opts.db.query('DELETE FROM sessions WHERE token_hash = $1', [sha(token!)]);
+          await accounts.dropGuest(me.id);
+          const player = await service.playerByToken(fresh);
+          const out = { result: 'signed_in', player, account: await accounts.publicAccount(accountId) };
+          if (app) return json(res, 200, { ...out, token: fresh }, cors);
+          return json(res, 200, out, { 'set-cookie': cookieHeader(fresh) });
         }
+        case 'POST /api/account/contact':
+          await accounts.setContact(me.id, body);
+          return json(res, 200, { result: 'changed', account: await accounts.publicAccount(me.id) }, cors);
+        case 'POST /api/account/password':
+          await accounts.setPassword(me.id, body);
+          // other devices must sign in again (their sockets learn it when they reconnect)
+          await opts.db.query('DELETE FROM sessions WHERE player_id = $1 AND token_hash <> $2', [me.id, sha(token!)]);
+          return json(res, 200, { result: 'changed' }, cors);
+        case 'POST /api/account/delete':
+          await accounts.deleteAccount(me.id, body);
+          board = null;
+          return json(res, 200, { result: 'deleted' }, app ? cors : { 'set-cookie': clearCookie() });
+        case 'GET /api/account/save':
+          return json(res, 200, await accounts.getSave(me.id), cors);
+        case 'POST /api/account/save':
+          return json(res, 200, await accounts.putSave(me.id, body), cors);
         case 'POST /api/auth/logout': {
           if (body.all === true) {
             await opts.db.query('DELETE FROM sessions WHERE player_id = $1', [me.id]);
@@ -378,10 +390,6 @@ export function createApp(opts: AppOptions): App {
           log('signed_out', { code: body.all === true ? 'all' : 'one' });
           return json(res, 200, { ok: true }, app ? cors : { 'set-cookie': clearCookie() });
         }
-        case 'DELETE /api/account':
-          await accounts.deleteGuest(me.id);
-          board = null;
-          return json(res, 200, { result: 'deleted' }, app ? cors : { 'set-cookie': clearCookie() });
         case 'GET /api/account/export':
           return json(res, 200, await accounts.exportData(me.id), { ...cors, 'content-disposition': 'attachment; filename="chess-civilizations-data.json"' });
         case 'GET /api/matches': {

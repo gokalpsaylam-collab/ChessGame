@@ -1131,8 +1131,7 @@ export class MatchService {
     }
     // shared rate-limit buckets untouched for ten minutes are full again: drop them (wall clock, as the limiter)
     await this.db.query('DELETE FROM rate_buckets WHERE at_ms < $1', [Date.now() - 600_000]);
-    // housekeeping: spent codes, sessions nobody used for half a year, and the archive past its retention
-    await this.db.query('DELETE FROM auth_codes WHERE expires_ms < $1 AND window_ms < $2', [this.now(), this.now() - 3_600_000]);
+    // housekeeping: sessions nobody used for half a year, and the archive past its retention
     await this.db.query(`DELETE FROM sessions WHERE last_seen_at < now() - interval '180 days'`);
     await this.purgeArchive();
     return r.rowCount ?? 0;

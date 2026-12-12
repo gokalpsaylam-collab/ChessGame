@@ -1,45 +1,33 @@
 /**
- * Accounts, the match archive, blocking and reporting.
+ * Accounts, the account's cloud save, the match archive, blocking and reporting.
  *
- * An account is a player with a phone number (one account per number) and one e-mail address
- * (one per account), each proven with a code. Signing up turns the guest the device already plays
- * as into the account, so its rating, achievements and games stay. Signing in uses a code to
- * either address. Changing an address or deleting the account needs a code to BOTH: a recycled
- * phone number alone cannot take an account over.
- *
- *   login   sms   → known number: signed in (and an e-mail notice); new number: proven for sign-up
- *           email → known address: signed in; unknown: the message says so instead of a code
- *   signup  email → the proven number and this address become the account
- *   change  sms|email → the new address (code) + the other current address (confirm code)
- *   delete  → codes to the phone and the e-mail
+ * Phase 1 (no verification codes): an account is an e-mail address OR a phone number and a password.
+ * Each address and each number belongs to one account; an account may add the other one later
+ * (one e-mail per phone). Signing up turns the guest the device already plays as into the account, so
+ * its rating, achievements and games stay. Signing in on another device moves that device to the
+ * account (and its progress: the cloud save). Changing an address or the password and deleting the
+ * account need the password.
  *
  * Ranked games need an account (MatchService: queue.join). Guests keep friend games and spectating.
- * Codes, numbers and addresses never reach the log or an error report.
+ * Passwords, numbers and addresses never reach the log or an error report.
  */
-import { createHmac, randomInt, timingSafeEqual } from 'node:crypto';
 import { withTx, type Db, type Tx } from './db';
 import { SharedRateLimiter } from './rateLimit';
 import { log } from './log';
-import { report } from './report';
-import { maskEmail, maskPhone, normalizeEmail, normalizePhone, type Channel, type Delivery, type Lang } from './auth';
+import { hashPassword, maskEmail, maskPhone, parseIdentifier, passwordProblem, verifyPassword, type IdKind } from './auth';
+import { achievementPoints, mergeCloudSaves, normalizeCloudSave, type CloudSave } from '../src/online/cloudSave';
 import type { MatchService } from './matchService';
 import { shownName } from './validate';
 import { ChessEngine } from '../src/core/ChessEngine';
 
-export type Purpose = 'login' | 'signup' | 'change' | 'delete';
-export const PURPOSES: readonly Purpose[] = ['login', 'signup', 'change', 'delete'];
-
-export const CODE_TTL_MS = 10 * 60_000;
-export const CODE_ATTEMPTS = 5;
-export const RESEND_GAP_MS = 60_000;
-export const SENDS_PER_HOUR = 5;
-/** A proven number waits this long for its e-mail address. */
-export const SIGNUP_WINDOW_MS = 15 * 60_000;
 export const MAX_BLOCKS = 500;
 export const REPORT_REASONS = ['cheating', 'abuse', 'name', 'other'] as const;
 export type ReportReason = (typeof REPORT_REASONS)[number];
 /** The name a deleted account leaves on its old games (clients show their own word for it). */
 export const DELETED_NAME = 'Deleted';
+/** Wrong passwords one address may take in 15 minutes, and one IP address in 10 minutes. */
+export const LOGIN_TRIES_PER_ACCOUNT = 10;
+export const LOGIN_TRIES_PER_IP = 30;
 
 export class AccountError extends Error {
   constructor(
@@ -54,274 +42,64 @@ export class AccountError extends Error {
 export interface AccountsOptions {
   db: Db;
   service: MatchService;
-  delivery: Delivery;
   secret: string;
   now?: () => number;
-  /** ISO countries an SMS may go to (empty = any). */
-  smsCountries?: string[];
-  /** Most SMS the whole service sends in a day (cost guard against SMS pumping). */
-  smsDailyCap?: number;
-  /** Codes one IP address may ask for in an hour (default 10). */
-  ipCodesPerHour?: number;
+  signupsPerHour?: number;
+  loginsPerIp?: number;
 }
 
 export interface AccountInfo {
-  phone: string;
-  email: string;
+  /** Masked: "g•••@gmail.com" / "+90 ••• ••• 45 67" (null when the account has none). */
+  email: string | null;
+  phone: string | null;
   since: number;
-}
-
-type Outcome = { signIn: string; previous: string } | { next: 'email' } | { done: 'account_created' | 'changed' | 'deleted' };
-
-interface Target {
-  channel: Channel;
-  dest: string;
-  /** Change / delete: the second code goes here. */
-  confirm?: { channel: Channel; dest: string };
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const tcName = (initial: number, inc: number) => `${initial / 60000}+${inc / 1000}`;
+const region = (b: Record<string, unknown>) => (typeof b.region === 'string' ? b.region.toUpperCase() : undefined);
 
 export class Accounts {
   private readonly now: () => number;
-  private readonly sendIp: SharedRateLimiter;
-  private readonly sendPlayer: SharedRateLimiter;
-  private readonly verifyIp: SharedRateLimiter;
-  private readonly smsDay: SharedRateLimiter;
+  private readonly loginId: SharedRateLimiter;
+  private readonly loginIp: SharedRateLimiter;
+  private readonly signupIp: SharedRateLimiter;
   private readonly reportLimit: SharedRateLimiter;
 
   constructor(private o: AccountsOptions) {
     this.now = o.now ?? Date.now;
-    // the limiters run on wall-clock time like every other shared limiter
-    const perIp = Math.max(1, o.ipCodesPerHour ?? 10);
-    this.sendIp = new SharedRateLimiter(o.db, o.secret, 'auth_ip', perIp, perIp / 3600);
-    this.sendPlayer = new SharedRateLimiter(o.db, o.secret, 'auth_player', 6, 6 / 3600);
-    this.verifyIp = new SharedRateLimiter(o.db, o.secret, 'auth_verify', 30, 30 / 600);
-    const cap = Math.max(1, o.smsDailyCap ?? 2000);
-    this.smsDay = new SharedRateLimiter(o.db, o.secret, 'sms_day', cap, cap / 86_400);
+    this.loginId = new SharedRateLimiter(o.db, o.secret, 'login_id', LOGIN_TRIES_PER_ACCOUNT, LOGIN_TRIES_PER_ACCOUNT / 900);
+    const ipTries = Math.max(1, o.loginsPerIp ?? LOGIN_TRIES_PER_IP);
+    this.loginIp = new SharedRateLimiter(o.db, o.secret, 'login_ip', ipTries, ipTries / 600);
+    const signups = Math.max(1, o.signupsPerHour ?? 10);
+    this.signupIp = new SharedRateLimiter(o.db, o.secret, 'signup_ip', signups, signups / 3600);
     this.reportLimit = new SharedRateLimiter(o.db, o.secret, 'report', 20, 20 / 86_400);
-  }
-
-  get available(): { sms: boolean; email: boolean } {
-    return { sms: this.o.delivery.sms, email: this.o.delivery.email };
   }
 
   // ───────────────────────── who ─────────────────────────
 
-  async account(playerId: string, q: Db | Tx = this.o.db): Promise<(AccountInfo & { phoneRaw: string; emailRaw: string }) | null> {
-    const r = await q.query<{ phone: string | null; email: string | null; account_at: Date | null }>('SELECT phone, email, account_at FROM players WHERE id = $1', [playerId]);
+  async account(playerId: string, q: Db | Tx = this.o.db) {
+    const r = await q.query<{ phone: string | null; email: string | null; account_at: Date | null; password_hash: string | null }>(
+      'SELECT phone, email, account_at, password_hash FROM players WHERE id = $1',
+      [playerId],
+    );
     const x = r.rows[0];
-    if (!x?.phone || !x.email || !x.account_at) return null;
-    return { phone: maskPhone(x.phone), email: maskEmail(x.email), since: x.account_at.getTime(), phoneRaw: x.phone, emailRaw: x.email };
+    if (!x?.account_at || !x.password_hash) return null;
+    return { phone: x.phone, email: x.email, since: x.account_at.getTime(), passwordHash: x.password_hash };
   }
 
   /** What /api/session shows: the masked addresses, never the full ones. */
   async publicAccount(playerId: string): Promise<AccountInfo | null> {
     const a = await this.account(playerId);
-    return a ? { phone: a.phone, email: a.email, since: a.since } : null;
+    return a ? { email: a.email ? maskEmail(a.email) : null, phone: a.phone ? maskPhone(a.phone) : null, since: a.since } : null;
   }
 
-  // ───────────────────────── codes ─────────────────────────
-
-  private hash(channel: Channel, dest: string, purpose: Purpose, code: string): Buffer {
-    return createHmac('sha256', this.o.secret).update(`code:${channel}:${dest}:${purpose}:${code}`).digest();
-  }
-
-  /** Where a request's code(s) go, after every rule about who may ask for what. */
-  private async target(playerId: string, body: Record<string, unknown>, purpose: Purpose): Promise<Target> {
-    const channel = body.channel === 'sms' || body.channel === 'email' ? body.channel : null;
+  private async needPassword(playerId: string, pw: unknown) {
     const acc = await this.account(playerId);
-    const dest = (ch: Channel): string => {
-      if (ch === 'sms') {
-        const p = normalizePhone(body.to);
-        if (!p) throw new AccountError('invalid_phone');
-        if (this.o.smsCountries?.length && !this.o.smsCountries.includes(p.country)) throw new AccountError('sms_country');
-        return p.e164;
-      }
-      const e = normalizeEmail(body.to);
-      if (!e) throw new AccountError('invalid_email');
-      return e;
-    };
-    switch (purpose) {
-      case 'login':
-        if (!channel) throw new AccountError('bad_channel');
-        if (acc) throw new AccountError('already_signed_in');
-        return { channel, dest: dest(channel) };
-      case 'signup': {
-        if (acc) throw new AccountError('already_signed_in');
-        const r = await this.o.db.query<{ pending_phone: string | null; pending_phone_until_ms: string | null }>('SELECT pending_phone, pending_phone_until_ms FROM players WHERE id = $1', [playerId]);
-        const p = r.rows[0];
-        if (!p?.pending_phone || Number(p.pending_phone_until_ms) < this.now()) throw new AccountError('signup_expired');
-        const email = dest('email');
-        if (await this.taken('email', email, playerId)) throw new AccountError('email_taken');
-        return { channel: 'email', dest: email };
-      }
-      case 'change': {
-        if (!acc) throw new AccountError('account_required', 403);
-        if (!channel) throw new AccountError('bad_channel');
-        const d = dest(channel);
-        if (d === (channel === 'sms' ? acc.phoneRaw : acc.emailRaw)) throw new AccountError('same_address');
-        if (await this.taken(channel === 'sms' ? 'phone' : 'email', d, playerId)) throw new AccountError(channel === 'sms' ? 'phone_taken' : 'email_taken');
-        // the other address confirms it is the owner asking
-        const confirm = channel === 'sms' ? { channel: 'email' as const, dest: acc.emailRaw } : { channel: 'sms' as const, dest: acc.phoneRaw };
-        return { channel, dest: d, confirm };
-      }
-      case 'delete':
-        if (!acc) throw new AccountError('account_required', 403);
-        return { channel: 'sms', dest: acc.phoneRaw, confirm: { channel: 'email', dest: acc.emailRaw } };
-    }
-  }
-
-  private async taken(col: 'phone' | 'email', value: string, except: string): Promise<boolean> {
-    const r = await this.o.db.query(`SELECT 1 FROM players WHERE ${col} = $1 AND id <> $2`, [value, except]);
-    return !!r.rowCount;
-  }
-
-  /** POST /api/auth/code */
-  async requestCode(playerId: string, ip: string, body: Record<string, unknown>): Promise<{ ok: true; ttlMs: number; resendMs: number; to: string; confirmTo?: string }> {
-    const purpose = PURPOSES.find((p) => p === body.purpose);
-    if (!purpose) throw new AccountError('bad_purpose');
-    const lang: Lang = body.lang === 'tr' ? 'tr' : 'en';
-    const t = await this.target(playerId, body, purpose);
-    const legs = [{ channel: t.channel, dest: t.dest }, ...(t.confirm ? [t.confirm] : [])];
-    for (const leg of legs) if (!this.o.delivery[leg.channel]) throw new AccountError('accounts_unavailable', 503);
-    // a resend too soon is answered before any limiter is spent
-    for (const leg of legs) await this.checkGap(leg.channel, leg.dest, purpose);
-    if (!(await this.sendIp.take(ip)) || !(await this.sendPlayer.take(playerId))) throw new AccountError('rate_limited', 429);
-    for (const leg of legs) if (leg.channel === 'sms' && !(await this.smsDay.take('all'))) throw new AccountError('accounts_busy', 503);
-
-    // an e-mail sign-in for an address without an account: a notice instead of a code (nobody learns from the answer)
-    const known = purpose === 'login' && t.channel === 'email' ? await this.taken('email', t.dest, '00000000-0000-0000-0000-000000000000') : true;
-    for (const leg of legs) {
-      const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
-      const stored = known ? code : String(randomInt(0, 1_000_000)).padStart(6, '0') + 'x'; // a code nobody receives
-      await this.storeCode(leg.channel, leg.dest, purpose, playerId, stored);
-      try {
-        await this.o.delivery.send(known ? { channel: leg.channel, to: leg.dest, kind: 'code', code, lang } : { channel: leg.channel, to: leg.dest, kind: 'no_account', lang });
-      } catch (err) {
-        await this.o.db.query('DELETE FROM auth_codes WHERE channel = $1 AND dest = $2 AND purpose = $3', [leg.channel, leg.dest, purpose]);
-        report('code_delivery_failed', err, undefined, leg.channel);
-        throw new AccountError('delivery_failed', 502);
-      }
-    }
-    log('auth_code', { code: `${purpose}_${t.channel}` });
-    return {
-      ok: true,
-      ttlMs: CODE_TTL_MS,
-      resendMs: RESEND_GAP_MS,
-      to: t.channel === 'sms' ? maskPhone(t.dest) : maskEmail(t.dest),
-      ...(t.confirm ? { confirmTo: t.confirm.channel === 'sms' ? maskPhone(t.confirm.dest) : maskEmail(t.confirm.dest) } : {}),
-    };
-  }
-
-  private async checkGap(channel: Channel, dest: string, purpose: Purpose): Promise<void> {
-    const r = await this.o.db.query<{ sent_ms: string; window_ms: string; sends: number }>('SELECT sent_ms, window_ms, sends FROM auth_codes WHERE channel = $1 AND dest = $2 AND purpose = $3', [channel, dest, purpose]);
-    const x = r.rows[0];
-    if (!x) return;
-    const t = this.now();
-    const wait = Number(x.sent_ms) + RESEND_GAP_MS - t;
-    if (wait > 0) throw new AccountError('too_soon', 429, { retryMs: wait });
-    if (t - Number(x.window_ms) < 3_600_000 && x.sends >= SENDS_PER_HOUR) throw new AccountError('too_soon', 429, { retryMs: Number(x.window_ms) + 3_600_000 - t });
-  }
-
-  private async storeCode(channel: Channel, dest: string, purpose: Purpose, playerId: string, code: string): Promise<void> {
-    const t = this.now();
-    await this.o.db.query(
-      `INSERT INTO auth_codes AS a (channel, dest, purpose, player_id, code_hash, expires_ms, attempts, sent_ms, window_ms, sends)
-       VALUES ($1, $2, $3, $4, $5, $6, 0, $7, $7, 1)
-       ON CONFLICT (channel, dest, purpose) DO UPDATE SET player_id = $4, code_hash = $5, expires_ms = $6, attempts = 0, sent_ms = $7,
-         window_ms = CASE WHEN $7 - a.window_ms >= 3600000 THEN $7 ELSE a.window_ms END,
-         sends = CASE WHEN $7 - a.window_ms >= 3600000 THEN 1 ELSE a.sends + 1 END`,
-      [channel, dest, purpose, playerId, this.hash(channel, dest, purpose, code), t + CODE_TTL_MS, t],
-    );
-  }
-
-  /** Checks one code under the row lock; a wrong code spends one of its tries. Never consumes it. */
-  private async checkCode(tx: Tx, playerId: string, channel: Channel, dest: string, purpose: Purpose, code: unknown): Promise<void> {
-    const r = await tx.query<{ player_id: string; code_hash: Buffer; expires_ms: string; attempts: number }>(
-      'SELECT player_id, code_hash, expires_ms, attempts FROM auth_codes WHERE channel = $1 AND dest = $2 AND purpose = $3 FOR UPDATE',
-      [channel, dest, purpose],
-    );
-    const x = r.rows[0];
-    // a code asked for on another device does not work here
-    if (!x || x.player_id !== playerId || Number(x.expires_ms) < this.now()) throw new AccountError('invalid_code');
-    if (x.attempts >= CODE_ATTEMPTS) throw new AccountError('too_many_attempts');
-    const ok = typeof code === 'string' && /^\d{6}$/.test(code) && timingSafeEqual(this.hash(channel, dest, purpose, code), x.code_hash);
-    if (!ok) {
-      await tx.query('UPDATE auth_codes SET attempts = attempts + 1 WHERE channel = $1 AND dest = $2 AND purpose = $3', [channel, dest, purpose]);
-      throw new AccountError(x.attempts + 1 >= CODE_ATTEMPTS ? 'too_many_attempts' : 'invalid_code', 400, { attemptsLeft: CODE_ATTEMPTS - x.attempts - 1 });
-    }
-  }
-
-  /** POST /api/auth/verify */
-  async verify(playerId: string, ip: string, body: Record<string, unknown>): Promise<Outcome> {
-    const purpose = PURPOSES.find((p) => p === body.purpose);
-    if (!purpose) throw new AccountError('bad_purpose');
-    if (!(await this.verifyIp.take(ip))) throw new AccountError('rate_limited', 429);
-    // the same rules as when the code was asked for (the address may have been taken meanwhile)
-    const t = await this.target(playerId, body, purpose);
-    // wrong tries must stay counted even when the answer is an error: checks commit on their own
-    const checked = await withTx(this.o.db, async (tx) => {
-      try {
-        await this.checkCode(tx, playerId, t.channel, t.dest, purpose, body.code);
-        if (t.confirm) await this.checkCode(tx, playerId, t.confirm.channel, t.confirm.dest, purpose, body.confirmCode);
-      } catch (e) {
-        return e as AccountError;
-      }
-      await tx.query('DELETE FROM auth_codes WHERE purpose = $1 AND ((channel = $2 AND dest = $3) OR (channel = $4 AND dest = $5))', [
-        purpose,
-        t.channel,
-        t.dest,
-        t.confirm?.channel ?? '',
-        t.confirm?.dest ?? '',
-      ]);
-      return null;
-    });
-    if (checked) throw checked;
-    return this.complete(playerId, purpose, t, body.lang === 'tr' ? 'tr' : 'en');
-  }
-
-  private async complete(playerId: string, purpose: Purpose, t: Target, lang: Lang): Promise<Outcome> {
-    const db = this.o.db;
-    if (purpose === 'login') {
-      const col = t.channel === 'sms' ? 'phone' : 'email';
-      const r = await db.query<{ id: string; email: string }>(`SELECT id, email FROM players WHERE ${col} = $1 AND deleted_at IS NULL`, [t.dest]);
-      const acc = r.rows[0];
-      if (acc) {
-        if (await this.o.service.hasLiveMatch(playerId)) throw new AccountError('finish_match_first', 409);
-        log('signed_in', { code: t.channel });
-        if (t.channel === 'sms' && this.o.delivery.email)
-          void this.o.delivery.send({ channel: 'email', to: acc.email, kind: 'new_login', lang }).catch((e) => report('notice_failed', e, undefined, 'new_login'));
-        return { signIn: acc.id, previous: playerId };
-      }
-      if (t.channel === 'email') throw new AccountError('no_account', 404);
-      await db.query('UPDATE players SET pending_phone = $2, pending_phone_until_ms = $3 WHERE id = $1', [playerId, t.dest, this.now() + SIGNUP_WINDOW_MS]);
-      return { next: 'email' };
-    }
-    if (purpose === 'signup') {
-      await this.unique(() =>
-        withTx(db, async (tx) => {
-          const r = await tx.query<{ pending_phone: string | null; pending_phone_until_ms: string | null; account_at: Date | null }>(
-            'SELECT pending_phone, pending_phone_until_ms, account_at FROM players WHERE id = $1 FOR UPDATE',
-            [playerId],
-          );
-          const p = r.rows[0];
-          if (p?.account_at) throw new AccountError('already_signed_in');
-          if (!p?.pending_phone || Number(p.pending_phone_until_ms) < this.now()) throw new AccountError('signup_expired');
-          await tx.query('UPDATE players SET phone = pending_phone, email = $2, account_at = now(), pending_phone = NULL, pending_phone_until_ms = NULL WHERE id = $1', [playerId, t.dest]);
-        }),
-      );
-      log('account_created');
-      return { done: 'account_created' };
-    }
-    if (purpose === 'change') {
-      await this.unique(() => db.query(`UPDATE players SET ${t.channel === 'sms' ? 'phone' : 'email'} = $2 WHERE id = $1`, [playerId, t.dest]));
-      log('account_changed', { code: t.channel });
-      return { done: 'changed' };
-    }
-    await this.deletePlayer(playerId);
-    return { done: 'deleted' };
+    if (!acc) throw new AccountError('account_required', 403);
+    if (!(await this.loginId.take(`player:${playerId}`))) throw new AccountError('rate_limited', 429);
+    if (!(await verifyPassword(pw, acc.passwordHash))) throw new AccountError('wrong_password', 403);
+    return acc;
   }
 
   /** A unique index refused the address: someone else took it meanwhile. */
@@ -333,6 +111,76 @@ export class Accounts {
       if (err.code === '23505') throw new AccountError(err.constraint === 'players_email_key' ? 'email_taken' : 'phone_taken', 409);
       throw e;
     }
+  }
+
+  // ───────────────────────── sign up / in ─────────────────────────
+
+  /** POST /api/auth/signup {id, password, region?, save?}: this guest becomes an account. */
+  async signup(playerId: string, ip: string, body: Record<string, unknown>): Promise<void> {
+    if (await this.account(playerId)) throw new AccountError('already_signed_in');
+    const id = parseIdentifier(body.id, region(body));
+    if (!id) throw new AccountError('invalid_id');
+    const weak = passwordProblem(body.password);
+    if (weak) throw new AccountError(weak);
+    if (!(await this.signupIp.take(ip))) throw new AccountError('rate_limited', 429);
+    const hash = await hashPassword(body.password as string);
+    const save = body.save === undefined ? null : normalizeCloudSave(body.save);
+    await this.unique(() =>
+      withTx(this.o.db, async (tx) => {
+        const r = await tx.query<{ account_at: Date | null; deleted_at: Date | null }>('SELECT account_at, deleted_at FROM players WHERE id = $1 FOR UPDATE', [playerId]);
+        if (!r.rows[0] || r.rows[0].deleted_at) throw new AccountError('no_session', 401);
+        if (r.rows[0].account_at) throw new AccountError('already_signed_in');
+        await tx.query(`UPDATE players SET ${id.kind} = $2, password_hash = $3, account_at = now() WHERE id = $1`, [playerId, id.value, hash]);
+        if (save) await this.writeSave(tx, playerId, save);
+      }),
+    );
+    log('account_created', { code: id.kind });
+  }
+
+  /** POST /api/auth/login {id, password}: the account's id (the caller moves the device's session to it). */
+  async login(ip: string, body: Record<string, unknown>): Promise<string> {
+    const id = parseIdentifier(body.id, region(body));
+    if (!(await this.loginIp.take(ip))) throw new AccountError('rate_limited', 429);
+    if (id && !(await this.loginId.take(`${id.kind}:${id.value}`))) throw new AccountError('rate_limited', 429);
+    const r = id
+      ? await this.o.db.query<{ id: string; password_hash: string | null }>(`SELECT id, password_hash FROM players WHERE ${id.kind} = $1 AND deleted_at IS NULL`, [id.value])
+      : null;
+    const acc = r?.rows[0];
+    // the same answer (and the same time) for an unknown address and a wrong password
+    const ok = await verifyPassword(body.password, acc?.password_hash);
+    if (!acc || !ok) {
+      log('sign_in_failed');
+      throw new AccountError('bad_credentials', 401);
+    }
+    log('signed_in', { code: id!.kind });
+    return acc.id;
+  }
+
+  /** POST /api/account/contact {kind, value, password}: adds or changes the e-mail or the phone. */
+  async setContact(playerId: string, body: Record<string, unknown>): Promise<void> {
+    const kind: IdKind | null = body.kind === 'email' || body.kind === 'phone' ? body.kind : null;
+    if (!kind) throw new AccountError('bad_kind');
+    const id = parseIdentifier(kind === 'phone' && typeof body.value === 'string' && body.value.includes('@') ? '' : body.value, region(body));
+    if (!id || id.kind !== kind) throw new AccountError(kind === 'email' ? 'invalid_email' : 'invalid_phone');
+    const acc = await this.needPassword(playerId, body.password);
+    if (acc[kind] === id.value) throw new AccountError('same_address');
+    await this.unique(() => this.o.db.query(`UPDATE players SET ${kind} = $2 WHERE id = $1`, [playerId, id.value]));
+    log('account_changed', { code: kind });
+  }
+
+  /** POST /api/account/password {password, newPassword}: other devices are signed out. */
+  async setPassword(playerId: string, body: Record<string, unknown>): Promise<void> {
+    await this.needPassword(playerId, body.password);
+    const weak = passwordProblem(body.newPassword);
+    if (weak) throw new AccountError(weak);
+    await this.o.db.query('UPDATE players SET password_hash = $2 WHERE id = $1', [playerId, await hashPassword(body.newPassword as string)]);
+    log('password_changed');
+  }
+
+  /** POST /api/account/delete {password}: an account needs its password, a guest only its session. */
+  async deleteAccount(playerId: string, body: Record<string, unknown>): Promise<void> {
+    if (await this.account(playerId)) await this.needPassword(playerId, body.password);
+    await this.deletePlayer(playerId);
   }
 
   /** The guest the device played as before signing in, if nothing points at it (no games): removed. */
@@ -347,29 +195,52 @@ export class Accounts {
       .catch(() => undefined);
   }
 
-  /** Deletes the player: personal data goes (name, addresses, sessions, blocks); old games stay for the
-   *  opponents' archives under the name "Deleted"; the ratings board no longer lists them. */
+  /** Deletes the player: personal data goes (name, addresses, password, save, sessions, blocks); old games
+   *  stay for the opponents' archives under the name "Deleted"; the boards no longer list them. */
   async deletePlayer(playerId: string): Promise<void> {
     await withTx(this.o.db, async (tx) => {
       if (await this.o.service.hasLiveMatch(playerId, tx)) throw new AccountError('finish_match_first', 409);
       await tx.query(
-        `UPDATE players SET name = $2, avatar = NULL, phone = NULL, email = NULL, account_at = NULL, deleted_at = now(),
-           pending_phone = NULL, pending_phone_until_ms = NULL, ach_points = 0, last_phrase_ms = NULL WHERE id = $1`,
+        `UPDATE players SET name = $2, avatar = NULL, phone = NULL, email = NULL, password_hash = NULL, account_at = NULL, deleted_at = now(),
+           cloud_save = NULL, cloud_saved_at = NULL, ach_points = 0, last_phrase_ms = NULL WHERE id = $1`,
         [playerId, DELETED_NAME],
       );
       await tx.query('DELETE FROM sessions WHERE player_id = $1', [playerId]);
       await tx.query('DELETE FROM blocks WHERE player_id = $1', [playerId]);
-      await tx.query('DELETE FROM auth_codes WHERE player_id = $1', [playerId]);
     });
     await this.o.service.forget(playerId);
     this.o.service.endSessions(playerId);
     log('account_deleted');
   }
 
-  /** A guest has no addresses to prove: deleting it needs only its session. */
-  async deleteGuest(playerId: string): Promise<void> {
-    if (await this.account(playerId)) throw new AccountError('codes_required', 403);
-    await this.deletePlayer(playerId);
+  // ───────────────────────── cloud save ─────────────────────────
+
+  private async writeSave(tx: Tx, playerId: string, save: CloudSave): Promise<void> {
+    await tx.query('UPDATE players SET cloud_save = $2, cloud_saved_at = now(), ach_points = GREATEST(ach_points, $3) WHERE id = $1', [playerId, JSON.stringify(save), achievementPoints(save)]);
+  }
+
+  /** GET /api/account/save */
+  async getSave(playerId: string): Promise<{ save: CloudSave | null; savedAt: number | null }> {
+    if (!(await this.account(playerId))) throw new AccountError('account_required', 403);
+    const r = await this.o.db.query<{ cloud_save: unknown; cloud_saved_at: Date | null }>('SELECT cloud_save, cloud_saved_at FROM players WHERE id = $1', [playerId]);
+    const x = r.rows[0];
+    return { save: x?.cloud_save ? normalizeCloudSave(x.cloud_save) : null, savedAt: x?.cloud_saved_at?.getTime() ?? null };
+  }
+
+  /** POST /api/account/save {save, replace?}: joined with the stored save (or, with `replace`, put in its
+   *  place: a profile reset). Returns what is stored now, which the device takes over. */
+  async putSave(playerId: string, body: Record<string, unknown>): Promise<{ save: CloudSave; savedAt: number }> {
+    const incoming = normalizeCloudSave(body.save);
+    if (!incoming) throw new AccountError('bad_save');
+    return withTx(this.o.db, async (tx) => {
+      const r = await tx.query<{ cloud_save: unknown; account_at: Date | null }>('SELECT cloud_save, account_at FROM players WHERE id = $1 FOR UPDATE', [playerId]);
+      if (!r.rows[0]?.account_at) throw new AccountError('account_required', 403);
+      const stored = r.rows[0].cloud_save ? normalizeCloudSave(r.rows[0].cloud_save) : null;
+      const save = stored && body.replace !== true ? mergeCloudSaves(stored, incoming) : incoming;
+      if (body.replace === true) await tx.query('UPDATE players SET ach_points = 0 WHERE id = $1', [playerId]);
+      await this.writeSave(tx, playerId, save);
+      return { save, savedAt: this.now() };
+    });
   }
 
   // ───────────────────────── archive ─────────────────────────
@@ -461,12 +332,13 @@ export class Accounts {
         createdAt: p.created_at.toISOString(),
         rating: { mmr: p.mmr, peak: p.peak_mmr, games: p.rated_games },
         achievementPoints: p.ach_points,
-        account: acc ? { phone: acc.phoneRaw, email: acc.emailRaw, since: new Date(acc.since).toISOString() } : null,
+        account: acc ? { phone: acc.phone, email: acc.email, since: new Date(acc.since).toISOString() } : null,
       },
       devicesSignedIn: sessions.rows[0].n,
       games,
       blocked: blocks.blocked.map((b) => ({ name: b.name })),
       reportsSent: reports.rows[0].n,
+      progress: acc ? (await this.getSave(playerId)).save : null,
     };
   }
 

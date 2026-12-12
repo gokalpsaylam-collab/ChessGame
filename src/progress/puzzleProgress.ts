@@ -24,6 +24,15 @@ export function loadPuzzleProgress(): PuzzleProgress {
   }
 }
 
+/** Replaces the solved list (the account's progress was loaded). */
+export function storePuzzleProgress(p: PuzzleProgress): void {
+  try {
+    localStorage.setItem(PUZZLE_PROGRESS_KEY, JSON.stringify(parsePuzzleProgress(p)));
+  } catch {
+    /* private mode */
+  }
+}
+
 /** Records a solve; a clean solve is never downgraded by a later one with misses. */
 export function recordPuzzleSolve(id: string, clean: boolean): PuzzleProgress {
   const p = loadPuzzleProgress();

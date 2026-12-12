@@ -7,6 +7,7 @@ import { voice } from './audio/voice';
 import { settings } from './settings/SettingsManager';
 import { applyLanguage } from './i18n/i18n';
 import { profiles } from './profile/ProfileStore';
+import { cloud } from './online/cloudSync';
 
 async function boot(): Promise<void> {
   // English unless the player picked another language in Settings.
@@ -27,6 +28,8 @@ async function boot(): Promise<void> {
 
   await Promise.all([UIManager.preloadAssets(), audio.init(), document.fonts?.ready]);
 
+  // the signed-in account's progress follows it from device to device
+  cloud.start();
   const ui = new UIManager(document.getElementById('app')!, game);
   ui.onScreen = (id) => {
     hall.setMode(id === 'menu' ? 'covered' : 'dim');

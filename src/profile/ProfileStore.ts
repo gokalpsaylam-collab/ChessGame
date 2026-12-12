@@ -238,6 +238,13 @@ export class ProfileStore {
     return merged;
   }
 
+  /** Puts another whole profile in place (the account's progress was loaded, or the guest's came back). */
+  replace(p: Profile): Profile {
+    this.saved = normalize(structuredClone(p) as Profile);
+    this.persist();
+    return this.saved;
+  }
+
   /** Erases the profile (name, cosmetics, progress, statistics). */
   reset(): Profile {
     this.saved = defaultProfile();

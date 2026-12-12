@@ -3,10 +3,8 @@ import WebSocket from 'ws';
 import { createPool, migrate, type Db } from '../../server/db';
 import { createApp, type App } from '../../server/app';
 import { setQuiet } from '../../server/log';
-import { Outbox } from '../../server/auth';
 
-/** Every test app sends its sign-in codes here. */
-export const outbox = new Outbox();
+export const TEST_PASSWORD = 'correct horse 1';
 let accountSeq = 0;
 /** A fresh valid Turkish mobile number and e-mail address for a test account. */
 export function testAddresses(): { phone: string; email: string } {
@@ -33,7 +31,7 @@ export class FakeClock {
 
 export async function startApp(db: Db, clock?: FakeClock, extra: Record<string, unknown> = {}): Promise<{ app: App; base: string; port: number }> {
   setQuiet(true);
-  const app = createApp({ db, inviteSecret: 'test-secret-0123456789', now: clock?.now, readyTimeoutMs: 60_000, spectateDelayMs: 150, sweepMs: 0, delivery: outbox, ipCodesPerHour: 10_000, ...extra });
+  const app = createApp({ db, inviteSecret: 'test-secret-0123456789', now: clock?.now, readyTimeoutMs: 60_000, spectateDelayMs: 150, sweepMs: 0, signupsPerHour: 10_000, loginsPerIp: 10_000, ...extra });
   const port = await app.listen(0);
   return { app, base: `http://127.0.0.1:${port}`, port };
 }
@@ -85,19 +83,12 @@ export class Client {
 
   addresses: { phone: string; email: string } | null = null;
 
-  /** Signs this guest up: phone code, then e-mail code (codes read from the test outbox). */
+  /** Signs this guest up with a phone number and a password, then adds an e-mail address. */
   async signUp(addr = testAddresses()): Promise<{ phone: string; email: string }> {
-    const ask = async (channel: string, to: string, purpose: string) => {
-      const r = await this.api('POST', '/api/auth/code', { channel, to, purpose, lang: 'en' });
-      if (r.status !== 200) throw new Error(`code ${channel}: ${r.body?.error}`);
-      const v = await this.api('POST', '/api/auth/verify', { channel, to, purpose, code: outbox.codeFor(to) });
-      if (v.status !== 200) throw new Error(`verify ${channel}: ${v.body?.error}`);
-      return v.body;
-    };
-    const first = await ask('sms', addr.phone, 'login');
-    if (first.result !== 'next') throw new Error(`expected the e-mail step, got ${first.result}`);
-    const done = await ask('email', addr.email, 'signup');
-    if (done.result !== 'account_created') throw new Error(done.result);
+    const r = await this.api('POST', '/api/auth/signup', { id: addr.phone, password: TEST_PASSWORD });
+    if (r.status !== 200 || r.body.result !== 'account_created') throw new Error(`signup: ${r.body?.error}`);
+    const c = await this.api('POST', '/api/account/contact', { kind: 'email', value: addr.email, password: TEST_PASSWORD });
+    if (c.status !== 200) throw new Error(`contact: ${c.body?.error}`);
     this.addresses = addr;
     return addr;
   }

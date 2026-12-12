@@ -67,8 +67,9 @@ export interface MatchView {
 
 /** The signed-in account, as the server shows it to its owner (masked addresses). */
 export interface AccountInfo {
-  phone: string;
-  email: string;
+  /** Masked ("+90 ••• 45 67" / "a•••@example.com"); null when the account has none. */
+  phone: string | null;
+  email: string | null;
   since: number;
 }
 
@@ -90,10 +91,8 @@ export interface ArchivedGame {
   moves?: { uci: string; san: string }[];
 }
 
-export type CodePurpose = 'login' | 'signup' | 'change' | 'delete';
-export type CodeChannel = 'sms' | 'email';
 /** An account call's answer: ok with the server's body, or the server's error code (and its extra fields). */
-export type ApiResult<T = Record<string, unknown>> = { ok: true; body: T } | { ok: false; error: string; retryMs?: number; attemptsLeft?: number };
+export type ApiResult<T = Record<string, unknown>> = { ok: true; body: T } | { ok: false; error: string };
 
 /** Ranked rating as the server keeps it. */
 export interface Rating {
@@ -317,10 +316,7 @@ export class OnlineClient {
       });
       const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
       if (!res.ok) {
-        const out: ApiResult<T> = { ok: false, error: typeof data.error === 'string' ? data.error : `http_${res.status}` };
-        if (typeof data.retryMs === 'number') out.retryMs = data.retryMs;
-        if (typeof data.attemptsLeft === 'number') out.attemptsLeft = data.attemptsLeft;
-        return out;
+        return { ok: false, error: typeof data.error === 'string' ? data.error : `http_${res.status}` };
       }
       return { ok: true, body: data as T };
     } catch {
@@ -334,45 +330,69 @@ export class OnlineClient {
     return this.connect(name, civ, avatar);
   }
 
-  /** Asks for a code by SMS or e-mail. `to` is the address (not needed for "delete"). */
-  requestCode(req: { channel?: CodeChannel; to?: string; purpose: CodePurpose; lang: string }): Promise<ApiResult<{ to: string; confirmTo?: string; ttlMs: number; resendMs: number }>> {
-    return this.call('POST', '/api/auth/code', req);
+  /** This guest becomes an account (`id`: an e-mail address or a phone number); `save`: its progress. */
+  async signUp(id: string, password: string, save: unknown): Promise<ApiResult<{ result: 'account_created' }>> {
+    const r = await this.call<{ result: 'account_created'; account?: unknown }>('POST', '/api/auth/signup', { id, password, save });
+    if (r.ok) {
+      this.account = validAccount(r.body.account);
+      this.emit({ type: 'account', account: this.account });
+    }
+    return r;
   }
 
-  /** Checks a code. Signing in switches this device to the account (its socket reconnects as it). */
-  async verify(req: { channel?: CodeChannel; to?: string; purpose: CodePurpose; code: string; confirmCode?: string; lang: string }): Promise<ApiResult<{ result: 'signed_in' | 'next' | 'account_created' | 'changed' | 'deleted' }>> {
-    const r = await this.call<{ result: 'signed_in' | 'next' | 'account_created' | 'changed' | 'deleted'; token?: string; player?: PlayerInfo; account?: unknown }>('POST', '/api/auth/verify', req);
+  /** Signs this device in to an account (its socket reconnects as it). */
+  async signIn(id: string, password: string): Promise<ApiResult<{ result: 'signed_in' }>> {
+    const r = await this.call<{ result: 'signed_in'; token?: string; player?: PlayerInfo; account?: unknown }>('POST', '/api/auth/login', { id, password });
     if (!r.ok) return r;
     const b = r.body;
-    if (b.result === 'signed_in') {
-      if (this.tokenAuth && typeof b.token === 'string') this.token = b.token;
-      this.account = validAccount(b.account);
-      // another player now: their board entry gets this device's points too
-      this.noSession = false;
-      this.reportedPoints = null;
-      if (b.player) {
-        this.me = b.player;
-        this.profile = { ...this.profile, name: b.player.name };
-      }
-      this.emit({ type: 'account', account: this.account, name: b.player?.name });
-      this.reconnect();
-    } else if (b.result === 'account_created' || b.result === 'changed') {
-      this.account = validAccount(b.account);
-      this.emit({ type: 'account', account: this.account });
-    } else if (b.result === 'deleted') this.forgetSession();
+    if (this.tokenAuth && typeof b.token === 'string') this.token = b.token;
+    this.account = validAccount(b.account);
+    // another player now: their board entry gets this device's points too
+    this.noSession = false;
+    this.reportedPoints = null;
+    if (b.player) {
+      this.me = b.player;
+      this.profile = { ...this.profile, name: b.player.name };
+    }
+    this.emit({ type: 'account', account: this.account, name: b.player?.name });
+    this.reconnect();
     return r;
+  }
+
+  /** Adds or changes the account's e-mail address or phone number. */
+  async setContact(kind: 'email' | 'phone', value: string, password: string): Promise<ApiResult> {
+    const r = await this.call<{ account?: unknown }>('POST', '/api/account/contact', { kind, value, password });
+    if (r.ok) {
+      this.account = validAccount(r.body.account);
+      this.emit({ type: 'account', account: this.account });
+    }
+    return r;
+  }
+
+  setPassword(password: string, newPassword: string): Promise<ApiResult> {
+    return this.call('POST', '/api/account/password', { password, newPassword });
+  }
+
+  /** Deletes the account (its password) or the guest (no password). */
+  async deleteAccount(password?: string): Promise<ApiResult> {
+    const r = await this.call('POST', '/api/account/delete', password === undefined ? {} : { password });
+    if (r.ok) this.forgetSession();
+    return r;
+  }
+
+  /** The account's progress on the server (null: none stored yet). */
+  async loadSave(): Promise<ApiResult<{ save: unknown; savedAt: number | null }>> {
+    return this.call('GET', '/api/account/save');
+  }
+
+  /** Sends this device's progress; the server joins it with what it has and answers with the result. */
+  async storeSave(save: unknown, replace = false): Promise<ApiResult<{ save: unknown; savedAt: number }>> {
+    return this.call('POST', '/api/account/save', { save, ...(replace ? { replace } : {}) });
   }
 
   /** Signs this device out (or every device); this device carries on as a new guest. */
   async logout(all = false): Promise<ApiResult> {
     const r = await this.call('POST', '/api/auth/logout', { all });
-    if (r.ok) this.forgetSession();
-    return r;
-  }
-
-  /** A guest deletes what the server keeps about it. */
-  async deleteGuest(): Promise<ApiResult> {
-    const r = await this.call('DELETE', '/api/account');
     if (r.ok) this.forgetSession();
     return r;
   }
@@ -523,7 +543,8 @@ export class OnlineClient {
 
 function validAccount(v: unknown): AccountInfo | null {
   const a = v as Partial<AccountInfo> | null;
-  return a && typeof a.phone === 'string' && typeof a.email === 'string' && Number.isFinite(a.since) ? { phone: a.phone, email: a.email, since: a.since! } : null;
+  const str = (x: unknown) => (typeof x === 'string' ? x : null);
+  return a && Number.isFinite(a.since) && (str(a.phone) || str(a.email)) ? { phone: str(a.phone), email: str(a.email), since: a.since! } : null;
 }
 
 /** Shared instance (one connection per tab). */
