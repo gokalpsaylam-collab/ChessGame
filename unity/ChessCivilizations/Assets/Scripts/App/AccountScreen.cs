@@ -2,7 +2,7 @@
 //  • Account: sign up / sign in with an e-mail address or a phone number and a password, the masked
 //    addresses (adding or changing one with the password), changing the password, sign out here /
 //    everywhere, data export, deleting the account (with the password) or the guest record;
-//  • Game archive: finished online games, newest first; one opens on a board with step buttons (and the
+//  • Game archive: finished online games, newest first; one opens on a board with step buttons, the game analysis (and the
 //    arrow keys), PGN to the clipboard, block and report;
 //  • Blocked: the blocked players, with Unblock.
 // The addresses and passwords typed here are only sent to the server, never logged or saved.
@@ -640,14 +640,38 @@ namespace ChessCiv.App
 
             ErrorLine(side, 0, -410, w);
             float pw = (w - 12) / 2;
-            Plate(side, "Pgn", Lang.T("Copy PGN"), true, () => { GUIUtility.systemCopyBuffer = game.Pgn(Store.Profile.DisplayName); app.Toast(Lang.T("PGN copied to the clipboard")); }, 0, -460, pw, 54);
-            Plate(side, "List", Lang.T("All games"), false, () => { gamesAt = GamesAt.List; error = null; Paint(); }, pw + 12, -460, pw, 54);
+            float y = -460;
+            if (positions.Count >= 3)   // two moves or more: the game analysis, as after a game on the game screen
+            {
+                Plate(side, "Analyse", Lang.T("Analyse the game"), true, Analyse, 0, y, w, 54);
+                y -= 66;
+            }
+            Plate(side, "Pgn", Lang.T("Copy PGN"), positions.Count < 3, () => { GUIUtility.systemCopyBuffer = game.Pgn(Store.Profile.DisplayName); app.Toast(Lang.T("PGN copied to the clipboard")); }, 0, y, pw, 54);
+            Plate(side, "List", Lang.T("All games"), false, () => { gamesAt = GamesAt.List; error = null; Paint(); }, pw + 12, y, pw, 54);
             if (!game.OpponentDeleted)
             {
-                Plate(side, "Block", Lang.T("Block"), false, () => app.Confirm(Lang.F("Block {0}? You will not meet in the queue, their invites and watch codes will not work for you, and their quick phrases will not reach you.", game.Opponent.Name), Lang.T("Block"), Block), 0, -526, pw, 54);
-                Plate(side, "Report", Lang.T("Report"), false, () => { gamesAt = GamesAt.Report; error = null; Paint(); }, pw + 12, -526, pw, 54);
+                y -= 66;
+                Plate(side, "Block", Lang.T("Block"), false, () => app.Confirm(Lang.F("Block {0}? You will not meet in the queue, their invites and watch codes will not work for you, and their quick phrases will not reach you.", game.Opponent.Name), Lang.T("Block"), Block), 0, y, pw, 54);
+                Plate(side, "Report", Lang.T("Report"), false, () => { gamesAt = GamesAt.Report; error = null; Paint(); }, pw + 12, y, pw, 54);
             }
             Show(ply);
+        }
+
+        /// <summary>The game analysis for the archived game (AnalysisWindow); a key moment steps the replay to the
+        /// position the move was played in and marks the better move.</summary>
+        void Analyse()
+        {
+            if (game == null || positions == null) return;
+            var moves = new List<string>();
+            for (int i = 1; i < played.Count; i++) moves.Add(played[i].Move.Uci);
+            string fen0 = positions[0].Fen();
+            AnalysisWindow.Open(app, fen0, moves, m =>
+            {
+                if (root == null || view == null || gamesAt != GamesAt.Game) return;
+                Show(m.Ply);
+                if (m.BestUci != null) view.ShowHint(Sq.Parse(m.BestUci.Substring(0, 2)), Sq.Parse(m.BestUci.Substring(2, 2)));
+                app.Toast(AnalysisWindow.Line(fen0, m));
+            });
         }
 
         void Show(int p)

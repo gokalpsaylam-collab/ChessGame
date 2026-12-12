@@ -71,7 +71,7 @@ Still needed on your side:
 | Folder | Content |
 |---|---|
 | `Assets/Scripts/Core` | Engine-independent C#: rules (`ChessBoard`), AI (`ChessAI`), synthesized sound packs (`SoundSynth`), catalog and profile (`Catalog`), game points and levels (`Balance`), achievements (`Achievements`, `ProgressEngine`), lessons (`Lessons`), puzzles (`Puzzles`, `PuzzleData`), opening names (`Openings`, `OpeningData`), game analysis (`Analysis`), looks and menu themes (`Looks`), FEN/PGN start positions (`PositionInput`), interface language (`Lang`, `Strings`), online client and protocol (`NetClient`, `Online`, `Json`), accounts and game archive (`Accounts`), UCI engine bridge (`UciEngine`) |
-| `Assets/Scripts/App` | Unity layer: `Boot` (camera, canvas, screens, match mode), `BoardView`, `GameScreen` (every mode, online in `GameScreen.Online`, phone form in `GameScreen.Compact`), `Online` (lobby), `AccountScreen` (account, game archive, blocks), `Engine` (Stockfish), `Compact` (phone layout parts), `Motion` (hall dolly, focus ring, showcase motion), `LessonsScreen` (Lessons / Puzzles tabs), the analysis window in `GameScreen.Analysis`, menus, profile, settings, `Ui` and `Window` helpers, `Services` (save data, sound) |
+| `Assets/Scripts/App` | Unity layer: `Boot` (camera, canvas, screens, match mode), `BoardView`, `GameScreen` (every mode, online in `GameScreen.Online`, phone form in `GameScreen.Compact`), `Online` (lobby), `AccountScreen` (account, game archive, blocks), `Engine` (Stockfish), `Compact` (phone layout parts), `Motion` (hall dolly, focus ring, showcase motion), `LessonsScreen` (Lessons / Puzzles tabs), the analysis window in `AnalysisWindow` (opened from `GameScreen.Analysis` and the archive replay), menus, profile, settings, `Ui` and `Window` helpers, `Services` (save data, sound) |
 | `Assets/Scripts/Editor` | Imports art as sprites (ASTC on mobile), creates the scene, applies the mobile Player Settings |
 | `Assets/Resources/Art` | Pieces (four civilization sets and three starter sets, each with busts and minis), boards, halls and menu-theme paintings, banners, emblems, avatars (PNG/JPG converted from the web assets) |
 | `Assets/Resources/Fonts` | Spectral Regular, Medium, SemiBold – the one typeface of the game, full Turkish + English letters (SIL Open Font License, see `Assets/Licenses`) |
@@ -161,7 +161,8 @@ puzzles, looks and history go to the server as the same JSON document the web ga
 the device's guest progress aside; signing out brings it back. Every change is sent 3 s later and the server's
 joined result is taken over. The MMR is the server's own.
 The Games tab lists your archived online games (kept 365 days, only you and your opponent can see them) and
-replays one on a board (first / previous / next / last, arrow keys, Home / End), copies its PGN and lets you block
+replays one on a board (first / previous / next / last, arrow keys, Home / End), analyses it (the same game analysis
+as after a match; a key moment steps the replay there and marks the better move), copies its PGN and lets you block
 or report the opponent. The Blocked tab lists blocked players. The session token is kept like the guest token and
 sent as a bearer token; the server's rules are in [docs/online.md](../docs/online.md).
 
@@ -190,7 +191,8 @@ sent as a bearer token; the server's rules are in [docs/online.md](../docs/onlin
   for everyone on a calendar day (`Puzzles.Daily`), counted once a day, with a streak of days in a row.
 - **Opening name** – a game from the standard start shows the opening's ECO code and name under the title
   (the web game's list of about 160 openings, found by position, so transpositions get the same name).
-- **Game analysis** – "Analyse the game" in the result window (local and online): every position is scored by
+- **Game analysis** – "Analyse the game" in the result window (local and online) and in the archived-game replay
+  (`App/AnalysisWindow.cs`, shared by both): every position is scored by
   Stockfish where it runs (else by the built-in engine, marked "rough"); accuracy and inaccuracy / mistake /
   blunder counts per side, a winning-chances graph and the key moments with the better move. A moment opens its
   position on the board with the better move marked. Same formulas as the web (Lichess winning chances and
@@ -250,8 +252,7 @@ sent as a bearer token; the server's rules are in [docs/online.md](../docs/onlin
 
 ## Differences from the web game
 
-- Account: the archived game replay has no analysis button, and the data export is saved to a file in the
-  app's data folder instead of downloaded. On phones the account window is the desktop one, scaled.
+- Account: the data export is saved to a file in the app's data folder instead of downloaded. On phones the account window is the desktop one, scaled.
 - Check calls are spoken as on the web: the army that gives check calls "Check!" in its own language (Ottoman
   "Şah!", Japanese "王手！", Roman "Scacco!", Arabic "كش ملك!") with the platform's voice for that language
   (`App/Speech.cs`: Android TextToSpeech, iOS AVSpeechSynthesizer in `Plugins/iOS/CCSpeech.mm`, the browser's
