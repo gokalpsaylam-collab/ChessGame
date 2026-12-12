@@ -179,6 +179,8 @@ DATABASE_URL=postgres://chess:chess-dev@localhost:5432/chess_dev npm run server
 
 **Rekabet adaleti:** sunucu ağ gecikmesini oyuncuya geri verir (hamle başına en çok 1 sn, maç başına 10 sn), kilitli piyon duvarı gibi mat imkânı olmayan ölü pozisyonları hemen berabere bitirir (süre bitse bile ölü pozisyonda kayıp yoktur) ve bağlantısı kopan rakip 45 sn dönmezse diğer oyuncuya **Galibiyeti al** / **Berabere bitir** seçeneği sunar. Ayrıntılar: [docs/online.md](docs/online.md) → Rekabet adaleti.
 
+**İşletim:** sunucu, aynı PostgreSQL'i paylaşan birden çok süreç olarak bir yük dengeleyicinin arkasında çalışabilir (yapışkan oturum gerekmez; kilitler, bağlantılar, eşleştirme sırası, izleyiciler ve hız sınırları veritabanında, yayın `LISTEN/NOTIFY` ile). Çöken sürecin maçlarını diğerleri sürdürür; bütün süreçler kapalıyken saatler işlemez. `scripts/db-backup.sh` / `scripts/db-restore.sh` yedek alır ve boş bir veritabanına geri yükler. Hatalar kişisel veri olmadan bir webhook'a ya da Sentry'ye bildirilir. `/health` ve `/metrics` (Prometheus) uçları vardır. Ayrıntılar: [docs/online.md](docs/online.md) → Birden fazla süreç, Hata bildirimi, Yedekleme ve geri yükleme. Gerçek sunucuda yapılacak denemeler: [docs/release-checklist.md](docs/release-checklist.md).
+
 Stockfish (GPL-3.0) lisansı ve karşılık gelen kaynak kod bilgisi derlemeyle birlikte `engine/COPYING.txt` ve `engine/SOURCE.txt` olarak yayımlanır; Eğitim ekranından bağlantı verilir.
 
 ## Testler
@@ -197,11 +199,11 @@ npm run test:e2e
 
 Ekran görüntüleri `test-results/` klasörüne kaydedilir.
 
-### Son test sonuçları (v4.5)
+### Son test sonuçları (v4.6)
 
 - **Tür denetimi:** istemci ve sunucu (`tsc --noEmit`) temiz. **Derleme:** `npm run build` başarılı.
 - **Birim testleri: 231/231** – ölü pozisyon (kilitli piyon duvarı ve ölü sayılmaması gereken durumlar), açılış adları, analiz hesapları, 44 bulmacanın her çizgisi, bulmaca başarımları ve günün bulmacası serisi, 12 ders, kurallar, yapay zekâ, inceleme, profil (eski XP'nin taşınması, kilitli görünümün klasiğe dönmesi, yeniden girişte kalıcılık), dersler (her cevap yasal ve görevi yapıyor), ilerleme (denge değerleri, 54 başarım ve 12'lik ilk dilim, desteklenen koşullar, katalogla genişletme, aynı olayın tek uygulanması, mod başına puan, becerinin hamleyi yapana yazılması, en yüksek MMR ile açılış, sunucu görünümünden sıralı olay, 54 başarımın tamamının ulaşılabilirliği).
-- **Sunucu testleri: 46/46** – PostgreSQL ile; rekabet adaleti (gecikme telafisi ve bütçesi, bayrak payı, ölü pozisyonla beraberlik, kopan rakibe karşı galibiyet / beraberlik talebi ve erken talebin reddi), izleyici modu (gecikmeli maskeli görünüm, salt okunur, sayaç, sınır, kapatma, rövanşa geçiş), sıralı maçta iki tarafta ±20, yenilgide en yüksek değerin korunması, iptal (hamlesiz) maç, puansız arkadaş maçı, puanlı süre kaybı dahil.
+- **Sunucu testleri: 57/57** – PostgreSQL ile; iki süreç tek veritabanında (farklı süreçlerdeki oyuncular, aynı anda gelen aynı komut, süreçler arası izleyici ve eşleştirme, ortak hız sınırı, çöken süreç sonrası çevrimiçi durumu, terk sayacı ve bayrak), yedekten boş veritabanına geri yükleme ve maçın sürmesi, kesintide saatin durması, kişisel veri içermeyen hata bildirimi (webhook ve Sentry), `/health` ve `/metrics`, rekabet adaleti (gecikme telafisi ve bütçesi, bayrak payı, ölü pozisyonla beraberlik, kopan rakibe karşı galibiyet / beraberlik talebi ve erken talebin reddi), izleyici modu (gecikmeli maskeli görünüm, salt okunur, sayaç, sınır, kapatma, rövanşa geçiş), sıralı maçta iki tarafta ±20, yenilgide en yüksek değerin korunması, iptal (hamlesiz) maç, puansız arkadaş maçı, puanlı süre kaybı dahil.
 - **Uçtan uca:** smoke 113/113, menu 334/334, themes 25/25, pieces 23/23, features 21/21, layout 37/37, training 15/15, input 7/7, review 24/24, study 17/17 (açılış adı, maç analizi, bulmaca akışı, günün bulmacası ve serisi), offline 12/12 (manifest ve simgeler, önbelleğin dolması, bağlantısız menü, Stockfish'e karşı hamle, yarım kalan maç, ders listesi).
   - Yeni profil klasik başlar; kısa rok dersinde yanlış hamle reddi, "+20 game points" ve "First Castle +10 achievement points", tekrar oynamada ödül olmaması.
   - Koleksiyon: üç bağımsız seçim, kilitli öğenin koşulu ve önizlemesi (seçimi değiştirmeden), 1059 MMR'de kilitli / 1060'ta açık ve tek seferlik bildirim, yeniden yüklemede ve MMR düşünce kalıcılık, sonraki maçta seçilen tahtanın kullanılması.

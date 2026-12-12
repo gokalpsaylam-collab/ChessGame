@@ -647,8 +647,10 @@ async System.Threading.Tasks.Task OnlineIntegration(string url)
         c.WatchEnd += mid => { if (mid == id) ended = true; };
         var closeW = await a.Send("match.spectators", F(("matchId", id), ("allow", false)));
         Check("integration: a player closes the game; the spectator is sent away", closeW.Ok && await Until(() => ended && seen == 0), closeW.Error ?? "");
-        await a.Send("match.spectators", F(("matchId", id), ("allow", true)));
+        var reopen = await a.Send("match.spectators", F(("matchId", id), ("allow", true)));
         c.Disconnect();
+        // the push of that change reaches the other player a moment after the ack
+        await Until(() => reopen.Match != null && lastB.Version >= reopen.Match.Version);
     }
     var res = await b.Send("match.resign", F(("matchId", id), ("version", lastB.Version)));
     Check("integration: resign ends the game for both", res.Ok && res.Match.Finished && res.Match.Result == "1-0" && res.Match.Reason == "resignation" && await Until(() => lastA.Finished));

@@ -35,6 +35,10 @@ tarayıcı ──HTTP──▶ POST /api/session   (misafir oturumu, HttpOnly ç
                        │
                 server/ (Node, tsx) ── MatchService ── PostgreSQL
                        └─ src/core/ChessEngine.ts (kural motoru, istemciyle aynı kod)
+
+yük dengeleyici ──▶ süreç 1 ─┐
+                └─▶ süreç 2 ─┼── aynı PostgreSQL (kilitler, bağlantılar, sıra, izleyiciler, LISTEN/NOTIFY)
+                    …       ─┘
 ```
 
 ### Kimlik
@@ -93,7 +97,7 @@ tarayıcı ──HTTP──▶ POST /api/session   (misafir oturumu, HttpOnly ç
 - Rövanş başlarsa izleyiciler yeni maça kendiliğinden geçer. Maç bitince izleyici sonucu ("Selin kazandı") görür; ödül, puan veya rövanş düğmesi yoktur.
 - Komutlar: `match.watch { code }`, `match.unwatch { matchId }`, `match.spectators { matchId, allow }`.
 - Hatalar: `watch_invalid` (kod yok ya da maç bitti), `watch_own_match`, `watch_closed`, `watch_full`, `already_in_match` (kendi maçı süren oyuncu izleyemez), `rate_limited`.
-- Maç başına en çok 50 izleyici. İzleyici kaydı bellektedir; sunucu yeniden başlarsa istemci aynı kodla yeniden bağlanır. İzleyicinin son bağlantısı koparsa izleme biter.
+- Maç başına en çok 50 izleyici (bütün süreçlerde). İzleyici kaydı `spectators` tablosundadır ve izleyicinin bağlı olduğu süreçle birlikte silinir; sunucu yeniden başlarsa istemci aynı kodla yeniden bağlanır. İzleyicinin o süreç üzerinden son bağlantısı koparsa izleme biter.
 
 ### Komutlar
 
@@ -162,7 +166,31 @@ tarayıcı ──HTTP──▶ POST /api/session   (misafir oturumu, HttpOnly ç
 ### Yeniden başlatma
 
 - Sunucu açılınca etkin maçlar hamleler yeniden oynanarak kurulur. Böylece tekrar geçmişi korunur ve üç tekrar talebi çalışmaya devam eder.
-- Kapalıyken süresi biten maçlar bitirilir. Süresi dolmuş açık davetler kapatılır.
+- **Bütün süreçler kapalıyken saat işlemez.** İlk açılan süreç ("soğuk başlangıç") kesintiyi, kapanan süreçlerin bıraktığı son işaretten (son kalp atışı ya da son hamle, hangisi sonraysa) ölçer ve etkin maçların saatini o kadar durdurur. Kimse hamle yapamadığı ve bağlanamadığı için kimse süre kaybetmez. Terk bekleme süresi de açılıştan başlar.
+  - Bir süreç çöktüğünde son kalp atışından sonraki birkaç saniye (en çok `HEARTBEAT_MS`) oyuncuların lehine sayılır.
+  - Başka bir süreç çalışmaya devam ediyorsa kesinti yoktur: saatler işler, süresi biten maçı ayakta kalan süreç bitirir.
+  - Tek süreç çöküp 15 sn içinde yeniden açılırsa eski kaydı henüz "canlı" göründüğü için bu kısa kesinti durdurulmaz.
+- Süresi dolmuş açık davetler kapatılır.
+
+### Birden fazla süreç
+
+Birden çok sunucu süreci aynı `DATABASE_URL`'i paylaşabilir. Önlerine WebSocket destekleyen herhangi bir yük dengeleyici konur; **yapışkan oturum gerekmez**: iki oyuncu farklı süreçlere bağlı olabilir, aynı oyuncunun iki sekmesi bile farklı süreçlerde olabilir.
+
+| Eskiden süreç belleğindeydi | Şimdi |
+|---|---|
+| Oyuncu ve maç kilitleri | Süreç içi kilit **ve** komutun işleminde aynı anahtarlarla PostgreSQL danışma kilidi (`pg_advisory_xact_lock`). Aynı komut iki süreçten aynı anda gelse de biri kazanır, diğeri `stale_version` alır. |
+| Kim bağlı, ne zamandan beri yok | `player_sockets` (süreç başına soket sayısı) ve `player_away`. Oyuncu, canlı bir süreçte soketi olduğu sürece çevrimiçidir. |
+| Eşleştirme sırası | `match_queue`. Eşleştirmeyi aynı anda tek süreç yapar (danışma kilidi). Yalnızca bağlı oyuncular eşleşir. |
+| İzleyiciler | `spectators` (hangi süreç üzerinden izlediğiyle). 50 izleyici sınırı bütün süreçleri sayar. Her süreç kendi izleyicilerini gecikmeli besler. |
+| Davet/izleme kodu denemesi ve oturum açma sınırları | `rate_buckets`, tek bir atomik SQL ifadesiyle. Anahtar, IP adresinin ya da oyuncu kimliğinin sunucu sırrıyla HMAC'idir; adres saklanmaz. |
+| Hızlı mesaj aralığı | `players.last_phrase_ms` |
+| Bayrak ve "hazır" zamanlayıcıları | Komutu işleyen süreç zamanlayıcı kurar. Ayrıca her süreç saniyede bir süresi biten maçları ve hazır olunmayan sıra maçlarını SQL ile tarar. Bir süreç çökse de maçları zamanında biter. |
+
+- **Yayın:** durum değişince maçın kimliği `LISTEN/NOTIFY` ile (`cc_bus` kanalı) diğer süreçlere duyurulur. Her süreç kendi bağlı oyuncularına kendi görünümlerini hesaplayıp gönderir. Kanalda görünüm, davet kodu ya da izleme kodu **dolaşmaz**; yalnızca maç kimliği ve küçük bildirimler (çevrimiçi durumu, izleyici sayısı, hızlı mesaj kimliği, izlemenin bitmesi) dolaşır.
+- **Süreç kaydı:** her süreç `server_nodes` tablosuna kaydolur ve `HEARTBEAT_MS` (5 sn) arayla kalp atışı yazar. `NODE_TIMEOUT_MS` (15 sn) boyunca atmayan süreci diğerleri siler. Onun oyuncuları "yok" sayılır, rakipleri terk sayacını görür, izleyicileri düşer.
+- **Düzenli kapanış** (`SIGTERM`): önce soketler kapanır, oyuncular "yok" olarak işaretlenir, sonra süreç kaydını siler. Son süreçse kaydını "durdu" olarak bırakır; bir sonraki soğuk başlangıç saatleri buradan durdurur.
+- **Süreç başına kalanlar:** komut sel sınırı (bir soket tek süreçte yaşar) ve ana menü sıralama önbelleği (en çok 10 sn eski).
+
 
 ### Davet
 
@@ -180,7 +208,7 @@ tarayıcı ──HTTP──▶ POST /api/session   (misafir oturumu, HttpOnly ç
 
 ### Eşleştirme
 
-- Bellekte tutulan bir sıra kullanılır. Aynı süreyi seçen en eski iki oyuncu eşleşir.
+- Sıra `match_queue` tablosundadır. Aynı süreyi seçen, bağlı en eski iki oyuncu eşleşir (hangi süreçte olurlarsa olsunlar).
 - Eşleşen maç `pending` durumunda başlar. İstemciler otomatik olarak *hazır* gönderir.
 - 30 saniye içinde iki taraf hazır olmazsa ya da biri ayrılırsa maç `opponent_left` gerekçesiyle iptal edilir. Bekleyen oyuncuya **Search again** seçeneği gösterilir.
 - Bir oyuncu aynı anda birden fazla sırada, odada veya etkin maçta olamaz.
@@ -192,9 +220,9 @@ tarayıcı ──HTTP──▶ POST /api/session   (misafir oturumu, HttpOnly ç
 
 ### Sınırlar
 
-- Komutlar oyuncu başına saniyede 10, anlık en çok 20 olabilir.
-- Oturum oluşturma IP başına dakikada 10'dur.
-- Davet kodu ve izleme kodu denemesi oyuncu başına dakikada 8'dir (ortak sınır).
+- Komutlar oyuncu başına saniyede 10, anlık en çok 20 olabilir (süreç başına).
+- Oturum oluşturma IP başına dakikada 10'dur (bütün süreçlerde ortak).
+- Davet kodu ve izleme kodu denemesi oyuncu başına dakikada 8'dir (iki kod türü için ortak, bütün süreçlerde ortak).
 - Maç başına en çok 50 izleyici olabilir.
 - Hızlı mesaj oyuncu başına 3 saniyede birdir.
 - Mesaj en çok 2 KB, WebSocket çerçevesi en çok 4 KB olabilir.
@@ -203,9 +231,45 @@ tarayıcı ──HTTP──▶ POST /api/session   (misafir oturumu, HttpOnly ç
 
 - Satırlarda yalnızca şu alanlar bulunur: olay adı, maç kimliği, kısa bir kod ve bir sayı (`server/log.ts`).
 - Oturum belirteci, çerez, davet kodu, izleme kodu, oyuncu adı, hızlı mesaj içeriği ve IP adresi **hiçbir zaman** yazılmaz. Bu bir testle doğrulanır.
-- Telemetri gönderilmez.
+- Telemetri gönderilmez. Hata bildirimi yalnızca açıkça yapılandırılırsa gider (aşağıda).
 
-> Tek süreç varsayımı: kilitler, eşleştirme sırası ve hız sınırları bellektedir. Birden fazla sunucu süreci gerekirse bunlar Redis veya PostgreSQL danışma kilitlerine taşınmalıdır. Açık maddelere bakın.
+### Hata bildirimi
+
+`server/report.ts`. Beklenmeyen hatalar (komutun iç hatası, HTTP 500, bayrak veya tarama hatası, yakalanmamış hata) bildirilir.
+
+- **Giden alanlar:** olay adı, kısa kod (ör. komut adı `match_move`), varsa maç kimliği, hata sınıfının adı, PostgreSQL hata kodu (ör. `23505`), en üstteki 8 yığın çerçevesi `dosya:satır` olarak, sürecin kısa kimliği ve `RELEASE`.
+- **Hiçbir zaman gitmeyenler:** hata mesajı (bir veritabanı hatasının mesajı saklanan değerleri alıntılayabilir), oturum belirteci, çerez, davet ve izleme kodu, oyuncu adı, IP adresi. Bu bir testle doğrulanır.
+- **Hedefler:** `ERROR_WEBHOOK_URL` (JSON gövdeli POST) ve/veya `SENTRY_DSN` (Sentry store API'si). İkisi de yoksa hatalar yalnızca sayılır.
+- Dakikada en çok 30 bildirim gider; fazlası sayılıp bırakılır. Gönderim 3 sn'de zaman aşımına uğrar ve sunucuyu hiçbir zaman bekletmez.
+- Yakalanmamış bir hatada süreç bildirimi gönderir ve 1 sn sonra çıkar. Süreci yeniden başlatmak gözetmenin (systemd, Docker, Kubernetes) işidir; bu sırada diğer süreçler maçları sürdürür.
+
+### Sağlık ve ölçümler
+
+- `GET /health`: `{ ok, node, nodes }`. Veritabanına ulaşılamazsa 503 döner. Yük dengeleyicinin sağlık denetimi bunu kullanır.
+- `GET /metrics`: Prometheus metin biçimi.
+  - Küme geneli: canlı süreç, açık/bekleyen/etkin maç, sıradaki oyuncu, izleyici, bağlı oyuncu sayısı.
+  - Bu süreç: soket, komut (toplam, reddedilen, iç hata), başka süreçten gelen bildirim, HTTP istek ve 500 sayısı, bildirilen ve bırakılan hata sayısı.
+  - Erişim: `METRICS_TOKEN` tanımlıysa yalnızca `Authorization: Bearer <METRICS_TOKEN>` ile. Tanımlı değilse yalnızca vekilsiz yerel bağlantıdan (`127.0.0.1`, `X-Forwarded-For` başlığı olmadan). Diğer her durumda 404 döner.
+
+### Yedekleme ve geri yükleme
+
+```bash
+DATABASE_URL=postgres://…/chess scripts/db-backup.sh /yedek/chess-$(date +%F).dump
+```
+
+- `pg_dump` özel biçimiyle alınır, ardından dosyanın okunabildiği `pg_restore --list` ile denetlenir.
+- Yalnızca süreçler çalışırken anlamlı olan veriler (açık soketler, izleyiciler, eşleştirme sırası, hız sınırı kovaları) yedeğe alınmaz. Geri yüklemeden sonra herkes yeniden bağlanır.
+- Yedek, veritabanı kadar gizli tutulmalıdır: oturum belirteçlerinin özetlerini ve maç kayıtlarını içerir.
+
+```bash
+DATABASE_URL=postgres://…/chess_yeni scripts/db-restore.sh /yedek/chess-2026-12-12.dump
+```
+
+- **Boş** bir veritabanına tek işlemde yükler. Oyunun tablolarını zaten içeren bir veritabanını reddeder.
+- Önce bütün sunucu süreçlerini durdurun. Betik `restored` yazınca süreçleri yeni `DATABASE_URL` ile başlatın.
+- Etkin maçlar yedeğin son kayıtlı hamlesinden sürer. Saatler yedeğin alındığı andan itibaren durdurulmuş sayılır (soğuk başlangıç, yukarıda). Oturumlar (çerez ve uygulama belirteçleri) geçerli kalır.
+- Yedekten sonra yapılan hamleler kaybolur. Bunu daraltmak için sık yedek alın ya da PostgreSQL'in sürekli arşivlemesini (WAL, zamanda geri dönüş) kullanın.
+- `tests/server/ops.test.ts` bu akışı uçtan uca dener: maç oynanır, yedek alınır, şema silinir, 10 dakikalık kesinti canlandırılır, yedek geri yüklenir, aynı çerezlerle bağlanılır ve maç bir sonraki hamleyle sürer.
 
 ## Yerel kurulum
 
@@ -288,6 +352,12 @@ DATABASE_URL=postgres://chess:chess-dev@localhost:5432/chess_dev npm run server
 | `MIGRATE_ONLY` | — | `1` = göçleri uygula ve çık |
 | `TEST_DATABASE_URL` | `postgres://chess:chess-dev@localhost:5432/chess_test` | Sunucu testleri ve çevrimiçi e2e testi için. Bu veritabanı **silinip yeniden kurulur**. |
 | `SPECTATE_DELAY_MS` | `3000` | İzleyicilerin oyunu ne kadar geriden gördüğü (0–30000 ms). |
+| `METRICS_TOKEN` | boş = yalnızca yerel | `/metrics` için taşıyıcı jeton. En az 16 karakter önerilir. |
+| `ERROR_WEBHOOK_URL` | — | Hata bildirimlerinin JSON olarak POST edileceği adres. |
+| `SENTRY_DSN` | — | Sentry DSN'i (`https://<anahtar>@<host>/<proje>`). |
+| `RELEASE` | — | Bildirimlere eklenen sürüm adı (ör. git commit'i). |
+| `HEARTBEAT_MS` | `5000` | Süreç kalp atışı aralığı (500–60000 ms). |
+| `NODE_TIMEOUT_MS` | `15000` | Kalp atışı bu kadar gecikirse süreç ölü sayılır (en az 3 kalp atışı). |
 | `ABANDON_MS` | `45000` | Bağlantısı kopan rakibe karşı maçın talep edilebilmesi için beklenen süre (5000–600000 ms). |
 | `LAG_MAX_MS` | `1000` | Bir hamlede verilebilecek en çok gecikme telafisi (0–5000 ms; 0 = kapalı). |
 | `LAG_BUDGET_MS` | `10000` | Bir oyuncuya maç boyunca verilebilecek toplam telafi (0–60000 ms). |
@@ -321,6 +391,14 @@ location / {
 }
 ```
 
+Birden fazla süreç için nginx'te `upstream` kullanın. Yapışkan oturum gerekmez:
+
+```
+upstream chess { server 127.0.0.1:8787; server 127.0.0.1:8788; }
+location / { proxy_pass http://chess; … }   # yukarıdaki başlıklarla
+location = /health { proxy_pass http://chess; }
+```
+
 Bu kurulumla sunucuyu şöyle başlatın:
 
 ```bash
@@ -332,7 +410,7 @@ NODE_ENV=production COOKIE_SECURE=1 TRUST_PROXY=1 ALLOWED_ORIGINS=https://chess.
 | Komut | Ne doğrular |
 |---|---|
 | `npm test` | Birim testleri. Bunlara eklenenler: `canStillMate` kuralı, `isDeadPosition` (kilitli piyon duvarları ve ölü sayılmaması gereken durumlar), FEN/PGN okuma ve eski motor yanıtlarının yok sayılması (yeni oyun, geri alma, moddan çıkma, eski ipucu). |
-| `npm run test:server` | Gerçek PostgreSQL ve gerçek WebSocket istemcileriyle 41 senaryo. Aşağıda listelenmiştir. |
+| `npm run test:server` | Gerçek PostgreSQL ve gerçek WebSocket istemcileriyle 57 senaryo (4 dosya). Aşağıda listelenmiştir. |
 | `npm run test:e2e` | Mevcut tarayıcı testleri ve `training.mjs`. |
 | `npm run test:e2e:online` | İki bağımsız tarayıcıyla uçtan uca test (önce `npm run build`). Aşağıda listelenmiştir. |
 | `npm run typecheck` | İstemci ve sunucu TypeScript kontrolü |
@@ -357,6 +435,9 @@ NODE_ENV=production COOKIE_SECURE=1 TRUST_PROXY=1 ALLOWED_ORIGINS=https://chess.
 - günlükte sır ve mesaj içeriği olmaması
 - sıralamada oyuncunun kendi yeri (`me`), uygunsuz ve yetkili adların "Guest" olması
 - hızlı mesajlar: yalnızca rakibe, serbest metin ve yabancı oyuncu reddi, 3 saniye sınırı, bitmiş maçta da çalışması
+- birden fazla süreç (`cluster.test.ts`): iki süreç aynı veritabanında, oyuncular farklı süreçlerde tek maç oynar (hamle, çevrimiçi durumu, hızlı mesaj ve paylaşılan aralığı, iki süreçte de soketi olan oyuncunun "çevrimdışı" görünmemesi); aynı komut iki süreçten aynı anda gelince yalnızca birinin kabulü; başka süreçteki izleyici, iki süreci sayan 50 izleyici sınırı ve kapatınca izleyicinin gönderilmesi; farklı süreçlerden sıraya girenlerin eşleşmesi; ortak davet kodu deneme sınırı (anahtarlar HMAC); bir sürecin çökmesi: rakipte "çevrimdışı" ve terk sayacı, ayakta kalan sürece yeniden bağlanma ve bayrağı ayakta kalan sürecin taraması düşürür
+- işletim (`ops.test.ts`): yedek alınır, şema silinir, 10 dk kesinti canlandırılır, yedek boş veritabanına yüklenir, aynı çerezlerle bağlanılır ve maç saatleri durmuş olarak sürer; dolu veritabanına geri yükleme reddedilir; hata bildirimi webhook'a ve Sentry'ye gider ve ad, çerez, davet/izleme kodu, hata mesajı ya da IP içermez; `/health` ve `/metrics` (yerel bağlantı, vekil başlığıyla 404, jetonla erişim)
+- yeniden başlatma: bütün süreçler kapalıyken saatin durması; başka bir süreç ayaktayken süresi biten maçın bitirilmesi
 - adalet: gecikme telafisi (bütçe ve hamle sınırı), telafiyle kurtarılan geç hamle ve bayrak payı, ölü pozisyona giren hamlenin beraberlikle bitmesi, kopan rakibe karşı galibiyet ve beraberlik talebi, `claim_too_early` ve `opponent_online`, mat edemeyen tarafın talebinin beraberlik olması
 - izleyiciler: gecikmeli ve maskeli görünüm, salt okunur komutlar, izleyici sayısı, geçersiz/kendi/bitmiş maç kodları, 50 izleyici sınırı, kapatma ve yeniden açma kuralları, bağlantı kopunca çıkış, rövanşa geçiş, günlükte izleme kodu olmaması
 
@@ -387,13 +468,11 @@ Aşağıdakiler doğrulanmadı ya da tamamlanmadı. **Bu maddeler kapanmadan rek
    - Tam FIDE 6.9 uyumu için genel bir arama (ör. tüm yasal dizilerde mat aranması) gerekir.
 2. **Gecikme telafisi istemcinin bildirimine dayanır.**
    - Telafi miktarı istemcinin gönderdiği `elapsedMs` ile hesaplanır. Hamle başına `LAG_MAX_MS` ve maç başına `LAG_BUDGET_MS` sınırı, hileli bir istemcinin kazancını en çok 10 saniyeyle kısıtlar.
-3. **Tek süreç.**
-   - Kilitler, eşleştirme sırası, hız sınırı ve bayrak zamanlayıcıları süreç belleğindedir.
-   - Birden çok süreçte çalışmak için paylaşılan bir koordinasyon katmanı gerekir. Bu katman henüz yok.
+3. **Birden fazla süreç: PostgreSQL tek nokta.** Süreçler arası her şey aynı veritabanından geçer. Veritabanı düşerse bütün süreçler durur. Yüksek erişilebilirlik için PostgreSQL'in kendi çoğaltması (ör. yönetilen bir hizmetin yedekli kurulumu) gerekir. Çok sayıda süreçte (onlarca) `LISTEN/NOTIFY` ve saniyelik taramalar ölçülmeli. Bu oturumda en çok iki süreç denendi.
 4. **Terk talebi bağlantıya bakar.** Sekmesi açık ama oynamayan bir rakip "kaybolmuş" sayılmaz; böyle bir oyuncunun süresi saatle biter.
-5. **Sürüm öncesi doğrulamalar.** Bu oturumda yapılamadı:
-   - **yedekten geri yükleme:** `pg_dump` ile alınan yedeğin boş bir veritabanına yüklenmesi ve etkin maçın sürmesi
-   - **hata izleme:** Sentry veya benzeri; yalnızca maç kimliği ve hata kodu gönderilmeli
-   - **gerçek ağda iki oyunculu test:** iki ayrı makine, HTTPS/WSS ve mobil ağ
+5. **Sürüm öncesi doğrulamalar.**
+   - Yedekten geri yükleme: **yapıldı** (`scripts/db-backup.sh`, `scripts/db-restore.sh`, `tests/server/ops.test.ts`). Gerçek sunucuda bir kez de elle denenmeli: [docs/release-checklist.md](release-checklist.md).
+   - Hata izleme: **yapıldı** (`ERROR_WEBHOOK_URL` / `SENTRY_DSN`; yalnızca maç kimliği, hata kodu ve dosya:satır). Gerçek bir Sentry projesine bağlanıp denenmesi gerekir.
+   - **Gerçek ağda iki oyunculu test:** iki ayrı makine, HTTPS/WSS ve mobil ağ. Bu oturumda yapılamaz; adımlar [docs/release-checklist.md](release-checklist.md) içindedir.
 6. Oyuncu hesapları (misafir dışı) ve oyun arşivi sayfası sonraki adımlardır. Puanlı oyun (MMR) ve izleyici modu tamamlandı.
 7. Yalnızca **sıralı** çevrimiçi sonuçlar sunucunun kaydından profile ve oyun puanına yazılır (`docs/progression.md`). Arkadaşla oynanan puansız maçlar profil istatistiklerine yazılmaz.

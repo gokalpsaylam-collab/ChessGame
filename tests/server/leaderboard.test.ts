@@ -17,7 +17,7 @@ afterAll(async () => {
   await db.end();
 });
 beforeEach(async () => {
-  await db.query('TRUNCATE match_commands, matches, players CASCADE');
+  await db.query('TRUNCATE match_commands, matches, players, rate_buckets, server_nodes CASCADE');
   ({ app, base } = await startApp(db));
 });
 afterEach(async () => {

@@ -8,7 +8,7 @@ export const TEST_DB = process.env.TEST_DATABASE_URL ?? 'postgres://chess:chess-
 
 export async function freshDb(): Promise<Db> {
   const db = createPool(TEST_DB);
-  await db.query('DROP TABLE IF EXISTS match_commands, matches, players, schema_migrations CASCADE');
+  await db.query('DROP TABLE IF EXISTS match_commands, matches, players, schema_migrations, server_nodes, player_sockets, player_away, match_queue, spectators, rate_buckets CASCADE');
   await migrate(db);
   return db;
 }
@@ -23,7 +23,7 @@ export class FakeClock {
 
 export async function startApp(db: Db, clock?: FakeClock, extra: Record<string, unknown> = {}): Promise<{ app: App; base: string; port: number }> {
   setQuiet(true);
-  const app = createApp({ db, inviteSecret: 'test-secret-0123456789', now: clock?.now, readyTimeoutMs: 60_000, spectateDelayMs: 150, ...extra });
+  const app = createApp({ db, inviteSecret: 'test-secret-0123456789', now: clock?.now, readyTimeoutMs: 60_000, spectateDelayMs: 150, sweepMs: 0, ...extra });
   const port = await app.listen(0);
   return { app, base: `http://127.0.0.1:${port}`, port };
 }

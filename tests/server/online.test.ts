@@ -27,7 +27,7 @@ afterAll(async () => {
   await db.end();
 });
 beforeEach(async () => {
-  await db.query('TRUNCATE match_commands, matches, players CASCADE');
+  await db.query('TRUNCATE match_commands, matches, players, rate_buckets, server_nodes CASCADE');
   clock = new FakeClock();
   ({ app, base } = await startApp(db, clock));
 });
@@ -656,7 +656,7 @@ describe('disconnects and restarts', () => {
     await a.waitFor((x) => x.type === 'presence' && x.online === true);
   });
 
-  it('restores active matches after a server restart (repetition history included) and finishes expired ones', async () => {
+  it('restores active matches after a server restart (repetition history included) with the clocks paused while it was down', async () => {
     const a = await client('A');
     const b = await client('B');
     const c = await client('C');
@@ -668,10 +668,11 @@ describe('disconnects and restarts', () => {
       const res = await play(cl, g1.id, uci, v);
       v = res.match.version;
     }
+    clock.advance(10_000); // game 2: white thinks for 10 s before the server stops
     await Promise.all(clients.map((x) => x.close()));
     await app.close();
 
-    clock.advance(200_000); // game 2 (3+2) runs out while the server is down; game 1 (5+3) does not
+    clock.advance(200_000); // longer than game 2's whole clock: nobody could play meanwhile, so it does not count
     ({ app, base } = await startApp(db, clock));
     await b.connect(base);
     expect(b.welcome.match.id).toBe(g1.id);
@@ -684,8 +685,27 @@ describe('disconnects and restarts', () => {
     expect(a.welcome.match.claims).toContain('threefold_repetition');
 
     await c.connect(base);
-    expect(c.welcome.match).toBeNull(); // no live match any more
-    const fin = await c.send({ type: 'match.sync', matchId: g2.id });
+    expect(c.welcome.match.id).toBe(g2.id);
+    expect(c.welcome.match.status).toBe('active');
+    expect(c.welcome.match.clocks.w).toBe(180_000 - 10_000);
+    // the abandon wait starts at the restart, not when the server stopped
+    expect(c.welcome.match.abandon.claimAt).toBe(clock.t + 45_000);
+  });
+
+  it('finishes a game whose clock ran out while another process kept the cluster up', async () => {
+    const a = await client('A');
+    const b = await client('B');
+    const g = await startInviteMatch(a, b, '3+2');
+    // a second process is alive the whole time: no outage, the clock runs on
+    const other = await startApp(db, clock, { heartbeatMs: 100 });
+    await Promise.all(clients.map((x) => x.close()));
+    await app.close();
+    clock.advance(200_000);
+    ({ app, base } = await startApp(db, clock));
+    await other.app.close();
+    await a.connect(base);
+    expect(a.welcome.match).toBeNull();
+    const fin = await a.send({ type: 'match.sync', matchId: g.id });
     expect(fin.match.status).toBe('finished');
     expect(fin.match.reason).toBe('timeout');
     expect(fin.match.result).toBe('0-1');

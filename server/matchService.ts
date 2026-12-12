@@ -1,18 +1,27 @@
 /**
  * Match service – the authority for online games.
  *
- * Every command runs under an in-process lock (per player, then per match), is checked
- * for membership, side, turn, version and legality, and is saved in ONE transaction
- * together with its response (idempotency by request id). Only after COMMIT is the new
- * state pushed to both players. Clocks are server-side: the side to move's time runs
- * from `turn_started_at`, through disconnects and server restarts.
+ * Every command runs under a lock (per player, then per match: in process, and as a
+ * PostgreSQL advisory lock inside its transaction, so several server processes can share
+ * one database), is checked for membership, side, turn, version and legality, and is saved
+ * in ONE transaction together with its response (idempotency by request id). Only after
+ * COMMIT is the new state pushed to both players. Clocks are server-side: the side to
+ * move's time runs from `turn_started_at`, through disconnects and server restarts.
+ *
+ * Cluster: what one process cannot know alone lives in the database (who is connected and
+ * since when gone, the pairing queue, spectators, shared rate limits). Pushes reach players
+ * connected to another process over LISTEN/NOTIFY (only match ids and small notices travel:
+ * never a view, an invite or a watch code). Every process sweeps for flags and stale
+ * processes, so a crashed process's games still end on time.
  */
 import { createHash, createHmac, randomUUID, randomInt } from 'node:crypto';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { ChessEngine, STARTING_FEN, type Color, type Square } from '../src/core/ChessEngine';
 import { canStillMate } from '../src/core/rules';
 import { RATING, rate } from '../src/core/balance';
 import { withTx, type Db, type Tx } from './db';
 import { log } from './log';
+import { report } from './report';
 import { PHRASE_GAP_MS } from '../src/online/phrases';
 import { INVITE_ALPHABET, INVITE_CODE_LEN, TIME_CONTROLS, WATCH_CODE_LEN, normalizeInviteCode, shownName, type Command, type ColorPref, type TcId } from './validate';
 
@@ -185,6 +194,11 @@ export interface ServiceOptions {
   lagBudgetMs?: number;
   /** How long an opponent must be gone before the game can be claimed (default 45 s). */
   abandonMs?: number;
+  /** Cluster: how often this process says it is alive, and after how long without it the others drop it (5 s / 15 s). */
+  heartbeatMs?: number;
+  nodeTimeoutMs?: number;
+  /** How often every process looks for flags that fell and pairings left behind (default 1 s; 0 = off). */
+  sweepMs?: number;
 }
 
 type Listener = (playerId: string, msg: unknown) => void;
@@ -194,7 +208,12 @@ const sha256 = (s: string) => createHash('sha256').update(s).digest();
 const other = (c: Color): Color => (c === 'w' ? 'b' : 'w');
 const tcId = (r: Pick<MatchRow, 'tc_initial_ms' | 'tc_increment_ms'>) => `${r.tc_initial_ms / 60000}+${r.tc_increment_ms / 1000}`;
 
-/** Simple keyed async mutex (one server process). */
+/** The keys of the lock a command holds: its transaction takes the same ones as advisory locks. */
+const lockScope = new AsyncLocalStorage<string[]>();
+/** Advisory lock key of the pairing queue. */
+const PAIR_LOCK = 'pairing';
+
+/** Keyed async mutex inside one process; across processes the same keys are PostgreSQL advisory locks (see MatchService.tx). */
 class Locks {
   private tails = new Map<string, Promise<void>>();
   async run<T>(keys: string[], fn: () => Promise<T>): Promise<T> {
@@ -202,7 +221,7 @@ class Locks {
     const releases: (() => void)[] = [];
     try {
       for (const k of sorted) releases.push(await this.acquire(k));
-      return await fn();
+      return await lockScope.run(sorted, fn);
     } finally {
       for (const r of releases.reverse()) r();
     }
@@ -225,16 +244,24 @@ export class MatchService {
   private locks = new Locks();
   private engines = new Map<string, ChessEngine>();
   private engineStart = new Map<string, string>();
-  private players = new Map<string, PlayerInfo>();
-  private online = new Map<string, number>();
-  /** When each player's last socket closed (cleared when one comes back). */
-  private awaySince = new Map<string, number>();
+  private players = new Map<string, { p: PlayerInfo; at: number }>();
+  /** Open sockets per player on THIS process (the database has every process's). */
+  private local = new Map<string, number>();
+  /** This process in server_nodes. */
+  readonly nodeId = randomUUID();
+  private readonly heartbeatMs: number;
+  private readonly nodeTimeoutMs: number;
+  private readonly sweepMs: number;
+  private heartbeatTimer: NodeJS.Timeout | null = null;
+  private flagSweepTimer: NodeJS.Timeout | null = null;
+  private bus: Tx | null = null;
+  /** Counters for /metrics (this process). */
+  readonly stats = { commands: 0, rejected: 0, failed: 0, pushedRemote: 0 };
   private readonly lagMaxMs: number;
   private readonly lagBudgetMs: number;
   private readonly abandonMs: number;
   private flagTimers = new Map<string, NodeJS.Timeout>();
   private readyTimers = new Map<string, NodeJS.Timeout>();
-  private queue = new Map<string, { tc: TcId; since: number }>();
   private queueDrop = new Map<string, NodeJS.Timeout>();
   private sweepTimer: NodeJS.Timeout | null = null;
   private listener: Listener = () => undefined;
@@ -257,16 +284,13 @@ export class MatchService {
     this.lagMaxMs = opts.lagMaxMs ?? 1_000;
     this.lagBudgetMs = opts.lagBudgetMs ?? 10_000;
     this.abandonMs = opts.abandonMs ?? 45_000;
+    this.heartbeatMs = opts.heartbeatMs ?? 5_000;
+    this.nodeTimeoutMs = opts.nodeTimeoutMs ?? 15_000;
+    this.sweepMs = opts.sweepMs ?? 1_000;
   }
 
-  /** Who watches which match (in memory: a spectator who reconnects simply watches again). */
-  private readonly spectators = new Map<string, Set<string>>();
-  private readonly watching = new Map<string, string>();
   private readonly spectateDelayMs: number;
   private readonly maxSpectators: number;
-
-  /** When each player last sent a quick phrase (for PHRASE_GAP_MS). */
-  private readonly lastSaid = new Map<string, number>();
 
   /** Where state pushes go (the WebSocket layer). */
   onPush(l: Listener): void {
@@ -275,8 +299,12 @@ export class MatchService {
 
   // ───────────────────────── lifecycle ─────────────────────────
 
-  /** After a (re)start: rebuild live matches, restart their clocks, finish the ones that ran out meanwhile. */
+  /** After a (re)start: join the cluster, rebuild live matches, restart their clocks, finish the ones that ran out meanwhile. */
   async restore(): Promise<{ active: number; finished: number }> {
+    await this.db.query('INSERT INTO server_nodes (id, heartbeat_ms) VALUES ($1, $2)', [this.nodeId, this.now()]);
+    await this.listenBus();
+    const peers = await this.db.query(`SELECT 1 FROM server_nodes n WHERE id <> $1 AND ${this.alive('n', 2)}`, [this.nodeId, this.nodeTimeoutMs]);
+    if (!peers.rowCount) await this.coldStart();
     const rows = (await this.db.query<MatchRow>(`SELECT * FROM matches WHERE status IN ('pending','active')`)).rows;
     let finished = 0;
     for (const row of rows) {
@@ -284,27 +312,261 @@ export class MatchService {
       if (!row.watch_code_hash) await this.db.query('UPDATE matches SET watch_code_hash = $2 WHERE id = $1', [row.id, sha256(this.watchCode(row.id))]);
       if (row.status === 'active') {
         this.engineFor(row);
-        // nobody is connected yet after a restart: the abandon wait starts now
-        for (const pid of [row.white_id, row.black_id]) if (pid && !this.online.has(pid) && !this.awaySince.has(pid)) this.awaySince.set(pid, this.now());
+        // players nobody has seen yet: their abandon wait starts now
+        for (const pid of [row.white_id, row.black_id]) if (pid && !(await this.isOnline(pid))) await this.markAway(pid);
         if (this.remaining(row).left <= 0) {
           if (await this.flagCheck(row.id)) finished++;
         } else this.scheduleFlag(row);
       } else if (row.kind === 'queue') this.scheduleReadyTimeout(row, false);
     }
     await this.sweepInvites();
-    this.sweepTimer = setInterval(() => void this.sweepInvites().catch(() => undefined), 60_000);
+    this.sweepTimer = setInterval(() => void this.sweepInvites().catch((e) => report('sweep_failed', e)), 60_000);
     this.sweepTimer.unref();
+    this.heartbeatTimer = setInterval(() => void this.heartbeat().catch((e) => report('heartbeat_failed', e)), this.heartbeatMs);
+    this.heartbeatTimer.unref();
+    if (this.sweepMs > 0) {
+      this.flagSweepTimer = setInterval(() => void this.sweepClocks().catch((e) => report('sweep_failed', e)), this.sweepMs);
+      this.flagSweepTimer.unref();
+    }
     log('restore', { n: rows.length });
     return { active: rows.length - finished, finished };
   }
 
-  close(): void {
+  /**
+   * The first process up after every process was down (a crash, a full stop, a restore from backup):
+   * nobody could move or reconnect meanwhile, so the running clocks pause for the outage — measured
+   * from the last sign of life a stopped process left — and the abandon wait starts now.
+   */
+  private async coldStart(): Promise<void> {
+    await withTx(this.db, async (tx) => {
+      await tx.query("SELECT pg_advisory_xact_lock(hashtextextended('cold_start', 0))");
+      // the last sign of life: a heartbeat or a move, whichever came later (at most a heartbeat's time goes to the players)
+      const last = await tx.query<{ ms: string | null }>(
+        `SELECT GREATEST((SELECT max(heartbeat_ms) FROM server_nodes WHERE id <> $1),
+                         (SELECT (extract(epoch FROM max(turn_started_at)) * 1000)::bigint FROM matches WHERE status = 'active'))::text AS ms
+          WHERE EXISTS (SELECT 1 FROM server_nodes WHERE id <> $1)`,
+        [this.nodeId],
+      );
+      if (!last.rowCount) last.rows.push({ ms: null });
+      const down = last.rows[0].ms === null ? 0 : this.now() - Number(last.rows[0].ms);
+      if (down > 0) {
+        const r = await tx.query(`UPDATE matches SET turn_started_at = turn_started_at + ($1::bigint * interval '1 millisecond') WHERE status = 'active' AND turn_started_at IS NOT NULL`, [down]);
+        log('clocks_paused', { n: r.rowCount ?? 0 });
+      }
+      // the stopped processes' sockets and spectators go with them
+      await tx.query('DELETE FROM server_nodes WHERE id <> $1', [this.nodeId]);
+      await tx.query('UPDATE player_away SET since_ms = $1', [this.now()]);
+    });
+  }
+
+  /** Leaves the cluster: timers stop, this process's sockets and spectators go with its row
+   *  (the last process keeps its row, without sockets: the next cold start pauses the clocks from then). */
+  async close(): Promise<void> {
     this.closed = true;
     for (const t of [...this.flagTimers.values(), ...this.readyTimers.values(), ...this.queueDrop.values()]) clearTimeout(t);
     this.flagTimers.clear();
     this.readyTimers.clear();
     this.queueDrop.clear();
-    if (this.sweepTimer) clearInterval(this.sweepTimer);
+    for (const t of [this.sweepTimer, this.heartbeatTimer, this.flagSweepTimer]) if (t) clearInterval(t);
+    if (this.bus) {
+      const bus = this.bus;
+      this.bus = null;
+      await bus.query('UNLISTEN *').catch(() => undefined);
+      bus.release();
+    }
+    const others = await this.db.query(`SELECT 1 FROM server_nodes n WHERE id <> $1 AND ${this.alive('n', 2)}`, [this.nodeId, this.nodeTimeoutMs]).catch(() => null);
+    if (others && !others.rowCount) {
+      // stopped, not alive: the row only says when the cluster stopped
+      await this.db.query("UPDATE server_nodes SET heartbeat_ms = $2, heartbeat_at = '-infinity' WHERE id = $1", [this.nodeId, this.now()]).catch(() => undefined);
+      await this.db.query('DELETE FROM player_sockets WHERE node_id = $1', [this.nodeId]).catch(() => undefined);
+      await this.db.query('DELETE FROM spectators WHERE node_id = $1', [this.nodeId]).catch(() => undefined);
+    } else await this.db.query('DELETE FROM server_nodes WHERE id = $1', [this.nodeId]).catch(() => undefined);
+  }
+
+  /** Test hook: stops this process as a crash would (no goodbye: its rows stay until the others time it out). */
+  crash(): void {
+    this.closed = true;
+    this.local.clear();
+    for (const t of [...this.flagTimers.values(), ...this.readyTimers.values(), ...this.queueDrop.values()]) clearTimeout(t);
+    for (const t of [this.sweepTimer, this.heartbeatTimer, this.flagSweepTimer]) if (t) clearInterval(t);
+    if (this.bus) {
+      this.bus.release();
+      this.bus = null;
+    }
+  }
+
+  // ───────────────────────── cluster ─────────────────────────
+
+  /** One transaction, holding the advisory locks of the command's lock scope (the same keys, in the same order). */
+  private tx<T>(fn: (tx: Tx) => Promise<T>): Promise<T> {
+    const keys = lockScope.getStore() ?? [];
+    return withTx(this.db, async (tx) => {
+      for (const k of keys) await tx.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [k]);
+      return fn(tx);
+    });
+  }
+
+  /** SQL: the process behind a row is alive. */
+  private alive(alias: string, param: number): string {
+    return `${alias}.heartbeat_at > now() - ($${param}::int * interval '1 millisecond')`;
+  }
+
+  private async listenBus(): Promise<void> {
+    const c = await this.db.connect();
+    c.on('notification', (n) => {
+      if (n.channel !== 'cc_bus' || !n.payload) return;
+      try {
+        void this.onBus(JSON.parse(n.payload)).catch((e) => report('bus_failed', e));
+      } catch {
+        /* not ours */
+      }
+    });
+    c.on('error', () => {
+      // the listening connection broke: open a new one (a missed push is recovered by the clients' sync)
+      if (this.bus !== c) return;
+      this.bus = null;
+      c.release(true);
+      if (!this.closed) setTimeout(() => void this.listenBus().catch((e) => report('bus_failed', e)), 1000).unref();
+    });
+    await c.query('LISTEN cc_bus');
+    this.bus = c;
+  }
+
+  /** Tells the other processes; they act on what reaches them, this one has already. */
+  private notify(ev: { k: 'match'; id: string } | { k: 'to'; p: string; m: unknown }): void {
+    if (this.closed) return;
+    void this.db.query('SELECT pg_notify($1, $2)', ['cc_bus', JSON.stringify({ n: this.nodeId, ...ev })]).catch((e) => report('bus_failed', e));
+  }
+
+  private async onBus(ev: { n: string; k: string; id?: string; p?: string; m?: unknown }): Promise<void> {
+    if (ev.n === this.nodeId || this.closed) return;
+    if (ev.k === 'to' && ev.p && this.local.has(ev.p)) {
+      this.stats.pushedRemote++;
+      this.listener(ev.p, ev.m);
+    } else if (ev.k === 'match' && ev.id) {
+      const row = await this.load(this.db, ev.id).catch(() => null);
+      if (row) await this.deliver(row);
+    }
+  }
+
+  /** A message to one player wherever they are connected. */
+  private send(playerId: string, msg: unknown): void {
+    if (this.local.has(playerId)) this.listener(playerId, msg);
+    this.notify({ k: 'to', p: playerId, m: msg });
+  }
+
+  private async heartbeat(): Promise<void> {
+    if (this.closed) return;
+    const r = await this.db.query('UPDATE server_nodes SET heartbeat_at = now(), heartbeat_ms = $2 WHERE id = $1', [this.nodeId, this.now()]);
+    if (this.closed) return;
+    if (!r.rowCount) {
+      // the others took this process for dead (a long pause): come back with its sockets
+      await this.db.query('INSERT INTO server_nodes (id, heartbeat_ms) VALUES ($1, $2) ON CONFLICT (id) DO NOTHING', [this.nodeId, this.now()]);
+      for (const [pid, n] of this.local)
+        await this.db.query('INSERT INTO player_sockets (player_id, node_id, n) VALUES ($1, $2, $3) ON CONFLICT (player_id, node_id) DO UPDATE SET n = $3', [pid, this.nodeId, n]).catch(() => undefined);
+      log('node_rejoined');
+    }
+    await this.dropDeadNodes();
+  }
+
+  /** Processes that stopped beating: their players count as gone from now, their spectators leave. */
+  async dropDeadNodes(): Promise<number> {
+    const out = await withTx(this.db, async (tx) => {
+      const lock = await tx.query<{ ok: boolean }>("SELECT pg_try_advisory_xact_lock(hashtextextended('node_sweep', 0)) AS ok");
+      if (!lock.rows[0].ok) return null;
+      const dead = (await tx.query<{ id: string }>(`SELECT id FROM server_nodes n WHERE id <> $1 AND NOT ${this.alive('n', 2)}`, [this.nodeId, this.nodeTimeoutMs])).rows.map((r) => r.id);
+      if (!dead.length) return null;
+      const players = (await tx.query<{ player_id: string }>('SELECT DISTINCT player_id FROM player_sockets WHERE node_id = ANY($1::uuid[])', [dead])).rows.map((r) => r.player_id);
+      const watched = (await tx.query<{ match_id: string }>('SELECT DISTINCT match_id FROM spectators WHERE node_id = ANY($1::uuid[])', [dead])).rows.map((r) => r.match_id);
+      await tx.query('DELETE FROM server_nodes WHERE id = ANY($1::uuid[])', [dead]);
+      return { n: dead.length, players, watched };
+    });
+    if (!out) return 0;
+    log('node_lost', { n: out.n });
+    for (const pid of out.players) {
+      if (await this.isOnline(pid)) continue;
+      await this.markAway(pid);
+      const live = await this.liveMatchOf(pid);
+      if (live) await this.pushPresence(live, pid);
+    }
+    for (const id of out.watched) await this.pushCount(await this.load(this.db, id)).catch(() => undefined);
+    return out.n;
+  }
+
+  /** Every process, every sweepMs: flags that fell (also in games whose process crashed), queue matches nobody readied, pairings. */
+  async sweepClocks(): Promise<void> {
+    if (this.closed) return;
+    // the side to move: white when the start position's side and the number of moves agree
+    const due = await this.db.query<{ id: string }>(
+      `SELECT id FROM matches WHERE status = 'active' AND turn_started_at IS NOT NULL AND
+         turn_started_at + ((CASE WHEN (split_part(start_fen, ' ', 2) = 'w') = (cardinality(moves) % 2 = 0)
+              THEN clock_w_ms + LEAST($2::int, GREATEST(0, $3::int - lag_used_w_ms))
+              ELSE clock_b_ms + LEAST($2::int, GREATEST(0, $3::int - lag_used_b_ms)) END) * interval '1 millisecond') <= $1`,
+      [new Date(this.now()), this.lagMaxMs, this.lagBudgetMs],
+    );
+    for (const { id } of due.rows) await this.flagCheck(id).catch((e) => report('flag_failed', e, id));
+    const stale = await this.db.query<{ id: string }>(
+      `SELECT id FROM matches WHERE status = 'pending' AND kind = 'queue' AND created_at <= $1`,
+      [new Date(this.now() - this.readyTimeoutMs)],
+    );
+    for (const { id } of stale.rows) if (!this.readyTimers.has(id)) await this.readyTimeout(id).catch((e) => report('ready_failed', e, id));
+    // searching players who have been gone longer than the grace (their process may have crashed)
+    await this.db.query(
+      `DELETE FROM match_queue q WHERE NOT EXISTS (SELECT 1 FROM player_sockets s JOIN server_nodes n ON n.id = s.node_id WHERE s.player_id = q.player_id AND ${this.alive('n', 1)})
+         AND NOT EXISTS (SELECT 1 FROM player_away a WHERE a.player_id = q.player_id AND a.since_ms > $2)`,
+      [this.nodeTimeoutMs, this.now() - this.queueGraceMs],
+    );
+    await this.tryPair();
+  }
+
+  /** Processes alive now (this one included). */
+  async nodesAlive(): Promise<number> {
+    const r = await this.db.query<{ n: number }>(`SELECT count(*)::int AS n FROM server_nodes n WHERE ${this.alive('n', 1)}`, [this.nodeTimeoutMs]);
+    return r.rows[0].n;
+  }
+
+  /** Numbers for /metrics: the whole cluster's, from the database. */
+  async counts(): Promise<{ open: number; pending: number; active: number; queued: number; spectators: number; online: number }> {
+    const r = await this.db.query<{ open: number; pending: number; active: number; queued: number; spectators: number; online: number }>(
+      `SELECT (SELECT count(*)::int FROM matches WHERE status = 'open') AS open,
+              (SELECT count(*)::int FROM matches WHERE status = 'pending') AS pending,
+              (SELECT count(*)::int FROM matches WHERE status = 'active') AS active,
+              (SELECT count(*)::int FROM match_queue) AS queued,
+              (SELECT count(*)::int FROM spectators) AS spectators,
+              (SELECT count(DISTINCT player_id)::int FROM player_sockets s JOIN server_nodes n ON n.id = s.node_id WHERE ${this.alive('n', 1)}) AS online`,
+      [this.nodeTimeoutMs],
+    );
+    return r.rows[0];
+  }
+
+  /** Players (of these ids) with a socket on a live process. */
+  private async onlineSet(ids: (string | null)[]): Promise<Set<string>> {
+    const want = ids.filter((x): x is string => !!x);
+    if (!want.length) return new Set();
+    const r = await this.db.query<{ player_id: string }>(
+      `SELECT DISTINCT s.player_id FROM player_sockets s JOIN server_nodes n ON n.id = s.node_id WHERE s.player_id = ANY($1::uuid[]) AND ${this.alive('n', 2)}`,
+      [want, this.nodeTimeoutMs],
+    );
+    return new Set(r.rows.map((x) => x.player_id));
+  }
+
+  private async isOnline(playerId: string): Promise<boolean> {
+    if (this.local.has(playerId)) return true;
+    return (await this.onlineSet([playerId])).has(playerId);
+  }
+
+  /** Notes that the player is gone (keeps an earlier time). */
+  private async markAway(playerId: string): Promise<number> {
+    const r = await this.db.query<{ since_ms: string }>(
+      'INSERT INTO player_away (player_id, since_ms) VALUES ($1, $2) ON CONFLICT (player_id) DO UPDATE SET since_ms = player_away.since_ms RETURNING since_ms',
+      [playerId, this.now()],
+    );
+    return Number(r.rows[0].since_ms);
+  }
+
+  private async queuedTc(playerId: string, q: Db | Tx = this.db): Promise<TcId | null> {
+    const r = await q.query<{ tc: TcId }>('SELECT tc FROM match_queue WHERE player_id = $1', [playerId]);
+    return r.rows[0]?.tc ?? null;
   }
 
   // ───────────────────────── sessions & presence ─────────────────────────
@@ -312,19 +574,19 @@ export class MatchService {
   async playerByToken(token: string): Promise<PlayerInfo | null> {
     const r = await this.db.query<PlayerInfo>('UPDATE players SET last_seen_at = now() WHERE token_hash = $1 RETURNING id, name, civ', [sha256(token)]);
     const p = r.rows[0] ?? null;
-    if (p) this.players.set(p.id, p);
+    if (p) this.players.set(p.id, { p, at: this.now() });
     return p;
   }
 
   async createPlayer(token: string, name: string, civ: string, avatar: string | null = null): Promise<PlayerInfo> {
     const r = await this.db.query<PlayerInfo>('INSERT INTO players (token_hash, name, civ, avatar) VALUES ($1, $2, $3, $4) RETURNING id, name, civ', [sha256(token), name, civ, avatar]);
-    this.players.set(r.rows[0].id, r.rows[0]);
+    this.players.set(r.rows[0].id, { p: r.rows[0], at: this.now() });
     return r.rows[0];
   }
 
   async updatePlayer(id: string, name: string, civ: string, avatar: string | null = null): Promise<PlayerInfo> {
     const r = await this.db.query<PlayerInfo>('UPDATE players SET name = $2, civ = $3, avatar = $4 WHERE id = $1 RETURNING id, name, civ', [id, name, civ, avatar]);
-    this.players.set(id, r.rows[0]);
+    this.players.set(id, { p: r.rows[0], at: this.now() });
     return r.rows[0];
   }
 
@@ -370,50 +632,65 @@ export class MatchService {
 
   /** A socket of this player connected; returns the welcome payload. */
   async connected(playerId: string): Promise<{ match: MatchView | null; queued: string | null; rating: Rating }> {
-    this.online.set(playerId, (this.online.get(playerId) ?? 0) + 1);
-    this.awaySince.delete(playerId);
+    this.local.set(playerId, (this.local.get(playerId) ?? 0) + 1);
+    await this.db.query(
+      'INSERT INTO player_sockets (player_id, node_id, n) VALUES ($1, $2, 1) ON CONFLICT (player_id, node_id) DO UPDATE SET n = player_sockets.n + 1',
+      [playerId, this.nodeId],
+    );
+    await this.db.query('DELETE FROM player_away WHERE player_id = $1', [playerId]);
     const drop = this.queueDrop.get(playerId);
     if (drop) {
       clearTimeout(drop);
       this.queueDrop.delete(playerId);
     }
     const live = await this.liveMatchOf(playerId);
-    if (live) this.pushPresence(live, playerId);
-    return { match: live ? await this.view(live, playerId) : null, queued: this.queue.get(playerId)?.tc ?? null, rating: await this.ratingOf(playerId) };
+    if (live) await this.pushPresence(live, playerId);
+    const queued = await this.queuedTc(playerId);
+    if (queued) void this.tryPair();
+    return { match: live ? await this.view(live, playerId) : null, queued, rating: await this.ratingOf(playerId) };
   }
 
   /** A socket closed. Clocks keep running; a searching player leaves the queue after a short grace. */
   async disconnected(playerId: string): Promise<void> {
-    const n = (this.online.get(playerId) ?? 1) - 1;
-    if (n > 0) return void this.online.set(playerId, n);
-    this.online.delete(playerId);
-    this.awaySince.set(playerId, this.now());
-    this.stopWatching(playerId);
-    if (this.queue.has(playerId) && !this.closed) {
+    if (this.closed) return; // a crashed process says nothing; the others time it out
+    const n = (this.local.get(playerId) ?? 1) - 1;
+    if (n > 0) this.local.set(playerId, n);
+    else this.local.delete(playerId);
+    await this.db.query(
+      n > 0 ? 'UPDATE player_sockets SET n = $3 WHERE player_id = $1 AND node_id = $2' : 'DELETE FROM player_sockets WHERE player_id = $1 AND node_id = $2',
+      n > 0 ? [playerId, this.nodeId, n] : [playerId, this.nodeId],
+    );
+    if (n > 0) return;
+    // spectating ends with the last socket through this process
+    await this.stopWatching(playerId);
+    if (await this.isOnline(playerId)) return; // still connected through another process
+    await this.markAway(playerId);
+    if (!this.closed && (await this.queuedTc(playerId))) {
       const t = setTimeout(() => {
         this.queueDrop.delete(playerId);
-        if (!this.online.has(playerId)) this.queue.delete(playerId);
+        void this.isOnline(playerId)
+          .then((on) => (on ? undefined : this.db.query('DELETE FROM match_queue WHERE player_id = $1', [playerId])))
+          .catch(() => undefined);
       }, this.queueGraceMs);
       t.unref();
       this.queueDrop.set(playerId, t);
     }
     const live = await this.liveMatchOf(playerId).catch(() => null);
-    if (live) this.pushPresence(live, playerId);
+    if (live) await this.pushPresence(live, playerId);
   }
 
-  private pushPresence(row: MatchRow, playerId: string): void {
+  private async pushPresence(row: MatchRow, playerId: string): Promise<void> {
     const otherId = row.creator_id === playerId ? row.opponent_id : row.creator_id;
     if (!otherId) return;
-    const claimAt = row.status === 'active' ? this.claimAt(playerId) : null;
-    this.listener(otherId, { type: 'presence', matchId: row.id, online: this.online.has(playerId), claimAt, serverNow: this.now() });
+    const online = await this.isOnline(playerId);
+    const claimAt = row.status === 'active' && !online ? await this.claimAt(playerId) : null;
+    this.send(otherId, { type: 'presence', matchId: row.id, online, claimAt, serverNow: this.now() });
   }
 
   /** From when a game against this (disconnected) player can be claimed; null while they are connected. */
-  private claimAt(playerId: string): number | null {
-    if (this.online.has(playerId)) return null;
-    let since = this.awaySince.get(playerId);
-    if (since === undefined) this.awaySince.set(playerId, (since = this.now()));
-    return since + this.abandonMs;
+  private async claimAt(playerId: string, online?: boolean): Promise<number | null> {
+    if (online ?? (await this.isOnline(playerId))) return null;
+    return (await this.markAway(playerId)) + this.abandonMs;
   }
 
   /** Lag compensation for one move: the gap between the server's and the player's own thinking time,
@@ -433,16 +710,13 @@ export class MatchService {
     return Math.min(this.lagMaxMs, this.lagLeft(row, this.engineFor(row).turn()));
   }
 
-  isQueued(playerId: string): string | null {
-    return this.queue.get(playerId)?.tc ?? null;
-  }
-
   // ───────────────────────── command entry ─────────────────────────
 
   async handle(playerId: string, cmd: Command): Promise<Ack> {
     const matchId = 'matchId' in cmd ? cmd.matchId : undefined;
     const keys = [`p:${playerId}`];
     if (matchId) keys.push(`m:${matchId}`);
+    this.stats.commands++;
     try {
       if (cmd.type === 'room.join') return await this.joinRoom(playerId, cmd.requestId, cmd.code);
       const ack = await this.locks.run(keys, () => this.dispatch(playerId, cmd));
@@ -452,10 +726,13 @@ export class MatchService {
       if (err instanceof CommandError) {
         const match = err.matchId ? await this.safeView(err.matchId, playerId) : undefined;
         if (err.code !== 'stale_version') log('rejected', { matchId: err.matchId, code: err.code });
+        this.stats.rejected++;
         return { type: 'ack', requestId: cmd.requestId, ok: false, error: err.code, match };
       }
       if (matchId) this.engines.delete(matchId); // cache may be ahead of the rolled-back row
+      this.stats.failed++;
       log('command_failed', { matchId, code: 'internal' });
+      report('command_failed', err, matchId, cmd.type.replace('.', '_'));
       return { type: 'ack', requestId: cmd.requestId, ok: false, error: 'internal' };
     }
   }
@@ -465,7 +742,7 @@ export class MatchService {
     switch (cmd.type) {
       case 'session.sync': {
         const live = await this.liveMatchOf(playerId);
-        return ack(live ? await this.view(live, playerId) : null, { queued: this.isQueued(playerId), rating: await this.ratingOf(playerId) });
+        return ack(live ? await this.view(live, playerId) : null, { queued: await this.queuedTc(playerId), rating: await this.ratingOf(playerId) });
       }
       case 'match.sync': {
         const row = await this.load(this.db, cmd.matchId);
@@ -475,17 +752,17 @@ export class MatchService {
       case 'queue.join':
         return this.idempotent(playerId, cmd.requestId, null, async (tx) => {
           if (await this.liveMatchOf(playerId, tx)) throw new CommandError('already_in_match');
-          if (this.queue.has(playerId)) throw new CommandError('already_queued');
-          this.queue.set(playerId, { tc: cmd.tc, since: this.now() });
+          const ins = await tx.query('INSERT INTO match_queue (player_id, tc, since_ms) VALUES ($1, $2, $3) ON CONFLICT (player_id) DO NOTHING', [playerId, cmd.tc, this.now()]);
+          if (!ins.rowCount) throw new CommandError('already_queued');
           return { result: ack(null, { queued: cmd.tc }) };
         });
       case 'queue.leave':
-        this.queue.delete(playerId);
+        await this.db.query('DELETE FROM match_queue WHERE player_id = $1', [playerId]);
         return ack(null, { queued: null });
       case 'room.create':
         return this.idempotent(playerId, cmd.requestId, null, async (tx) => {
           if (await this.liveMatchOf(playerId, tx)) throw new CommandError('already_in_match');
-          if (this.queue.has(playerId)) throw new CommandError('already_queued');
+          if (await this.queuedTc(playerId, tx)) throw new CommandError('already_queued');
           const tc = TIME_CONTROLS[cmd.tc];
           let row: MatchRow | null = null;
           for (let attempt = 0; !row && attempt < 5; attempt++) {
@@ -529,18 +806,20 @@ export class MatchService {
         const row = await this.load(this.db, cmd.matchId);
         const me = this.member(row, playerId);
         if (row.status !== 'pending' && row.status !== 'active' && row.status !== 'finished') throw new CommandError('not_now');
-        const now = this.now();
-        if (now - (this.lastSaid.get(playerId) ?? -Infinity) < PHRASE_GAP_MS) throw new CommandError('too_soon');
-        this.lastSaid.set(playerId, now);
-        if (this.lastSaid.size > 10_000) for (const [id, at] of this.lastSaid) if (now - at >= PHRASE_GAP_MS) this.lastSaid.delete(id);
+        // one phrase per PHRASE_GAP_MS, whichever process the player's sockets use
+        const said = await this.db.query(
+          'UPDATE players SET last_phrase_ms = $2 WHERE id = $1 AND (last_phrase_ms IS NULL OR $2 - last_phrase_ms >= $3) RETURNING id',
+          [playerId, this.now(), PHRASE_GAP_MS],
+        );
+        if (!said.rowCount) throw new CommandError('too_soon');
         const otherId = me === 'creator' ? row.opponent_id : row.creator_id;
-        if (otherId) this.listener(otherId, { type: 'phrase', matchId: row.id, phrase: cmd.phrase });
+        if (otherId) this.send(otherId, { type: 'phrase', matchId: row.id, phrase: cmd.phrase });
         return ack(null);
       }
       case 'match.watch':
         return this.watch(playerId, cmd.code, ack);
       case 'match.unwatch': {
-        if (this.watching.get(playerId) === cmd.matchId) this.stopWatching(playerId);
+        await this.stopWatching(playerId, cmd.matchId);
         return ack(null);
       }
       case 'match.spectators':
@@ -549,7 +828,7 @@ export class MatchService {
           if (row[key] === !cmd.allow) return row;
           const saved = await this.save(tx, row, { [key]: !cmd.allow });
           // closing sends everyone watching away at once
-          if (!cmd.allow) after.push(() => this.endWatching(row.id, 'closed'));
+          if (!cmd.allow) after.push(() => void this.endWatching(row.id, 'closed').catch(() => undefined));
           return saved;
         });
       case 'match.move':
@@ -615,7 +894,7 @@ export class MatchService {
       case 'match.claimAbandon':
         return this.withMatch(playerId, cmd, true, async (row, tx) => {
           const color = this.activeSide(row, playerId);
-          const at = this.claimAt(color === 'w' ? row.black_id! : row.white_id!);
+          const at = await this.claimAt(color === 'w' ? row.black_id! : row.white_id!);
           if (at === null) throw new CommandError('opponent_online', row.id);
           if (this.now() < at) throw new CommandError('claim_too_early', row.id);
           // a win only if this side could still mate (as on a flag fall); otherwise, or when asked, a draw
@@ -631,14 +910,15 @@ export class MatchService {
           if (both) {
             for (const pid of [row.creator_id, row.opponent_id!]) {
               if (await this.liveMatchOf(pid, tx)) throw new CommandError('opponent_unavailable', row.id);
-              this.queue.delete(pid);
+              await tx.query('DELETE FROM match_queue WHERE player_id = $1', [pid]);
             }
             const next = await this.createRematch(tx, row);
             patch.next_match_id = next.id;
             after.push(() => {
               this.scheduleFlag(next);
-              this.moveSpectators(row.id, next);
-              void this.broadcast(next);
+              void this.moveSpectators(row.id, next)
+                .catch(() => undefined)
+                .then(() => this.broadcast(next));
             });
           }
           return this.save(tx, row, patch);
@@ -678,18 +958,42 @@ export class MatchService {
     if (row.creator_id === playerId || row.opponent_id === playerId) throw new CommandError('watch_own_match');
     if (row.watch_closed_creator || row.watch_closed_opponent) throw new CommandError('watch_closed');
     if (await this.liveMatchOf(playerId)) throw new CommandError('already_in_match');
-    const set = this.spectators.get(row.id);
-    if (!set?.has(playerId) && (set?.size ?? 0) >= this.maxSpectators) throw new CommandError('watch_full');
-    this.stopWatching(playerId);
-    const watchers = set ?? new Set<string>();
-    watchers.add(playerId);
-    this.spectators.set(row.id, watchers);
-    this.watching.set(playerId, row.id);
+    const before = await this.db.query<{ match_id: string }>('SELECT match_id FROM spectators WHERE player_id = $1', [playerId]);
+    const already = before.rows[0]?.match_id === row.id;
+    // the limit counts every process's spectators; the seat is taken under the match's lock
+    const taken = await this.locks.run([`m:${row.id}`], () =>
+      this.tx(async (tx) => {
+        if (!already && (await this.spectatorCount(row.id, tx)) >= this.maxSpectators) return false;
+        await tx.query(
+          'INSERT INTO spectators (player_id, match_id, node_id) VALUES ($1, $2, $3) ON CONFLICT (player_id) DO UPDATE SET match_id = $2, node_id = $3',
+          [playerId, row.id, this.nodeId],
+        );
+        return true;
+      }),
+    );
+    if (!taken) throw new CommandError('watch_full');
+    const left = before.rows[0]?.match_id;
+    if (left && left !== row.id) await this.pushCount(await this.load(this.db, left)).catch(() => undefined);
     log('watch', { matchId: row.id });
-    this.pushCount(row);
+    await this.pushCount(row);
     // the first picture runs behind the game like every later one
     void this.feedSpectators(row, [playerId]);
     return ack(null, { watching: row.id, delayMs: this.spectateDelayMs });
+  }
+
+  /** Spectators of a match on live processes. */
+  private async spectatorCount(matchId: string, q: Db | Tx = this.db): Promise<number> {
+    const r = await q.query<{ n: number }>(
+      `SELECT count(*)::int AS n FROM spectators s JOIN server_nodes n ON n.id = s.node_id WHERE s.match_id = $1 AND ${this.alive('n', 2)}`,
+      [matchId, this.nodeTimeoutMs],
+    );
+    return r.rows[0].n;
+  }
+
+  /** This process's spectators of a match (each process feeds the ones connected through it). */
+  private async localSpectators(matchId: string): Promise<string[]> {
+    const r = await this.db.query<{ player_id: string }>('SELECT player_id FROM spectators WHERE match_id = $1 AND node_id = $2', [matchId, this.nodeId]);
+    return r.rows.map((x) => x.player_id);
   }
 
   /** The spectator's view: both seats from white's side, no ids, no codes, nothing only a player may see. */
@@ -704,60 +1008,50 @@ export class MatchService {
     return v;
   }
 
-  /** Sends the match as it is now to its spectators, after the spectator delay. */
+  /** Sends the match as it is now to this process's spectators, after the spectator delay. */
   private async feedSpectators(row: MatchRow, only?: string[]): Promise<void> {
-    const ids = only ?? [...(this.spectators.get(row.id) ?? [])];
+    const ids = only ?? (await this.localSpectators(row.id));
     if (!ids.length) return;
     const match = await this.spectatorView(row);
     const t = setTimeout(() => {
-      for (const sid of ids) if (this.watching.get(sid) === row.id) this.listener(sid, { type: 'state', match });
+      // still watching this match when the picture is due
+      void this.localSpectators(row.id)
+        .then((now) => {
+          for (const sid of ids) if (now.includes(sid)) this.listener(sid, { type: 'state', match });
+        })
+        .catch(() => undefined);
     }, this.spectateDelayMs);
     t.unref();
   }
 
-  private pushCount(row: MatchRow): void {
-    const count = this.spectators.get(row.id)?.size ?? 0;
-    for (const pid of [row.creator_id, row.opponent_id]) if (pid) this.listener(pid, { type: 'spectators', matchId: row.id, count });
+  private async pushCount(row: MatchRow): Promise<void> {
+    const count = await this.spectatorCount(row.id);
+    for (const pid of [row.creator_id, row.opponent_id]) if (pid) this.send(pid, { type: 'spectators', matchId: row.id, count });
   }
 
-  /** The spectator stops watching (left, disconnected or watching another match). */
-  private stopWatching(playerId: string): void {
-    const matchId = this.watching.get(playerId);
-    if (!matchId) return;
-    this.watching.delete(playerId);
-    const set = this.spectators.get(matchId);
-    set?.delete(playerId);
-    if (set && !set.size) this.spectators.delete(matchId);
-    void this.load(this.db, matchId).then((row) => this.pushCount(row), () => undefined);
+  /** The spectator stops watching (left, disconnected or watching another match); only `matchId` when given. */
+  private async stopWatching(playerId: string, matchId?: string): Promise<void> {
+    const r = await this.db.query<{ match_id: string }>(
+      matchId ? 'DELETE FROM spectators WHERE player_id = $1 AND match_id = $2 RETURNING match_id' : 'DELETE FROM spectators WHERE player_id = $1 AND node_id = $2 RETURNING match_id',
+      [playerId, matchId ?? this.nodeId],
+    );
+    const left = r.rows[0]?.match_id;
+    if (left) await this.pushCount(await this.load(this.db, left)).catch(() => undefined);
   }
 
   /** Sends every spectator of a match away (a player closed it to them). */
-  private endWatching(matchId: string, reason: 'closed'): void {
-    const set = this.spectators.get(matchId);
-    if (!set) return;
-    this.spectators.delete(matchId);
-    for (const sid of set) {
-      this.watching.delete(sid);
-      this.listener(sid, { type: 'watch_end', matchId, reason });
-    }
-    void this.load(this.db, matchId).then((row) => this.pushCount(row), () => undefined);
+  private async endWatching(matchId: string, reason: 'closed'): Promise<void> {
+    const r = await this.db.query<{ player_id: string }>('DELETE FROM spectators WHERE match_id = $1 RETURNING player_id', [matchId]);
+    if (!r.rowCount) return;
+    for (const { player_id } of r.rows) this.send(player_id, { type: 'watch_end', matchId, reason });
+    await this.pushCount(await this.load(this.db, matchId)).catch(() => undefined);
   }
 
   /** A rematch: whoever watched the last game watches the next one, unless a player closed it. */
-  private moveSpectators(fromId: string, next: MatchRow): void {
-    const set = this.spectators.get(fromId);
-    if (!set) return;
-    this.spectators.delete(fromId);
-    if (next.watch_closed_creator || next.watch_closed_opponent) {
-      for (const sid of set) {
-        this.watching.delete(sid);
-        this.listener(sid, { type: 'watch_end', matchId: fromId, reason: 'closed' });
-      }
-      return;
-    }
-    this.spectators.set(next.id, set);
-    for (const sid of set) this.watching.set(sid, next.id);
-    this.pushCount(next);
+  private async moveSpectators(fromId: string, next: MatchRow): Promise<void> {
+    if (next.watch_closed_creator || next.watch_closed_opponent) return this.endWatching(fromId, 'closed');
+    const r = await this.db.query('UPDATE spectators SET match_id = $2 WHERE match_id = $1', [fromId, next.id]);
+    if (r.rowCount) await this.pushCount(next);
   }
 
   private async joinRoom(playerId: string, requestId: string, rawCode: string): Promise<Ack> {
@@ -780,7 +1074,7 @@ export class MatchService {
           if (row.status !== 'open' || row.opponent_id) throw new CommandError('room_full');
           if (row.invite_expires_at && row.invite_expires_at.getTime() <= this.now()) throw new CommandError('invite_expired');
           if (await this.liveMatchOf(playerId, tx)) throw new CommandError('already_in_match');
-          if (this.queue.has(playerId)) throw new CommandError('already_queued');
+          if (await this.queuedTc(playerId, tx)) throw new CommandError('already_queued');
           // atomic claim of the free seat
           const res = await tx.query<MatchRow>(
             `UPDATE matches SET opponent_id = $2, status = 'pending', ready_creator = false, ready_opponent = false, version = version + 1, updated_at = now()
@@ -816,63 +1110,71 @@ export class MatchService {
       const row = await this.load(this.db, id);
       void this.broadcast(row);
     }
+    // shared rate-limit buckets untouched for ten minutes are full again: drop them (wall clock, as the limiter)
+    await this.db.query('DELETE FROM rate_buckets WHERE at_ms < $1', [Date.now() - 600_000]);
     return r.rowCount ?? 0;
   }
 
   // ───────────────────────── matchmaking ─────────────────────────
 
   private pairing = false;
-  /** Pairs waiting players with the same time control, oldest first. */
+  /** Pairs connected players waiting with the same time control, oldest first. One process pairs at a time
+   *  (an advisory lock); the players' own locks are taken as for any command of theirs. */
   async tryPair(): Promise<void> {
-    if (this.pairing) return;
+    if (this.pairing || this.closed) return;
     this.pairing = true;
     try {
-      for (;;) {
-        const pair = this.nextPair();
-        if (!pair) return;
-        const [a, b, tc] = pair;
-        this.queue.delete(a);
-        this.queue.delete(b);
-        try {
-          await this.locks.run([`p:${a}`, `p:${b}`], () =>
-            withTx(this.db, async (tx) => {
-              for (const pid of [a, b]) if (await this.liveMatchOf(pid, tx)) throw new CommandError(pid);
-              const t = TIME_CONTROLS[tc];
-              const id = randomUUID();
-              const res = await tx.query<MatchRow>(
-                `INSERT INTO matches (id, kind, status, creator_id, opponent_id, color_pref, tc_initial_ms, tc_increment_ms, start_fen, clock_w_ms, clock_b_ms, rated, watch_code_hash)
-                 VALUES ($6, 'queue', 'pending', $1, $2, 'random', $3, $4, $5, $3, $3, true, $7) RETURNING *`,
-                [a, b, t.initialMs, t.incrementMs, STARTING_FEN, id, sha256(this.watchCode(id))],
-              );
-              const row = res.rows[0];
-              log('paired', { matchId: row.id });
-              return row;
-            }).then((row) => {
-              this.scheduleReadyTimeout(row);
-              void this.broadcast(row);
-            }),
+      for (let round = 0; round < 100; round++) {
+        const made = await this.tx(async (tx) => {
+          await tx.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [PAIR_LOCK]);
+          const q = await tx.query<{ player_id: string; tc: TcId }>(
+            `SELECT q.player_id, q.tc FROM match_queue q
+              WHERE EXISTS (SELECT 1 FROM player_sockets s JOIN server_nodes n ON n.id = s.node_id WHERE s.player_id = q.player_id AND ${this.alive('n', 1)})
+              ORDER BY q.since_ms, q.player_id`,
+            [this.nodeTimeoutMs],
           );
-        } catch (err) {
-          // whoever is still free goes back to the front of the queue
-          const busy = err instanceof CommandError ? err.code : null;
-          for (const pid of [a, b]) if (pid !== busy && this.online.has(pid)) this.queue.set(pid, { tc, since: 0 });
-          if (!busy) return;
-        }
+          const byTc = new Map<TcId, string[]>();
+          let pair: [string, string, TcId] | null = null;
+          for (const x of q.rows) {
+            const list = byTc.get(x.tc) ?? [];
+            list.push(x.player_id);
+            byTc.set(x.tc, list);
+            if (list.length === 2) {
+              pair = [list[0], list[1], x.tc];
+              break;
+            }
+          }
+          if (!pair) return null;
+          const [a, b, tc] = pair;
+          for (const k of [`p:${a}`, `p:${b}`].sort()) await tx.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [k]);
+          // someone already playing leaves the queue; the other keeps their place
+          let busy = false;
+          for (const pid of [a, b])
+            if (await this.liveMatchOf(pid, tx)) {
+              await tx.query('DELETE FROM match_queue WHERE player_id = $1', [pid]);
+              busy = true;
+            }
+          if (busy) return 'retry' as const;
+          const del = await tx.query('DELETE FROM match_queue WHERE player_id = ANY($1::uuid[])', [[a, b]]);
+          if (del.rowCount !== 2) return 'retry' as const;
+          const t = TIME_CONTROLS[tc];
+          const id = randomUUID();
+          const res = await tx.query<MatchRow>(
+            `INSERT INTO matches (id, kind, status, creator_id, opponent_id, color_pref, tc_initial_ms, tc_increment_ms, start_fen, clock_w_ms, clock_b_ms, rated, watch_code_hash)
+             VALUES ($6, 'queue', 'pending', $1, $2, 'random', $3, $4, $5, $3, $3, true, $7) RETURNING *`,
+            [a, b, t.initialMs, t.incrementMs, STARTING_FEN, id, sha256(this.watchCode(id))],
+          );
+          log('paired', { matchId: id });
+          return res.rows[0];
+        });
+        if (made === null) return;
+        if (made === 'retry') continue;
+        this.scheduleReadyTimeout(made);
+        await this.broadcast(made);
       }
     } finally {
       this.pairing = false;
     }
-  }
-
-  private nextPair(): [string, string, TcId] | null {
-    const byTc = new Map<TcId, string[]>();
-    for (const [pid, q] of [...this.queue].sort((x, y) => x[1].since - y[1].since)) {
-      const list = byTc.get(q.tc) ?? [];
-      list.push(pid);
-      if (list.length === 2) return [list[0], list[1], q.tc];
-      byTc.set(q.tc, list);
-    }
-    return null;
   }
 
   /** `fresh`: just paired (full wait); otherwise (restore) the wait counts from creation. */
@@ -883,20 +1185,23 @@ export class MatchService {
     const wait = Math.min(this.readyTimeoutMs, Math.max(0, since + this.readyTimeoutMs - this.now()));
     const t = setTimeout(() => {
       this.readyTimers.delete(row.id);
-      void this.locks
-        .run([`m:${row.id}`], () =>
-          withTx(this.db, async (tx) => {
-            const cur = await this.load(tx, row.id, true);
-            if (cur.status !== 'pending') return null;
-            log('room_closed', { matchId: row.id, code: 'not_ready' });
-            return this.saveRaw(tx, cur, { status: 'cancelled', reason: 'opponent_left', ended_at: new Date(this.now()) });
-          }),
-        )
-        .then((saved) => saved && this.broadcast(saved))
-        .catch(() => undefined);
+      void this.readyTimeout(row.id).catch(() => undefined);
     }, wait);
     t.unref();
     this.readyTimers.set(row.id, t);
+  }
+
+  /** A paired match still waiting for "ready": called off. */
+  private async readyTimeout(matchId: string): Promise<void> {
+    const saved = await this.locks.run([`m:${matchId}`], () =>
+      this.tx(async (tx) => {
+        const cur = await this.load(tx, matchId, true);
+        if (cur.status !== 'pending') return null;
+        log('room_closed', { matchId, code: 'not_ready' });
+        return this.saveRaw(tx, cur, { status: 'cancelled', reason: 'opponent_left', ended_at: new Date(this.now()) });
+      }),
+    );
+    if (saved) await this.broadcast(saved);
   }
 
   // ───────────────────────── clocks ─────────────────────────
@@ -913,7 +1218,7 @@ export class MatchService {
     this.clearTimer(this.flagTimers, row.id);
     if (row.status !== 'active' || this.closed) return;
     const { left } = this.remaining(row);
-    const t = setTimeout(() => void this.flagCheck(row.id).catch(() => undefined), Math.min(2 ** 31 - 1, Math.max(0, left + this.flagGrace(row)) + 25));
+    const t = setTimeout(() => void this.flagCheck(row.id).catch((e) => report('flag_failed', e, row.id)), Math.min(2 ** 31 - 1, Math.max(0, left + this.flagGrace(row)) + 25));
     t.unref();
     this.flagTimers.set(row.id, t);
   }
@@ -922,7 +1227,7 @@ export class MatchService {
   async flagCheck(matchId: string): Promise<boolean> {
     this.flagTimers.delete(matchId);
     const saved = await this.locks.run([`m:${matchId}`], () =>
-      withTx(this.db, async (tx) => {
+      this.tx(async (tx) => {
         const row = await this.load(tx, matchId, true);
         if (row.status !== 'active') return null;
         // a move may still be on its way: the flag waits for its lag compensation too
@@ -964,7 +1269,7 @@ export class MatchService {
     fn: (tx: Tx, after: (() => void)[]) => Promise<{ result: Ack; row?: MatchRow }>,
   ): Promise<Ack> {
     const hooks: (() => void)[] = [];
-    const out = await withTx(this.db, async (tx) => {
+    const out = await this.tx(async (tx) => {
       const prev = await tx.query<{ response: Ack }>('SELECT response FROM match_commands WHERE player_id = $1 AND request_id = $2', [playerId, requestId]);
       if (prev.rowCount) return { result: prev.rows[0].response, replay: true };
       const { result, row } = await fn(tx, hooks);
@@ -1151,22 +1456,25 @@ export class MatchService {
     return eng;
   }
 
+  /** Name and civilization, cached briefly (another process may have changed them). */
   private async playerInfo(id: string): Promise<PlayerInfo> {
     const cached = this.players.get(id);
-    if (cached) return cached;
+    if (cached && this.now() - cached.at < 10_000 && this.now() >= cached.at) return cached.p;
     const r = await this.db.query<PlayerInfo>('SELECT id, name, civ FROM players WHERE id = $1', [id]);
     const p = r.rows[0] ?? { id, name: 'Guest', civ: 'turkish' };
-    this.players.set(id, p);
+    this.players.set(id, { p, at: this.now() });
+    if (this.players.size > 20_000) this.players.clear();
     return p;
   }
 
   /** A player's view of the match (playerId null: the spectator's, see spectatorView). */
-  async view(row: MatchRow, playerId: string | null): Promise<MatchView> {
+  async view(row: MatchRow, playerId: string | null, shared?: { online: Set<string>; count: number }): Promise<MatchView> {
     const eng = this.engineFor(row);
     const role = playerId === null ? 'spectator' : row.creator_id === playerId ? 'creator' : 'opponent';
     const you: Color | null = row.white_id === playerId ? 'w' : row.black_id === playerId ? 'b' : null;
     const creator = await this.playerInfo(row.creator_id);
     const opp = row.opponent_id ? await this.playerInfo(row.opponent_id) : null;
+    const online = shared?.online ?? (await this.onlineSet([row.creator_id, row.opponent_id]));
     const { side, left } = this.remaining(row);
     const clocks = { w: row.clock_w_ms, b: row.clock_b_ms, running: row.status === 'active' ? side : null };
     if (row.status === 'active') clocks[side] = Math.max(0, left);
@@ -1178,8 +1486,8 @@ export class MatchService {
       tc: { id: tcId(row), initialMs: row.tc_initial_ms, incrementMs: row.tc_increment_ms },
       you,
       role,
-      creator: { ...creator, name: shownName(creator.name), online: this.online.has(creator.id) },
-      opponent: opp ? { ...opp, name: shownName(opp.name), online: this.online.has(opp.id) } : null,
+      creator: { ...creator, name: shownName(creator.name), online: online.has(creator.id) },
+      opponent: opp ? { ...opp, name: shownName(opp.name), online: online.has(opp.id) } : null,
       white: row.white_id,
       black: row.black_id,
       ready: role !== 'opponent' ? { you: row.ready_creator, opponent: row.ready_opponent } : { you: row.ready_opponent, opponent: row.ready_creator },
@@ -1206,10 +1514,11 @@ export class MatchService {
     }
     if (row.status === 'pending' || row.status === 'active') {
       const youAllow = !(role === 'creator' ? row.watch_closed_creator : row.watch_closed_opponent);
-      v.watch = { code: this.watchCode(row.id), open: !row.watch_closed_creator && !row.watch_closed_opponent, youAllow, count: this.spectators.get(row.id)?.size ?? 0 };
+      v.watch = { code: this.watchCode(row.id), open: !row.watch_closed_creator && !row.watch_closed_opponent, youAllow, count: shared?.count ?? (await this.spectatorCount(row.id)) };
     }
     if (row.status === 'active' && you) {
-      const at = this.claimAt(you === 'w' ? row.black_id! : row.white_id!);
+      const oppId = you === 'w' ? row.black_id! : row.white_id!;
+      const at = await this.claimAt(oppId, online.has(oppId));
       if (at !== null) v.abandon = { claimAt: at };
     }
     return v;
@@ -1225,12 +1534,22 @@ export class MatchService {
     }
   }
 
-  /** Pushes the committed state to every member (each gets their own view). */
+  /** Pushes the committed state to every member (each gets their own view), through every process. */
   async broadcast(row: MatchRow): Promise<void> {
-    for (const pid of [row.creator_id, row.opponent_id]) {
-      if (!pid) continue;
+    this.notify({ k: 'match', id: row.id });
+    await this.deliver(row);
+  }
+
+  /** The state to the members and spectators connected through this process. */
+  private async deliver(row: MatchRow): Promise<void> {
+    const members = [row.creator_id, row.opponent_id].filter((pid): pid is string => !!pid && this.local.has(pid));
+    // what both views share, asked once
+    const shared = members.length
+      ? await Promise.all([this.onlineSet([row.creator_id, row.opponent_id]), this.spectatorCount(row.id)]).then(([online, count]) => ({ online, count }))
+      : undefined;
+    for (const pid of members) {
       try {
-        this.listener(pid, { type: 'state', match: await this.view(row, pid) });
+        this.listener(pid, { type: 'state', match: await this.view(row, pid, shared) });
       } catch {
         /* a failed push is recovered by the client's sync */
       }

@@ -4,7 +4,8 @@
  *   POST /api/session   create or refresh the guest session (HttpOnly cookie `cc_session`)
  *   GET  /api/session   who am I (401 without a valid cookie)
  *   OPTIONS /api/session  CORS preflight, answered for the app origins only
- *   GET  /health        liveness + database check
+ *   GET  /health        liveness + database check (+ this process's id and how many processes are alive)
+ *   GET  /metrics       Prometheus text: matches, queue, connections, commands, errors (METRICS_TOKEN bearer, or loopback only)
  *   GET  /ws            WebSocket; authenticated by the session cookie, Origin-checked
  *
  * The iOS app (Capacitor) runs on its own origin (capacitor://localhost), a different site from the
@@ -21,7 +22,8 @@ import path from 'node:path';
 import { WebSocketServer, WebSocket } from 'ws';
 import type { Db } from './db';
 import { MatchService, type Leaderboard, type ServiceOptions } from './matchService';
-import { RateLimiter } from './rateLimit';
+import { RateLimiter, SharedRateLimiter } from './rateLimit';
+import { report, reportStats } from './report';
 import { parseCommand, cleanName, cleanCiv, cleanAvatar } from './validate';
 import { log } from './log';
 import { ACHIEVEMENTS } from '../src/progress/achievements';
@@ -40,6 +42,8 @@ export interface AppOptions extends ServiceOptions {
   /** Use X-Forwarded-For for the client IP (only behind a trusted reverse proxy). */
   trustProxy?: boolean;
   staticDir?: string | null;
+  /** Bearer token for /metrics; without it /metrics answers loopback requests only. */
+  metricsToken?: string;
 }
 
 const COOKIE = 'cc_session';
@@ -92,14 +96,19 @@ export interface App {
   service: MatchService;
   listen(port: number, host?: string): Promise<number>;
   close(): Promise<void>;
+  crash(): Promise<void>;
 }
 
 export function createApp(opts: AppOptions): App {
   const service = new MatchService(opts.db, opts);
-  const sessionLimit = new RateLimiter(10, 10 / 60); // per IP: 10 sessions, refills 10/min
+  // shared by every process (a load balancer may send each attempt elsewhere)
+  const sessionLimit = new SharedRateLimiter(opts.db, opts.inviteSecret, 'session', 10, 10 / 60); // per IP: 10 sessions, refills 10/min
   let board: { at: number; data: Awaited<ReturnType<MatchService['leaderboard']>> } | null = null;
   const cmdLimit = new RateLimiter(20, 10); // per player: burst 20, 10 commands/s
-  const joinLimit = new RateLimiter(8, 8 / 60); // per player: invite code attempts
+  const joinLimit = new SharedRateLimiter(opts.db, opts.inviteSecret, 'join', 8, 8 / 60); // per player: invite / watch code attempts
+  const disconnects = new Set<Promise<void>>();
+  const http = { requests: 0, errors: 0 };
+  const started = Date.now();
   const sockets = new Map<string, Set<WebSocket>>();
 
   const clientIp = (req: IncomingMessage) =>
@@ -146,10 +155,37 @@ export function createApp(opts: AppOptions): App {
     if (url.pathname === '/health') {
       try {
         await opts.db.query('SELECT 1');
-        return json(res, 200, { ok: true });
+        return json(res, 200, { ok: true, node: service.nodeId.slice(0, 8), nodes: await service.nodesAlive() });
       } catch {
         return json(res, 503, { ok: false });
       }
+    }
+    if (url.pathname === '/metrics') {
+      const loopback = ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress ?? '') && !req.headers['x-forwarded-for'];
+      const allowed = opts.metricsToken ? req.headers.authorization === `Bearer ${opts.metricsToken}` : loopback;
+      if (!allowed) return json(res, 404, { error: 'not_found' });
+      const c = await service.counts();
+      const lines = [
+        ['cc_up_seconds', 'gauge', 'Seconds since this process started', Math.round((Date.now() - started) / 1000)],
+        ['cc_nodes_alive', 'gauge', 'Server processes alive (cluster)', await service.nodesAlive()],
+        ['cc_matches_open', 'gauge', 'Open invite rooms (cluster)', c.open],
+        ['cc_matches_pending', 'gauge', 'Matches waiting for ready (cluster)', c.pending],
+        ['cc_matches_active', 'gauge', 'Matches being played (cluster)', c.active],
+        ['cc_queue_players', 'gauge', 'Players in the ranked queue (cluster)', c.queued],
+        ['cc_spectators', 'gauge', 'Spectators (cluster)', c.spectators],
+        ['cc_players_online', 'gauge', 'Players connected (cluster)', c.online],
+        ['cc_sockets', 'gauge', 'WebSockets on this process', [...sockets.values()].reduce((n, x) => n + x.size, 0)],
+        ['cc_commands_total', 'counter', 'Commands handled by this process', service.stats.commands],
+        ['cc_commands_rejected_total', 'counter', 'Commands refused (rule or access)', service.stats.rejected],
+        ['cc_commands_failed_total', 'counter', 'Commands that failed (internal error)', service.stats.failed],
+        ['cc_bus_pushes_total', 'counter', 'Pushes delivered here for another process', service.stats.pushedRemote],
+        ['cc_http_requests_total', 'counter', 'HTTP requests', http.requests],
+        ['cc_http_errors_total', 'counter', 'HTTP 500 answers', http.errors],
+        ['cc_errors_reported_total', 'counter', 'Errors reported', reportStats.reported],
+        ['cc_errors_report_dropped_total', 'counter', 'Error reports dropped by the rate limit', reportStats.dropped],
+      ] as const;
+      res.writeHead(200, { 'content-type': 'text/plain; version=0.0.4', 'cache-control': 'no-store' });
+      return void res.end(lines.map(([n, t, h, v]) => `# HELP ${n} ${h}\n# TYPE ${n} ${t}\n${n} ${v}\n`).join(''));
     }
     if (url.pathname === '/api/session') {
       const app = fromApp(req);
@@ -187,7 +223,7 @@ export function createApp(opts: AppOptions): App {
           board = null; // a new name, civilization or avatar shows on the boards at once
           return json(res, 200, { player: p }, cors);
         }
-        if (!sessionLimit.take(clientIp(req))) return json(res, 429, { error: 'rate_limited' }, cors);
+        if (!(await sessionLimit.take(clientIp(req)))) return json(res, 429, { error: 'rate_limited' }, cors);
         const fresh = randomBytes(32).toString('base64url');
         const p = await service.createPlayer(fresh, name, civ, avatar);
         log('session_created');
@@ -266,7 +302,10 @@ export function createApp(opts: AppOptions): App {
   }
 
   const server = createServer((req, res) => {
-    handleHttp(req, res).catch(() => {
+    http.requests++;
+    handleHttp(req, res).catch((err) => {
+      http.errors++;
+      report('http_failed', err);
       if (!res.headersSent) json(res, 500, { error: 'internal' });
       else res.end();
     });
@@ -315,7 +354,7 @@ export function createApp(opts: AppOptions): App {
       const parsed = parseCommand(raw);
       if (!parsed.ok) return ws.send(JSON.stringify({ type: 'ack', requestId: parsed.requestId ?? null, ok: false, error: parsed.error }));
       const cmd = parsed.cmd;
-      if (!cmdLimit.take(playerId) || ((cmd.type === 'room.join' || cmd.type === 'match.watch') && !joinLimit.take(playerId)))
+      if (!cmdLimit.take(playerId) || ((cmd.type === 'room.join' || cmd.type === 'match.watch') && !(await joinLimit.take(playerId))))
         return ws.send(JSON.stringify({ type: 'ack', requestId: cmd.requestId, ok: false, error: 'rate_limited' }));
       const ack = await service.handle(playerId, cmd);
       if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(ack));
@@ -329,7 +368,9 @@ export function createApp(opts: AppOptions): App {
       clearInterval(ping);
       set!.delete(ws);
       if (!set!.size) sockets.delete(playerId);
-      void service.disconnected(playerId);
+      const d = service.disconnected(playerId).catch((e) => report('disconnect_failed', e));
+      disconnects.add(d);
+      void d.finally(() => disconnects.delete(d));
     });
     try {
       const welcome = await service.connected(playerId);
@@ -352,7 +393,17 @@ export function createApp(opts: AppOptions): App {
       return typeof addr === 'object' && addr ? addr.port : port;
     },
     async close() {
-      service.close();
+      // sockets first (their players are marked gone), then this process leaves the cluster
+      for (const ws of wss.clients) ws.terminate();
+      for (let i = 0; i < 50 && sockets.size; i++) await new Promise((r) => setTimeout(r, 20));
+      await Promise.allSettled([...disconnects]);
+      await service.close();
+      await new Promise<void>((resolve) => wss.close(() => resolve()));
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    },
+    /** Test hook: the process dies without saying goodbye (rows stay until another process times it out). */
+    async crash() {
+      service.crash();
       for (const ws of wss.clients) ws.terminate();
       await new Promise<void>((resolve) => wss.close(() => resolve()));
       await new Promise<void>((resolve) => server.close(() => resolve()));

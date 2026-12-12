@@ -185,6 +185,9 @@ CC_TEST_SERVER=http://127.0.0.1:4192 dotnet run -c Release
   phrase id is sent (`match.say`), never text; the server passes it to the opponent alone, at most one per
   3 s per player. It shows for 4 s in a bubble on the sender's banner (strip on a phone), in each game's own
   language. Settings → Opponent messages hides the opponent's.
+- **Server processes** (online) – the server may run as several processes behind a load balancer (see
+  `docs/online.md` → "Birden fazla süreç"). The app needs nothing for it: it reconnects to whichever process answers
+  and gets its game back, as after any dropped connection.
 - **Fair play** (online) – each move tells the server how long the player thought on this device (`elapsedMs`),
   so network lag is given back (at most 1 s a move, 10 s a game). A locked pawn wall (kings and pawns only, no
   captures, no way in) ends at once as a draw (`ChessBoard.IsDeadPosition`, also used on a flag fall). When the

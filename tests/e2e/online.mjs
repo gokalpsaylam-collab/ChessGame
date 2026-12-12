@@ -20,7 +20,7 @@ mkdirSync(OUT, { recursive: true });
 // fresh database
 const admin = new pg.Client({ connectionString: DB });
 await admin.connect();
-await admin.query('DROP TABLE IF EXISTS match_commands, matches, players, schema_migrations CASCADE');
+await admin.query('DROP TABLE IF EXISTS match_commands, matches, players, schema_migrations, server_nodes, player_sockets, player_away, match_queue, spectators, rate_buckets CASCADE');
 await admin.end();
 
 let server = null;
