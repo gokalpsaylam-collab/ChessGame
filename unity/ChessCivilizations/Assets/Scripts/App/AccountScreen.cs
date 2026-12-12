@@ -1,11 +1,11 @@
 // Account window (web: src/ui/AccountView.ts) – three tabs:
-//  • Account: sign up / sign in with a 6-digit code (phone first, then the e-mail address), the masked
-//    addresses, changing one (a second code to the other address), sign out here / everywhere, data export,
-//    deleting the account (codes to both addresses) or the guest record;
+//  • Account: sign up / sign in with an e-mail address or a phone number and a password, the masked
+//    addresses (adding or changing one with the password), changing the password, sign out here /
+//    everywhere, data export, deleting the account (with the password) or the guest record;
 //  • Game archive: finished online games, newest first; one opens on a board with step buttons (and the
 //    arrow keys), PGN to the clipboard, block and report;
 //  • Blocked: the blocked players, with Unblock.
-// The phone number, e-mail address and codes typed here are only sent to the server, never logged or saved.
+// The addresses and passwords typed here are only sent to the server, never logged or saved.
 using System.Collections.Generic;
 using System.Text;
 using ChessCiv.Core;
@@ -22,7 +22,7 @@ namespace ChessCiv.App
         /// <summary>Where Back leads.</summary>
         public static ScreenId BackTo = ScreenId.Profile;
 
-        enum Step { Home, Email, Change, Delete, Code }
+        enum Step { Home, Contact, Password, Delete }
         enum GamesAt { List, Game, Report }
 
         const float W = 1500, BodyH = 698;
@@ -30,15 +30,10 @@ namespace ChessCiv.App
 
         Tab tab;
         Step step = Step.Home;
-        CodeChannel channel = CodeChannel.Sms, changeChannel = CodeChannel.Sms;
-        string phone = "+90 ", email = "", code = "", confirmCode = "";
-        // the code step
-        CodePurpose purpose;
-        CodeChannel codeChannel;
-        string codeTo = "", sentTo = "", confirmTo;
-        float resendAt;
-        Text resendLabel;
-        Button resendButton;
+        bool signUp = true;
+        ContactKind contactKind = ContactKind.Email;
+        string id = "", password = "", newPassword = "", value = "";
+        Button submit;
 
         bool busy;
         string error;
@@ -84,7 +79,7 @@ namespace ChessCiv.App
         public override bool OnEscape()
         {
             if (tab == Tab.Games && gamesAt != GamesAt.List) { gamesAt = gamesAt == GamesAt.Report ? GamesAt.Game : GamesAt.List; Paint(); return true; }
-            if (tab == Tab.Account && step != Step.Home) { step = Step.Home; error = null; Paint(); return true; }
+            if (tab == Tab.Account && step != Step.Home) { Home(); return true; }
             app.Show(BackTo);
             return true;
         }
@@ -105,13 +100,6 @@ namespace ChessCiv.App
 
         public override void Tick()
         {
-            if (resendLabel != null && resendButton != null)
-            {
-                int left = Mathf.CeilToInt(resendAt - Time.unscaledTime);
-                var text = Ui.Spaced(Lang.Upper(left > 0 ? Lang.F("Send again in {0} s", left) : Lang.T("Send again")), 1);
-                if (resendLabel.text != text) resendLabel.text = text;
-                resendButton.interactable = left <= 0 && !busy;
-            }
             if (tab == Tab.Games && gamesAt == GamesAt.Game && positions != null)
             {
                 if (Input.GetKeyDown(KeyCode.LeftArrow)) Show(ply - 1);
@@ -126,7 +114,7 @@ namespace ChessCiv.App
         void Paint()
         {
             Ui.Clear(root);
-            resendLabel = null; resendButton = null; plyLabel = null; movesText = null; view = null;
+            submit = null; plyLabel = null; movesText = null; view = null;
             var f = Win.Build(root, Lang.T("Account"), Lang.T("Online identity"), Lang.T("Account"), () => app.Show(ScreenId.Menu), W);
             int t = (int)tab;
             Win.Toggle(f.Aside, new[] { Lang.T("Account"), Lang.T("Game archive"), Lang.T("Blocked") }, t, i =>
@@ -209,33 +197,37 @@ namespace ChessCiv.App
 
         void AccountTab(RectTransform body, AccountInfo acc)
         {
-            if (step == Step.Code) { CodeStep(body); return; }
-            if (step == Step.Email) { EmailStep(body); return; }
-            if (step == Step.Change) { ChangeStep(body); return; }
+            if (step == Step.Contact) { ContactStep(body); return; }
+            if (step == Step.Password) { PasswordStep(body); return; }
             if (step == Step.Delete) { DeleteStep(body); return; }
             float lw = 800, rx = 44 + lw + 30, rw = W - rx - 44;
             if (acc == null)
             {
+                bool up = signUp;
                 var c = Card(body, "SignIn", 44, -30, lw, BodyH - 60, Lang.T("Sign up or sign in"));
-                Para(c.transform, "Lead", Lang.T("No password: we send a 6-digit code. A new account starts with your phone number; your e-mail address follows."), 26, -60, lw - 52, 60);
+                Para(c.transform, "Lead", Lang.T(up ? "Write your e-mail address or phone number and choose a password. Your progress and rating move to the account." : "Sign in with the e-mail address or phone number of your account and its password."), 26, -60, lw - 52, 60);
                 for (int i = 0; i < 2; i++)
                 {
-                    var ch = (CodeChannel)i;
-                    Plate(c.transform, "Ch" + i, Lang.T(i == 0 ? "Phone" : "E-mail"), channel == ch, () => { channel = ch; error = null; Paint(); }, 26 + i * ((lw - 52) / 2 + 4), -132, (lw - 52) / 2 - 4, 54);
+                    bool m = i == 0;
+                    Plate(c.transform, "Mode" + i, Lang.T(m ? "Sign up" : "Sign in"), up == m, () => { signUp = m; error = null; Paint(); }, 26 + i * ((lw - 52) / 2 + 4), -128, (lw - 52) / 2 - 4, 54);
                 }
-                bool sms = channel == CodeChannel.Sms;
-                Win.Caption(c.transform, "Cap", Lang.T(sms ? "Phone" : "E-mail"), 26, -204, 300);
-                var field = sms
-                    ? Field(c.transform, "Addr", phone, "+90 5xx xxx xx xx", 24, InputField.ContentType.Standard, 26, -232, lw - 52, v => phone = v)
-                    : Field(c.transform, "Addr", email, "name@example.com", 120, InputField.ContentType.EmailAddress, 26, -232, lw - 52, v => email = v);
-                if (sms) field.keyboardType = TouchScreenKeyboardType.PhonePad;
-                Para(c.transform, "Hint", Lang.T(sms ? "With the country code, e.g. +90 532 123 45 67. One account per phone number." : "Signing in with e-mail works for an existing account only."), 26, -300, lw - 52, 50, 18, Win.Muted, FontStyle.Italic);
-                ErrorLine(c.transform, 26, -356, lw - 300);
-                Plate(c.transform, "Send", Lang.T("Send code"), true, () => Send(), lw - 26 - 240, -364, 240, 58, 17);
-                if (sms) Para(c.transform, "Note", Lang.T("An unknown number opens a new account; a known one signs in."), 26, -440, lw - 52, 60, 18, Win.Muted, FontStyle.Italic);
+                Win.Caption(c.transform, "CapId", Lang.T("E-mail or phone"), 26, -200, 400);
+                var idField = Field(c.transform, "Id", id, "name@example.com · 0532 123 45 67", 254, InputField.ContentType.EmailAddress, 26, -226, lw - 52, v => id = v);
+                idField.keyboardType = TouchScreenKeyboardType.EmailAddress;
+                float y = -292;
+                if (up) { Para(c.transform, "IdHint", Lang.T("One account per e-mail address and per phone number. Phone: 0532 123 45 67 or +90 532 123 45 67."), 26, y, lw - 52, 44, 17, Win.Muted, FontStyle.Italic); y -= 48; }
+                else y -= 0;
+                Win.Caption(c.transform, "CapPw", Lang.T("Password"), 26, y, 400);
+                var pwField = Field(c.transform, "Pw", password, "", 128, InputField.ContentType.Password, 26, y - 26, lw - 52, v => { password = v; if (submit != null) submit.interactable = !busy && password.Length >= NetClient.MinPassword; });
+                y -= 92;
+                if (up) Para(c.transform, "PwHint", Lang.T("At least 8 characters."), 26, y, lw - 52, 30, 17, Win.Muted, FontStyle.Italic);
+                else Para(c.transform, "Note", Lang.T("Signing in puts this device's guest progress aside; it comes back when you sign out.") + " " + Lang.T("Forgot your password? Write to support from your account's e-mail address or phone."), 26, y, lw - 52, 66, 17, Win.Muted, FontStyle.Italic);
+                ErrorLine(c.transform, 26, up ? y - 38 : y - 70, lw - 300);
+                submit = Plate(c.transform, "Submit", Lang.T(up ? "Create account" : "Sign in"), true, () => Submit(), lw - 26 - 260, -560, 260, 58, 17);
+                submit.interactable = !busy && password.Length >= NetClient.MinPassword;
 
                 var why = Card(body, "Why", rx, -30, rw, BodyH - 60, Lang.T("Why an account?"));
-                string[] lines = { "Ranked games and the ranked board", "Your rating and game archive on every device", "Block or report players", "Offline modes need no account" };
+                string[] lines = { "Ranked games and the ranked board", "Your progress, rating and game archive on every device", "Block or report players", "Offline modes need no account" };
                 for (int i = 0; i < lines.Length; i++) Para(why.transform, "Why" + i, "✓  " + Lang.T(lines[i]), 26, -66 - i * 40, rw - 52, 36);
                 Plate(why.transform, "Export", Lang.T("Download my data"), false, Export, 26, -252, rw - 52);
                 Plate(why.transform, "DelGuest", Lang.T("Delete my guest record on the server"), false, () =>
@@ -243,18 +235,25 @@ namespace ChessCiv.App
                 return;
             }
             var mine = Card(body, "Yours", 44, -30, lw, BodyH - 60, Lang.T("Your account"));
-            Fact(mine.transform, 0, Lang.T("Phone"), acc.Phone, () => { step = Step.Change; changeChannel = CodeChannel.Sms; phone = "+90 "; error = null; Paint(); }, lw);
-            Fact(mine.transform, 1, Lang.T("E-mail"), acc.Email, () => { step = Step.Change; changeChannel = CodeChannel.Email; email = ""; error = null; Paint(); }, lw);
+            Fact(mine.transform, 0, Lang.T("E-mail"), acc.Email, () => OpenContact(ContactKind.Email), lw);
+            Fact(mine.transform, 1, Lang.T("Phone"), acc.Phone, () => OpenContact(ContactKind.Phone), lw);
             var since = acc.Since > 0 ? System.DateTimeOffset.FromUnixTimeMilliseconds(acc.Since).LocalDateTime.ToString("d MMMM yyyy", Lang.Tr ? new System.Globalization.CultureInfo("tr-TR") : System.Globalization.CultureInfo.InvariantCulture) : "";
             Fact(mine.transform, 2, Lang.T("Member since"), since, null, lw);
-            Para(mine.transform, "Own", Lang.T("Only you see these addresses, and only partly. They are never shown to other players."), 26, -330, lw - 52, 60, 18, Win.Muted, FontStyle.Italic);
-            ErrorLine(mine.transform, 26, -400, lw - 52);
+            Para(mine.transform, "Own", Lang.T("Your progress is saved to your account and comes with you to every device.") + " " + Lang.T("Only you see these addresses, and only partly. They are never shown to other players."), 26, -330, lw - 52, 84, 18, Win.Muted, FontStyle.Italic);
+            ErrorLine(mine.transform, 26, -424, lw - 52);
 
             var dev = Card(body, "Devices", rx, -30, rw, BodyH - 60, Lang.T("Devices and data"));
-            Plate(dev.transform, "Logout", Lang.T("Sign out on this device"), false, () => app.Confirm(Lang.T("Sign out on this device? You can sign in again with a code."), Lang.T("Sign out"), () => Logout(false)), 26, -70, rw - 52);
-            Plate(dev.transform, "LogoutAll", Lang.T("Sign out everywhere"), false, () => app.Confirm(Lang.T("Sign out on every device, this one included?"), Lang.T("Sign out"), () => Logout(true)), 26, -136, rw - 52);
-            Plate(dev.transform, "Export", Lang.T("Download my data"), false, Export, 26, -202, rw - 52);
-            Plate(dev.transform, "Delete", Lang.T("Delete account"), false, () => { step = Step.Delete; error = null; Paint(); }, 26, -300, rw - 52, 50, 14);
+            Plate(dev.transform, "Password", Lang.T("Change password"), false, () => { step = Step.Password; password = newPassword = ""; error = null; Paint(); }, 26, -70, rw - 52);
+            Plate(dev.transform, "Logout", Lang.T("Sign out on this device"), false, () => app.Confirm(Lang.T("Sign out on this device? Your progress stays with the account; this device goes back to its guest."), Lang.T("Sign out"), () => Logout(false)), 26, -136, rw - 52);
+            Plate(dev.transform, "LogoutAll", Lang.T("Sign out everywhere"), false, () => app.Confirm(Lang.T("Sign out on every device, this one included?"), Lang.T("Sign out"), () => Logout(true)), 26, -202, rw - 52);
+            Plate(dev.transform, "Export", Lang.T("Download my data"), false, Export, 26, -268, rw - 52);
+            Plate(dev.transform, "Delete", Lang.T("Delete account"), false, () => { step = Step.Delete; password = ""; error = null; Paint(); }, 26, -360, rw - 52, 50, 14);
+        }
+
+        void OpenContact(ContactKind kind)
+        {
+            step = Step.Contact; contactKind = kind; value = kind == ContactKind.Phone ? "" : ""; password = ""; error = null;
+            Paint();
         }
 
         void Fact(Transform parent, int i, string label, string value, UnityEngine.Events.UnityAction change, float w)
@@ -264,158 +263,122 @@ namespace ChessCiv.App
             row.rectTransform.At(26, y, w - 52, 66, 0, 1);
             var l = Ui.Label(row.transform, "L", Ui.Spaced(Lang.Upper(label), 1), Theme.BodyBold, 14, Win.Muted, TextAnchor.MiddleLeft);
             l.rectTransform.At(20, 0, 170, 30, 0, 0.5f);
-            var v = Ui.Label(row.transform, "V", value ?? "", Theme.Name, 22, Win.Ivory, TextAnchor.MiddleLeft, FontStyle.Bold);
+            bool none = value == null;
+            var v = Ui.Label(row.transform, "V", none ? Lang.T("Not added") : value, Theme.Name, 22, none ? Win.Muted : Win.Ivory, TextAnchor.MiddleLeft, none ? FontStyle.Italic : FontStyle.Bold);
             v.rectTransform.At(200, 0, w - 52 - 200 - 170, 30, 0, 0.5f);
             if (change == null) return;
-            var b = Win.Plate(row.transform, "Change", Lang.T("Change"), false, change, 14);
+            var b = Win.Plate(row.transform, "Change", Lang.T(none ? "Add" : "Change"), false, change, 14);
             b.GetComponent<RectTransform>().At(-12, 0, 140, 46, 1, 0.5f);
         }
 
-        void EmailStep(RectTransform body)
+        void ContactStep(RectTransform body)
         {
             float w = 900, x = (W - w) / 2;
-            var c = Card(body, "Email", x, -30, w, BodyH - 60, Lang.T("Now your e-mail address"));
-            Para(c.transform, "Steps", "✓ " + Lang.T("Phone") + "     ›     2  " + Lang.T("E-mail"), 26, -60, w - 52, 30, 18, Win.GoldHi, FontStyle.Bold);
-            Para(c.transform, "Lead", Lang.T("Your number is confirmed. Add the e-mail address for this account (one per account); it can also be used to sign in."), 26, -100, w - 52, 60);
-            Win.Caption(c.transform, "Cap", Lang.T("E-mail"), 26, -176, 300);
-            Field(c.transform, "Addr", email, "name@example.com", 120, InputField.ContentType.EmailAddress, 26, -204, w - 52, v => email = v);
-            ErrorLine(c.transform, 26, -276, w - 52);
-            Plate(c.transform, "Send", Lang.T("Send code"), true, () => Send(), w - 26 - 240, -340, 240, 58, 17);
-            Plate(c.transform, "Over", Lang.T("Start over"), false, () => { step = Step.Home; error = null; Paint(); }, w - 26 - 240 - 16 - 200, -342, 200, 54);
+            bool phone = contactKind == ContactKind.Phone;
+            bool has = (phone ? net?.Account?.Phone : net?.Account?.Email) != null;
+            var c = Card(body, "Contact", x, -30, w, BodyH - 60, Lang.T(phone ? (has ? "Change phone number" : "Add a phone number") : (has ? "Change e-mail address" : "Add an e-mail address")));
+            Para(c.transform, "Lead", Lang.T(phone ? "You can sign in with this number too. One account per number." : "You can sign in with this address too. One account per address.") + " " + Lang.T("Your password confirms the change."), 26, -64, w - 52, 60);
+            Win.Caption(c.transform, "Cap", Lang.T(phone ? "New phone number" : "New e-mail address"), 26, -140, 400);
+            var field = phone
+                ? Field(c.transform, "Value", value, "0532 123 45 67", 24, InputField.ContentType.Standard, 26, -168, w - 52, v => value = v)
+                : Field(c.transform, "Value", value, "name@example.com", 254, InputField.ContentType.EmailAddress, 26, -168, w - 52, v => value = v);
+            field.keyboardType = phone ? TouchScreenKeyboardType.PhonePad : TouchScreenKeyboardType.EmailAddress;
+            Win.Caption(c.transform, "CapPw", Lang.T("Current password"), 26, -244, 400);
+            Field(c.transform, "Pw", password, "", 128, InputField.ContentType.Password, 26, -272, w - 52, v => password = v);
+            ErrorLine(c.transform, 26, -344, w - 52);
+            Plate(c.transform, "Save", Lang.T("Save"), true, () => Submit(), w - 26 - 240, -410, 240, 58, 17);
+            Plate(c.transform, "Cancel", Lang.T("Cancel"), false, Home, w - 26 - 240 - 16 - 200, -412, 200, 54);
         }
 
-        void ChangeStep(RectTransform body)
+        void PasswordStep(RectTransform body)
         {
             float w = 900, x = (W - w) / 2;
-            bool sms = changeChannel == CodeChannel.Sms;
-            var c = Card(body, "Change", x, -30, w, BodyH - 60, Lang.T(sms ? "Change phone number" : "Change e-mail address"));
-            Para(c.transform, "Lead", Lang.T(sms ? "A code goes to the new number, and a second one to your e-mail address to show it is you." : "A code goes to the new address, and a second one to your phone to show it is you."), 26, -64, w - 52, 60);
-            Win.Caption(c.transform, "Cap", Lang.T(sms ? "New phone number" : "New e-mail address"), 26, -140, 400);
-            var field = sms
-                ? Field(c.transform, "Addr", phone, "+90 5xx xxx xx xx", 24, InputField.ContentType.Standard, 26, -168, w - 52, v => phone = v)
-                : Field(c.transform, "Addr", email, "name@example.com", 120, InputField.ContentType.EmailAddress, 26, -168, w - 52, v => email = v);
-            if (sms) field.keyboardType = TouchScreenKeyboardType.PhonePad;
-            ErrorLine(c.transform, 26, -240, w - 52);
-            Plate(c.transform, "Send", Lang.T("Send codes"), true, () => Send(), w - 26 - 240, -304, 240, 58, 17);
-            Plate(c.transform, "Cancel", Lang.T("Cancel"), false, () => { step = Step.Home; error = null; Paint(); }, w - 26 - 240 - 16 - 200, -306, 200, 54);
+            var c = Card(body, "Password", x, -30, w, BodyH - 60, Lang.T("Change password"));
+            Para(c.transform, "Lead", Lang.T("Your other devices will have to sign in again with the new password."), 26, -64, w - 52, 60);
+            Win.Caption(c.transform, "CapPw", Lang.T("Current password"), 26, -130, 400);
+            Field(c.transform, "Pw", password, "", 128, InputField.ContentType.Password, 26, -158, w - 52, v => password = v);
+            Win.Caption(c.transform, "CapNew", Lang.T("New password"), 26, -234, 400);
+            Field(c.transform, "New", newPassword, "", 128, InputField.ContentType.Password, 26, -262, w - 52, v => newPassword = v);
+            Para(c.transform, "Hint", Lang.T("At least 8 characters."), 26, -328, w - 52, 30, 17, Win.Muted, FontStyle.Italic);
+            ErrorLine(c.transform, 26, -366, w - 52);
+            Plate(c.transform, "Save", Lang.T("Save"), true, () => Submit(), w - 26 - 240, -430, 240, 58, 17);
+            Plate(c.transform, "Cancel", Lang.T("Cancel"), false, Home, w - 26 - 240 - 16 - 200, -432, 200, 54);
         }
 
         void DeleteStep(RectTransform body)
         {
             float w = 900, x = (W - w) / 2;
             var c = Card(body, "Delete", x, -30, w, BodyH - 60, Lang.T("Delete the account"));
-            string[] what = { "Your phone number, e-mail address and sessions are erased.", "You leave the boards; your rating is gone.", "Past games stay in your opponents' archives as \"Deleted player\".", "The number and the address can open a new account later." };
+            string[] what = { "Your addresses, password, saved progress and sessions are erased.", "You leave the boards; your rating is gone.", "Past games stay in your opponents' archives as \"Deleted player\".", "The number and the address can open a new account later." };
             for (int i = 0; i < what.Length; i++) Para(c.transform, "W" + i, "•  " + Lang.T(what[i]), 26, -66 - i * 38, w - 52, 36);
-            Para(c.transform, "Lead", Lang.T("To be sure it is you, we send a code to your phone and one to your e-mail."), 26, -230, w - 52, 56, 20, Win.GoldHi);
-            ErrorLine(c.transform, 26, -296, w - 52);
-            Plate(c.transform, "Send", Lang.T("Send codes"), true, () => Send(), w - 26 - 240, -360, 240, 58, 17);
-            Plate(c.transform, "Cancel", Lang.T("Cancel"), false, () => { step = Step.Home; error = null; Paint(); }, w - 26 - 240 - 16 - 200, -362, 200, 54);
+            Win.Caption(c.transform, "CapPw", Lang.T("Your password, to confirm"), 26, -232, 400);
+            Field(c.transform, "Pw", password, "", 128, InputField.ContentType.Password, 26, -260, w - 52, v => password = v);
+            ErrorLine(c.transform, 26, -332, w - 52);
+            Plate(c.transform, "Delete", Lang.T("Delete account"), true, () => app.Confirm(Lang.T("Delete the account for good? This cannot be undone."), Lang.T("Delete"), DeleteNow), w - 26 - 260, -400, 260, 58, 17);
+            Plate(c.transform, "Cancel", Lang.T("Cancel"), false, Home, w - 26 - 260 - 16 - 200, -402, 200, 54);
         }
 
-        void CodeStep(RectTransform body)
-        {
-            float w = 1000, x = (W - w) / 2;
-            string title = purpose switch
-            {
-                CodePurpose.Signup => "Confirm your e-mail address",
-                CodePurpose.Change => "Confirm the change",
-                CodePurpose.Delete => "Confirm deleting the account",
-                _ => "Enter the code",
-            };
-            var c = Card(body, "Code", x, -30, w, BodyH - 60, Lang.T(title));
-            Para(c.transform, "Sent", confirmTo != null ? Lang.F("We sent one code to {0} and another to {1}.", sentTo, confirmTo) : Lang.F("We sent a 6-digit code to {0}.", sentTo), 26, -62, w - 52, 56);
-            float y = -122;
-            if (confirmTo != null)
-            {
-                float hw = (w - 52 - 20) / 2;
-                Win.Caption(c.transform, "Cap1", Lang.F("Code sent to {0}", sentTo), 26, y, hw);
-                Field(c.transform, "Code", code, "• • • • • •", 6, InputField.ContentType.IntegerNumber, 26, y - 28, hw, v => code = v);
-                Win.Caption(c.transform, "Cap2", Lang.F("Code sent to {0}", confirmTo), 26 + hw + 20, y, hw);
-                Field(c.transform, "Code2", confirmCode, "• • • • • •", 6, InputField.ContentType.IntegerNumber, 26 + hw + 20, y - 28, hw, v => confirmCode = v);
-            }
-            else
-            {
-                Win.Caption(c.transform, "Cap", Lang.T("Code"), 26, y, 300);
-                var f = Field(c.transform, "Code", code, "• • • • • •", 6, InputField.ContentType.IntegerNumber, 26, y - 28, w - 52, v => code = v);
-                f.textComponent.alignment = TextAnchor.MiddleCenter;
-                ((Text)f.placeholder).alignment = TextAnchor.MiddleCenter;
-            }
-            Para(c.transform, "Hint", Lang.T("The code works for 10 minutes and allows 5 tries. Never share it."), 26, y - 100, w - 52, 30, 18, Win.Muted, FontStyle.Italic);
-            ErrorLine(c.transform, 26, y - 140, w - 52);
-            Plate(c.transform, "Verify", Lang.T("Confirm"), true, Verify, w - 26 - 220, y - 210, 220, 58, 17);
-            resendButton = Plate(c.transform, "Resend", Lang.T("Send again"), false, Resend, w - 26 - 220 - 16 - 280, y - 212, 280, 54, 15);
-            resendLabel = resendButton.GetComponentInChildren<Text>();
-            Plate(c.transform, "Over", Lang.T("Start over"), false, () => { step = Step.Home; error = null; code = confirmCode = ""; Paint(); }, w - 26 - 220 - 16 - 280 - 16 - 220, y - 212, 220, 54, 15);
-        }
+        void Home() { step = Step.Home; error = null; password = newPassword = value = ""; Paint(); }
 
         // ───────────────────────── account actions ─────────────────────────
 
         void Submit()
         {
-            if (busy) return;
-            if (step == Step.Code) Verify();
-            else if (step != Step.Delete) Send();
-        }
-
-        async void Send()
-        {
             if (busy || net == null) return;
-            CodePurpose p; CodeChannel ch; string to;
             switch (step)
             {
-                case Step.Home: p = CodePurpose.Login; ch = channel; to = channel == CodeChannel.Sms ? phone : email; break;
-                case Step.Email: p = CodePurpose.Signup; ch = CodeChannel.Email; to = email; break;
-                case Step.Change: p = CodePurpose.Change; ch = changeChannel; to = changeChannel == CodeChannel.Sms ? phone : email; break;
-                case Step.Delete: p = CodePurpose.Delete; ch = CodeChannel.Sms; to = ""; break;
-                default: return;
+                case Step.Home: if (net.Account == null) Enter(); break;
+                case Step.Contact: SaveContact(); break;
+                case Step.Password: SavePassword(); break;
             }
+        }
+
+        /// <summary>Signs up or signs in with what the form holds.</summary>
+        async void Enter()
+        {
+            if (password.Length < NetClient.MinPassword) { error = Lang.T(signUp ? "Choose a password of at least 8 characters." : "Wrong e-mail/phone or password."); Paint(); return; }
+            bool up = signUp;
             Busy(true);
-            var (r, sent) = await net.RequestCode(p, ch, to, Lang.Code);
+            var r = up ? await net.SignUp(id, password, CloudSync.Current()) : await net.SignIn(id, password);
             Busy(false);
             if (root == null) return;
-            if (!r.Ok) { Fail(r); return; }
-            purpose = p; codeChannel = ch; codeTo = to;
-            sentTo = sent.To; confirmTo = sent.ConfirmTo;
-            resendAt = Time.unscaledTime + sent.ResendMs / 1000f;
-            code = confirmCode = "";
-            step = Step.Code;
+            if (!r.Ok) { password = ""; Fail(r); return; }
+            id = password = "";
+            app.Toast(Lang.T(up ? "Your account is ready." : "Signed in. Welcome back!"));
             Paint();
         }
 
-        async void Resend()
+        async void SaveContact()
         {
-            if (busy || net == null || step != Step.Code) return;
             Busy(true);
-            var (r, sent) = await net.RequestCode(purpose, codeChannel, codeTo, Lang.Code);
+            var r = await net.SetContact(contactKind, value, password);
             Busy(false);
             if (root == null) return;
             if (!r.Ok) { Fail(r); return; }
-            resendAt = Time.unscaledTime + sent.ResendMs / 1000f;
-            error = null;
-            app.Toast(Lang.T("A new code is on its way."));
-            Paint();
+            app.Toast(Lang.T("Saved."));
+            Home();
         }
 
-        async void Verify()
+        async void SavePassword()
         {
-            if (busy || net == null || step != Step.Code) return;
             Busy(true);
-            var (r, outcome) = await net.Verify(purpose, codeChannel, codeTo, code, confirmTo != null ? confirmCode : null, Lang.Code);
+            var r = await net.SetPassword(password, newPassword);
             Busy(false);
             if (root == null) return;
-            code = confirmCode = "";
             if (!r.Ok) { Fail(r); return; }
-            error = null;
-            if (outcome == "next") { step = Step.Email; Paint(); return; }
-            step = Step.Home;
-            app.Toast(Lang.T(outcome switch
-            {
-                "signed_in" => "Signed in. Welcome back!",
-                "account_created" => "Your account is ready.",
-                "deleted" => "Your account was deleted.",
-                _ => "Saved.",
-            }));
-            Paint();
+            app.Toast(Lang.T("Your password was changed. Other devices have to sign in again."));
+            Home();
+        }
+
+        async void DeleteNow()
+        {
+            Busy(true);
+            var r = await net.DeleteAccount(password);
+            Busy(false);
+            if (root == null) return;
+            if (!r.Ok) { Fail(r); return; }
+            app.Toast(Lang.T("Your account was deleted."));
+            Home();
         }
 
         async void Logout(bool everywhere)
@@ -434,7 +397,7 @@ namespace ChessCiv.App
         {
             if (net == null) return;
             Busy(true);
-            var r = await net.DeleteGuest();
+            var r = await net.DeleteAccount(null);
             Busy(false);
             if (root == null) return;
             if (!r.Ok) { Fail(r); return; }
@@ -476,31 +439,24 @@ namespace ChessCiv.App
         public static string ErrorText(ApiResult r)
         {
             var e = r.Error ?? "generic";
-            if (e == "invalid_code" && r.AttemptsLeft >= 0) return Lang.F("Wrong code. {0} tries left.", r.AttemptsLeft);
-            if (e == "too_soon" && r.RetryMs > 0) return Lang.F("Please wait {0} seconds before asking again.", Mathf.CeilToInt(r.RetryMs / 1000f));
             return Lang.T(e switch
             {
                 "network" or "no_server" => "The server cannot be reached. Check your connection.",
                 "no_session" => "The connection to the server is not ready yet. Try again in a moment.",
-                "invalid_phone" => "That is not a mobile number. Write it with the country code, e.g. +90 532 123 45 67.",
+                "invalid_id" => "Write an e-mail address or a mobile number.",
+                "invalid_phone" => "That is not a mobile number. Write it like 0532 123 45 67 or with the country code.",
                 "invalid_email" => "That is not an e-mail address.",
-                "sms_country" => "SMS codes cannot be sent to this country yet.",
-                "too_soon" => "Please wait a little before asking again.",
-                "rate_limited" => "Too many attempts. Try again later.",
-                "accounts_busy" => "Codes cannot be sent right now. Try again later.",
+                "weak_password" => "Choose a password of at least 8 characters.",
+                "bad_credentials" => "Wrong e-mail/phone or password.",
+                "wrong_password" => "That is not your current password.",
+                "rate_limited" => "Too many attempts. Wait a few minutes and try again.",
                 "accounts_unavailable" => "Accounts are not available on this server.",
-                "delivery_failed" => "The code could not be sent. Check the address and try again.",
-                "invalid_code" => "Wrong or expired code.",
-                "too_many_attempts" => "Too many wrong tries. Ask for a new code.",
-                "signup_expired" => "That took too long. Start again with your phone number.",
                 "email_taken" => "This e-mail address belongs to another account.",
                 "phone_taken" => "This number belongs to another account.",
                 "same_address" => "That is already your address.",
-                "no_account" => "There is no account with this e-mail address. Start with your phone number to open one.",
                 "already_signed_in" => "You are already signed in.",
                 "finish_match_first" => "Finish (or leave) your current online game first.",
                 "account_required" => "This needs an account.",
-                "codes_required" => "An account is deleted with codes.",
                 "not_found" => "Not found.",
                 "too_many_blocks" => "You have blocked as many players as possible.",
                 _ => "Something went wrong. Please try again.",

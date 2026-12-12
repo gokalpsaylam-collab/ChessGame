@@ -27,11 +27,31 @@ namespace ChessCiv.App
             catch { return null; }
         }
 
+        /// <summary>The profile or the solved puzzles were saved (CloudSync sends them a little later).</summary>
+        public static event System.Action Changed;
+
         public static void SaveProfile()
         {
             Profile.Normalize();
             PlayerPrefs.SetString(ProfileKey, JsonUtility.ToJson(Profile));
             PlayerPrefs.Save();
+            Changed?.Invoke();
+        }
+
+        /// <summary>Puts another profile and its solved puzzles in place (signing in or out; no Changed event).</summary>
+        public static void Replace(Profile p, Dictionary<string, bool> puzzles)
+        {
+            Profile = p ?? new Profile();
+            Profile.Normalize();
+            PlayerPrefs.SetString(ProfileKey, JsonUtility.ToJson(Profile));
+            WritePuzzles(puzzles ?? new Dictionary<string, bool>());
+            PlayerPrefs.Save();
+        }
+
+        public static string ProfileJson() { Profile.Normalize(); return JsonUtility.ToJson(Profile); }
+        public static Profile ProfileFromJson(string json)
+        {
+            try { var p = JsonUtility.FromJson<Profile>(json); p?.Normalize(); return p; } catch { return null; }
         }
 
         public static void SaveSettings()
@@ -77,10 +97,16 @@ namespace ChessCiv.App
         {
             var d = SolvedPuzzles();
             d[id] = (d.TryGetValue(id, out bool was) && was) || clean;
+            WritePuzzles(d);
+            PlayerPrefs.Save();
+            Changed?.Invoke();
+        }
+
+        static void WritePuzzles(Dictionary<string, bool> d)
+        {
             var parts = new List<string>();
             foreach (var kv in d) parts.Add(kv.Key + ":" + (kv.Value ? "1" : "0"));
             PlayerPrefs.SetString(PuzzleKey, string.Join(",", parts));
-            PlayerPrefs.Save();
         }
 
         /// <summary>The unfinished game, or null (a record that does not make sense is let go).</summary>
@@ -111,6 +137,8 @@ namespace ChessCiv.App
             Profile = new Profile();
             PlayerPrefs.DeleteKey(ProfileKey);
             PlayerPrefs.Save();
+            // a signed-in player's reset also clears the account's progress on the server
+            CloudSync.Send(replace: true);
         }
     }
 

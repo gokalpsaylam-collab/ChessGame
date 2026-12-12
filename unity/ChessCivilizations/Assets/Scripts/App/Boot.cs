@@ -241,6 +241,13 @@ namespace ChessCiv.App
             if (Application.targetFrameRate != want) Application.targetFrameRate = want;
         }
 
+        /// <summary>The profile changed under the screen (the account's progress came in): the menu and the
+        /// profile window are drawn again; other screens show it the next time they open.</summary>
+        public void Refresh()
+        {
+            if (currentId == ScreenId.Menu || currentId == ScreenId.Profile) Show(currentId);
+        }
+
         public void Show(ScreenId id)
         {
             current?.Leave();

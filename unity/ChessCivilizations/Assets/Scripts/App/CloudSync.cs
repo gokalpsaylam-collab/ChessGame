@@ -1,0 +1,164 @@
+// Keeps the signed-in account's progress on the server, so it is the same on every device
+// (web: src/online/cloudSync.ts; the document: Core/CloudSave.cs).
+//
+//   sign up          the guest's progress goes up with the sign-up and stays on the device
+//   sign in          the device's guest progress is put aside; the account's progress is loaded
+//                    (an account without a save yet takes the device's progress)
+//   while signed in  every change is sent a few seconds later; the server joins it with what other
+//                    devices sent and answers with the result, which this device takes over
+//   app start        a signed-in device sends its progress once (changes made offline get through)
+//   sign out         the account's progress leaves the device; the guest's comes back (or a fresh
+//                    start with the same name and look)
+using System.Collections.Generic;
+using System.Threading.Tasks;
+using ChessCiv.Core;
+using UnityEngine;
+
+namespace ChessCiv.App
+{
+    public static class CloudSync
+    {
+        const string StashKey = "chess-civilizations.guestStash.v1";
+        const string StampKey = "chess-civilizations.cloudStamp.v1";
+        const int DelayMs = 3000;
+
+        /// <summary>Whether the device was signed in when last seen (null before the server first answered).</summary>
+        static bool? signedIn;
+        static bool started, applying, sending, again;
+        static int timer;
+        static NetClient client;
+
+        /// <summary>Hooks the sync to the client (Net.Client calls this once).</summary>
+        public static void Start(NetClient c)
+        {
+            if (started) return;
+            started = true;
+            client = c;
+            client.AccountChanged += (a, name) => _ = OnAccount(a != null, name != null);
+            Store.Changed += () => { if (!applying && client.Account != null) Schedule(); };
+        }
+
+        static long Now => System.DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+
+        /// <summary>What this device would send now. The profile block's time is when it last changed here.</summary>
+        public static Dictionary<string, object> Current()
+        {
+            var block = Json.Write(CloudSave.ProfileBlock(Store.Profile));
+            long at = long.TryParse(PlayerPrefs.GetString(StampKey + ".at", "0"), out var t) ? t : 0;
+            if (block != PlayerPrefs.GetString(StampKey + ".block", ""))
+            {
+                at = System.Math.Max(Now, at + 1);
+                PlayerPrefs.SetString(StampKey + ".at", at.ToString());
+                PlayerPrefs.SetString(StampKey + ".block", block);
+                PlayerPrefs.Save();
+            }
+            return CloudSave.ToCloud(Store.Profile, Store.SolvedPuzzles(), at);
+        }
+
+        static async Task OnAccount(bool account, bool signedInNow)
+        {
+            var was = signedIn;
+            signedIn = account;
+            if (account && signedInNow) await LoadAccount();
+            else if (account && was == null) await SendNow();     // app start, already signed in
+            else if (!account && was == true) RestoreGuest();
+            // signed up just now (the save went with it) or a guest as before: nothing to do
+        }
+
+        /// <summary>Signed in on this device: the guest's progress aside, the account's in.</summary>
+        static async Task LoadAccount()
+        {
+            PlayerPrefs.SetString(StashKey, Store.ProfileJson());
+            PlayerPrefs.SetString(StashKey + ".puzzles", Json.Write(Wrap(Store.SolvedPuzzles())));
+            PlayerPrefs.Save();
+            Net.Rating = null;   // what comes now is the account's
+            var (_, save) = await client.LoadSave();
+            if (save != null)
+            {
+                Apply(save, true);
+                // the account's rating may have come in before its save: put it back on the new profile
+                if (Net.Rating != null) Net.SyncRating(Net.Rating);
+            }
+            else await SendNow();   // an account with nothing stored yet keeps what this device has
+        }
+
+        static Dictionary<string, object> Wrap(Dictionary<string, bool> d)
+        {
+            var o = new Dictionary<string, object>();
+            foreach (var kv in d) o[kv.Key] = kv.Value;
+            return o;
+        }
+
+        static void RestoreGuest()
+        {
+            timer++;
+            var back = PlayerPrefs.HasKey(StashKey) ? Store.ProfileFromJson(PlayerPrefs.GetString(StashKey)) : null;
+            var puzzles = new Dictionary<string, bool>();
+            if (back != null)
+            {
+                try
+                {
+                    if (Json.Parse(PlayerPrefs.GetString(StashKey + ".puzzles", "{}")) is Dictionary<string, object> d)
+                        foreach (var kv in d) if (kv.Value is bool b) puzzles[kv.Key] = b;
+                }
+                catch { }
+            }
+            else
+            {
+                // a device that signed up has no guest of its own any more: a fresh start, same name and look
+                var cur = Store.Profile;
+                back = new Profile { username = cur.username, civ = cur.civ, avatar = cur.avatar, onboarded = cur.onboarded };
+            }
+            PlayerPrefs.DeleteKey(StashKey);
+            PlayerPrefs.DeleteKey(StashKey + ".puzzles");
+            applying = true;
+            try { Store.Replace(back, puzzles); }
+            finally { applying = false; }
+        }
+
+        static void Apply(Dictionary<string, object> save, bool newAccount = false)
+        {
+            // nothing new from the server: leave the profile alone (no change events, no loops)
+            if (!newAccount && CloudSave.SameContent(save, Current())) return;
+            var (profile, puzzles) = CloudSave.FromCloud(save, Store.Profile, newAccount);
+            applying = true;
+            try
+            {
+                Store.Replace(profile, puzzles);
+                PlayerPrefs.SetString(StampKey + ".at", Json.Long(save, "updatedAt").ToString());
+                PlayerPrefs.SetString(StampKey + ".block", Json.Write(CloudSave.ProfileBlock(Store.Profile)));
+                PlayerPrefs.Save();
+            }
+            finally { applying = false; }
+            Object.FindFirstObjectByType<Boot>()?.Refresh();
+        }
+
+        static async void Schedule()
+        {
+            int mine = ++timer;
+            await Task.Delay(DelayMs);
+            if (mine == timer) await SendNow();
+        }
+
+        /// <summary>Sends this device's progress and takes over the joined result.</summary>
+        public static async void Send(bool replace) => await SendNow(replace);
+
+        static async Task SendNow(bool replace = false)
+        {
+            if (client?.Account == null) return;
+            if (sending) { again = true; return; }
+            sending = true;
+            try
+            {
+                var (_, save) = await client.StoreSave(Current(), replace);
+                if (save != null) Apply(save);
+            }
+            finally
+            {
+                sending = false;
+                if (again) { again = false; Schedule(); }
+            }
+        }
+
+    }
+}

@@ -583,6 +583,32 @@ Lang.Set("en");
     if (tmp != null) try { System.IO.Directory.Delete(tmp, true); } catch { }
 }
 
+// ───────── the cloud save: the same document as the web game (tests/fixtures/cloud-save.v1.json) ─────────
+{
+    var fixturePath = System.IO.Path.Combine(AppContext.BaseDirectory, "../../../../../tests/fixtures/cloud-save.v1.json");
+    var fixture = CloudSave.Read(Json.Parse(System.IO.File.ReadAllText(fixturePath)));
+    Check("cloud save: the shared fixture is read", fixture != null);
+    var current = new Profile(); current.Normalize();
+    current.progress.hasRating = true; current.progress.rating = new RatingMirror { mmr = 1234, peak = 1250, games = 3 };
+    var (cp, cz) = CloudSave.FromCloud(fixture, current, false);
+    Check("cloud save: the profile comes from it", cp.username == "Alice" && cp.Civ == Civ.Roman && cp.avatar == 2 && cp.progress.single == 45 && cp.progress.vs == 8
+        && cp.progress.Count("puzzles.solves") == 2 && cp.progress.SetOf("single.civsWon").Contains("roman") && cp.progress.LessonRuns("castle-kingside") == 1
+        && cp.history.Count == 2 && cp.history[1].color == (int)Side.Black && cp.victories == 2 && cz["mate1-01"] && !cz["mate1-02"], $"{cp.username} {cp.progress.single}");
+    var back = CloudSave.ToCloud(cp, cz, Json.Long(fixture, "updatedAt"));
+    var want = Json.Write(CloudSave.Canon(fixture)); var got = Json.Write(CloudSave.Canon(back));
+    Check("cloud save: Unity → cloud gives the fixture back exactly", want == got, got.Length > 400 ? got.Substring(0, 400) : got);
+    Check("cloud save: the same account keeps its rating", cp.progress.hasRating && cp.progress.rating.mmr == 1234);
+    var (np, _) = CloudSave.FromCloud(fixture, current, true);
+    Check("cloud save: another account drops the old rating until the server sends its own", !np.progress.hasRating && np.progress.rating.mmr == 0);
+    var friend = new Profile(); friend.Normalize();
+    friend.Apply(new ResultEvent { Kind = ResultKind.VsLocal, Id = "friend-x", Outcome = Outcome.Victory, Look = new LookCivs() }, new MatchRecord { mode = "friend", opponentName = "Bora", outcome = "victory", opponentCiv = 1 });
+    var fc = CloudSave.ToCloud(friend, null, 5);
+    var (fp, _) = CloudSave.FromCloud(fc, friend);
+    Check("cloud save: a friend game goes up as an online game and keeps its local details", Json.Str(Json.Arr(fc, "history")[0], "mode") == "ranked" && fp.history[0].mode == "friend" && fp.history[0].opponentName == "Bora");
+    Check("cloud save: a version it does not know is not read", CloudSave.Read(Json.Parse("{\"v\":2,\"profile\":{},\"progress\":{}}")) == null);
+    Check("cloud save: same content apart from the time", CloudSave.SameContent(back, CloudSave.ToCloud(cp, cz, 99)));
+}
+
 // ───────── online: the real server (set CC_TEST_SERVER, e.g. http://127.0.0.1:4192, with APP_ORIGINS=app://chess-civilizations) ─────────
 var server = Environment.GetEnvironmentVariable("CC_TEST_SERVER");
 if (string.IsNullOrEmpty(server)) Console.WriteLine("SKIP  online integration (CC_TEST_SERVER not set)");
@@ -656,36 +682,32 @@ async System.Threading.Tasks.Task OnlineIntegration(string url)
     Check("integration: resign ends the game for both", res.Ok && res.Match.Finished && res.Match.Result == "1-0" && res.Match.Reason == "resignation" && await Until(() => lastA.Finished));
     Check("integration: a friend game gives no ranked event", OnlineSync.RankedEvent(lastA, new LookCivs()) == null);
 
-    // Ranked needs an account: a guest is refused; signing up (phone code, then e-mail code) keeps the same player
+    // Ranked needs an account: a guest is refused; signing up (phone or e-mail and a password) keeps the same player
     var guestQ = await a.Send("queue.join", F(("tc", "10+0")));
     Check("integration: a guest cannot join the ranked queue", !guestQ.Ok && guestQ.Error == "account_required", guestQ.Error);
-    var outbox = Environment.GetEnvironmentVariable("CC_TEST_OUTBOX");
-    string LastCode(string to)
-    {
-        string code = null;
-        foreach (var line in System.IO.File.ReadAllLines(outbox))
-            if (line.Trim().Length > 0 && Json.Parse(line) is Dictionary<string, object> m && Json.Str(m, "to") == to && Json.Str(m, "code") is string c) code = c;
-        return code;
-    }
+    const string Pw = "correct horse 1";
     var stamp = (DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() % 10000000).ToString("D7");
-    async System.Threading.Tasks.Task<bool> SignUp(NetClient who, string digits, string mail)
+    async System.Threading.Tasks.Task<bool> SignUp(NetClient who, string id)
     {
         var meBefore = who.Me?.Id;
-        var (r1, sent) = await who.RequestCode(CodePurpose.Login, CodeChannel.Sms, "+90 532 " + digits, "en");
-        if (!r1.Ok) { Console.WriteLine("  code: " + r1.Error); return false; }
-        var (r2, step) = await who.Verify(CodePurpose.Login, CodeChannel.Sms, "+90 532 " + digits, LastCode("+90532" + digits), null, "en");
-        if (step != "next") { Console.WriteLine("  phone: " + (r2.Error ?? step)); return false; }
-        var (r3, _) = await who.RequestCode(CodePurpose.Signup, CodeChannel.Email, mail, "en");
-        var (r4, done) = await who.Verify(CodePurpose.Signup, CodeChannel.Email, mail, r3.Ok ? LastCode(mail) : "", null, "en");
-        return done == "account_created" && who.Account != null && who.Me?.Id == meBefore && sent.To.Contains("•");
+        var r = await who.SignUp(id, Pw, null);
+        if (!r.Ok) Console.WriteLine("  sign-up: " + r.Error);
+        return r.Ok && who.Account != null && who.Me?.Id == meBefore;
     }
-    if (string.IsNullOrEmpty(outbox)) Console.WriteLine("SKIP  ranked part (CC_TEST_OUTBOX not set: the server's AUTH_OUTBOX_FILE)");
-    else {
+    {
+    var weak = await a.SignUp("0532 " + stamp, "short", null);
+    Check("integration: a password under 8 characters is refused", !weak.Ok && weak.Error == "weak_password", weak.Error);
     AccountInfo seen = null;
     a.AccountChanged += (acc, _) => seen = acc;
-    Check("integration: sign-up by phone then e-mail turns the guest into an account", await SignUp(a, stamp, $"a{stamp}@example.com"));
-    Check("integration: the account shows masked addresses only", seen != null && seen.Phone.Contains("•") && seen.Email.Contains("•") && !seen.Phone.Contains(stamp), seen?.Phone);
-    Check("integration: the second player signs up too", await SignUp(b, ((int.Parse(stamp) + 1) % 10000000).ToString("D7"), $"b{stamp}@example.com"));
+    Check("integration: sign-up with a phone number (local form) and a password turns the guest into an account", await SignUp(a, "0532 " + stamp));
+    Check("integration: a phone-only account has no e-mail yet", seen != null && seen.Phone.Contains("•") && seen.Email == null && !seen.Phone.Contains(stamp), seen?.Phone);
+    var wrongPw = await a.SetContact(ContactKind.Email, $"a{stamp}@example.com", "not the password");
+    Check("integration: adding an address needs the right password", !wrongPw.Ok && wrongPw.Error == "wrong_password", wrongPw.Error);
+    var addMail = await a.SetContact(ContactKind.Email, $"A{stamp}@Example.com", Pw);
+    Check("integration: the e-mail address is added (masked)", addMail.Ok && a.Account.Email != null && a.Account.Email.Contains("•"), addMail.Error);
+    Check("integration: the second player signs up with an e-mail address", await SignUp(b, $"b{stamp}@example.com"));
+    var taken = await b.SetContact(ContactKind.Email, $"a{stamp}@example.com", Pw);
+    Check("integration: an address of another account is refused", !taken.Ok && taken.Error == "email_taken", taken.Error);
 
     // Ranked: the queue pairs both, they get ready, play a move each, black resigns → rated
     var qa = await a.Send("queue.join", F(("tc", "10+0")));
@@ -741,9 +763,20 @@ async System.Threading.Tasks.Task OnlineIntegration(string url)
     d.SetServer(url);
     await d.Connect("Device", "roman");
     await Until(() => d.Status == NetStatus.Online);
-    var (lr, _) = await d.RequestCode(CodePurpose.Login, CodeChannel.Email, $"a{stamp}@example.com", "en");
-    var (vr, signed) = await d.Verify(CodePurpose.Login, CodeChannel.Email, $"a{stamp}@example.com", lr.Ok ? LastCode($"a{stamp}@example.com") : "", null, "en");
-    Check("integration: signing in on a second device by e-mail gives the same player", signed == "signed_in" && d.Me?.Id == a.Me.Id && d.Account != null, vr.Error ?? signed);
+    // the account's progress: device A stores its profile; it is joined on the server
+    var mineP = new Profile { username = "Alice", onboarded = true, civ = 3, avatar = 2 }; mineP.Normalize();
+    mineP.progress.single = 45; mineP.progress.Inc("single.games", 2);
+    var (sr, stored) = await a.StoreSave(CloudSave.ToCloud(mineP, new Dictionary<string, bool> { ["mate1-01"] = true }, 1000), false);
+    Check("integration: the progress is stored for the account", sr.Ok && stored != null && Json.Int(Json.Obj(Json.Obj(stored, "progress"), "points"), "single") == 45, sr.Error);
+    var badLogin = await d.SignIn($"a{stamp}@example.com", "not the password");
+    Check("integration: a wrong password does not sign in", !badLogin.Ok && badLogin.Error == "bad_credentials" && d.Account == null, badLogin.Error);
+    var vr = await d.SignIn($"a{stamp}@example.com", Pw);
+    Check("integration: signing in on a second device by e-mail gives the same player", vr.Ok && d.Me?.Id == a.Me.Id && d.Account != null, vr.Error);
+    var (lr, loaded) = await d.LoadSave();
+    var (lp, lz) = loaded != null ? CloudSave.FromCloud(loaded, new Profile(), true) : (null, null);
+    Check("integration: the second device gets the account's progress", lr.Ok && lp != null && lp.username == "Alice" && lp.Civ == Civ.Roman && lp.progress.single == 45 && lz["mate1-01"], lr.Error);
+    var pwc = await d.SetPassword(Pw, "another horse 2");
+    Check("integration: the password can be changed", pwc.Ok, pwc.Error);
     await Until(() => d.Status == NetStatus.Online);
     var outAll = await d.Logout(true);
     Check("integration: sign out everywhere ends the other device's session too", outAll.Ok && d.Account == null && await Until(() => a.Account == null), $"{outAll.Error} {a.Account?.Phone}");

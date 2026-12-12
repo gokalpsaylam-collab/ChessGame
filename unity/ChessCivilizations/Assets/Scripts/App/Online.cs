@@ -34,6 +34,7 @@ namespace ChessCiv.App
                     // the session token is kept with the saved data; it is never shown or logged
                     client = new NetClient(() => PlayerPrefs.GetString(TokenKey, ""), t => { PlayerPrefs.SetString(TokenKey, t); PlayerPrefs.Save(); });
                     client.Welcome += (_, __, ___, rating) => { if (rating != null) SyncRating(rating); };
+                    CloudSync.Start(client);
                 }
                 client.SetServer(Configured ? Store.Settings.onlineServer : "");
                 return client;

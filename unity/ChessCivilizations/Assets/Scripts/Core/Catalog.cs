@@ -127,6 +127,10 @@ namespace ChessCiv.Core
         /// <summary>XP of a save from before game points (shown for old records only).</summary>
         public int xp;
         public string date;
+        /// <summary>When it ended, UTC ISO 8601 (the cloud save's key for the record; empty in older saves).</summary>
+        public string at = "";
+        /// <summary>The civilization the player had (-1: an older save; the profile's is used).</summary>
+        public int civ = -1;
     }
 
     /// <summary>One civilization's title and frame choice (the level is shared: it comes from all game points).</summary>
@@ -165,6 +169,8 @@ namespace ChessCiv.Core
         // fields of older saves, read once by the migration
         public string boardId = "", hallId = "";
         public int xp;
+        /// <summary>When the profile was made (UTC ISO 8601).</summary>
+        public string createdAt = "";
 
         public Civ Civ { get => (Civ)Math.Clamp(civ, 0, 3); set => civ = (int)value; }
         public int Level => progress.Level;
@@ -172,6 +178,8 @@ namespace ChessCiv.Core
         public CivRank RankOf(Civ c) { Normalize(); return ranks[(int)c]; }
         public TitleDef Title => Catalog.Title(titleId);
         public FrameDef Frame => Catalog.Frame(frameId);
+
+        public static string IsoNow() => DateTime.UtcNow.ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'", System.Globalization.CultureInfo.InvariantCulture);
 
         public string DisplayName => CleanName(username);
         public static string CleanName(string s)
@@ -235,6 +243,7 @@ namespace ChessCiv.Core
                 r.frameId = frame.UnlockLevel <= lvl ? frame.Id : Catalog.Frames[0].Id;
             }
             titleId = ranks[civ].titleId; frameId = ranks[civ].frameId;
+            if (string.IsNullOrEmpty(createdAt)) createdAt = IsoNow();
             if (history == null) history = new List<MatchRecord>();
             if (history.Count > 50) history.RemoveRange(50, history.Count - 50);
         }
@@ -253,6 +262,8 @@ namespace ChessCiv.Core
                 if (record.outcome == "victory" && record.reason == "checkmate") checkmates++;
                 record.points = report.PointsTotal;
                 record.date = DateTime.Now.ToString("yyyy-MM-dd HH:mm");
+                record.at = IsoNow();
+                if (record.civ < 0) record.civ = civ;
                 history.Insert(0, record);
             }
             Normalize();

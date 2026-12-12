@@ -1,13 +1,12 @@
 // Accounts, the game archive, blocks and reports over the server's HTTP API
 // (web: the "accounts, archive, blocks" part of src/online/OnlineClient.ts; server: server/accounts.ts).
 //
-// There is no password. A 6-digit code goes by SMS or e-mail:
-//  • sign up: the phone number first (one account per number), then the one e-mail address for it;
-//  • sign in: by phone or by e-mail;
-//  • changing an address or deleting the account needs a second code to the other address too.
-// Signing up turns this device's guest into the account, so its rating and games stay. Signing in
-// gives this device a new token for the account (the guest's goes) and the socket reconnects as it.
-// Codes, phone numbers and e-mail addresses are never written to a log by this code.
+// An account is an e-mail address or a mobile number and a password (8 characters or more). There are
+// no codes in this first phase: a forgotten password is reset by support. The other address can be
+// added later. Signing up turns this device's guest into the account, so its rating, games and
+// progress stay. Signing in gives this device a new token for the account (the guest's goes), the
+// socket reconnects as it, and the account's progress comes down (CloudSync).
+// Passwords, phone numbers and e-mail addresses are never written to a log by this code.
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -17,34 +16,25 @@ using System.Threading.Tasks;
 
 namespace ChessCiv.Core
 {
-    /// <summary>The signed-in account: both addresses masked by the server ("+90 ••• 45 67", "a•••@mail.com").</summary>
+    /// <summary>The signed-in account: its addresses masked by the server ("+90 ••• 45 67", "a•••@mail.com"); null = not added.</summary>
     public class AccountInfo
     {
         public string Phone, Email;
         public long Since;
         public static AccountInfo From(Dictionary<string, object> o) =>
-            o == null || Json.Str(o, "phone") == null || Json.Str(o, "email") == null ? null
+            o == null || (Json.Str(o, "phone") == null && Json.Str(o, "email") == null) ? null
             : new AccountInfo { Phone = Json.Str(o, "phone"), Email = Json.Str(o, "email"), Since = Json.Long(o, "since") };
     }
 
-    public enum CodePurpose { Login, Signup, Change, Delete }
-    public enum CodeChannel { Sms, Email }
+    public enum ContactKind { Phone, Email }
 
-    /// <summary>An account call's answer: ok with the server's body, or its error code (with the extra fields it sends).</summary>
+    /// <summary>An account call's answer: ok with the server's body, or its error code.</summary>
     public class ApiResult
     {
         public bool Ok;
         public string Error;
         public Dictionary<string, object> Body;
-        public int RetryMs, AttemptsLeft = -1;
         public static ApiResult Fail(string error) => new ApiResult { Ok = false, Error = error };
-    }
-
-    /// <summary>What a code request says: where it went (masked), a second address for a confirming code, timings.</summary>
-    public class CodeSent
-    {
-        public string To, ConfirmTo;
-        public int TtlMs, ResendMs;
     }
 
     public class ArchivedMove { public string Uci, San; }
@@ -150,9 +140,6 @@ namespace ChessCiv.Core
         /// player's name when it changed with it.</summary>
         public event Action<AccountInfo, string> AccountChanged;
 
-        public static string PurposeKey(CodePurpose p) => p == CodePurpose.Login ? "login" : p == CodePurpose.Signup ? "signup" : p == CodePurpose.Change ? "change" : "delete";
-        public static string ChannelKey(CodeChannel c) => c == CodeChannel.Sms ? "sms" : "email";
-
         /// <summary>A JSON call with this device's token. Makes sure a guest session exists first.</summary>
         async Task<ApiResult> Call(HttpMethod method, string path, Dictionary<string, object> body = null, bool raw = false)
         {
@@ -172,7 +159,7 @@ namespace ChessCiv.Core
                 if (res.IsSuccessStatusCode) return new ApiResult { Ok = true, Body = parsed ?? new Dictionary<string, object>() };
                 var error = Json.Str(parsed, "error") ?? ((int)res.StatusCode >= 500 ? "server" : "generic");
                 if (error == "no_session") ForgetSession();
-                return new ApiResult { Ok = false, Error = error, RetryMs = Json.Int(parsed, "retryMs"), AttemptsLeft = Json.Has(parsed, "attemptsLeft") ? Json.Int(parsed, "attemptsLeft") : -1 };
+                return new ApiResult { Ok = false, Error = error };
             }
             catch { return ApiResult.Fail("network"); }
         }
@@ -203,46 +190,58 @@ namespace ChessCiv.Core
             catch { return false; }
         }
 
-        /// <summary>Asks for a code. Sign-in and sign-up send `to`; a change sends the new address; deleting sends none.</summary>
-        public async Task<(ApiResult result, CodeSent sent)> RequestCode(CodePurpose purpose, CodeChannel channel, string to, string lang)
+        /// <summary>The smallest password the server takes.</summary>
+        public const int MinPassword = 8;
+
+        /// <summary>Turns this device's guest into an account: `id` is an e-mail address or a mobile number
+        /// ("0532 123 45 67" is read as Turkish, else with the country code). The progress goes up with it.</summary>
+        public async Task<ApiResult> SignUp(string id, string password, Dictionary<string, object> save)
         {
-            var body = new Dictionary<string, object> { ["purpose"] = PurposeKey(purpose), ["lang"] = lang };
-            if (purpose != CodePurpose.Delete) { body["channel"] = ChannelKey(channel); body["to"] = (to ?? "").Trim(); }
-            var r = await Call(HttpMethod.Post, "/api/auth/code", body);
-            if (!r.Ok) return (r, null);
-            return (r, new CodeSent { To = Json.Str(r.Body, "to") ?? "", ConfirmTo = Json.Str(r.Body, "confirmTo"), TtlMs = Json.Int(r.Body, "ttlMs"), ResendMs = Json.Int(r.Body, "resendMs") });
+            var body = new Dictionary<string, object> { ["id"] = (id ?? "").Trim(), ["password"] = password ?? "" };
+            if (save != null) body["save"] = save;
+            var r = await Call(HttpMethod.Post, "/api/auth/signup", body);
+            if (r.Ok) SetAccount(AccountInfo.From(Json.Obj(r.Body, "account")), null, force: true);
+            return r;
         }
 
-        /// <summary>Checks a code (and the confirming one). Returns the server's result: "signed_in", "next" (sign-up:
-        /// the e-mail address comes next), "account_created", "changed" or "deleted".</summary>
-        public async Task<(ApiResult result, string outcome)> Verify(CodePurpose purpose, CodeChannel channel, string to, string code, string confirmCode, string lang)
+        /// <summary>Signs this device in to an account. AccountChanged then carries the account's name.</summary>
+        public async Task<ApiResult> SignIn(string id, string password)
         {
-            var body = new Dictionary<string, object> { ["purpose"] = PurposeKey(purpose), ["code"] = (code ?? "").Trim(), ["lang"] = lang };
-            if (purpose != CodePurpose.Delete) { body["channel"] = ChannelKey(channel); body["to"] = (to ?? "").Trim(); }
-            if (confirmCode != null) body["confirmCode"] = confirmCode.Trim();
-            var r = await Call(HttpMethod.Post, "/api/auth/verify", body);
-            if (!r.Ok) return (r, null);
-            var outcome = Json.Str(r.Body, "result");
-            switch (outcome)
+            var r = await Call(HttpMethod.Post, "/api/auth/login", new Dictionary<string, object> { ["id"] = (id ?? "").Trim(), ["password"] = password ?? "" });
+            if (!r.Ok) return r;
+            var token = Json.Str(r.Body, "token");
+            if (!string.IsNullOrEmpty(token)) saveToken?.Invoke(token);
+            var player = PlayerInfo.From(Json.Obj(r.Body, "player"));
+            if (player != null) { Me = player; name = player.Name; }
+            noSession = false; reportedPoints = null;
+            SetAccount(AccountInfo.From(Json.Obj(r.Body, "account")), player?.Name ?? name ?? "", force: true);
+            Reconnect();
+            return r;
+        }
+
+        /// <summary>Adds or changes the account's phone number or e-mail address (the password confirms it).</summary>
+        public async Task<ApiResult> SetContact(ContactKind kind, string value, string password)
+        {
+            var r = await Call(HttpMethod.Post, "/api/account/contact", new Dictionary<string, object>
             {
-                case "signed_in":
-                    var token = Json.Str(r.Body, "token");
-                    if (!string.IsNullOrEmpty(token)) saveToken?.Invoke(token);
-                    var player = PlayerInfo.From(Json.Obj(r.Body, "player"));
-                    if (player != null) { Me = player; name = player.Name; }
-                    noSession = false; reportedPoints = null;
-                    SetAccount(AccountInfo.From(Json.Obj(r.Body, "account")), player?.Name, force: true);
-                    Reconnect();
-                    break;
-                case "account_created":
-                case "changed":
-                    SetAccount(AccountInfo.From(Json.Obj(r.Body, "account")), null, force: true);
-                    break;
-                case "deleted":
-                    ForgetSession();
-                    break;
-            }
-            return (r, outcome);
+                ["kind"] = kind == ContactKind.Phone ? "phone" : "email", ["value"] = (value ?? "").Trim(), ["password"] = password ?? "",
+            });
+            if (r.Ok) SetAccount(AccountInfo.From(Json.Obj(r.Body, "account")), null, force: true);
+            return r;
+        }
+
+        /// <summary>A new password; the account's other devices have to sign in again.</summary>
+        public Task<ApiResult> SetPassword(string password, string newPassword) =>
+            Call(HttpMethod.Post, "/api/account/password", new Dictionary<string, object> { ["password"] = password ?? "", ["newPassword"] = newPassword ?? "" });
+
+        /// <summary>Deletes the account (with its password) or this device's guest record (no password).</summary>
+        public async Task<ApiResult> DeleteAccount(string password = null)
+        {
+            var body = new Dictionary<string, object>();
+            if (password != null) body["password"] = password;
+            var r = await Call(HttpMethod.Post, "/api/account/delete", body);
+            if (r.Ok) ForgetSession();
+            return r;
         }
 
         /// <summary>Signs out here, or on every device (their sockets close too). This device carries on as a new guest.</summary>
@@ -253,12 +252,20 @@ namespace ChessCiv.Core
             return r;
         }
 
-        /// <summary>Deletes this device's guest record on the server (an account needs the codes instead).</summary>
-        public async Task<ApiResult> DeleteGuest()
+        /// <summary>The account's progress on the server (null: none stored yet, or the call failed — see the result).</summary>
+        public async Task<(ApiResult result, Dictionary<string, object> save)> LoadSave()
         {
-            var r = await Call(HttpMethod.Delete, "/api/account");
-            if (r.Ok) ForgetSession();
-            return r;
+            var r = await Call(HttpMethod.Get, "/api/account/save");
+            return (r, r.Ok ? CloudSave.Read(Json.Obj(r.Body, "save")) : null);
+        }
+
+        /// <summary>Sends this device's progress; the answer is the joined save (`replace`: overwrite it, after a profile reset).</summary>
+        public async Task<(ApiResult result, Dictionary<string, object> save)> StoreSave(Dictionary<string, object> save, bool replace = false)
+        {
+            var body = new Dictionary<string, object> { ["save"] = save };
+            if (replace) body["replace"] = true;
+            var r = await Call(HttpMethod.Post, "/api/account/save", body);
+            return (r, r.Ok ? CloudSave.Read(Json.Obj(r.Body, "save")) : null);
         }
 
         /// <summary>Everything the server keeps about the player, as JSON text (null when it failed).</summary>
