@@ -41,14 +41,24 @@ try {
   await page.click('.mm-mode[data-mode="training"]');
   check('the chosen mode is marked', (await page.locator('.mm-mode[data-mode="training"]').getAttribute('aria-checked')) === 'true');
 
-  // UI responsiveness while the engine loads: measure the longest frame gap from the click on
+  // UI responsiveness while the engine loads: from the click until the engine reports ready,
+  // record every main-thread task over 50 ms (Long Tasks API). Raw requestAnimationFrame gaps
+  // are not used for the verdict: headless Chromium rasterizes in software, so on a busy machine
+  // frames stretch to 100–250 ms even on the idle menu with no engine, while the main thread is
+  // free. A long task is what a synchronous block (WASM compile, a big parse, heavy DOM work)
+  // would produce, and that is what this check must catch. Frame gaps are still reported.
   await page.evaluate(() => {
+    window.__longTasks = [];
+    window.__obs = new PerformanceObserver((list) => {
+      for (const e of list.getEntries()) window.__longTasks.push(e.duration);
+    });
+    window.__obs.observe({ type: 'longtask' });
     window.__gaps = [];
     let last = performance.now();
     const loop = (t) => {
       window.__gaps.push(t - last);
       last = t;
-      if (window.__gaps.length < 90) requestAnimationFrame(loop);
+      if (!window.__stopFrames) requestAnimationFrame(loop);
     };
     requestAnimationFrame(loop);
   });
@@ -57,8 +67,18 @@ try {
   check('training opens the setup with a start-position field', (await page.locator('.training-screen .w-title').textContent()).trim() === 'Training Game');
   await page.waitForFunction(() => /ready|built-in/.test(document.querySelector('[data-role="engine-state"]')?.textContent ?? ''), null, { timeout: 20000 });
   check('Stockfish loads in a Web Worker when training opens', workers.some((u) => /stockfish/.test(u)), workers.join(' '));
-  const maxGap = await page.evaluate(() => Math.max(...window.__gaps.slice(1)));
-  check('the page keeps rendering while the engine loads (longest frame < 200 ms)', maxGap < 200, `${maxGap.toFixed(0)} ms`);
+  const load = await page.evaluate(async () => {
+    // let entries queued during the last task reach the observer before reading them
+    await new Promise((r) => setTimeout(r, 0));
+    window.__obs.disconnect();
+    window.__stopFrames = true;
+    return { longest: Math.max(0, ...window.__longTasks), tasks: window.__longTasks.length, frames: window.__gaps.length, maxGap: Math.max(0, ...window.__gaps.slice(1)) };
+  });
+  check(
+    'the main thread stays free while the engine loads (longest task < 200 ms)',
+    load.longest < 200,
+    `longest task ${load.longest.toFixed(0)} ms (${load.tasks} over 50 ms) · ${load.frames} frames, longest frame gap ${load.maxGap.toFixed(0)} ms`,
+  );
 
   // licence + source notice
   const lic = await page.request.get(new globalThis.URL('engine/COPYING.txt', URL).href);
