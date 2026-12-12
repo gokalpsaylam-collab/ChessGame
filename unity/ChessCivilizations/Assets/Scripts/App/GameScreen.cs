@@ -807,21 +807,6 @@ namespace ChessCiv.App
             }
         }
 
-        /// <summary>Can the side still mate at all (a lone king, or king and one minor piece, cannot)?</summary>
-        static bool CanStillMate(ChessBoard b, Side side)
-        {
-            int minors = 0;
-            for (int s = 0; s < 64; s++)
-            {
-                int p = b[s];
-                if (p == 0 || Piece.SideOf(p) != side) continue;
-                var t = Piece.Type(p);
-                if (t == PieceType.Pawn || t == PieceType.Rook || t == PieceType.Queen) return true;
-                if (t == PieceType.Knight || t == PieceType.Bishop) minors++;
-            }
-            return minors >= 2;
-        }
-
         public override void Tick()
         {
             TickClock();
@@ -1190,12 +1175,13 @@ namespace ChessCiv.App
         string ReasonText()
         {
             if (Online && over && OnlineReasonText() != null) return OnlineReasonText();
-            if (timedOut) return Lang.T(winner == null ? "Time out · insufficient material" : "Time out");
+            if (timedOut) return Lang.T(winner == null ? "Time out · no mate possible" : "Time out");
             return overReason switch
             {
                 GameOverReason.Checkmate => Lang.T("Checkmate"),
                 GameOverReason.Stalemate => Lang.T("Stalemate"),
                 GameOverReason.InsufficientMaterial => Lang.T("Insufficient material"),
+                GameOverReason.DeadPosition => Lang.T("Dead position · no mate possible"),
                 GameOverReason.FivefoldRepetition => Lang.T("Fivefold repetition"),
                 GameOverReason.SeventyFiveMoves => Lang.T("75-move rule"),
                 GameOverReason.ThreefoldRepetition => Lang.T("Threefold repetition (claimed)"),
@@ -1211,7 +1197,8 @@ namespace ChessCiv.App
             GameOverReason.Stalemate => "stalemate",
             GameOverReason.InsufficientMaterial => "insufficient_material",
             GameOverReason.FivefoldRepetition => "fivefold_repetition",
-            GameOverReason.SeventyFiveMoves => "seventyfive_moves",
+            GameOverReason.SeventyFiveMoves => "seventy_five_moves",
+            GameOverReason.DeadPosition => "dead_position",
             GameOverReason.ThreefoldRepetition => "threefold_repetition",
             GameOverReason.FiftyMoves => "fifty_moves",
             _ => "",
@@ -1224,7 +1211,7 @@ namespace ChessCiv.App
             {
                 // flag fall: the other side wins unless it has no mating material left
                 var flagged = board.Turn;
-                winner = CanStillMate(board, Piece.Other(flagged)) ? Piece.Other(flagged) : (Side?)null;
+                winner = board.CanStillMate(Piece.Other(flagged)) ? Piece.Other(flagged) : (Side?)null;
             }
             else winner = reason == GameOverReason.Checkmate ? Piece.Other(board.Turn) : (Side?)null;
             over = true; overReason = reason;

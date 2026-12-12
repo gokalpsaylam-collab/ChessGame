@@ -177,6 +177,8 @@ DATABASE_URL=postgres://chess:chess-dev@localhost:5432/chess_dev npm run server
 
 **İzleyici modu:** oyuncular maç menüsünden izleme bağlantısını (`#watch=KOD`) ya da 10 karakterlik kodu paylaşır; arkadaşlar lobide **Maç izle** ile girer. İzleyici tahtayı salt okunur ve 3 sn gecikmeli görür, oyuncular "N kişi izliyor" göstergesini görür ve herhangi biri maçı izleyicilere kapatabilir. Sunucu maç başına 50 izleyiciyle sınırlar, izleyiciden gelen her komutu reddeder ve izleme kodunu günlüğe yazmaz. Ayrıntılar: [docs/online.md](docs/online.md) → İzleyici modu.
 
+**Rekabet adaleti:** sunucu ağ gecikmesini oyuncuya geri verir (hamle başına en çok 1 sn, maç başına 10 sn), kilitli piyon duvarı gibi mat imkânı olmayan ölü pozisyonları hemen berabere bitirir (süre bitse bile ölü pozisyonda kayıp yoktur) ve bağlantısı kopan rakip 45 sn dönmezse diğer oyuncuya **Galibiyeti al** / **Berabere bitir** seçeneği sunar. Ayrıntılar: [docs/online.md](docs/online.md) → Rekabet adaleti.
+
 Stockfish (GPL-3.0) lisansı ve karşılık gelen kaynak kod bilgisi derlemeyle birlikte `engine/COPYING.txt` ve `engine/SOURCE.txt` olarak yayımlanır; Eğitim ekranından bağlantı verilir.
 
 ## Testler
@@ -195,16 +197,16 @@ npm run test:e2e
 
 Ekran görüntüleri `test-results/` klasörüne kaydedilir.
 
-### Son test sonuçları (v4.4)
+### Son test sonuçları (v4.5)
 
 - **Tür denetimi:** istemci ve sunucu (`tsc --noEmit`) temiz. **Derleme:** `npm run build` başarılı.
-- **Birim testleri: 225/225** – açılış adları, analiz hesapları, 44 bulmacanın her çizgisi, bulmaca başarımları ve günün bulmacası serisi, 12 ders, kurallar, yapay zekâ, inceleme, profil (eski XP'nin taşınması, kilitli görünümün klasiğe dönmesi, yeniden girişte kalıcılık), dersler (her cevap yasal ve görevi yapıyor), ilerleme (denge değerleri, 54 başarım ve 12'lik ilk dilim, desteklenen koşullar, katalogla genişletme, aynı olayın tek uygulanması, mod başına puan, becerinin hamleyi yapana yazılması, en yüksek MMR ile açılış, sunucu görünümünden sıralı olay, 54 başarımın tamamının ulaşılabilirliği).
-- **Sunucu testleri: 41/41** – PostgreSQL ile; izleyici modu (gecikmeli maskeli görünüm, salt okunur, sayaç, sınır, kapatma, rövanşa geçiş), sıralı maçta iki tarafta ±20, yenilgide en yüksek değerin korunması, iptal (hamlesiz) maç, puansız arkadaş maçı, puanlı süre kaybı dahil.
+- **Birim testleri: 231/231** – ölü pozisyon (kilitli piyon duvarı ve ölü sayılmaması gereken durumlar), açılış adları, analiz hesapları, 44 bulmacanın her çizgisi, bulmaca başarımları ve günün bulmacası serisi, 12 ders, kurallar, yapay zekâ, inceleme, profil (eski XP'nin taşınması, kilitli görünümün klasiğe dönmesi, yeniden girişte kalıcılık), dersler (her cevap yasal ve görevi yapıyor), ilerleme (denge değerleri, 54 başarım ve 12'lik ilk dilim, desteklenen koşullar, katalogla genişletme, aynı olayın tek uygulanması, mod başına puan, becerinin hamleyi yapana yazılması, en yüksek MMR ile açılış, sunucu görünümünden sıralı olay, 54 başarımın tamamının ulaşılabilirliği).
+- **Sunucu testleri: 46/46** – PostgreSQL ile; rekabet adaleti (gecikme telafisi ve bütçesi, bayrak payı, ölü pozisyonla beraberlik, kopan rakibe karşı galibiyet / beraberlik talebi ve erken talebin reddi), izleyici modu (gecikmeli maskeli görünüm, salt okunur, sayaç, sınır, kapatma, rövanşa geçiş), sıralı maçta iki tarafta ±20, yenilgide en yüksek değerin korunması, iptal (hamlesiz) maç, puansız arkadaş maçı, puanlı süre kaybı dahil.
 - **Uçtan uca:** smoke 113/113, menu 334/334, themes 25/25, pieces 23/23, features 21/21, layout 37/37, training 15/15, input 7/7, review 24/24, study 17/17 (açılış adı, maç analizi, bulmaca akışı, günün bulmacası ve serisi), offline 12/12 (manifest ve simgeler, önbelleğin dolması, bağlantısız menü, Stockfish'e karşı hamle, yarım kalan maç, ders listesi).
   - Yeni profil klasik başlar; kısa rok dersinde yanlış hamle reddi, "+20 game points" ve "First Castle +10 achievement points", tekrar oynamada ödül olmaması.
   - Koleksiyon: üç bağımsız seçim, kilitli öğenin koşulu ve önizlemesi (seçimi değiştirmeden), 1059 MMR'de kilitli / 1060'ta açık ve tek seferlik bildirim, yeniden yüklemede ve MMR düşünce kalıcılık, sonraki maçta seçilen tahtanın kullanılması.
   - Single galibiyetinde zorluk puanı + mat bonusu ve ilk galibiyet başarımı, yenilemede tekrar ödül olmaması; aynı cihazda VS'de profil/misafir tarafı ve yalnızca profile ödül, MMR yok.
-- **Çevrimiçi (`npm run test:e2e:online`): 54/54** – izleyici modu (üçüncü tarayıcı izleme bağlantısıyla girer, salt okunur tahta, oyuncularda sayaç, gecikme, sonuç ve rövanşa geçiş, kapatınca menüye dönüş); iki tarayıcı + gerçek sunucu + PostgreSQL: arkadaş maçı akışı (puansız), sıralı kuyrukta eşleşme ve maçın sonuna kadar oynanması, kazananda "+30 game points" ve MMR 1000 → 1020, kaybedende "+8" ve 1000 → 980, iki profilde ve veritabanında aynı değerler, yenilemede ikinci ödül olmaması, profilde MMR ve sonraki kozmetik (1060, 40 kaldı).
+- **Çevrimiçi (`npm run test:e2e:online`): 57/57** – rakip kaybolunca geri sayım, talep düğmeleri ve "Rakip maçı terk etti" galibiyeti; izleyici modu (üçüncü tarayıcı izleme bağlantısıyla girer, salt okunur tahta, oyuncularda sayaç, gecikme, sonuç ve rövanşa geçiş, kapatınca menüye dönüş); iki tarayıcı + gerçek sunucu + PostgreSQL: arkadaş maçı akışı (puansız), sıralı kuyrukta eşleşme ve maçın sonuna kadar oynanması, kazananda "+30 game points" ve MMR 1000 → 1020, kaybedende "+8" ve 1000 → 980, iki profilde ve veritabanında aynı değerler, yenilemede ikinci ödül olmaması, profilde MMR ve sonraki kozmetik (1060, 40 kaldı).
 
 ## Medeniyet sanatı
 

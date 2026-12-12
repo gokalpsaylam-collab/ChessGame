@@ -9,7 +9,7 @@ namespace ChessCiv.Core
     public enum PieceType { None = 0, Pawn = 1, Knight = 2, Bishop = 3, Rook = 4, Queen = 5, King = 6 }
     public enum Side { White = 0, Black = 1 }
 
-    public enum GameOverReason { None, Checkmate, Stalemate, InsufficientMaterial, FivefoldRepetition, SeventyFiveMoves, ThreefoldRepetition, FiftyMoves }
+    public enum GameOverReason { None, Checkmate, Stalemate, InsufficientMaterial, FivefoldRepetition, SeventyFiveMoves, ThreefoldRepetition, FiftyMoves, DeadPosition }
 
     public static class Piece
     {
@@ -513,11 +513,94 @@ namespace ChessCiv.Core
             return knights == 0 && (bishopsLight == 0 || bishopsDark == 0);  // bishops all on one colour
         }
 
+        /// <summary>
+        /// A dead position the web game also proves (src/core/rules.ts isDeadPosition): only kings and pawns,
+        /// every pawn blocked by a pawn for good, no pawn capture possible, and no king can ever reach an enemy
+        /// pawn that no enemy pawn defends. Nothing can then change but the kings' walks and nobody can give
+        /// check. A sufficient test: positions it cannot prove play on.
+        /// </summary>
+        public bool IsDeadPosition()
+        {
+            int pawns = 0, kings = 0;
+            var attacked = new bool[2, 64];
+            for (int s = 0; s < 64; s++)
+            {
+                int p = sq[s];
+                if (p == 0) continue;
+                var t = Piece.Type(p);
+                if (t == PieceType.King) { kings++; continue; }
+                if (t != PieceType.Pawn) return false;
+                pawns++;
+                var side = Piece.SideOf(p);
+                int dr = side == Side.White ? 1 : -1, f = Sq.File(s), r = Sq.Rank(s) + dr;
+                if (r < 0 || r > 7 || Piece.Type(sq[r * 8 + f]) != PieceType.Pawn) return false;   // not blocked for good
+                for (int df = -1; df <= 1; df += 2)
+                {
+                    int af = f + df;
+                    if (af < 0 || af > 7) continue;
+                    int a = r * 8 + af, q = sq[a];
+                    if (q != 0 && Piece.Type(q) == PieceType.Pawn && Piece.SideOf(q) != side) return false;   // a capture now
+                    attacked[(int)side, a] = true;
+                }
+            }
+            if (pawns == 0 || kings != 2) return false;
+            for (int s = 0; s < 64; s++)
+            {
+                if (sq[s] == 0 || Piece.Type(sq[s]) != PieceType.King) continue;
+                int enemy = 1 - (int)Piece.SideOf(sq[s]);
+                var seen = new bool[64]; seen[s] = true;
+                var stack = new Stack<int>(); stack.Push(s);
+                while (stack.Count > 0)
+                {
+                    int cur = stack.Pop();
+                    for (int df = -1; df <= 1; df++)
+                        for (int dr = -1; dr <= 1; dr++)
+                        {
+                            if (df == 0 && dr == 0) continue;
+                            int f = Sq.File(cur) + df, r = Sq.Rank(cur) + dr;
+                            if (f < 0 || f > 7 || r < 0 || r > 7) continue;
+                            int n = r * 8 + f;
+                            if (seen[n]) continue;
+                            int q = sq[n];
+                            if (q != 0 && Piece.Type(q) == PieceType.Pawn)
+                            {
+                                if ((int)Piece.SideOf(q) == enemy && !attacked[enemy, n]) return false;   // it could take it
+                                continue;
+                            }
+                            if (attacked[enemy, n]) continue;
+                            seen[n] = true; stack.Push(n);
+                        }
+                }
+            }
+            return true;
+        }
+
+        /// <summary>Can <paramref name="side"/> still mate by some legal sequence (FIDE 6.9, a flag fall)? Same rules as the web game.</summary>
+        public bool CanStillMate(Side side)
+        {
+            if (IsDeadPosition()) return false;
+            int own = 0, other = 0, ownMinor = 0, bishops = 0, light = 0, nonBishop = 0;
+            for (int s = 0; s < 64; s++)
+            {
+                int p = sq[s];
+                if (p == 0 || Piece.Type(p) == PieceType.King) continue;
+                var t = Piece.Type(p);
+                if (Piece.SideOf(p) == side) { own++; if (t == PieceType.Knight || t == PieceType.Bishop) ownMinor++; }
+                else other++;
+                if (t == PieceType.Bishop) { bishops++; if (Sq.IsLight(s)) light++; } else nonBishop++;
+            }
+            if (own == 0) return false;
+            if (own == 1 && ownMinor == 1 && other == 0) return false;
+            if (nonBishop == 0 && (light == 0 || light == bishops)) return false;   // bishops on one colour only
+            return true;
+        }
+
         /// <summary>Automatic game end (claimable draws are separate).</summary>
         public GameOverReason AutomaticEnd()
         {
             if (LegalMoves().Count == 0) return InCheck() ? GameOverReason.Checkmate : GameOverReason.Stalemate;
             if (InsufficientMaterial()) return GameOverReason.InsufficientMaterial;
+            if (IsDeadPosition()) return GameOverReason.DeadPosition;
             if (RepetitionCount >= 5) return GameOverReason.FivefoldRepetition;
             if (HalfmoveClock >= 150) return GameOverReason.SeventyFiveMoves;
             return GameOverReason.None;

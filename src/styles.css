@@ -3516,3 +3516,11 @@ body.no-anim .phrase-bubble.is-in { animation: none; }
   .net-banner[data-tone="watch"] { position: static; transform: none; display: flex; justify-content: center; max-width: none; margin: 8px 0 0; padding: 6px 12px; font-size: 13px; box-shadow: none; }
 }
 @media (max-width: 480px) { .match-menu button { white-space: normal; } }
+
+/* the opponent is gone: the claim (win / draw) right in the banner */
+.net-banner[data-tone="claim"] { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px 14px; pointer-events: auto; }
+.net-banner[data-tone="claim"][hidden] { display: none; }
+.net-banner .claim-acts { display: inline-flex; gap: 8px; }
+@media (max-width: 900px) {
+  .net-banner[data-tone="claim"] { position: static; transform: none; max-width: none; margin: 8px 0 0; }
+}

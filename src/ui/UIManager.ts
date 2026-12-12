@@ -353,6 +353,8 @@ export class UIManager {
   // ───────── spectators ─────────
   /** The watch code asked for, until the first (delayed) picture of that match arrives. */
   private watchPending: { code: string; matchId: string | null } | null = null;
+  /** The abandon countdown on screen (seconds), so the banner is redrawn only when it changes. */
+  private claimShown: number | null = null;
 
   /** Watching someone else's game (the online match on screen has no seat). */
   private get spectating(): boolean {
@@ -473,7 +475,7 @@ export class UIManager {
 
   private onOnlineNotice(n: OnlineNotice): void {
     if (n.type === 'rejected') {
-      const known = ['stale_version', 'not_your_turn', 'illegal_move', 'time_expired', 'timeout', 'rate_limited', 'not_active', 'promotion_required'];
+      const known = ['stale_version', 'not_your_turn', 'illegal_move', 'time_expired', 'timeout', 'rate_limited', 'not_active', 'promotion_required', 'claim_too_early', 'opponent_online'];
       this.toast(t(known.includes(n.error) ? `net.rejected.${n.error}` : 'net.rejected.other'), 'warn');
       audio.play('illegal');
     }
@@ -1356,6 +1358,7 @@ export class UIManager {
         });
       if (act === 'offer-draw') void this.onlineMatch?.offerDraw().then((a) => a?.ok && this.toast(t('online.drawOffered')));
       if (act === 'accept-draw') void this.onlineMatch?.acceptDraw();
+      if (act === 'claim-win' || act === 'claim-draw') void this.onlineMatch?.claimAbandon(act === 'claim-win' ? 'win' : 'draw');
       if (act === 'decline-draw') void this.onlineMatch?.declineDraw();
       if (act === 'hint') void (lessonMode ? this.showLessonHint() : this.showHint());
       if (act === 'settings') this.show('settings');
@@ -1558,7 +1561,7 @@ export class UIManager {
     }
     if (om) {
       headers.TimeControl = `${om.view.tc.initialMs / 1000}+${om.view.tc.incrementMs / 1000}`;
-      if (r) headers.Termination = r.reason === 'timeout' || r.reason === 'timeout_insufficient' ? 'time forfeit' : 'normal';
+      if (r) headers.Termination = r.reason === 'timeout' || r.reason === 'timeout_insufficient' ? 'time forfeit' : r.reason === 'abandoned' || r.reason === 'abandoned_draw' ? 'abandoned' : 'normal';
     }
     return this.game.engine.pgn(headers);
   }
@@ -1822,6 +1825,8 @@ export class UIManager {
     this.gameEls.clockAi.querySelector('.mc-name')!.textContent = opp?.name ?? t('online.opponent');
     this.gameEls.clockPlayer.querySelector('.mc-name')!.textContent = this.myName();
     const live = om.view.status === 'active' && !om.gameResult;
+    const claimWait = om.claimInMs();
+    this.claimShown = claimWait === null ? null : Math.ceil(claimWait / 1000);
     let msg = '';
     let tone = 'warn';
     if (om.net === 'reconnecting' || om.net === 'connecting') msg = t('net.reconnecting');
@@ -1830,12 +1835,17 @@ export class UIManager {
       // always on screen while watching: whose game this is and how far behind it runs
       msg = t('watch.live', { s: Math.round((om.view.delayMs ?? 3000) / 1000) });
       tone = 'watch';
-    } else if (live && !om.opponentOnline) msg = t('online.opponentAway');
-    else tone = 'ok';
+    } else if (live && !om.opponentOnline) {
+      // the opponent is gone: a countdown, then the player may take the game (FIDE-style abandonment)
+      msg = claimWait === null ? t('online.opponentAway') : claimWait > 0 ? t('online.claimIn', { s: Math.ceil(claimWait / 1000) }) : t('online.claimNow');
+    } else tone = 'ok';
     if (!om.spectating) this.refreshWatchers(om);
+    const claimable = !om.spectating && live && !om.opponentOnline && claimWait === 0;
     this.gameEls.net.hidden = !msg;
-    this.gameEls.net.textContent = msg;
-    this.gameEls.net.dataset.tone = tone;
+    this.gameEls.net.dataset.tone = claimable ? 'claim' : tone;
+    if (claimable)
+      this.gameEls.net.innerHTML = `<span>${esc(msg)}</span><span class="claim-acts">${btn(t('online.claimWin'), { act: 'claim-win', variant: 'primary', size: 'sm' })}${btn(t('online.claimDraw'), { act: 'claim-draw', size: 'sm' })}</span>`;
+    else this.gameEls.net.textContent = msg;
     const dot = this.gameEls.clockAi.querySelector<HTMLElement>('.mc-net')!;
     dot.dataset.online = String(om.opponentOnline);
     dot.title = t(om.opponentOnline ? 'online.opponentOnline' : 'online.opponentOffline');
@@ -1865,6 +1875,10 @@ export class UIManager {
   private renderClocks(): void {
     if (this.screen !== 'game' || !this.gameEls.clockAi) return;
     const om = this.matchMode === 'online' ? this.onlineMatch : null;
+    if (om) {
+      const wait = om.claimInMs();
+      if ((wait === null ? null : Math.ceil(wait / 1000)) !== this.claimShown) return this.refreshOnline();
+    }
     const local = !om && this.matchMode !== 'lesson' && this.local.hasClock ? this.local : null;
     if (!om && !local) return;
     const me = this.setup.playerColor;

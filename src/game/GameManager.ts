@@ -50,7 +50,7 @@ export interface GameSnapshot {
 }
 
 /** Why a game ended: the board rules, or (online) the clock, a resignation or an agreed draw. */
-export type ResultReason = GameOverState['reason'] | 'timeout' | 'timeout_insufficient' | 'resignation' | 'agreement';
+export type ResultReason = GameOverState['reason'] | 'timeout' | 'timeout_insufficient' | 'resignation' | 'agreement' | 'abandoned' | 'abandoned_draw';
 
 export interface GameResult extends Omit<GameOverState, 'reason'> {
   reason: ResultReason;

@@ -27,7 +27,7 @@ let server = null;
 const logs = [];
 async function startServer() {
   server = spawn(process.execPath, ['node_modules/tsx/dist/cli.mjs', 'server/index.ts'], {
-    env: { ...process.env, DATABASE_URL: DB, PORT: String(PORT), HOST: '127.0.0.1', STATIC_DIR: 'dist', SPECTATE_DELAY_MS: '1500', ALLOWED_ORIGINS: `http://localhost:${PORT}` },
+    env: { ...process.env, DATABASE_URL: DB, PORT: String(PORT), HOST: '127.0.0.1', STATIC_DIR: 'dist', SPECTATE_DELAY_MS: '1500', ABANDON_MS: '5000', ALLOWED_ORIGINS: `http://localhost:${PORT}` },
     stdio: 'pipe',
   });
   server.stdout.on('data', (d) => logs.push(String(d)));
@@ -382,6 +382,35 @@ try {
     check(`menu Ranked tab shows the server's rating ${rating} and record ${values.join(' / ')}`, rk.rating === rating && JSON.stringify(rk.values) === JSON.stringify(values), JSON.stringify(rk));
   }
   await white.page.screenshot({ path: `${OUT}/online-menu-ranked.png` });
+
+  // ── a vanished opponent: a countdown, then the player still here takes the game ──
+  await mode(A, 'friend');
+  await A.page.waitForSelector('.lobby-friend [data-act="create"]:not([disabled])', { timeout: 10000 });
+  await A.page.click('[data-tc="5+3"]');
+  await A.page.click('[data-color="w"]');
+  await A.page.click('[data-act="create"]');
+  await A.page.waitForSelector('.lb-code');
+  const link2 = await A.page.locator('[data-role="link"]').inputValue();
+  await B.page.goto(link2);
+  await B.page.waitForSelector('.lb-room .lb-player:nth-child(2)');
+  await A.page.waitForSelector('.lb-room .lb-player:nth-child(2) b');
+  await A.page.click('[data-act="ready"]');
+  await B.page.click('[data-act="ready"]');
+  await Promise.all([A.page.waitForSelector('.screen-game .piece'), B.page.waitForSelector('.screen-game .piece')]);
+  await move(A, 'e2', 'e4');
+  await waitMoves(B, 1);
+  await B.page.close();
+  await A.page.waitForFunction(() => /claim the game in \d+ s/.test(document.querySelector('[data-role="net"]')?.textContent ?? ''), null, { timeout: 10000 });
+  check('the opponent leaves: a countdown to the claim, no buttons yet', (await A.page.locator('[data-act="claim-win"]').count()) === 0, (await state(A)).net);
+  await A.page.screenshot({ path: `${OUT}/online-abandon-wait.png` });
+  await A.page.waitForSelector('[data-act="claim-win"]', { timeout: 15000 });
+  check('after the wait: "Claim the win" and "Call it a draw" in the banner', (await A.page.locator('[data-act="claim-draw"]').count()) === 1);
+  await A.page.screenshot({ path: `${OUT}/online-abandon-claim.png` });
+  await A.page.click('[data-act="claim-win"]');
+  await A.page.waitForSelector('.modal .result', { timeout: 10000 });
+  const ab = await A.page.locator('.modal .result').textContent();
+  check('claiming ends the game as a win: "The opponent left the game"', /Victory/.test(ab) && /opponent left the game/.test(ab), ab.replace(/\s+/g, ' ').slice(0, 160));
+  await A.page.click('.modal [data-act="menu"]');
 
   const leaked = logs.join('').match(new RegExp(code.replace('-', ''), 'g'));
   check('server log never contains the invite code', !leaked);

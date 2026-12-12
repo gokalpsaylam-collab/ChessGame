@@ -9,6 +9,7 @@
  * This module has no DOM or rendering dependency; it is fully unit-tested.
  */
 import { Chess, type Square, type Move as CjsMove } from 'chess.js';
+import { isDeadPosition } from './rules';
 
 export type Color = 'w' | 'b';
 export type PieceType = 'k' | 'q' | 'b' | 'n' | 'r' | 'p';
@@ -40,6 +41,7 @@ export type GameOverReason =
   | 'checkmate'
   | 'stalemate'
   | 'insufficient_material'
+  | 'dead_position'
   | 'fivefold_repetition'
   | 'seventy_five_moves'
   | 'threefold_repetition' // claimed
@@ -241,6 +243,7 @@ export class ChessEngine {
     if (this.chess.isCheckmate()) return { reason: 'checkmate', winner: this.turn() === 'w' ? 'b' : 'w' };
     if (this.chess.isStalemate()) return { reason: 'stalemate', winner: null };
     if (this.chess.isInsufficientMaterial()) return { reason: 'insufficient_material', winner: null };
+    if (isDeadPosition(this.pieces())) return { reason: 'dead_position', winner: null };
     if (this.repetitionCount() >= 5) return { reason: 'fivefold_repetition', winner: null };
     if (this.halfmoveClock() >= 150) return { reason: 'seventy_five_moves', winner: null };
     if (this.claimedDraw) return { reason: this.claimedDraw, winner: null };

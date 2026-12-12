@@ -124,6 +124,9 @@ migration of old XP saves, and the Turkish texts (placeholders, case endings in 
 It also replays every puzzle (and refuses a wrong move), checks the opening names (transpositions included)
 and the analysis maths (Scholar's mate: 3… Nf6 is a blunder, the mate is the best move).
 
+It checks dead positions (a locked pawn wall is dead; a gap, a capture, a free pawn or a reachable pawn is not)
+and who can still mate after a flag fall.
+
 It checks the name filter (flagged, allowed and staff names, the same cases as the web), the quick-phrase ids
 against `src/online/phrases.ts`, and the leaderboard's own place (`me`).
 
@@ -182,6 +185,11 @@ CC_TEST_SERVER=http://127.0.0.1:4192 dotnet run -c Release
   phrase id is sent (`match.say`), never text; the server passes it to the opponent alone, at most one per
   3 s per player. It shows for 4 s in a bubble on the sender's banner (strip on a phone), in each game's own
   language. Settings → Opponent messages hides the opponent's.
+- **Fair play** (online) – each move tells the server how long the player thought on this device (`elapsedMs`),
+  so network lag is given back (at most 1 s a move, 10 s a game). A locked pawn wall (kings and pawns only, no
+  captures, no way in) ends at once as a draw (`ChessBoard.IsDeadPosition`, also used on a flag fall). When the
+  opponent's last connection drops, a bar over the board (in the side column on a phone) counts down and, after
+  45 s, offers Claim the win / Call it a draw (`match.claimAbandon`).
 - **Spectators** (online) – the match menu copies the 10-letter watch code ("Copy watch code") and opens or
   closes the game to spectators; an eye with a count ("3") by the top-bar buttons (at the end of the phone tool
   row) shows how many watch. A friend types the code (or the whole `#watch=` link) under Play a Friend →

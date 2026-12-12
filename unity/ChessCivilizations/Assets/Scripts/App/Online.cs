@@ -101,6 +101,8 @@ namespace ChessCiv.App
             "timeout" => "No answer from the server – resyncing.",
             "rate_limited" => "Slow down – too many actions.",
             "not_active" => "The game is not running.",
+            "claim_too_early" => "Too early – give your opponent a little longer.",
+            "opponent_online" => "Your opponent is back; the game goes on.",
             _ => "The server rejected that action.",
         });
 

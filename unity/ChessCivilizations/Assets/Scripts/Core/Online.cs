@@ -143,6 +143,9 @@ namespace ChessCiv.Core
         public string White, Black;
         /// <summary>Spectators: how far their view runs behind the game (ms).</summary>
         public long DelayMs;
+        /// <summary>Players, while the opponent is disconnected in a live game: from when (server ms) the game can be claimed.</summary>
+        public bool HasAbandon;
+        public long AbandonClaimAt;
 
         static Side? SideOf(string s) => s == "w" ? Side.White : s == "b" ? Side.Black : (Side?)null;
 
@@ -168,6 +171,8 @@ namespace ChessCiv.Core
                 v.HasWatch = true; v.WatchCode = wc; v.WatchOpen = Json.Bool(w, "open"); v.WatchYouAllow = Json.Bool(w, "youAllow");
                 v.WatchCount = Math.Max(0, Json.Int(w, "count"));
             }
+            var ab = Json.Obj(o, "abandon");
+            if (ab != null && Json.Long(ab, "claimAt") > 0) { v.HasAbandon = true; v.AbandonClaimAt = Json.Long(ab, "claimAt"); }
             var tc = Json.Obj(o, "tc");
             v.TcId = Json.Str(tc, "id") ?? ""; v.InitialMs = Json.Long(tc, "initialMs"); v.IncrementMs = Json.Long(tc, "incrementMs");
             var ready = Json.Obj(o, "ready"); v.ReadyYou = Json.Bool(ready, "you"); v.ReadyOpponent = Json.Bool(ready, "opponent");
@@ -265,7 +270,7 @@ namespace ChessCiv.Core
         public static string ReasonCode(GameOverReason r) => r switch
         {
             GameOverReason.Checkmate => "checkmate", GameOverReason.Stalemate => "stalemate", GameOverReason.InsufficientMaterial => "insufficient_material",
-            GameOverReason.FivefoldRepetition => "fivefold_repetition", GameOverReason.SeventyFiveMoves => "seventyfive_moves",
+            GameOverReason.FivefoldRepetition => "fivefold_repetition", GameOverReason.SeventyFiveMoves => "seventy_five_moves", GameOverReason.DeadPosition => "dead_position",
             GameOverReason.ThreefoldRepetition => "threefold_repetition", GameOverReason.FiftyMoves => "fifty_moves", _ => "",
         };
     }

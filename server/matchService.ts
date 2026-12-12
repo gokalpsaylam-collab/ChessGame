@@ -53,6 +53,9 @@ export interface MatchRow {
   /** Each player can close the match to spectators; it is open only while neither has. */
   watch_closed_creator: boolean;
   watch_closed_opponent: boolean;
+  /** Lag compensation used so far by each side (ms), capped per game. */
+  lag_used_w_ms: number;
+  lag_used_b_ms: number;
   created_at: Date;
   started_at: Date | null;
   ended_at: Date | null;
@@ -137,6 +140,9 @@ export interface MatchView {
   watch?: { code: string; open: boolean; youAllow: boolean; count: number };
   /** Spectators only: how far behind the live game their view runs. */
   delayMs?: number;
+  /** Players only, while the opponent is disconnected in a live game: from when (server ms) the
+   *  player may claim the game (match.claimAbandon). */
+  abandon?: { claimAt: number };
 }
 
 export interface Ack {
@@ -174,6 +180,11 @@ export interface ServiceOptions {
   spectateDelayMs?: number;
   /** Most spectators one match takes (default 50). */
   maxSpectators?: number;
+  /** Lag compensation: most given back on one move, and in all per side and game (defaults 1 s and 10 s). */
+  lagMaxMs?: number;
+  lagBudgetMs?: number;
+  /** How long an opponent must be gone before the game can be claimed (default 45 s). */
+  abandonMs?: number;
 }
 
 type Listener = (playerId: string, msg: unknown) => void;
@@ -216,6 +227,11 @@ export class MatchService {
   private engineStart = new Map<string, string>();
   private players = new Map<string, PlayerInfo>();
   private online = new Map<string, number>();
+  /** When each player's last socket closed (cleared when one comes back). */
+  private awaySince = new Map<string, number>();
+  private readonly lagMaxMs: number;
+  private readonly lagBudgetMs: number;
+  private readonly abandonMs: number;
   private flagTimers = new Map<string, NodeJS.Timeout>();
   private readyTimers = new Map<string, NodeJS.Timeout>();
   private queue = new Map<string, { tc: TcId; since: number }>();
@@ -238,6 +254,9 @@ export class MatchService {
     this.queueGraceMs = opts.queueGraceMs ?? 5_000;
     this.spectateDelayMs = opts.spectateDelayMs ?? 3_000;
     this.maxSpectators = opts.maxSpectators ?? 50;
+    this.lagMaxMs = opts.lagMaxMs ?? 1_000;
+    this.lagBudgetMs = opts.lagBudgetMs ?? 10_000;
+    this.abandonMs = opts.abandonMs ?? 45_000;
   }
 
   /** Who watches which match (in memory: a spectator who reconnects simply watches again). */
@@ -265,9 +284,10 @@ export class MatchService {
       if (!row.watch_code_hash) await this.db.query('UPDATE matches SET watch_code_hash = $2 WHERE id = $1', [row.id, sha256(this.watchCode(row.id))]);
       if (row.status === 'active') {
         this.engineFor(row);
+        // nobody is connected yet after a restart: the abandon wait starts now
+        for (const pid of [row.white_id, row.black_id]) if (pid && !this.online.has(pid) && !this.awaySince.has(pid)) this.awaySince.set(pid, this.now());
         if (this.remaining(row).left <= 0) {
-          await this.flagCheck(row.id);
-          finished++;
+          if (await this.flagCheck(row.id)) finished++;
         } else this.scheduleFlag(row);
       } else if (row.kind === 'queue') this.scheduleReadyTimeout(row, false);
     }
@@ -351,6 +371,7 @@ export class MatchService {
   /** A socket of this player connected; returns the welcome payload. */
   async connected(playerId: string): Promise<{ match: MatchView | null; queued: string | null; rating: Rating }> {
     this.online.set(playerId, (this.online.get(playerId) ?? 0) + 1);
+    this.awaySince.delete(playerId);
     const drop = this.queueDrop.get(playerId);
     if (drop) {
       clearTimeout(drop);
@@ -366,6 +387,7 @@ export class MatchService {
     const n = (this.online.get(playerId) ?? 1) - 1;
     if (n > 0) return void this.online.set(playerId, n);
     this.online.delete(playerId);
+    this.awaySince.set(playerId, this.now());
     this.stopWatching(playerId);
     if (this.queue.has(playerId) && !this.closed) {
       const t = setTimeout(() => {
@@ -381,7 +403,34 @@ export class MatchService {
 
   private pushPresence(row: MatchRow, playerId: string): void {
     const otherId = row.creator_id === playerId ? row.opponent_id : row.creator_id;
-    if (otherId) this.listener(otherId, { type: 'presence', matchId: row.id, online: this.online.has(playerId) });
+    if (!otherId) return;
+    const claimAt = row.status === 'active' ? this.claimAt(playerId) : null;
+    this.listener(otherId, { type: 'presence', matchId: row.id, online: this.online.has(playerId), claimAt, serverNow: this.now() });
+  }
+
+  /** From when a game against this (disconnected) player can be claimed; null while they are connected. */
+  private claimAt(playerId: string): number | null {
+    if (this.online.has(playerId)) return null;
+    let since = this.awaySince.get(playerId);
+    if (since === undefined) this.awaySince.set(playerId, (since = this.now()));
+    return since + this.abandonMs;
+  }
+
+  /** Lag compensation for one move: the gap between the server's and the player's own thinking time,
+   *  at most lagMaxMs per move and lagBudgetMs per game and side. Without elapsedMs: none. */
+  private lagComp(row: MatchRow, color: Color, elapsedMs: number | undefined): number {
+    if (elapsedMs === undefined || !row.turn_started_at) return 0;
+    const gap = this.now() - row.turn_started_at.getTime() - elapsedMs;
+    return Math.max(0, Math.min(gap, this.lagMaxMs, this.lagLeft(row, color)));
+  }
+
+  private lagLeft(row: MatchRow, color: Color): number {
+    return Math.max(0, this.lagBudgetMs - (color === 'w' ? row.lag_used_w_ms : row.lag_used_b_ms));
+  }
+
+  /** How long after the clock shows zero the flag waits for a move still on its way. */
+  private flagGrace(row: MatchRow): number {
+    return Math.min(this.lagMaxMs, this.lagLeft(row, this.engineFor(row).turn()));
   }
 
   isQueued(playerId: string): string | null {
@@ -509,8 +558,10 @@ export class MatchService {
           const eng = this.engineFor(row);
           if (eng.turn() !== color) throw new CommandError('not_your_turn', row.id);
           const { left } = this.remaining(row);
+          // the network's share of the time since the last move goes back to the player (capped)
+          const comp = this.lagComp(row, color, cmd.elapsedMs);
           // a move that arrives after the flag fell loses on time (the finish is committed, the move is not)
-          if (left <= 0) return { row: await this.finishOnTime(tx, row), error: 'time_expired' };
+          if (left + comp <= 0) return { row: await this.finishOnTime(tx, row), error: 'time_expired' };
           const from = cmd.from as Square;
           const to = cmd.to as Square;
           if (eng.needsPromotion(from, to) && !cmd.promotion) throw new CommandError('promotion_required', row.id);
@@ -522,8 +573,9 @@ export class MatchService {
             moves: [...row.moves, mv.lan],
             turn_started_at: new Date(now),
             draw_offer_by: null,
-            [color === 'w' ? 'clock_w_ms' : 'clock_b_ms']: left + row.tc_increment_ms,
+            [color === 'w' ? 'clock_w_ms' : 'clock_b_ms']: left + comp + row.tc_increment_ms,
           };
+          if (comp > 0) patch[color === 'w' ? 'lag_used_w_ms' : 'lag_used_b_ms'] = (color === 'w' ? row.lag_used_w_ms : row.lag_used_b_ms) + comp;
           const over = eng.gameOver();
           if (over) Object.assign(patch, this.endPatch(over.winner, over.reason, now));
           return this.save(tx, row, patch);
@@ -559,6 +611,16 @@ export class MatchService {
           if (eng.turn() !== color) throw new CommandError('not_your_turn', row.id);
           if (!eng.availableDrawClaims().includes(cmd.claim)) throw new CommandError('claim_unavailable', row.id);
           return this.save(tx, row, { ...this.clockStopPatch(row), ...this.endPatch(null, cmd.claim, this.now()) });
+        });
+      case 'match.claimAbandon':
+        return this.withMatch(playerId, cmd, true, async (row, tx) => {
+          const color = this.activeSide(row, playerId);
+          const at = this.claimAt(color === 'w' ? row.black_id! : row.white_id!);
+          if (at === null) throw new CommandError('opponent_online', row.id);
+          if (this.now() < at) throw new CommandError('claim_too_early', row.id);
+          // a win only if this side could still mate (as on a flag fall); otherwise, or when asked, a draw
+          const win = cmd.outcome === 'win' && canStillMate(this.engineFor(row).pieces(), color);
+          return this.save(tx, row, { ...this.clockStopPatch(row), ...this.endPatch(win ? color : null, win ? 'abandoned' : 'abandoned_draw', this.now()) });
         });
       case 'match.rematch':
         return this.withMatch(playerId, cmd, false, async (row, tx, me, after) => {
@@ -851,7 +913,7 @@ export class MatchService {
     this.clearTimer(this.flagTimers, row.id);
     if (row.status !== 'active' || this.closed) return;
     const { left } = this.remaining(row);
-    const t = setTimeout(() => void this.flagCheck(row.id).catch(() => undefined), Math.min(2 ** 31 - 1, Math.max(0, left) + 25));
+    const t = setTimeout(() => void this.flagCheck(row.id).catch(() => undefined), Math.min(2 ** 31 - 1, Math.max(0, left + this.flagGrace(row)) + 25));
     t.unref();
     this.flagTimers.set(row.id, t);
   }
@@ -863,7 +925,8 @@ export class MatchService {
       withTx(this.db, async (tx) => {
         const row = await this.load(tx, matchId, true);
         if (row.status !== 'active') return null;
-        if (this.remaining(row).left > 0) {
+        // a move may still be on its way: the flag waits for its lag compensation too
+        if (this.remaining(row).left + this.flagGrace(row) > 0) {
           this.scheduleFlag(row);
           return null;
         }
@@ -1144,6 +1207,10 @@ export class MatchService {
     if (row.status === 'pending' || row.status === 'active') {
       const youAllow = !(role === 'creator' ? row.watch_closed_creator : row.watch_closed_opponent);
       v.watch = { code: this.watchCode(row.id), open: !row.watch_closed_creator && !row.watch_closed_opponent, youAllow, count: this.spectators.get(row.id)?.size ?? 0 };
+    }
+    if (row.status === 'active' && you) {
+      const at = this.claimAt(you === 'w' ? row.black_id! : row.white_id!);
+      if (at !== null) v.abandon = { claimAt: at };
     }
     return v;
   }

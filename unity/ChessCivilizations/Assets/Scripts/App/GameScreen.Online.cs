@@ -34,10 +34,13 @@ namespace ChessCiv.App
             var opp = ov?.OpponentInfo;
             aiCiv = opp?.CivEnum ?? (playerCiv == Civ.Roman ? Civ.Turkish : Civ.Roman);
             oppOnline = opp?.Online ?? true;
+            claimAt = ov != null && ov.HasAbandon ? ovAt + (ov.AbandonClaimAt - ov.ServerNow) / 1000f : -1;
+            claimShown = -2;
             startFen = ov?.StartFen ?? ChessBoard.StartFen;
             clocked = true;   // the server's clocks under the flags
             net.State += OnOnlineState;
             net.Presence += OnPresence;
+            net.Away += OnAway;
             net.Phrase += OnPhrase;
             net.Spectators += OnSpectators;
             net.WatchEnd += OnWatchEnd;
@@ -51,6 +54,7 @@ namespace ChessCiv.App
             if (net == null) return;
             net.State -= OnOnlineState;
             net.Presence -= OnPresence;
+            net.Away -= OnAway;
             net.Phrase -= OnPhrase;
             net.Spectators -= OnSpectators;
             net.WatchEnd -= OnWatchEnd;
@@ -85,6 +89,7 @@ namespace ChessCiv.App
                 PlaceBanners();
                 if (!ov.Finished) Sfx.Play(SoundName.GameStart);
                 if (Spectating) BuildWatchStrip();
+                else BuildClaimBar();
             }
             AfterMove();
             if (ov.Finished) OnlineOver();
@@ -100,7 +105,9 @@ namespace ChessCiv.App
         async void SendMove(PlayedMove pm)
         {
             moveInFlight = true;
-            var fields = new Dictionary<string, object> { ["matchId"] = ov.Id, ["version"] = ov.Version, ["from"] = Sq.Name(pm.Move.From), ["to"] = Sq.Name(pm.Move.To) };
+            var fields = new Dictionary<string, object> { ["matchId"] = ov.Id, ["version"] = ov.Version, ["from"] = Sq.Name(pm.Move.From), ["to"] = Sq.Name(pm.Move.To),
+                // how long the player thought here: the server gives the network's share of the clock time back (capped)
+                ["elapsedMs"] = Mathf.Max(0, Mathf.RoundToInt((Time.realtimeSinceStartup - turnSince) * 1000)) };
             if (pm.PromotionType != PieceType.None) fields["promotion"] = PromoChar(pm.PromotionType).ToString();
             var ack = await net.Send("match.move", fields);
             if (root == null || !Online) return;
@@ -149,6 +156,7 @@ namespace ChessCiv.App
         {
             if (root == null || ov == null || matchId != ov.Id) return;
             oppOnline = online;
+            if (online) claimAt = -1;
             if (!over) Notice(Lang.T(online ? "Opponent connected" : "Your opponent is disconnected – their clock is running."));
         }
 
@@ -276,6 +284,8 @@ namespace ChessCiv.App
             ovAt = Time.unscaledTime;
             var opp = v.OpponentInfo;
             if (opp != null) oppOnline = opp.Online;
+            claimAt = v.HasAbandon ? ovAt + (v.AbandonClaimAt - v.ServerNow) / 1000f : oppOnline ? -1 : claimAt;
+            TrackTurn(v);
 
             var local = board.History.Select(h => h.Move.Uci).ToList();
             var server = v.Moves.Select(m => m.uci).ToList();
@@ -360,10 +370,91 @@ namespace ChessCiv.App
 
         void Claim(string claim) => Command("match.claimDraw", new Dictionary<string, object> { ["claim"] = claim });
 
+        // ───────── fairness: thinking time for lag compensation, a vanished opponent ─────────
+        float turnSince;
+        int turnPly = -1;
+        /// <summary>While the opponent is gone: from when (Time.unscaledTime) the game can be claimed; -1 otherwise.</summary>
+        float claimAt = -1;
+        RectTransform claimBar;
+        UnityEngine.UI.Text claimText;
+        GameObject claimButtons;
+        int claimShown = -2;
+
+        /// <summary>Notes when a new turn of this player began on this device.</summary>
+        void TrackTurn(MatchView v)
+        {
+            if (v.Active && v.You != null && v.Turn == v.You && v.Moves.Count != turnPly) { turnPly = v.Moves.Count; turnSince = Time.realtimeSinceStartup; }
+        }
+
+        void OnAway(string matchId, long at, long serverNow)
+        {
+            if (root == null || ov == null || matchId != ov.Id) return;
+            claimAt = Time.unscaledTime + (at - serverNow) / 1000f;
+        }
+
+        /// <summary>Seconds until the game against a disconnected opponent can be claimed (0: now); -1 when there is nothing to claim.</summary>
+        float ClaimIn => Spectating || ov == null || !ov.Active || over || oppOnline || claimAt < 0 ? -1 : Mathf.Max(0, claimAt - Time.unscaledTime);
+
+        /// <summary>A bar over the board while the opponent is gone: a countdown, then Claim the win / Call it a draw.</summary>
+        void BuildClaimBar()
+        {
+            var bg = Ui.Image(Compact ? column : root, "ClaimBar", Theme.Hex("#2e140e", 0.95f), Theme.Rounded);
+            var rim = bg.gameObject.AddComponent<UnityEngine.UI.Outline>();
+            rim.effectColor = Theme.Hex("#9c4a34"); rim.effectDistance = new Vector2(1, -1);
+            claimBar = bg.rectTransform;
+            // phone: under the status lines in the side column; desktop: one row in the board frame's top margin, above rank 8
+            float w = Compact ? ColW - 16 : 600, h = Compact ? 150 : 40;
+            if (Compact) claimBar.At(8, -StripH - 84, w, h, 0, 1);
+            else claimBar.At(0, -97, w, h, 0.5f, 1);
+            claimText = Ui.Label(bg.transform, "Text", "", Theme.Name, Compact ? 22 : 16, Theme.Hex("#ffe2d6"), TextAnchor.MiddleCenter);
+            claimText.horizontalOverflow = HorizontalWrapMode.Wrap;
+            claimText.resizeTextForBestFit = true; claimText.resizeTextMinSize = 12; claimText.resizeTextMaxSize = Compact ? 22 : 16;
+            var row = Ui.Rect("Buttons", bg.transform);
+            claimButtons = row.gameObject;
+            float bw = Compact ? 300 : 140, bh = Compact ? 64 : 32;
+            var win = Win.Plate(row, "ClaimWin", Lang.T("Claim the win"), Compact,  // the gold plate's label is unreadable at the desktop row's size
+                () => Command("match.claimAbandon", new Dictionary<string, object> { ["outcome"] = "win" }), Compact ? 17 : 13);
+            var draw = Win.Plate(row, "ClaimDraw", Lang.T("Call it a draw"), false, () => Command("match.claimAbandon", new Dictionary<string, object> { ["outcome"] = "draw" }), Compact ? 17 : 13);
+            if (Compact)
+            {
+                claimText.rectTransform.At(0, -10, w - 32, 50, 0.5f, 1);
+                row.At(0, 10, w, 70, 0.5f, 0);
+                win.GetComponent<RectTransform>().At(-8, 0, bw, bh, 1, 0.5f);
+                draw.GetComponent<RectTransform>().At(8, 0, bw, bh, 0, 0.5f);
+                ((RectTransform)win.transform).anchorMin = ((RectTransform)win.transform).anchorMax = new Vector2(0.5f, 0.5f);
+                ((RectTransform)draw.transform).anchorMin = ((RectTransform)draw.transform).anchorMax = new Vector2(0.5f, 0.5f);
+            }
+            else
+            {
+                claimText.rectTransform.Fill(16, 0, 16, 0);
+                row.At(-6, 0, bw * 2 + 8, bh, 1, 0.5f);
+                win.GetComponent<RectTransform>().At(0, 0, bw, bh, 0, 0.5f);
+                draw.GetComponent<RectTransform>().At(0, 0, bw, bh, 1, 0.5f);
+            }
+            claimBar.gameObject.SetActive(false);
+        }
+
+        void TickClaim()
+        {
+            if (claimBar == null) return;
+            float wait = ClaimIn;
+            int shown = wait < 0 ? -1 : Mathf.CeilToInt(wait);
+            if (shown == claimShown) return;
+            claimShown = shown;
+            claimBar.gameObject.SetActive(shown >= 0);
+            if (shown < 0) return;
+            claimBar.SetAsLastSibling();
+            claimButtons.SetActive(shown == 0);
+            // desktop: the text shares the row with the buttons once they show
+            if (!Compact) claimText.rectTransform.Fill(16, 0, shown == 0 ? 16 + 2 * 140 + 8 + 12 : 16, 0);
+            claimText.text = shown > 0 ? Lang.F("Your opponent is disconnected – you can claim the game in {0} s.", shown) : Lang.T("Your opponent has been gone for a while.");
+        }
+
         // ───────── clocks ─────────
         void TickOnlineClock()
         {
             if (ov == null) return;
+            TickClaim();
             float since = (Time.unscaledTime - ovAt) * 1000;
             float Left(Side s) => Mathf.Max(0, ov.ClockOf(s) - (ov.Running == s && ov.Active ? since : 0)) / 1000f;
             var opp = OppSide;
@@ -383,7 +474,8 @@ namespace ChessCiv.App
             "stalemate" => GameOverReason.Stalemate,
             "insufficient_material" => GameOverReason.InsufficientMaterial,
             "fivefold_repetition" => GameOverReason.FivefoldRepetition,
-            "seventyfive_moves" => GameOverReason.SeventyFiveMoves,
+            "seventy_five_moves" or "seventyfive_moves" => GameOverReason.SeventyFiveMoves,
+            "dead_position" => GameOverReason.DeadPosition,
             "threefold_repetition" => GameOverReason.ThreefoldRepetition,
             "fifty_moves" => GameOverReason.FiftyMoves,
             _ => GameOverReason.None,
@@ -392,9 +484,11 @@ namespace ChessCiv.App
         string OnlineReasonText() => onlineReason switch
         {
             "timeout" => Lang.T("Time out"),
-            "timeout_insufficient" => Lang.T("Time out · insufficient material"),
+            "timeout_insufficient" => Lang.T("Time out · no mate possible"),
             "resignation" => Lang.T("Resignation"),
             "agreement" => Lang.T("Draw agreed"),
+            "abandoned" => Lang.T("The opponent left the game"),
+            "abandoned_draw" => Lang.T("Drawn: the opponent left the game"),
             _ => null,
         };
 

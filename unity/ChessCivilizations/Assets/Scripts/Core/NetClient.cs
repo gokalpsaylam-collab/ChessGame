@@ -34,6 +34,8 @@ namespace ChessCiv.Core
         public event Action<PlayerInfo, MatchView, string, OnlineRating> Welcome;
         public event Action<MatchView> State;
         public event Action<string, bool> Presence;
+        /// <summary>The opponent went away: match id, from when the game can be claimed (server ms), the server's now.</summary>
+        public event Action<string, long, long> Away;
         /// <summary>The opponent's quick phrase: match id, phrase id (only ids from QuickPhrases reach this).</summary>
         public event Action<string, string> Phrase;
         /// <summary>How many people watch the player's match now: match id, count.</summary>
@@ -199,6 +201,7 @@ namespace ChessCiv.Core
                     break;
                 case "presence":
                     Presence?.Invoke(Json.Str(m, "matchId"), Json.Bool(m, "online"));
+                    if (!Json.Bool(m, "online") && Json.Long(m, "claimAt") > 0) Away?.Invoke(Json.Str(m, "matchId"), Json.Long(m, "claimAt"), Json.Long(m, "serverNow"));
                     break;
                 case "phrase":
                     var said = Json.Str(m, "phrase");

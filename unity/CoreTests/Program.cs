@@ -48,6 +48,19 @@ pm = b.TryPlay(Sq.Parse("a7"), Sq.Parse("a8"), PieceType.Knight); Check("promoti
 b = new ChessBoard("6k1/5ppp/8/8/8/8/8/K3R3 w - - 0 1");
 pm = b.TryPlayUci("e1e8"); Check("back-rank mate", pm?.San == "Re8#" && b.AutomaticEnd() == GameOverReason.Checkmate, pm?.San);
 Check("stalemate", new ChessBoard("7k/5Q2/6K1/8/8/8/8/8 b - - 0 1").AutomaticEnd() == GameOverReason.Stalemate);
+{
+    // dead positions: the same cases as tests/unit/rules.test.ts
+    bool Dead(string fen) => new ChessBoard(fen).IsDeadPosition();
+    var wall = new ChessBoard("8/8/1k6/p1p1p1p1/P1P1P1P1/8/3K4/8 w - - 0 1");
+    Check("dead position: a locked wall with only kings ends the game, nobody can mate", wall.IsDeadPosition() && wall.AutomaticEnd() == GameOverReason.DeadPosition && !wall.CanStillMate(Side.White) && !wall.CanStillMate(Side.Black));
+    Check("dead position: a gap, a capture, a reachable pawn, a free pawn or a bishop is not proven dead",
+        !Dead("8/8/1k6/p1p1p3/P1P1P3/8/3K4/8 w - - 0 1") && !Dead("8/8/1k6/ppp1p1p1/P1P1P1P1/8/3K4/8 w - - 0 1") && !Dead("8/8/8/p1p1p1p1/P1P1P1P1/8/3K4/1k6 w - - 0 1")
+        && !Dead("8/7p/1k6/p1p1p1p1/P1P1P1P1/8/3K4/8 w - - 0 1") && !Dead("8/8/1k6/p1p1p1p1/P1P1P1P1/8/3K4/5B2 w - - 0 1") && !Dead(ChessBoard.StartFen));
+    Check("flag fall: the web game's mate rules (bare king, lone minor, one-coloured bishops)",
+        !new ChessBoard("8/8/4k3/8/8/4K3/8/8 w - - 0 1").CanStillMate(Side.White) && !new ChessBoard("8/8/4k3/8/8/2B1K3/8/8 w - - 0 1").CanStillMate(Side.White)
+        && new ChessBoard("8/8/4k3/8/8/2B1K3/8/7p w - - 0 1").CanStillMate(Side.White) && !new ChessBoard("8/8/2b1k3/8/8/3BK3/8/8 w - - 0 1").CanStillMate(Side.White)
+        && new ChessBoard("8/8/4k3/8/8/2BBK3/8/8 w - - 0 1").CanStillMate(Side.White));
+}
 Check("insufficient material K+B v K", new ChessBoard("8/8/4k3/8/8/2B5/4K3/8 w - - 0 1").AutomaticEnd() == GameOverReason.InsufficientMaterial);
 
 // SAN disambiguation

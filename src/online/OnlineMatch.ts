@@ -30,6 +30,11 @@ export class OnlineMatch implements MatchController {
   private listeners = new Set<(e: GameEvent) => void>();
   private noticeListeners = new Set<(n: OnlineNotice) => void>();
   private moveInFlight = false;
+  /** When this player's turn began on this device (lag compensation: the thinking time sent with the move). */
+  private turnSince = performance.now();
+  private turnPly = -1;
+  /** While the opponent is gone: from when (performance.now() time) the game can be claimed. */
+  private claimLocalAt: number | null = null;
   private off: () => void;
 
   /** Players: how many watch now (from the view, then from the server's count pushes). */
@@ -45,6 +50,7 @@ export class OnlineMatch implements MatchController {
     this.spectatorCount = view.watch?.count ?? 0;
     this.net = client.status;
     this.opponentOnline = !!this.opponentOf(view)?.online;
+    this.trackTurn(view, performance.now());
     this.rebuild(view);
     this.result = this.resultOf(view);
     this.off = client.on((e) => {
@@ -58,6 +64,7 @@ export class OnlineMatch implements MatchController {
       if (e.type === 'watch_end' && e.matchId === this.view.id && this.spectating) this.notify({ type: 'watchEnd' });
       if (e.type === 'presence' && e.matchId === this.view.id) {
         this.opponentOnline = e.online;
+        this.claimLocalAt = !e.online && e.claimAt != null && e.serverNow != null ? performance.now() + (e.claimAt - e.serverNow) : null;
         this.notify({ type: 'info' });
       }
       if (e.type === 'status') {
@@ -83,6 +90,17 @@ export class OnlineMatch implements MatchController {
   seat(color: Color) {
     const id = color === 'w' ? this.view.white : this.view.black;
     return id && this.view.opponent?.id === id ? this.view.opponent : id === this.view.creator.id ? this.view.creator : null;
+  }
+
+  /** Milliseconds until the game against a disconnected opponent can be claimed (0: now); null when there is nothing to claim. */
+  claimInMs(): number | null {
+    if (this.spectating || this.view.status !== 'active' || this.result || this.opponentOnline || this.claimLocalAt === null) return null;
+    return Math.max(0, this.claimLocalAt - performance.now());
+  }
+
+  /** The opponent has been gone long enough: take the win (a draw if this side could not mate) or a draw. */
+  claimAbandon(outcome: 'win' | 'draw'): Promise<Ack | null> {
+    return this.command('match.claimAbandon', { outcome });
   }
 
   /** Players: open or close the match to spectators (it is open only while neither player closed it). */
@@ -150,7 +168,8 @@ export class OnlineMatch implements MatchController {
     this.emit({ type: 'move', move, by: 'player' });
     this.emit({ type: 'turn', turn: this.engine.turn(), aiThinking: false });
     void this.client
-      .send({ type: 'match.move', matchId: this.view.id, version, from, to, ...(promotion ? { promotion } : {}) })
+      // how long the player thought here: the server gives the network's share of its clock time back (capped)
+      .send({ type: 'match.move', matchId: this.view.id, version, from, to, ...(promotion ? { promotion } : {}), elapsedMs: Math.max(0, Math.round(performance.now() - this.turnSince)) })
       .then((ack) => this.settle(ack))
       .catch(() => this.settle({ type: 'ack', requestId: '', ok: false, error: 'timeout' }));
     return move;
@@ -259,6 +278,8 @@ export class OnlineMatch implements MatchController {
     this.receivedAt = receivedAt;
     const opp = this.opponentOf(view);
     if (opp) this.opponentOnline = !!opp.online;
+    this.claimLocalAt = view.abandon ? receivedAt + (view.abandon.claimAt - view.serverNow) : this.opponentOnline ? null : this.claimLocalAt;
+    this.trackTurn(view, receivedAt);
 
     const local = this.engine.history().map((m) => m.lan);
     const server = view.moves.map((m) => m.uci);
@@ -286,6 +307,14 @@ export class OnlineMatch implements MatchController {
     } else this.emit({ type: 'turn', turn: this.engine.turn(), aiThinking: false });
     if (view.nextMatchId) this.notify({ type: 'next', matchId: view.nextMatchId });
     this.notify({ type: 'info' });
+  }
+
+  /** Notes when a new turn of this player began (its first state on this device). */
+  private trackTurn(view: MatchView, at: number): void {
+    if (view.status === 'active' && view.you && view.turn === view.you && view.moves.length !== this.turnPly) {
+      this.turnPly = view.moves.length;
+      this.turnSince = at;
+    }
   }
 
   private rebuild(view: MatchView): void {

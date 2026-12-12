@@ -39,7 +39,8 @@ export type Command =
   | { type: 'match.acceptDraw'; requestId: string; matchId: string; version: number }
   | { type: 'match.declineDraw'; requestId: string; matchId: string; version: number }
   | { type: 'match.claimDraw'; requestId: string; matchId: string; version: number; claim: DrawClaimId }
-  | { type: 'match.move'; requestId: string; matchId: string; version: number; from: string; to: string; promotion?: 'q' | 'r' | 'b' | 'n' }
+  | { type: 'match.move'; requestId: string; matchId: string; version: number; from: string; to: string; promotion?: 'q' | 'r' | 'b' | 'n'; elapsedMs?: number }
+  | { type: 'match.claimAbandon'; requestId: string; matchId: string; version: number; outcome: 'win' | 'draw' }
   | { type: 'match.say'; requestId: string; matchId: string; phrase: QuickPhrase }
   | { type: 'match.watch'; requestId: string; code: string }
   | { type: 'match.unwatch'; requestId: string; matchId: string }
@@ -67,7 +68,10 @@ const SCHEMAS: Record<Command['type'], { req: Record<string, FieldCheck>; opt?: 
   'match.acceptDraw': { req: { matchId: UUID, version: VERSION } },
   'match.declineDraw': { req: { matchId: UUID, version: VERSION } },
   'match.claimDraw': { req: { matchId: UUID, version: VERSION, claim: oneOf('threefold_repetition', 'fifty_moves') } },
-  'match.move': { req: { matchId: UUID, version: VERSION, from: SQUARE, to: SQUARE }, opt: { promotion: oneOf('q', 'r', 'b', 'n') } },
+  // elapsedMs: how long the player thought, measured on their device (lag compensation, capped by the server)
+  'match.move': { req: { matchId: UUID, version: VERSION, from: SQUARE, to: SQUARE }, opt: { promotion: oneOf('q', 'r', 'b', 'n'), elapsedMs: (v) => Number.isInteger(v) && (v as number) >= 0 && (v as number) <= 86_400_000 } },
+  // the opponent has been gone long enough: the player still here takes the win (or a draw)
+  'match.claimAbandon': { req: { matchId: UUID, version: VERSION, outcome: oneOf('win', 'draw') } },
   // a quick phrase: an id from the fixed list, never free text
   'match.say': { req: { matchId: UUID, phrase: isQuickPhrase } },
   // spectators: a watch code opens a read-only, delayed view; either player can close the match to them

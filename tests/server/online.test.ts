@@ -254,6 +254,117 @@ describe('clocks', () => {
   });
 });
 
+describe('fairness: lag compensation, dead positions, a vanished opponent', () => {
+  it('gives back the network part of a move (at most 1 s per move), and only up to the per-game budget', async () => {
+    await app.close();
+    ({ app, base } = await startApp(db, clock, { lagBudgetMs: 1500 }));
+    const a = await client('A');
+    const b = await client('B');
+    const { id, a: m } = await startInviteMatch(a, b, '5+3');
+    clock.advance(5000);
+    // the player thought 4.2 s; the other 0.8 s was the network
+    const r1 = await a.send({ type: 'match.move', matchId: id, version: m.version, from: 'e2', to: 'e4', elapsedMs: 4200 });
+    expect(r1.match.clocks.w).toBe(300_000 - 5000 + 800 + 3000);
+    clock.advance(5000);
+    // claims no thinking at all: capped at 1 s
+    const r2 = await b.send({ type: 'match.move', matchId: id, version: r1.match.version, from: 'e7', to: 'e5', elapsedMs: 0 });
+    expect(r2.match.clocks.b).toBe(300_000 - 5000 + 1000 + 3000);
+    clock.advance(5000);
+    // white has 0.7 s of its 1.5 s budget left
+    const r3 = await a.send({ type: 'match.move', matchId: id, version: r2.match.version, from: 'g1', to: 'f3', elapsedMs: 0 });
+    expect(r3.match.clocks.w).toBe(r1.match.clocks.w - 5000 + 700 + 3000);
+    clock.advance(5000);
+    // a client that sends no elapsed time gets nothing back; a slower client clock than the server's gives nothing either
+    const r4 = await b.send({ type: 'match.move', matchId: id, version: r3.match.version, from: 'b8', to: 'c6' });
+    expect(r4.match.clocks.b).toBe(r2.match.clocks.b - 5000 + 3000);
+    clock.advance(5000);
+    const r5 = await a.send({ type: 'match.move', matchId: id, version: r4.match.version, from: 'f1', to: 'c4', elapsedMs: 9000 });
+    expect(r5.match.clocks.w).toBe(r3.match.clocks.w - 5000 + 3000);
+  });
+
+  it('a move that left in time is accepted though it arrives after the clock shows zero; the flag waits for it', async () => {
+    const a = await client('A');
+    const b = await client('B');
+    const { id, a: m } = await startInviteMatch(a, b, '3+2');
+    clock.advance(180_500);
+    expect(await app.service.flagCheck(id)).toBe(false); // within the grace
+    const r = await a.send({ type: 'match.move', matchId: id, version: m.version, from: 'e2', to: 'e4', elapsedMs: 179_000 });
+    expect(r.ok).toBe(true);
+    expect(r.match.clocks.w).toBe(-500 + 1000 + 2000);
+    clock.advance(180_500);
+    expect(await app.service.flagCheck(id)).toBe(false);
+    clock.advance(600);
+    expect(await app.service.flagCheck(id)).toBe(true);
+    const fin = await a.state(id, (x) => x.status === 'finished');
+    expect(fin.result).toBe('1-0');
+    expect(fin.reason).toBe('timeout');
+  });
+
+  it('a move that locks the pawns for good ends the game as a draw (dead position)', async () => {
+    const a = await client('A');
+    const b = await client('B');
+    const { id, a: m } = await startInviteMatch(a, b);
+    await db.query(`UPDATE matches SET start_fen = '8/8/1k6/p1p1p1p1/P1P1P3/6P1/3K4/8 w - - 0 1' WHERE id = $1`, [id]);
+    const r = await play(a, id, 'g3g4', m.version);
+    expect(r.ok).toBe(true);
+    expect(r.match.status).toBe('finished');
+    expect(r.match.result).toBe('1/2-1/2');
+    expect(r.match.reason).toBe('dead_position');
+  });
+
+  it('when the opponent is gone for 45 s, the player still here can claim the win', async () => {
+    const a = await client('A');
+    const b = await client('B');
+    const { id, a: m } = await startInviteMatch(a, b);
+    const r = await play(a, id, 'e2e4', m.version);
+    await b.close();
+    const off = await a.waitFor((x) => x.type === 'presence' && x.online === false);
+    expect(off.claimAt - off.serverNow).toBe(45_000);
+    const early = await a.send({ type: 'match.claimAbandon', matchId: id, version: r.match.version, outcome: 'win' });
+    expect(early.error).toBe('claim_too_early');
+    expect(early.match.abandon.claimAt).toBe(off.claimAt);
+    // the one who left cannot claim anything, and back online there is nothing to claim
+    await b.connect();
+    await a.waitFor((x) => x.type === 'presence' && x.online === true);
+    clock.advance(60_000);
+    const back = await a.send({ type: 'match.claimAbandon', matchId: id, version: r.match.version, outcome: 'win' });
+    expect(back.error).toBe('opponent_online');
+    expect(back.match.abandon).toBeUndefined();
+    await b.close();
+    await a.waitFor((x) => x.type === 'presence' && x.online === false && x.claimAt > off.claimAt);
+    clock.advance(45_000);
+    const won = await a.send({ type: 'match.claimAbandon', matchId: id, version: r.match.version, outcome: 'win' });
+    expect(won.ok).toBe(true);
+    expect(won.match.status).toBe('finished');
+    expect(won.match.result).toBe('1-0');
+    expect(won.match.reason).toBe('abandoned');
+  });
+
+  it('the player can take a draw instead; a side that cannot mate only gets a draw', async () => {
+    const a = await client('A');
+    const b = await client('B');
+    const g1 = await startInviteMatch(a, b);
+    await b.close();
+    await a.waitFor((x) => x.type === 'presence' && x.online === false);
+    clock.advance(45_000);
+    const d = await a.send({ type: 'match.claimAbandon', matchId: g1.id, version: g1.a.version, outcome: 'draw' });
+    expect(d.match.result).toBe('1/2-1/2');
+    expect(d.match.reason).toBe('abandoned_draw');
+
+    await b.connect();
+    const c = await client('C');
+    const g2 = await startInviteMatch(c, b);
+    await db.query(`UPDATE matches SET start_fen = '4k3/8/8/8/8/8/8/R3K3 w - - 0 1' WHERE id = $1`, [g2.id]);
+    await c.close();
+    await b.waitFor((x) => x.type === 'presence' && x.online === false && x.matchId === g2.id);
+    clock.advance(45_000);
+    // black has a bare king: asking for the win gives a draw
+    const w = await b.send({ type: 'match.claimAbandon', matchId: g2.id, version: g2.b.version, outcome: 'win' });
+    expect(w.match.result).toBe('1/2-1/2');
+    expect(w.match.reason).toBe('abandoned_draw');
+  });
+});
+
 describe('promotion, draws, resignation, rematch', () => {
   it('requires a promotion piece and applies it', async () => {
     const a = await client('A');

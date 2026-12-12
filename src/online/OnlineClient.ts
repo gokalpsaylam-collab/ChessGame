@@ -61,6 +61,8 @@ export interface MatchView {
   watch?: { code: string; open: boolean; youAllow: boolean; count: number };
   /** Spectators: how far the view runs behind the game. */
   delayMs?: number;
+  /** Players: the opponent is disconnected; from claimAt (server ms) the game can be claimed. */
+  abandon?: { claimAt: number };
 }
 
 /** Ranked rating as the server keeps it. */
@@ -91,7 +93,7 @@ type ServerMsg =
   | Ack
   | { type: 'welcome'; you: PlayerInfo; match: MatchView | null; queued: string | null; serverNow: number; rating?: Rating }
   | { type: 'state'; match: MatchView }
-  | { type: 'presence'; matchId: string; online: boolean }
+  | { type: 'presence'; matchId: string; online: boolean; claimAt?: number | null; serverNow?: number }
   | { type: 'phrase'; matchId: string; phrase: string }
   | { type: 'spectators'; matchId: string; count: number }
   | { type: 'watch_end'; matchId: string; reason: string };
@@ -100,7 +102,8 @@ export type ClientEvent =
   | { type: 'status'; status: NetStatus }
   | { type: 'welcome'; you: PlayerInfo; match: MatchView | null; queued: string | null; rating?: Rating }
   | { type: 'state'; match: MatchView; receivedAt: number }
-  | { type: 'presence'; matchId: string; online: boolean }
+  /** The opponent's connection changed; while they are gone, claimAt (server ms) says from when the game can be claimed. */
+  | { type: 'presence'; matchId: string; online: boolean; claimAt?: number | null; serverNow?: number }
   /** The opponent picked a quick phrase (an id from QUICK_PHRASES; anything else is dropped). */
   | { type: 'phrase'; matchId: string; phrase: QuickPhrase }
   /** How many people watch the player's match now. */

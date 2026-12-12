@@ -131,7 +131,33 @@ tarayıcı ──HTTP──▶ POST /api/session   (misafir oturumu, HttpOnly ç
 ### Bayrak düşünce
 
 - Rakip hâlâ mat edebiliyorsa kazanır (`timeout`).
-- Mat edemiyorsa oyun berabere biter (`timeout_insufficient`). Kontrol `src/core/rules.ts` dosyasındaki `canStillMate` ile yapılır.
+- Mat edemiyorsa oyun berabere biter (`timeout_insufficient`). Kontrol `src/core/rules.ts` dosyasındaki `canStillMate` ile yapılır. Bu kontrol malzeme yetersizliğine ek olarak ölü pozisyonu da (aşağıda) tanır.
+
+### Rekabet adaleti
+
+**Gecikme telafisi (lag compensation)**
+
+- İstemci her hamleyle `elapsedMs` gönderir: sıranın kendi ekranına geldiği andan hamleye kadar geçen süre.
+- Sunucunun ölçtüğü süre bundan uzunsa aradaki fark ağ gecikmesidir ve oyuncuya geri verilir:
+  `telafi = min(sunucu süresi − elapsedMs, LAG_MAX_MS, kalan bütçe)`
+- Bir hamlede en çok `LAG_MAX_MS` (varsayılan 1 sn), maç boyunca her oyuncuya en çok `LAG_BUDGET_MS` (varsayılan 10 sn) telafi verilir. Kullanılan bütçe `lag_used_w_ms` / `lag_used_b_ms` sütunlarında saklanır (göç `006_fairness.sql`).
+- İstemci süreyi kendi lehine yanlış bildirse bile kazancı bu iki sınırla kısıtlıdır. `elapsedMs` sunucu süresinden uzunsa telafi 0'dır.
+- Bayrak zamanlayıcısı, sıradaki oyuncunun kalan bütçesi kadar (en çok `LAG_MAX_MS`) bekler. Böylece yolda olan bir hamle bayrak düşüşünden önce işlenebilir.
+
+**Ölü pozisyon (FIDE 5.2.2 ve 6.9)**
+
+- `isDeadPosition` (`src/core/rules.ts`, Unity'de `ChessBoard.IsDeadPosition`) kilitli piyon duvarlarını tanır: yalnızca şahlar ve piyonlar vardır, her piyonun önü bir piyonla kapalıdır, hiçbir piyon taş alamaz ve şahlar ulaşılabilir kareler üzerinden savunmasız bir rakip piyona varamaz.
+- Böyle bir pozisyona girilince oyun hemen berabere biter (`dead_position`).
+- Bayrak düşünce de aynı kontrol kullanılır: ölü bir pozisyonda süresi biten oyuncu kaybetmez.
+- Kontrol yeterli koşuldur, tam bir çözümleyici değildir: tanıdığı her pozisyon gerçekten ölüdür, ama her ölü pozisyonu tanımaz (bkz. açık maddeler).
+
+**Rakip kaybolursa**
+
+- Bir oyuncunun son bağlantısı koparsa sunucu zamanı not eder. Diğer oyuncu `ABANDON_MS` (varsayılan 45 sn) sonra maçı talep edebilir: `match.claimAbandon {outcome: 'win' | 'draw'}`.
+- Ekranda önce geri sayım ("Rakibin bağlantısı koptu – … sn sonra maçı talep edebilirsin"), sonra **Galibiyeti al** ve **Berabere bitir** düğmeleri görünür. Saat bu sırada işlemeye devam eder.
+- Galibiyet ancak talep eden taraf hâlâ mat edebiliyorsa verilir (`abandoned`); edemiyorsa ya da beraberlik seçildiyse oyun berabere biter (`abandoned_draw`). Sıralı maçta MMR her zamanki gibi işlenir.
+- Hatalar: `opponent_online` (rakip geri döndü), `claim_too_early`.
+- Sunucu yeniden başlarsa etkin maçlardaki çevrimdışı oyuncuların sayacı açılış anından başlar.
 
 ### Yeniden başlatma
 
@@ -262,6 +288,9 @@ DATABASE_URL=postgres://chess:chess-dev@localhost:5432/chess_dev npm run server
 | `MIGRATE_ONLY` | — | `1` = göçleri uygula ve çık |
 | `TEST_DATABASE_URL` | `postgres://chess:chess-dev@localhost:5432/chess_test` | Sunucu testleri ve çevrimiçi e2e testi için. Bu veritabanı **silinip yeniden kurulur**. |
 | `SPECTATE_DELAY_MS` | `3000` | İzleyicilerin oyunu ne kadar geriden gördüğü (0–30000 ms). |
+| `ABANDON_MS` | `45000` | Bağlantısı kopan rakibe karşı maçın talep edilebilmesi için beklenen süre (5000–600000 ms). |
+| `LAG_MAX_MS` | `1000` | Bir hamlede verilebilecek en çok gecikme telafisi (0–5000 ms; 0 = kapalı). |
+| `LAG_BUDGET_MS` | `10000` | Bir oyuncuya maç boyunca verilebilecek toplam telafi (0–60000 ms). |
 | `ONLINE_SERVER` | `http://127.0.0.1:8787` | Vite geliştirme vekilinin hedefi |
 
 Sırları depoya koymayın. `INVITE_SECRET` ve `DATABASE_URL` dağıtım ortamının gizli değişkenlerinden gelmelidir.
@@ -302,7 +331,7 @@ NODE_ENV=production COOKIE_SECURE=1 TRUST_PROXY=1 ALLOWED_ORIGINS=https://chess.
 
 | Komut | Ne doğrular |
 |---|---|
-| `npm test` | Birim testleri. Bunlara eklenenler: `canStillMate` kuralı, FEN/PGN okuma ve eski motor yanıtlarının yok sayılması (yeni oyun, geri alma, moddan çıkma, eski ipucu). |
+| `npm test` | Birim testleri. Bunlara eklenenler: `canStillMate` kuralı, `isDeadPosition` (kilitli piyon duvarları ve ölü sayılmaması gereken durumlar), FEN/PGN okuma ve eski motor yanıtlarının yok sayılması (yeni oyun, geri alma, moddan çıkma, eski ipucu). |
 | `npm run test:server` | Gerçek PostgreSQL ve gerçek WebSocket istemcileriyle 41 senaryo. Aşağıda listelenmiştir. |
 | `npm run test:e2e` | Mevcut tarayıcı testleri ve `training.mjs`. |
 | `npm run test:e2e:online` | İki bağımsız tarayıcıyla uçtan uca test (önce `npm run build`). Aşağıda listelenmiştir. |
@@ -328,6 +357,7 @@ NODE_ENV=production COOKIE_SECURE=1 TRUST_PROXY=1 ALLOWED_ORIGINS=https://chess.
 - günlükte sır ve mesaj içeriği olmaması
 - sıralamada oyuncunun kendi yeri (`me`), uygunsuz ve yetkili adların "Guest" olması
 - hızlı mesajlar: yalnızca rakibe, serbest metin ve yabancı oyuncu reddi, 3 saniye sınırı, bitmiş maçta da çalışması
+- adalet: gecikme telafisi (bütçe ve hamle sınırı), telafiyle kurtarılan geç hamle ve bayrak payı, ölü pozisyona giren hamlenin beraberlikle bitmesi, kopan rakibe karşı galibiyet ve beraberlik talebi, `claim_too_early` ve `opponent_online`, mat edemeyen tarafın talebinin beraberlik olması
 - izleyiciler: gecikmeli ve maskeli görünüm, salt okunur komutlar, izleyici sayısı, geçersiz/kendi/bitmiş maç kodları, 50 izleyici sınırı, kapatma ve yeniden açma kuralları, bağlantı kopunca çıkış, rövanşa geçiş, günlükte izleme kodu olmaması
 
 `npm run test:e2e:online` şunları kapsar:
@@ -345,29 +375,25 @@ NODE_ENV=production COOKIE_SECURE=1 TRUST_PROXY=1 ALLOWED_ORIGINS=https://chess.
 - iptal
 - iki tarafta aynı konum ve saat
 - hızlı mesajlar (sabit liste, iki ekranda balon, 3 saniye bekleme, "Rakip mesajları" kapalıyken gösterilmemesi)
+- rakip kaybolursa: bir oyuncunun sayfası kapanır, diğerinde geri sayım ve ardından talep düğmeleri çıkar, **Galibiyeti al** "Rakip maçı terk etti" sonucunu verir
 - izleyici modu: üçüncü bir tarayıcı izleme bağlantısıyla girer, tahta salt okunurdur, oyuncularda "1 kişi izliyor" görünür, sunucu yeniden başlayınca izleme sürer, gecikme ölçülür, mat sonrası "Alice kazandı" görünür, rövanşa geçer, oyuncu kapatınca ana menüye döner
 
 ## Bilinen motor eksikleri ve açık kabul maddeleri
 
 Aşağıdakiler doğrulanmadı ya da tamamlanmadı. **Bu maddeler kapanmadan rekabetçi sürüm hazır sayılmaz.**
 
-1. **Genel ölü pozisyonlar.**
-   - chess.js yalnızca malzeme yetersizliğini tanır: K–K, K+B–K, K+N–K ve aynı renk filler.
-   - Kilitli piyon zincirleri gibi “hiçbir yasal hamle dizisiyle mat yok” pozisyonları otomatik beraberlik olmaz.
-2. **Süre bitiminde rakibin mat edebilirliği.**
-   - `canStillMate` yalnızca malzemeye bakar:
-     - çıplak şah
-     - tek hafif taşa karşı çıplak şah
-     - tek renkli filler
-   - Malzeme yeterli olsa da mat imkânı olmayan pozisyonlar (ör. kilitli yapı) yine **süreden kayıp** sayılır. FIDE 6.9'a tam uyum için genel bir ölü pozisyon çözümleyicisi gerekir.
+1. **Ölü pozisyon çözümleyicisi sınırlı.**
+   - `isDeadPosition` yalnızca kilitli piyon duvarlarını (yalnızca şah ve piyon) tanır. Fil ya da at içeren kilitli yapılar, zorunlu hamle dizileri gibi diğer ölü pozisyonlar tanınmaz; bunlarda oyun sürer, bayrak düşerse rakip kazanır.
+   - Tam FIDE 6.9 uyumu için genel bir arama (ör. tüm yasal dizilerde mat aranması) gerekir.
+2. **Gecikme telafisi istemcinin bildirimine dayanır.**
+   - Telafi miktarı istemcinin gönderdiği `elapsedMs` ile hesaplanır. Hamle başına `LAG_MAX_MS` ve maç başına `LAG_BUDGET_MS` sınırı, hileli bir istemcinin kazancını en çok 10 saniyeyle kısıtlar.
 3. **Tek süreç.**
    - Kilitler, eşleştirme sırası, hız sınırı ve bayrak zamanlayıcıları süreç belleğindedir.
    - Birden çok süreçte çalışmak için paylaşılan bir koordinasyon katmanı gerekir. Bu katman henüz yok.
-4. **Gecikme telafisi yok.**
-   - Süre, hamlenin sunucuya ulaştığı anda düşülür. Ağ gecikmesi oyuncunun süresinden gider. Lag compensation yoktur.
+4. **Terk talebi bağlantıya bakar.** Sekmesi açık ama oynamayan bir rakip "kaybolmuş" sayılmaz; böyle bir oyuncunun süresi saatle biter.
 5. **Sürüm öncesi doğrulamalar.** Bu oturumda yapılamadı:
    - **yedekten geri yükleme:** `pg_dump` ile alınan yedeğin boş bir veritabanına yüklenmesi ve etkin maçın sürmesi
    - **hata izleme:** Sentry veya benzeri; yalnızca maç kimliği ve hata kodu gönderilmeli
    - **gerçek ağda iki oyunculu test:** iki ayrı makine, HTTPS/WSS ve mobil ağ
-6. **Puanlı oyun**, oyuncu hesapları (misafir dışı), oyun arşivi sayfası ve seyirci modu sonraki adımlardır.
-7. Çevrimiçi sonuçlar profil istatistiklerine ve XP'ye yazılmaz. Yazılması için sunucu tarafında doğrulanmış sonuç gerekir.
+6. Oyuncu hesapları (misafir dışı) ve oyun arşivi sayfası sonraki adımlardır. Puanlı oyun (MMR) ve izleyici modu tamamlandı.
+7. Yalnızca **sıralı** çevrimiçi sonuçlar sunucunun kaydından profile ve oyun puanına yazılır (`docs/progression.md`). Arkadaşla oynanan puansız maçlar profil istatistiklerine yazılmaz.
