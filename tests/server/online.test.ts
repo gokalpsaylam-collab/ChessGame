@@ -14,8 +14,8 @@ let app: App;
 let base: string;
 let clock: FakeClock;
 const clients: Client[] = [];
-const client = async (name: string) => {
-  const c = await Client.create(base, name);
+const client = async (name: string, account = false) => {
+  const c = await Client.create(base, name, { account });
   clients.push(c);
   return c;
 };
@@ -127,7 +127,7 @@ describe('invite flow', () => {
 
   it('lets exactly one of two simultaneous joiners in', async () => {
     const a = await client('A');
-    const others = await Promise.all(['B', 'C', 'D', 'E'].map(client));
+    const others = await Promise.all(['B', 'C', 'D', 'E'].map((n) => client(n)));
     const { match } = await a.send({ type: 'room.create', tc: '5+3', color: 'w' });
     const acks = await Promise.all(others.map((o) => o.send({ type: 'room.join', code: match.inviteCode })));
     expect(acks.filter((x) => x.ok)).toHaveLength(1);
@@ -439,15 +439,18 @@ describe('promotion, draws, resignation, rematch', () => {
 
 describe('matchmaking', () => {
   it('joins, shows waiting, cancels; two players with the same time control are paired', async () => {
-    const a = await client('A');
-    const b = await client('B');
-    const c = await client('C');
+    const a = await client('A', true);
+    const b = await client('B', true);
+    const c = await client('C', true);
     expect((await a.send({ type: 'queue.join', tc: '5+3' })).queued).toBe('5+3');
     expect((await a.send({ type: 'queue.join', tc: '5+3' })).error).toBe('already_queued');
     expect((await a.send({ type: 'room.create', tc: '5+3', color: 'w' })).error).toBe('already_queued');
     expect((await a.send({ type: 'queue.leave' })).queued).toBeNull();
     expect((await a.send({ type: 'session.sync' })).queued).toBeNull();
     expect((await a.send({ type: 'queue.join', tc: '3+2' })).error).toBe('invalid_field'); // not a queue time control
+    // ranked play needs an account: a guest is told so
+    const guest = await client('Guest');
+    expect((await guest.send({ type: 'queue.join', tc: '5+3' })).error).toBe('account_required');
 
     await a.send({ type: 'queue.join', tc: '10+0' });
     await c.send({ type: 'queue.join', tc: '5+3' }); // different time control: no pairing
@@ -469,8 +472,8 @@ describe('matchmaking', () => {
   });
 
   it('when the opponent leaves before being ready, the other is told and can search again', async () => {
-    const a = await client('A');
-    const b = await client('B');
+    const a = await client('A', true);
+    const b = await client('B', true);
     await a.send({ type: 'queue.join', tc: '5+3' });
     await b.send({ type: 'queue.join', tc: '5+3' });
     const pa = await a.waitFor((x) => x.type === 'state' && x.match.kind === 'queue');
@@ -483,8 +486,8 @@ describe('matchmaking', () => {
   it('calls a paired match off when a side never gets ready', async () => {
     await app.close();
     ({ app, base } = await startApp(db, undefined, { readyTimeoutMs: 300 }));
-    const a = await client('A');
-    const b = await client('B');
+    const a = await client('A', true);
+    const b = await client('B', true);
     await a.send({ type: 'queue.join', tc: '5+3' });
     await b.send({ type: 'queue.join', tc: '5+3' });
     const pa = await a.waitFor((x) => x.type === 'state' && x.match.kind === 'queue');
@@ -511,8 +514,8 @@ describe('ranked rating (MMR)', () => {
   }
 
   it('new players start at 1000; a decisive ranked game moves both ratings once, in opposite directions', async () => {
-    const a = await client('A');
-    const b = await client('B');
+    const a = await client('A', true);
+    const b = await client('B', true);
     expect((await a.send({ type: 'session.sync' })).rating).toEqual({ mmr: 1000, peak: 1000, games: 0, wins: 0, losses: 0, draws: 0 });
     const { id, white, black, version } = await rankedMatch(a, b);
     let v = version;
@@ -536,8 +539,8 @@ describe('ranked rating (MMR)', () => {
   });
 
   it('a resignation is rated; a loss after a win keeps the peak', async () => {
-    const a = await client('A');
-    const b = await client('B');
+    const a = await client('A', true);
+    const b = await client('B', true);
     let m = await rankedMatch(a, b);
     let r = await play(m.white, m.id, 'e2e4', m.version);
     r = await play(m.black, m.id, 'e7e5', r.match.version);
@@ -562,8 +565,8 @@ describe('ranked rating (MMR)', () => {
   });
 
   it('a game resigned before both sides moved is aborted: no rating change', async () => {
-    const a = await client('A');
-    const b = await client('B');
+    const a = await client('A', true);
+    const b = await client('B', true);
     const m = await rankedMatch(a, b);
     await m.black.send({ type: 'match.resign', matchId: m.id, version: m.version });
     const f = await m.white.state(m.id, (x) => x.status === 'finished');
@@ -572,8 +575,8 @@ describe('ranked rating (MMR)', () => {
   });
 
   it('friend (invite) games are not rated', async () => {
-    const a = await client('A');
-    const b = await client('B');
+    const a = await client('A', true);
+    const b = await client('B', true);
     const { id, a: start } = await startInviteMatch(a, b);
     expect(start.rated).toBe(false);
     let v = start.version;
@@ -584,8 +587,8 @@ describe('ranked rating (MMR)', () => {
   });
 
   it('a ranked game lost on time is rated', async () => {
-    const a = await client('A');
-    const b = await client('B');
+    const a = await client('A', true);
+    const b = await client('B', true);
     const m = await rankedMatch(a, b);
     let r = await play(m.white, m.id, 'e2e4', m.version);
     r = await play(m.black, m.id, 'e7e5', r.match.version);

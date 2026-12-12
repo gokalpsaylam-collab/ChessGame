@@ -1,0 +1,338 @@
+// Accounts, the game archive, blocks and reports over the server's HTTP API
+// (web: the "accounts, archive, blocks" part of src/online/OnlineClient.ts; server: server/accounts.ts).
+//
+// There is no password. A 6-digit code goes by SMS or e-mail:
+//  • sign up: the phone number first (one account per number), then the one e-mail address for it;
+//  • sign in: by phone or by e-mail;
+//  • changing an address or deleting the account needs a second code to the other address too.
+// Signing up turns this device's guest into the account, so its rating and games stay. Signing in
+// gives this device a new token for the account (the guest's goes) and the socket reconnects as it.
+// Codes, phone numbers and e-mail addresses are never written to a log by this code.
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Net.Http;
+using System.Text;
+using System.Threading.Tasks;
+
+namespace ChessCiv.Core
+{
+    /// <summary>The signed-in account: both addresses masked by the server ("+90 ••• 45 67", "a•••@mail.com").</summary>
+    public class AccountInfo
+    {
+        public string Phone, Email;
+        public long Since;
+        public static AccountInfo From(Dictionary<string, object> o) =>
+            o == null || Json.Str(o, "phone") == null || Json.Str(o, "email") == null ? null
+            : new AccountInfo { Phone = Json.Str(o, "phone"), Email = Json.Str(o, "email"), Since = Json.Long(o, "since") };
+    }
+
+    public enum CodePurpose { Login, Signup, Change, Delete }
+    public enum CodeChannel { Sms, Email }
+
+    /// <summary>An account call's answer: ok with the server's body, or its error code (with the extra fields it sends).</summary>
+    public class ApiResult
+    {
+        public bool Ok;
+        public string Error;
+        public Dictionary<string, object> Body;
+        public int RetryMs, AttemptsLeft = -1;
+        public static ApiResult Fail(string error) => new ApiResult { Ok = false, Error = error };
+    }
+
+    /// <summary>What a code request says: where it went (masked), a second address for a confirming code, timings.</summary>
+    public class CodeSent
+    {
+        public string To, ConfirmTo;
+        public int TtlMs, ResendMs;
+    }
+
+    public class ArchivedMove { public string Uci, San; }
+
+    /// <summary>One finished game in the archive (Moves and StartFen only once opened).</summary>
+    public class ArchivedGame
+    {
+        public string Id, Kind, Tc, You, Result, Reason, StartFen;
+        public long EndedAt;
+        public bool Rated;
+        public int Plies;
+        public PlayerInfo Opponent;
+        public string OpponentAvatar;
+        public bool OpponentDeleted;
+        public int? RatingBefore, RatingAfter;
+        public List<ArchivedMove> Moves;
+
+        /// <summary>"win", "loss" or "draw" from the player's side.</summary>
+        public string Outcome => Result == "1/2-1/2" ? "draw" : (Result == "1-0") == (You == "w") ? "win" : "loss";
+
+        public static ArchivedGame From(Dictionary<string, object> o)
+        {
+            if (o == null || Json.Str(o, "id") == null) return null;
+            var opp = Json.Obj(o, "opponent");
+            var g = new ArchivedGame
+            {
+                Id = Json.Str(o, "id"),
+                EndedAt = Json.Long(o, "endedAt"),
+                Kind = Json.Str(o, "kind") ?? "invite",
+                Rated = Json.Bool(o, "rated"),
+                Tc = Json.Str(o, "tc") ?? "",
+                You = Json.Str(o, "you") == "b" ? "b" : "w",
+                Opponent = PlayerInfo.From(opp) ?? new PlayerInfo { Name = "?" },
+                OpponentAvatar = Json.Str(opp, "avatar"),
+                OpponentDeleted = Json.Bool(opp, "deleted"),
+                Result = Json.Str(o, "result") ?? "1/2-1/2",
+                Reason = Json.Str(o, "reason"),
+                Plies = Json.Int(o, "plies"),
+                StartFen = Json.Str(o, "startFen"),
+            };
+            var r = Json.Obj(o, "rating");
+            if (r != null && Json.Has(r, "before") && Json.Has(r, "after")) { g.RatingBefore = Json.Int(r, "before"); g.RatingAfter = Json.Int(r, "after"); }
+            var moves = Json.Arr(o, "moves");
+            if (moves != null)
+            {
+                g.Moves = new List<ArchivedMove>();
+                foreach (var m in moves)
+                {
+                    var uci = Json.Str(m, "uci");
+                    if (uci == null) break;
+                    g.Moves.Add(new ArchivedMove { Uci = uci, San = Json.Str(m, "san") ?? uci });
+                }
+            }
+            return g;
+        }
+
+        /// <summary>The game as PGN text: players, time control, result and the moves.</summary>
+        public string Pgn(string myName)
+        {
+            string white = You == "w" ? myName : Opponent.Name, black = You == "w" ? Opponent.Name : myName;
+            var date = DateTimeOffset.FromUnixTimeMilliseconds(EndedAt).UtcDateTime.ToString("yyyy.MM.dd", CultureInfo.InvariantCulture);
+            string esc(string s) => (s ?? "").Replace("\\", "\\\\").Replace("\"", "\\\"");
+            var sb = new StringBuilder();
+            sb.Append("[Event \"").Append(Rated ? "Rated game" : "Online game").Append("\"]\n");
+            sb.Append("[Site \"Chess Civilizations\"]\n[Date \"").Append(date).Append("\"]\n");
+            sb.Append("[White \"").Append(esc(white)).Append("\"]\n[Black \"").Append(esc(black)).Append("\"]\n");
+            sb.Append("[Result \"").Append(Result).Append("\"]\n");
+            var tc = Tc.Split('+');
+            if (tc.Length == 2 && int.TryParse(tc[0], out var min) && int.TryParse(tc[1], out var inc)) sb.Append("[TimeControl \"").Append(min * 60).Append('+').Append(inc).Append("\"]\n");
+            bool custom = !string.IsNullOrEmpty(StartFen) && StartFen != ChessBoard.StartFen;
+            if (custom) sb.Append("[SetUp \"1\"]\n[FEN \"").Append(StartFen).Append("\"]\n");
+            sb.Append('\n');
+            bool blackFirst = custom && StartFen.Split(' ').Length > 1 && StartFen.Split(' ')[1] == "b";
+            int no = 1;
+            if (custom && StartFen.Split(' ').Length > 5) int.TryParse(StartFen.Split(' ')[5], out no);
+            var moves = Moves ?? new List<ArchivedMove>();
+            for (int i = 0; i < moves.Count; i++)
+            {
+                bool whiteMove = (i % 2 == 0) != blackFirst;
+                if (whiteMove) sb.Append(no).Append(". ");
+                else if (i == 0) sb.Append(no).Append("... ");
+                sb.Append(moves[i].San).Append(' ');
+                if (!whiteMove) no++;
+            }
+            sb.Append(Result).Append('\n');
+            return sb.ToString();
+        }
+    }
+
+    public class BlockedPlayer { public string Id, Name, Civ; }
+
+    public class ArchivePage
+    {
+        public List<ArchivedGame> Games = new List<ArchivedGame>();
+        public bool More;
+    }
+
+    public partial class NetClient
+    {
+        /// <summary>The account this device is signed in to, or null for a guest.</summary>
+        public AccountInfo Account { get; private set; }
+        /// <summary>The account changed (signed in, created, changed, signed out, deleted): the account (or null) and the
+        /// player's name when it changed with it.</summary>
+        public event Action<AccountInfo, string> AccountChanged;
+
+        public static string PurposeKey(CodePurpose p) => p == CodePurpose.Login ? "login" : p == CodePurpose.Signup ? "signup" : p == CodePurpose.Change ? "change" : "delete";
+        public static string ChannelKey(CodeChannel c) => c == CodeChannel.Sms ? "sms" : "email";
+
+        /// <summary>A JSON call with this device's token. Makes sure a guest session exists first.</summary>
+        async Task<ApiResult> Call(HttpMethod method, string path, Dictionary<string, object> body = null, bool raw = false)
+        {
+            if (!Configured) return ApiResult.Fail("no_server");
+            if (string.IsNullOrEmpty(loadToken?.Invoke()) && !await EnsureSession()) return ApiResult.Fail("network");
+            try
+            {
+                var req = new HttpRequestMessage(method, BaseUrl + path);
+                if (body != null) req.Content = new StringContent(Json.Write(body), Encoding.UTF8, "application/json");
+                req.Headers.TryAddWithoutValidation("Origin", AppOrigin);
+                req.Headers.TryAddWithoutValidation("Authorization", "Bearer " + loadToken?.Invoke());
+                var res = await http.SendAsync(req);
+                var text = await res.Content.ReadAsStringAsync();
+                if (raw && res.IsSuccessStatusCode) return new ApiResult { Ok = true, Body = new Dictionary<string, object> { ["text"] = text } };
+                Dictionary<string, object> parsed = null;
+                try { parsed = Json.Parse(text) as Dictionary<string, object>; } catch { }
+                if (res.IsSuccessStatusCode) return new ApiResult { Ok = true, Body = parsed ?? new Dictionary<string, object>() };
+                var error = Json.Str(parsed, "error") ?? ((int)res.StatusCode >= 500 ? "server" : "generic");
+                if (error == "no_session") ForgetSession();
+                return new ApiResult { Ok = false, Error = error, RetryMs = Json.Int(parsed, "retryMs"), AttemptsLeft = Json.Has(parsed, "attemptsLeft") ? Json.Int(parsed, "attemptsLeft") : -1 };
+            }
+            catch { return ApiResult.Fail("network"); }
+        }
+
+        /// <summary>Creates the guest session (without the socket) when there is none yet.</summary>
+        public async Task<bool> EnsureSession()
+        {
+            if (!Configured) return false;
+            try
+            {
+                var req = new HttpRequestMessage(HttpMethod.Post, BaseUrl + "/api/session")
+                {
+                    Content = new StringContent(Json.Write(new Dictionary<string, object> { ["name"] = name, ["civ"] = civ }), Encoding.UTF8, "application/json"),
+                };
+                req.Headers.TryAddWithoutValidation("Origin", AppOrigin);
+                var old = loadToken?.Invoke();
+                if (!string.IsNullOrEmpty(old)) req.Headers.TryAddWithoutValidation("Authorization", "Bearer " + old);
+                var res = await http.SendAsync(req);
+                if (!res.IsSuccessStatusCode) return false;
+                var body = Json.Parse(await res.Content.ReadAsStringAsync());
+                Me = PlayerInfo.From(Json.Obj(body, "player")) ?? Me;
+                SetAccount(AccountInfo.From(Json.Obj(body, "account")), null);
+                var fresh = Json.Str(body, "token");
+                if (!string.IsNullOrEmpty(fresh)) saveToken?.Invoke(fresh);
+                noSession = false;
+                return !string.IsNullOrEmpty(loadToken?.Invoke());
+            }
+            catch { return false; }
+        }
+
+        /// <summary>Asks for a code. Sign-in and sign-up send `to`; a change sends the new address; deleting sends none.</summary>
+        public async Task<(ApiResult result, CodeSent sent)> RequestCode(CodePurpose purpose, CodeChannel channel, string to, string lang)
+        {
+            var body = new Dictionary<string, object> { ["purpose"] = PurposeKey(purpose), ["lang"] = lang };
+            if (purpose != CodePurpose.Delete) { body["channel"] = ChannelKey(channel); body["to"] = (to ?? "").Trim(); }
+            var r = await Call(HttpMethod.Post, "/api/auth/code", body);
+            if (!r.Ok) return (r, null);
+            return (r, new CodeSent { To = Json.Str(r.Body, "to") ?? "", ConfirmTo = Json.Str(r.Body, "confirmTo"), TtlMs = Json.Int(r.Body, "ttlMs"), ResendMs = Json.Int(r.Body, "resendMs") });
+        }
+
+        /// <summary>Checks a code (and the confirming one). Returns the server's result: "signed_in", "next" (sign-up:
+        /// the e-mail address comes next), "account_created", "changed" or "deleted".</summary>
+        public async Task<(ApiResult result, string outcome)> Verify(CodePurpose purpose, CodeChannel channel, string to, string code, string confirmCode, string lang)
+        {
+            var body = new Dictionary<string, object> { ["purpose"] = PurposeKey(purpose), ["code"] = (code ?? "").Trim(), ["lang"] = lang };
+            if (purpose != CodePurpose.Delete) { body["channel"] = ChannelKey(channel); body["to"] = (to ?? "").Trim(); }
+            if (confirmCode != null) body["confirmCode"] = confirmCode.Trim();
+            var r = await Call(HttpMethod.Post, "/api/auth/verify", body);
+            if (!r.Ok) return (r, null);
+            var outcome = Json.Str(r.Body, "result");
+            switch (outcome)
+            {
+                case "signed_in":
+                    var token = Json.Str(r.Body, "token");
+                    if (!string.IsNullOrEmpty(token)) saveToken?.Invoke(token);
+                    var player = PlayerInfo.From(Json.Obj(r.Body, "player"));
+                    if (player != null) { Me = player; name = player.Name; }
+                    noSession = false; reportedPoints = null;
+                    SetAccount(AccountInfo.From(Json.Obj(r.Body, "account")), player?.Name, force: true);
+                    Reconnect();
+                    break;
+                case "account_created":
+                case "changed":
+                    SetAccount(AccountInfo.From(Json.Obj(r.Body, "account")), null, force: true);
+                    break;
+                case "deleted":
+                    ForgetSession();
+                    break;
+            }
+            return (r, outcome);
+        }
+
+        /// <summary>Signs out here, or on every device (their sockets close too). This device carries on as a new guest.</summary>
+        public async Task<ApiResult> Logout(bool everywhere)
+        {
+            var r = await Call(HttpMethod.Post, "/api/auth/logout", new Dictionary<string, object> { ["all"] = everywhere });
+            if (r.Ok) ForgetSession();
+            return r;
+        }
+
+        /// <summary>Deletes this device's guest record on the server (an account needs the codes instead).</summary>
+        public async Task<ApiResult> DeleteGuest()
+        {
+            var r = await Call(HttpMethod.Delete, "/api/account");
+            if (r.Ok) ForgetSession();
+            return r;
+        }
+
+        /// <summary>Everything the server keeps about the player, as JSON text (null when it failed).</summary>
+        public async Task<string> ExportData()
+        {
+            var r = await Call(HttpMethod.Get, "/api/account/export", raw: true);
+            return r.Ok ? Json.Str(r.Body, "text") : null;
+        }
+
+        /// <summary>The player's finished games, newest first; `before` = EndedAt of the last one shown.</summary>
+        public async Task<(ApiResult result, ArchivePage page)> Archive(long? before = null, int limit = 20)
+        {
+            var q = "?limit=" + limit + (before.HasValue ? "&before=" + before.Value : "");
+            var r = await Call(HttpMethod.Get, "/api/matches" + q);
+            if (!r.Ok) return (r, null);
+            var page = new ArchivePage { More = Json.Bool(r.Body, "more") };
+            foreach (var o in Json.Arr(r.Body, "matches") ?? new List<object>())
+            {
+                var g = ArchivedGame.From(o as Dictionary<string, object>);
+                if (g != null) page.Games.Add(g);
+            }
+            return (r, page);
+        }
+
+        /// <summary>One finished game with its moves.</summary>
+        public async Task<(ApiResult result, ArchivedGame game)> Archived(string id)
+        {
+            var r = await Call(HttpMethod.Get, "/api/matches/" + Uri.EscapeDataString(id ?? ""));
+            return r.Ok ? (r, ArchivedGame.From(Json.Obj(r.Body, "match"))) : (r, null);
+        }
+
+        public async Task<(ApiResult result, List<BlockedPlayer> list)> Blocks()
+        {
+            var r = await Call(HttpMethod.Get, "/api/blocks");
+            if (!r.Ok) return (r, null);
+            var list = new List<BlockedPlayer>();
+            foreach (var o in Json.Arr(r.Body, "blocked") ?? new List<object>())
+                if (Json.Str(o, "id") is string id) list.Add(new BlockedPlayer { Id = id, Name = Json.Str(o, "name") ?? "?", Civ = Json.Str(o, "civ") ?? "turkish" });
+            return (r, list);
+        }
+
+        public Task<ApiResult> Block(string playerId) => Call(HttpMethod.Post, "/api/blocks", new Dictionary<string, object> { ["playerId"] = playerId });
+        public Task<ApiResult> Unblock(string playerId) => Call(HttpMethod.Delete, "/api/blocks/" + Uri.EscapeDataString(playerId ?? ""));
+
+        /// <summary>Reports the opponent of a shared game (reason: cheating, abuse, name, other), optionally blocking them too.</summary>
+        public Task<ApiResult> Report(string matchId, string playerId, string reason, bool block) =>
+            Call(HttpMethod.Post, "/api/reports", new Dictionary<string, object> { ["matchId"] = matchId, ["playerId"] = playerId, ["reason"] = reason, ["block"] = block });
+
+        void SetAccount(AccountInfo a, string newName, bool force = false)
+        {
+            bool same = a == null ? Account == null : Account != null && Account.Phone == a.Phone && Account.Email == a.Email && Account.Since == a.Since;
+            Account = a;
+            if (!same || force) AccountChanged?.Invoke(a, newName);
+        }
+
+        /// <summary>The session is gone (signed out, deleted, ended on another device): carry on as a new guest.</summary>
+        void ForgetSession()
+        {
+            saveToken?.Invoke(null);
+            Me = null;
+            reportedPoints = null;
+            SetAccount(null, null, force: true);
+            Reconnect();
+        }
+
+        /// <summary>Drops the socket and, if online play was wanted, opens a new one with the session as it is now.</summary>
+        void Reconnect()
+        {
+            bool was = wanted;
+            var socket = ws;
+            ws = null;
+            life?.Cancel();
+            if (socket != null) { try { _ = socket.CloseAsync(System.Net.WebSockets.WebSocketCloseStatus.NormalClosure, "session", System.Threading.CancellationToken.None); } catch { } }
+            if (was) { wanted = true; _ = Connect(name, civ, avatar); }
+        }
+    }
+}

@@ -43,10 +43,55 @@ yük dengeleyici ──▶ süreç 1 ─┐
 
 ### Kimlik
 
-- `POST /api/session`, 32 baytlık rastgele bir belirteç üretir ve onu `cc_session` çerezine yazar: `HttpOnly`, `SameSite=Lax`, 30 gün, isteğe bağlı `Secure`.
-- Veritabanında yalnızca belirtecin **sha256** özeti saklanır.
+- `POST /api/session`, 32 baytlık rastgele bir belirteç üretir ve onu `cc_session` çerezine yazar: `HttpOnly`, `SameSite=Lax`, 180 gün (her açılışta yenilenir), isteğe bağlı `Secure`. Uygulama (iOS, Unity) çerez yerine yanıttaki jetonu kullanır.
+- Veritabanında yalnızca belirtecin **sha256** özeti saklanır (`sessions` tablosu; bir hesabın birden çok cihazda oturumu olabilir, 180 gün kullanılmayan oturum silinir).
 - WebSocket yükseltmesi çerezle doğrulanır. `Origin` başlığı kontrol edilir (`ALLOWED_ORIGINS`, verilmediyse aynı host).
 - Oturum tarayıcı yenilense de kalır.
+
+### Hesaplar (telefon + e-posta)
+
+Misafir olarak arkadaş maçı, izleme ve çevrimdışı modlar açıktır. **Sıralı kuyruk hesap ister** (`account_required`). Şifre yoktur: giriş tek kullanımlık 6 haneli kodla yapılır.
+
+- **Kayıt:** önce telefon numarası doğrulanır (SMS kodu), sonra o hesabın tek e-posta adresi (e-posta kodu). Kayıt, cihazdaki misafir oyuncuyu hesaba çevirir; MMR ve maçlar kalır.
+- **Kural:** bir telefon numarasıyla yalnızca **bir hesap** açılır, o hesaba yalnızca **bir e-posta** bağlanır (veritabanında kısmi benzersiz dizinler `players_phone_key`, `players_email_key`). Numaralar `libphonenumber-js` ile E.164 biçimine çevrilir; yalnızca cep numarası kabul edilir. E-posta küçük harfe çevrilir.
+- **Giriş:** telefonla ya da e-postayla. Bilinmeyen numara kayda geçer; bilinmeyen e-postaya kod yerine "bu adresle hesap yok" iletisi gider (adresin kayıtlı olup olmadığı yanıttan anlaşılmaz). Telefonla girişte hesabın e-postasına "yeni giriş" bildirimi gider (el değiştirmiş numaralara karşı).
+- **Değiştirme ve silme:** numara ya da adres değişikliği yeni adrese bir, diğer kayıtlı adrese bir kod ister. Hesap silme iki adrese de kod ister. Silinen hesabın adı `Deleted`, telefonu ve e-postası boşaltılır, oturumları silinir, sıralamalardan çıkar; geçmiş maçlar rakibin arşivinde "Silinmiş oyuncu" olarak kalır.
+- **Kod kuralları:** kod 10 dk geçerli, 5 yanlış denemede düşer, yeniden göndermeden önce 60 sn beklenir, bir adrese saatte en çok 5 kod. IP başına saatte 10, oyuncu başına saatte 6 kod; IP başına 10 dakikada 30 doğrulama. Bütün hizmet için günlük SMS tavanı (`SMS_DAILY_CAP`, varsayılan 2000) ve istenirse ülke listesi (`SMS_COUNTRIES=TR`). Kodlar HMAC ile saklanır, isteyen oyuncuya bağlıdır.
+- **Oturumlar:** "bu cihazdan çık" ya da "tüm cihazlardan çık" (diğer cihazların soketi `session_end` ile kapanır, uygulama misafir olarak sürer).
+- **Veri:** `GET /api/account/export` oyuncunun bütün verisini JSON olarak verir (kendi tam adresleri dahil). Ekranlarda adresler maskelidir (`+90 ••• 45 67`, `a•••@alan.com`) ve başka oyunculara hiç gösterilmez.
+- **Gizlilik:** telefon numarası, e-posta adresi ve kodlar günlüğe, telemetriye ve hata bildirimine yazılmaz.
+
+Uçlar (hepsi oturum ister; web'de yazma istekleri aynı origin'den gelmelidir):
+
+| Uç | İş |
+|---|---|
+| `POST /api/auth/code` | `{purpose: login\|signup\|change\|delete, channel: sms\|email, to, lang}` → `{to, confirmTo?, ttlMs, resendMs}` (maskeli) |
+| `POST /api/auth/verify` | `{…, code, confirmCode?}` → `signed_in` (yeni oturum; uygulamaya `token`), `next` (e-posta adımı), `account_created`, `changed`, `deleted` |
+| `POST /api/auth/logout` | `{all?: true}` |
+| `DELETE /api/account` | yalnızca misafir kaydı (hesap kodla silinir) |
+| `GET /api/account/export` | JSON dökümü |
+| `GET /api/matches?before=&limit=` / `GET /api/matches/:id` | maç arşivi / tek maç (hamleler SAN ile) |
+| `GET/POST /api/blocks`, `DELETE /api/blocks/:id` | engellenenler |
+| `POST /api/reports` | `{matchId, playerId, reason: cheating\|abuse\|name\|other, block?}` |
+
+**Gönderim sağlayıcıları:** SMS için Twilio (`AUTH_SMS=twilio`), e-posta için Resend (`AUTH_EMAIL=resend`). İkisi de tanımlı değilse sunucu `accounts_off` yazar ve kod istekleri `accounts_unavailable` (503) döner; misafir oyun etkilenmez. Geliştirmede `AUTH_OUTBOX_FILE=/tmp/outbox.jsonl` kodları göndermek yerine dosyaya yazar (üretimde reddedilir). Türkiye'ye SMS için Twilio'da alfanümerik gönderici adı (ör. `CHESSCIV`) ve İYS/BTK kayıt süreci gerekir; başlamadan önce `SMS_COUNTRIES=TR` ve düşük bir `SMS_DAILY_CAP` ile deneyin.
+
+### Maç arşivi
+
+Biten çevrimiçi maçlar yalnızca iki oyuncuya açıktır: liste (en yeni önce, 20'şerli), tekrar izleme (tahta, ileri/geri, ok tuşları), PGN, web'de maç analizi. `ARCHIVE_DAYS` (varsayılan 365, en az 30) geçince hamleler silinir, sonuç kalır (`archive_purged`).
+
+### Engelleme ve bildirme
+
+- Yalnızca birlikte maç oynanmış oyuncu engellenir (en çok 500). Engellenen ikili kuyrukta eşleşmez; birbirinin odasına giremez, maçını izleyemez, rövanş isteyemez; engelleyene hızlı mesajı ulaşmaz.
+- Bildirim yalnızca ortak bir maç için yapılır (oyuncu başına günde 20), isteğe bağlı olarak engelle birlikte. Bildirene kimin bildirdiği söylenmez.
+- Moderasyon için açık bildirimler:
+
+```sql
+SELECT r.id, r.created_at, r.reason, rp.name AS reporter, rd.name AS reported, r.match_id
+FROM reports r JOIN players rp ON rp.id = r.reporter_id JOIN players rd ON rd.id = r.reported_id
+WHERE r.handled_at IS NULL ORDER BY r.created_at;
+-- bakıldı: UPDATE reports SET handled_at = now() WHERE id = '…';
+```
 
 ### Ana menü sıralamaları
 
@@ -361,9 +406,16 @@ DATABASE_URL=postgres://chess:chess-dev@localhost:5432/chess_dev npm run server
 | `ABANDON_MS` | `45000` | Bağlantısı kopan rakibe karşı maçın talep edilebilmesi için beklenen süre (5000–600000 ms). |
 | `LAG_MAX_MS` | `1000` | Bir hamlede verilebilecek en çok gecikme telafisi (0–5000 ms; 0 = kapalı). |
 | `LAG_BUDGET_MS` | `10000` | Bir oyuncuya maç boyunca verilebilecek toplam telafi (0–60000 ms). |
+| `AUTH_SMS` | — | `twilio` = SMS kodları Twilio ile: `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` ve `TWILIO_FROM` ya da `TWILIO_MESSAGING_SERVICE_SID` |
+| `AUTH_EMAIL` | — | `resend` = e-posta kodları Resend ile: `RESEND_API_KEY`, `EMAIL_FROM` (ör. `Chess Civilizations <no-reply@chess.example.com>`) |
+| `SMS_COUNTRIES` | boş = her ülke | SMS gönderilebilecek ülkeler (ISO kodu, virgülle). Örnek: `TR` |
+| `SMS_DAILY_CAP` | `2000` | Bütün hizmet için günlük en çok SMS |
+| `PUBLIC_HOST` | — | Oyunun alan adı; SMS'in sonuna tek kullanımlık kod satırı (`@chess.example.com #123456`) eklenir |
+| `ARCHIVE_DAYS` | `365` | Biten maçların hamleleri kaç gün saklanır (en az 30) |
+| `AUTH_OUTBOX_FILE` | — | Yalnızca geliştirme: kodlar gönderilmez, bu dosyaya yazılır. Üretimde sunucu başlamaz. |
 | `ONLINE_SERVER` | `http://127.0.0.1:8787` | Vite geliştirme vekilinin hedefi |
 
-Sırları depoya koymayın. `INVITE_SECRET` ve `DATABASE_URL` dağıtım ortamının gizli değişkenlerinden gelmelidir.
+Sırları depoya koymayın. `INVITE_SECRET`, `DATABASE_URL`, `TWILIO_AUTH_TOKEN` ve `RESEND_API_KEY` dağıtım ortamının gizli değişkenlerinden gelmelidir.
 
 ### HTTPS / WSS
 
@@ -410,7 +462,7 @@ NODE_ENV=production COOKIE_SECURE=1 TRUST_PROXY=1 ALLOWED_ORIGINS=https://chess.
 | Komut | Ne doğrular |
 |---|---|
 | `npm test` | Birim testleri. Bunlara eklenenler: `canStillMate` kuralı, `isDeadPosition` (kilitli piyon duvarları ve ölü sayılmaması gereken durumlar), FEN/PGN okuma ve eski motor yanıtlarının yok sayılması (yeni oyun, geri alma, moddan çıkma, eski ipucu). |
-| `npm run test:server` | Gerçek PostgreSQL ve gerçek WebSocket istemcileriyle 57 senaryo (4 dosya). Aşağıda listelenmiştir. |
+| `npm run test:server` | Gerçek PostgreSQL ve gerçek WebSocket istemcileriyle 79 senaryo (5 dosya). Aşağıda listelenmiştir. |
 | `npm run test:e2e` | Mevcut tarayıcı testleri ve `training.mjs`. |
 | `npm run test:e2e:online` | İki bağımsız tarayıcıyla uçtan uca test (önce `npm run build`). Aşağıda listelenmiştir. |
 | `npm run typecheck` | İstemci ve sunucu TypeScript kontrolü |
@@ -439,10 +491,12 @@ NODE_ENV=production COOKIE_SECURE=1 TRUST_PROXY=1 ALLOWED_ORIGINS=https://chess.
 - işletim (`ops.test.ts`): yedek alınır, şema silinir, 10 dk kesinti canlandırılır, yedek boş veritabanına yüklenir, aynı çerezlerle bağlanılır ve maç saatleri durmuş olarak sürer; dolu veritabanına geri yükleme reddedilir; hata bildirimi webhook'a ve Sentry'ye gider ve ad, çerez, davet/izleme kodu, hata mesajı ya da IP içermez; `/health` ve `/metrics` (yerel bağlantı, vekil başlığıyla 404, jetonla erişim)
 - yeniden başlatma: bütün süreçler kapalıyken saatin durması; başka bir süreç ayaktayken süresi biten maçın bitirilmesi
 - adalet: gecikme telafisi (bütçe ve hamle sınırı), telafiyle kurtarılan geç hamle ve bayrak payı, ölü pozisyona giren hamlenin beraberlikle bitmesi, kopan rakibe karşı galibiyet ve beraberlik talebi, `claim_too_early` ve `opponent_online`, mat edemeyen tarafın talebinin beraberlik olması
+- hesaplar (`accounts.test.ts`): telefon ve e-posta kodları, bir telefona tek hesap / tek e-posta, bilinmeyen e-postaya kod gönderilmemesi, telefonla girişte bildirim e-postası, iki kodla telefon/e-posta değişikliği ve hesap silme, sıralı maçta hesap şartı, arşivin yalnızca iki oyuncuya açık olması ve süre sonunda temizlenmesi, engelleme ve bildirme, dışa aktarma, kod deneme ve gönderim sınırları, günlükte telefon/e-posta/kod olmaması
 - izleyiciler: gecikmeli ve maskeli görünüm, salt okunur komutlar, izleyici sayısı, geçersiz/kendi/bitmiş maç kodları, 50 izleyici sınırı, kapatma ve yeniden açma kuralları, bağlantı kopunca çıkış, rövanşa geçiş, günlükte izleme kodu olmaması
 
 `npm run test:e2e:online` şunları kapsar:
 
+- hesap: misafire sıralı maç uyarısı, telefon + e-posta koduyla kayıt, maskeli adresler
 - davet akışı
 - yenileme
 - sunucunun yeniden başlatılması

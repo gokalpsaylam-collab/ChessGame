@@ -4,7 +4,7 @@
 // pairing, the same match flow). Needs `npm run build` and PostgreSQL (TEST_DATABASE_URL, default
 // the local chess_test database). Screenshots go to test-results/online-*.png.
 import { spawn } from 'node:child_process';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { onboard } from './lib.mjs';
 const require = createRequire(import.meta.url);
@@ -16,18 +16,21 @@ const URL = `http://localhost:${PORT}/`;
 const OUT = 'test-results';
 const DB = process.env.TEST_DATABASE_URL ?? 'postgres://chess:chess-dev@localhost:5432/chess_test';
 mkdirSync(OUT, { recursive: true });
+// sign-up codes land here instead of going out by SMS or e-mail
+const OUTBOX = `${OUT}/online-outbox.jsonl`;
+writeFileSync(OUTBOX, '');
 
 // fresh database
 const admin = new pg.Client({ connectionString: DB });
 await admin.connect();
-await admin.query('DROP TABLE IF EXISTS match_commands, matches, players, schema_migrations, server_nodes, player_sockets, player_away, match_queue, spectators, rate_buckets CASCADE');
+await admin.query('DROP TABLE IF EXISTS match_commands, matches, players, schema_migrations, server_nodes, player_sockets, player_away, match_queue, spectators, rate_buckets, sessions, auth_codes, blocks, reports CASCADE');
 await admin.end();
 
 let server = null;
 const logs = [];
 async function startServer() {
   server = spawn(process.execPath, ['node_modules/tsx/dist/cli.mjs', 'server/index.ts'], {
-    env: { ...process.env, DATABASE_URL: DB, PORT: String(PORT), HOST: '127.0.0.1', STATIC_DIR: 'dist', SPECTATE_DELAY_MS: '1500', ABANDON_MS: '5000', ALLOWED_ORIGINS: `http://localhost:${PORT}` },
+    env: { ...process.env, DATABASE_URL: DB, PORT: String(PORT), HOST: '127.0.0.1', STATIC_DIR: 'dist', SPECTATE_DELAY_MS: '1500', ABANDON_MS: '5000', AUTH_OUTBOX_FILE: OUTBOX, ALLOWED_ORIGINS: `http://localhost:${PORT}` },
     stdio: 'pipe',
   });
   server.stdout.on('data', (d) => logs.push(String(d)));
@@ -81,6 +84,24 @@ const mode = async (p, m) => {
     await p.page.click('.mm-band [data-act="play"]');
   }
 };
+/** The newest code sent to `to` (phone in E.164 or e-mail). */
+const lastCode = (to) => readFileSync(OUTBOX, 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)).filter((m) => m.to === to && m.code).at(-1)?.code;
+/** Signs up on the account screen (already open): phone code, then e-mail code. */
+async function signUp(p, phone, e164, email) {
+  await p.page.waitForSelector('.screen-account [data-role="addr"]');
+  await p.page.fill('[data-role="addr"]', phone);
+  await p.page.click('[data-act="send"]');
+  await p.page.waitForSelector('[data-role="code"]');
+  await p.page.fill('[data-role="code"]', lastCode(e164));
+  await p.page.click('[data-act="verify"]');
+  await p.page.waitForSelector('.acc-steps');
+  await p.page.fill('[data-role="addr"]', email);
+  await p.page.click('[data-act="send"]');
+  await p.page.waitForSelector('[data-role="code"]');
+  await p.page.fill('[data-role="code"]', lastCode(email));
+  await p.page.click('[data-act="verify"]');
+  await p.page.waitForSelector('.acc-facts');
+}
 const prof = (p) => p.page.evaluate(() => JSON.parse(localStorage.getItem('chess-civilizations.profile.v1')));
 const square = (p, sq) => p.page.click(`.square[data-square="${sq}"]`);
 async function move(p, from, to) {
@@ -304,6 +325,23 @@ try {
 
   const fa = (await prof(A)).progress;
   check('friend games are unrated and give no rewards (no MMR, no VS points)', (fa.rating?.games ?? 0) === 0 && fa.points.vs === 0, JSON.stringify({ rating: fa.rating, vs: fa.points.vs }));
+
+  // ── Ranked needs an account: a guest is sent to sign up (phone, then e-mail) ──
+  await mode(A, 'online');
+  await A.page.waitForSelector('.lb-actions [data-act="account"]', { timeout: 10000 });
+  check('a guest\'s ranked search asks for an account', /account/i.test(await A.page.locator('.screen-lobby').textContent()));
+  await A.page.click('.lb-actions [data-act="account"]');
+  await signUp(A, '+90 532 000 11 22', '+905320001122', 'alice@example.com');
+  check('sign-up by phone and e-mail code shows the masked addresses', /\+90 ••• 11 22/.test(await A.page.locator('.acc-facts').textContent()) && /a•••@example\.com/.test(await A.page.locator('.acc-facts').textContent()));
+  await A.page.screenshot({ path: `${OUT}/online-account.png` });
+  const outbox = readFileSync(OUTBOX, 'utf8');
+  check('the server log has no phone number, e-mail address or code', !logs.join('').includes('532000') && !logs.join('').includes('alice@') && !/"code":"\d{6}"/.test(logs.join('')));
+  check('codes were only "sent" to the outbox (one SMS, one e-mail)', outbox.trim().split('\n').length === 2);
+  await B.page.goto(URL + '#');
+  await B.page.waitForSelector('.screen-menu');
+  await B.page.click('.mm-profile');
+  await B.page.click('[data-act="account"]');
+  await signUp(B, '+90 532 000 33 44', '+905320003344', 'bora@example.com');
 
   // ── Ranked online: search, cancel, pairing ──
   await mode(A, 'online');

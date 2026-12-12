@@ -199,6 +199,8 @@ export interface ServiceOptions {
   nodeTimeoutMs?: number;
   /** How often every process looks for flags that fell and pairings left behind (default 1 s; 0 = off). */
   sweepMs?: number;
+  /** Finished games keep their moves this long (default 365 days); after it only the result stays. */
+  archiveDays?: number;
 }
 
 type Listener = (playerId: string, msg: unknown) => void;
@@ -572,14 +574,23 @@ export class MatchService {
   // ───────────────────────── sessions & presence ─────────────────────────
 
   async playerByToken(token: string): Promise<PlayerInfo | null> {
-    const r = await this.db.query<PlayerInfo>('UPDATE players SET last_seen_at = now() WHERE token_hash = $1 RETURNING id, name, civ', [sha256(token)]);
+    const r = await this.db.query<PlayerInfo>(
+      `WITH s AS (UPDATE sessions SET last_seen_at = now() WHERE token_hash = $1 RETURNING player_id)
+       UPDATE players p SET last_seen_at = now() FROM s WHERE p.id = s.player_id AND p.deleted_at IS NULL RETURNING p.id, p.name, p.civ`,
+      [sha256(token)],
+    );
     const p = r.rows[0] ?? null;
     if (p) this.players.set(p.id, { p, at: this.now() });
     return p;
   }
 
   async createPlayer(token: string, name: string, civ: string, avatar: string | null = null): Promise<PlayerInfo> {
-    const r = await this.db.query<PlayerInfo>('INSERT INTO players (token_hash, name, civ, avatar) VALUES ($1, $2, $3, $4) RETURNING id, name, civ', [sha256(token), name, civ, avatar]);
+    const r = await this.db.query<PlayerInfo>(
+      `WITH p AS (INSERT INTO players (name, civ, avatar) VALUES ($2, $3, $4) RETURNING id, name, civ),
+            s AS (INSERT INTO sessions (token_hash, player_id) SELECT $1, id FROM p)
+       SELECT * FROM p`,
+      [sha256(token), name, civ, avatar],
+    );
     this.players.set(r.rows[0].id, { p: r.rows[0], at: this.now() });
     return r.rows[0];
   }
@@ -603,8 +614,8 @@ export class MatchService {
         r.rows.map((x) => ({ id: x.id, name: shownName(x.name), civ: x.civ, avatar: x.avatar ?? null, score: Number(x.score), ...(x.games != null ? { games: Number(x.games) } : {}) })),
       );
     const [ranked, achievement] = await Promise.all([
-      q('SELECT id, name, civ, avatar, mmr AS score, rated_games AS games FROM players WHERE rated_games > 0 ORDER BY mmr DESC, rated_games DESC, created_at ASC LIMIT $1'),
-      q('SELECT id, name, civ, avatar, ach_points AS score FROM players WHERE ach_points > 0 ORDER BY ach_points DESC, created_at ASC LIMIT $1'),
+      q('SELECT id, name, civ, avatar, mmr AS score, rated_games AS games FROM players WHERE rated_games > 0 AND deleted_at IS NULL ORDER BY mmr DESC, rated_games DESC, created_at ASC LIMIT $1'),
+      q('SELECT id, name, civ, avatar, ach_points AS score FROM players WHERE ach_points > 0 AND deleted_at IS NULL ORDER BY ach_points DESC, created_at ASC LIMIT $1'),
     ]);
     return { ranked, achievement };
   }
@@ -614,11 +625,11 @@ export class MatchService {
   async standing(id: string): Promise<Standing> {
     const r = await this.db.query<{ mmr: number; rated_games: number; ach_points: number; rrank: string; rof: string; arank: string; aof: string }>(
       `SELECT me.mmr, me.rated_games, me.ach_points,
-         (SELECT count(*) FROM players o WHERE o.rated_games > 0 AND (o.mmr > me.mmr OR (o.mmr = me.mmr AND (o.rated_games > me.rated_games
+         (SELECT count(*) FROM players o WHERE o.rated_games > 0 AND o.deleted_at IS NULL AND (o.mmr > me.mmr OR (o.mmr = me.mmr AND (o.rated_games > me.rated_games
            OR (o.rated_games = me.rated_games AND o.created_at < me.created_at))))) AS rrank,
-         (SELECT count(*) FROM players WHERE rated_games > 0) AS rof,
-         (SELECT count(*) FROM players o WHERE o.ach_points > 0 AND (o.ach_points > me.ach_points OR (o.ach_points = me.ach_points AND o.created_at < me.created_at))) AS arank,
-         (SELECT count(*) FROM players WHERE ach_points > 0) AS aof
+         (SELECT count(*) FROM players WHERE rated_games > 0 AND deleted_at IS NULL) AS rof,
+         (SELECT count(*) FROM players o WHERE o.ach_points > 0 AND o.deleted_at IS NULL AND (o.ach_points > me.ach_points OR (o.ach_points = me.ach_points AND o.created_at < me.created_at))) AS arank,
+         (SELECT count(*) FROM players WHERE ach_points > 0 AND deleted_at IS NULL) AS aof
        FROM players me WHERE me.id = $1`,
       [id],
     );
@@ -752,6 +763,9 @@ export class MatchService {
       case 'queue.join':
         return this.idempotent(playerId, cmd.requestId, null, async (tx) => {
           if (await this.liveMatchOf(playerId, tx)) throw new CommandError('already_in_match');
+          // ranked games need an account (one per phone number): no fresh guests to farm a rating
+          const acc = await tx.query('SELECT 1 FROM players WHERE id = $1 AND account_at IS NOT NULL', [playerId]);
+          if (!acc.rowCount) throw new CommandError('account_required');
           const ins = await tx.query('INSERT INTO match_queue (player_id, tc, since_ms) VALUES ($1, $2, $3) ON CONFLICT (player_id) DO NOTHING', [playerId, cmd.tc, this.now()]);
           if (!ins.rowCount) throw new CommandError('already_queued');
           return { result: ack(null, { queued: cmd.tc }) };
@@ -813,7 +827,7 @@ export class MatchService {
         );
         if (!said.rowCount) throw new CommandError('too_soon');
         const otherId = me === 'creator' ? row.opponent_id : row.creator_id;
-        if (otherId) this.send(otherId, { type: 'phrase', matchId: row.id, phrase: cmd.phrase });
+        if (otherId && !(await this.blocked(playerId, otherId))) this.send(otherId, { type: 'phrase', matchId: row.id, phrase: cmd.phrase });
         return ack(null);
       }
       case 'match.watch':
@@ -905,6 +919,7 @@ export class MatchService {
         return this.withMatch(playerId, cmd, false, async (row, tx, me, after) => {
           if (row.status !== 'finished') throw new CommandError('not_finished', row.id);
           if (row.next_match_id) return row;
+          if (row.opponent_id && (await this.blocked(row.creator_id, row.opponent_id, tx))) throw new CommandError('opponent_unavailable', row.id);
           const patch: Partial<MatchRow> = me === 'creator' ? { rematch_creator: true } : { rematch_opponent: true };
           const both = (me === 'creator' || row.rematch_creator) && (me === 'opponent' || row.rematch_opponent);
           if (both) {
@@ -957,6 +972,8 @@ export class MatchService {
     if (!row) throw new CommandError('watch_invalid');
     if (row.creator_id === playerId || row.opponent_id === playerId) throw new CommandError('watch_own_match');
     if (row.watch_closed_creator || row.watch_closed_opponent) throw new CommandError('watch_closed');
+    // a player who blocked you (or whom you blocked) is not watchable: it looks like a wrong code
+    if ((await this.blocked(playerId, row.creator_id)) || (row.opponent_id && (await this.blocked(playerId, row.opponent_id)))) throw new CommandError('watch_invalid');
     if (await this.liveMatchOf(playerId)) throw new CommandError('already_in_match');
     const before = await this.db.query<{ match_id: string }>('SELECT match_id FROM spectators WHERE player_id = $1', [playerId]);
     const already = before.rows[0]?.match_id === row.id;
@@ -1075,6 +1092,8 @@ export class MatchService {
           if (row.invite_expires_at && row.invite_expires_at.getTime() <= this.now()) throw new CommandError('invite_expired');
           if (await this.liveMatchOf(playerId, tx)) throw new CommandError('already_in_match');
           if (await this.queuedTc(playerId, tx)) throw new CommandError('already_queued');
+          // blocked either way: the code just does not work (nobody learns who blocked whom)
+          if (await this.blocked(playerId, row.creator_id, tx)) throw new CommandError('invite_invalid');
           // atomic claim of the free seat
           const res = await tx.query<MatchRow>(
             `UPDATE matches SET opponent_id = $2, status = 'pending', ready_creator = false, ready_opponent = false, version = version + 1, updated_at = now()
@@ -1112,6 +1131,21 @@ export class MatchService {
     }
     // shared rate-limit buckets untouched for ten minutes are full again: drop them (wall clock, as the limiter)
     await this.db.query('DELETE FROM rate_buckets WHERE at_ms < $1', [Date.now() - 600_000]);
+    // housekeeping: spent codes, sessions nobody used for half a year, and the archive past its retention
+    await this.db.query('DELETE FROM auth_codes WHERE expires_ms < $1 AND window_ms < $2', [this.now(), this.now() - 3_600_000]);
+    await this.db.query(`DELETE FROM sessions WHERE last_seen_at < now() - interval '180 days'`);
+    await this.purgeArchive();
+    return r.rowCount ?? 0;
+  }
+
+  /** Finished games older than the retention period lose their moves; the result and rating stay (records, Elo). */
+  async purgeArchive(): Promise<number> {
+    const days = this.opts.archiveDays ?? 365;
+    const r = await this.db.query(
+      `UPDATE matches SET moves = '{}', archive_purged = true
+        WHERE status IN ('finished', 'cancelled') AND NOT archive_purged AND ended_at < $1`,
+      [new Date(this.now() - days * 86_400_000)],
+    );
     return r.rowCount ?? 0;
   }
 
@@ -1133,16 +1167,24 @@ export class MatchService {
               ORDER BY q.since_ms, q.player_id`,
             [this.nodeTimeoutMs],
           );
+          const ids = q.rows.map((x) => x.player_id);
+          const blocks = ids.length < 2 ? { rows: [] } : await tx.query<{ a: string; b: string }>(
+            'SELECT player_id AS a, blocked_id AS b FROM blocks WHERE player_id = ANY($1::uuid[]) AND blocked_id = ANY($1::uuid[])',
+            [ids],
+          );
+          const apart = new Set(blocks.rows.flatMap((x) => [`${x.a}|${x.b}`, `${x.b}|${x.a}`]));
           const byTc = new Map<TcId, string[]>();
           let pair: [string, string, TcId] | null = null;
           for (const x of q.rows) {
             const list = byTc.get(x.tc) ?? [];
-            list.push(x.player_id);
-            byTc.set(x.tc, list);
-            if (list.length === 2) {
-              pair = [list[0], list[1], x.tc];
+            // the oldest waiting player this one may meet (players who blocked each other never meet)
+            const mate = list.find((y) => !apart.has(`${y}|${x.player_id}`));
+            if (mate) {
+              pair = [mate, x.player_id, x.tc];
               break;
             }
+            list.push(x.player_id);
+            byTc.set(x.tc, list);
           }
           if (!pair) return null;
           const [a, b, tc] = pair;
@@ -1432,6 +1474,35 @@ export class MatchService {
     const r = await q.query<MatchRow>(`SELECT * FROM matches WHERE id = $1${forUpdate ? ' FOR UPDATE' : ''}`, [id]);
     if (!r.rowCount) throw new CommandError('not_found');
     return r.rows[0];
+  }
+
+  /** Either player blocked the other. */
+  private async blocked(a: string, b: string, q: Db | Tx = this.db): Promise<boolean> {
+    const r = await q.query('SELECT 1 FROM blocks WHERE (player_id = $1 AND blocked_id = $2) OR (player_id = $2 AND blocked_id = $1) LIMIT 1', [a, b]);
+    return !!r.rowCount;
+  }
+
+  /** The player's open, pending or active match (accounts: no sign-in, sign-out or deletion in the middle of one). */
+  hasLiveMatch(playerId: string, q: Db | Tx = this.db): Promise<boolean> {
+    return this.liveMatchOf(playerId, q).then((r) => !!r);
+  }
+
+  /** Takes the player out of the pairing queue and away from any match they watch. */
+  async forget(playerId: string): Promise<void> {
+    await this.db.query('DELETE FROM match_queue WHERE player_id = $1', [playerId]);
+    const r = await this.db.query<{ match_id: string }>('DELETE FROM spectators WHERE player_id = $1 RETURNING match_id', [playerId]);
+    for (const { match_id } of r.rows) await this.pushCount(await this.load(this.db, match_id)).catch(() => undefined);
+    this.players.delete(playerId);
+  }
+
+  /** Every socket of the player, on every process, is closed (signed out everywhere, or the account was deleted). */
+  endSessions(playerId: string): void {
+    this.send(playerId, { type: 'session_end' });
+  }
+
+  /** A changed name drops out of the cache on this process (others refresh within 10 s). */
+  forgetName(playerId: string): void {
+    this.players.delete(playerId);
   }
 
   private async liveMatchOf(playerId: string, q: Db | Tx = this.db): Promise<MatchRow | null> {

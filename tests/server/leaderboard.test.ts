@@ -37,7 +37,7 @@ describe('leaderboards', () => {
   it('ranks rated players by rating and reporting players by achievement points, ten each, public fields only', async () => {
     // ten guests report through their sessions (the per-address session limit); two more are already stored
     for (let i = 0; i < 10; i++) expect((await report(await guest(`Player ${i + 1}`), 100 + i * 10)).status).toBe(200);
-    await db.query(`INSERT INTO players (token_hash, name, civ, ach_points) VALUES (decode('aa', 'hex'), 'Player 11', 'roman', 200), (decode('bb', 'hex'), 'Player 12', 'roman', 210)`);
+    await db.query(`INSERT INTO players (name, civ, ach_points) VALUES ('Player 11', 'roman', 200), ('Player 12', 'roman', 210)`);
     // ratings: only players with rated games are listed
     await db.query(`UPDATE players SET mmr = 1000 + (substring(name from 8))::int * 7, rated_games = 3 WHERE name <> 'Player 12'`);
     await db.query(`UPDATE players SET mmr = 3000, rated_games = 0 WHERE name = 'Player 12'`);
@@ -92,7 +92,7 @@ describe('leaderboards', () => {
     const cs: Client[] = [];
     for (let i = 0; i < 10; i++) cs.push(await guest(`Player ${i + 1}`));
     for (let i = 0; i < 10; i++) expect((await report(cs[i], 500 - i * 10)).status).toBe(200);
-    await db.query(`INSERT INTO players (token_hash, name, civ, ach_points, mmr, rated_games) SELECT decode(md5(g::text), 'hex'), 'Old ' || g, 'roman', 1000 + g, 1500 + g, 4 FROM generate_series(1, 30) g`);
+    await db.query(`INSERT INTO players (name, civ, ach_points, mmr, rated_games) SELECT 'Old ' || g, 'roman', 1000 + g, 1500 + g, 4 FROM generate_series(1, 30) g`);
     await db.query(`UPDATE players SET mmr = 1100 - (substring(name from 8))::int, rated_games = 2 WHERE name LIKE 'Player %'`);
     const mine = async (c: Client) => ((await (await fetch(`${base}/api/leaderboard`, { headers: { cookie: c.cookie } })).json()) as any).me;
     // Player 3: the 3rd best rating among the guests, behind the 30 stored players → 33rd of 40
@@ -109,7 +109,7 @@ describe('leaderboards', () => {
     const res2: any = await (await fetch(`${base}/api/session`, { method: 'POST', headers: { 'content-type': 'application/json', origin: base }, body: JSON.stringify({ name: 'Admin', civ: 'roman' }) })).json();
     expect(res2.player.name).toBe('Guest');
     // a name stored before the filter knew it
-    await db.query(`INSERT INTO players (token_hash, name, civ, ach_points) VALUES (decode('cc', 'hex'), 'orospu', 'roman', 90)`);
+    await db.query(`INSERT INTO players (name, civ, ach_points) VALUES ('orospu', 'roman', 90)`);
     const ada = await guest('Işık');
     expect((await report(ada, 50)).status).toBe(200);
     expect((await board()).achievement).toEqual([{ name: 'Guest', civ: 'roman', score: 90 }, { name: 'Işık', civ: 'roman', score: 50 }]);

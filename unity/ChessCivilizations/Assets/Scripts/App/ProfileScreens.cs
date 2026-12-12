@@ -53,8 +53,11 @@ namespace ChessCiv.App
             else if (mode == Mode.Achievements) Win.Status(f, Lang.T("Achievements"), Lang.T("Ranked achievements need online play."));
             else if (mode == Mode.Army) Win.Status(f, Lang.T("Your army"), Lang.T("Every civilization plays by the same rules."));
             else Win.Status(f, Lang.T("Your profile is up to date"), Lang.T("Statistics and history are recorded after every match."));
-            var acts = Win.Actions(f, (Lang.T("Cancel"), false, Close), (Lang.T("Save changes"), true, Save));
-            acts[1].interactable = Dirty;
+            // the online account and the game archive (sign up, sign in, games, blocks): only where online play works
+            var acts = Net.Supported
+                ? Win.Actions(f, (Lang.T("Account & games"), false, OpenAccount), (Lang.T("Cancel"), false, Close), (Lang.T("Save changes"), true, Save))
+                : Win.Actions(f, (Lang.T("Cancel"), false, Close), (Lang.T("Save changes"), true, Save));
+            acts[acts.Count - 1].interactable = Dirty;
             if (mode == Mode.Profile)
             {
                 var reset = Ui.Button(f.Foot, "Reset", Lang.Upper(Lang.T("Reset profile")), Ui.ButtonKind.Quiet, () => app.Confirm(Lang.T("Delete this profile and start again?"), Lang.T("Reset"), () => { Store.ResetProfile(); app.Show(ScreenId.Onboarding); }), 15);
@@ -602,6 +605,13 @@ namespace ChessCiv.App
         }
 
         public override bool OnEscape() { Close(); return true; }
+
+        void OpenAccount()
+        {
+            void Go() { AccountScreen.BackTo = ScreenId.Profile; AccountScreen.OpenTab = AccountScreen.Tab.Account; app.Show(ScreenId.Account); }
+            if (Dirty) app.Confirm(Lang.T("Discard your unsaved changes?"), Lang.T("Discard"), Go);
+            else Go();
+        }
 
         void Save()
         {

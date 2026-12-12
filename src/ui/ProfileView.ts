@@ -41,6 +41,8 @@ export interface ProfileViewDeps {
   toast(message: string): void;
   /** Go to the battle setup (from the empty match history). */
   play?(): void;
+  /** The account window (sign-in, the online game archive, blocked players). */
+  account?(): void;
   store?: ProfileStore;
 }
 
@@ -202,6 +204,7 @@ export class ProfileView {
     const status = `<b data-role="dirty" class="${this.error ? 'is-error' : dirty ? 'is-dirty' : ''}">${esc(head)}</b><span>${esc(sub)}</span>`;
     const actions = `
       ${this.mode === 'profile' ? `<button class="w-link-danger" data-act="reset" title="${esc(t('profile.resetHint'))}">${icon('restart')}<span>${esc(t('profile.reset'))}</span></button>` : ''}
+      ${this.mode === 'profile' && this.deps.account ? plate(t('account.open'), { act: 'account', icon: 'shield' }) : ''}
       ${plate(t('profile.cancel'), { act: 'cancel' })}
       ${plate(t('pw.saveChanges'), { act: 'save', gold: true, icon: 'check', attrs: `data-role="save" ${dirty ? '' : 'disabled'}` })}`;
     this.el.querySelector<HTMLElement>('[data-role="foot"]')!.innerHTML = footBar(status, actions);
@@ -668,6 +671,10 @@ export class ProfileView {
         if (!(await this.deps.confirm(t('profile.confirmReset')))) return;
         this.store.reset();
         this.deps.afterReset();
+        return;
+      case 'account':
+        if (this.isDirty() && !(await this.deps.confirm(t('profile.confirmDiscard')))) return;
+        this.deps.account?.();
         return;
       case 'goto-setup':
         if (this.isDirty() && !(await this.deps.confirm(t('profile.confirmDiscard')))) return;

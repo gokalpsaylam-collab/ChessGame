@@ -3,12 +3,22 @@ import WebSocket from 'ws';
 import { createPool, migrate, type Db } from '../../server/db';
 import { createApp, type App } from '../../server/app';
 import { setQuiet } from '../../server/log';
+import { Outbox } from '../../server/auth';
+
+/** Every test app sends its sign-in codes here. */
+export const outbox = new Outbox();
+let accountSeq = 0;
+/** A fresh valid Turkish mobile number and e-mail address for a test account. */
+export function testAddresses(): { phone: string; email: string } {
+  const n = accountSeq++ + Math.floor(Math.random() * 1000) * 1000;
+  return { phone: `+90532${String(1_000_000 + (n % 8_999_999)).padStart(7, '0')}`, email: `player${n}.${Date.now().toString(36)}@example.com` };
+}
 
 export const TEST_DB = process.env.TEST_DATABASE_URL ?? 'postgres://chess:chess-dev@localhost:5432/chess_test';
 
 export async function freshDb(): Promise<Db> {
   const db = createPool(TEST_DB);
-  await db.query('DROP TABLE IF EXISTS match_commands, matches, players, schema_migrations, server_nodes, player_sockets, player_away, match_queue, spectators, rate_buckets CASCADE');
+  await db.query('DROP TABLE IF EXISTS match_commands, matches, players, schema_migrations, server_nodes, player_sockets, player_away, match_queue, spectators, rate_buckets, sessions, auth_codes, blocks, reports CASCADE');
   await migrate(db);
   return db;
 }
@@ -23,7 +33,7 @@ export class FakeClock {
 
 export async function startApp(db: Db, clock?: FakeClock, extra: Record<string, unknown> = {}): Promise<{ app: App; base: string; port: number }> {
   setQuiet(true);
-  const app = createApp({ db, inviteSecret: 'test-secret-0123456789', now: clock?.now, readyTimeoutMs: 60_000, spectateDelayMs: 150, sweepMs: 0, ...extra });
+  const app = createApp({ db, inviteSecret: 'test-secret-0123456789', now: clock?.now, readyTimeoutMs: 60_000, spectateDelayMs: 150, sweepMs: 0, delivery: outbox, ipCodesPerHour: 10_000, ...extra });
   const port = await app.listen(0);
   return { app, base: `http://127.0.0.1:${port}`, port };
 }
@@ -52,13 +62,45 @@ export class Client {
     readonly name: string,
   ) {}
 
-  static async create(base: string, name: string): Promise<Client> {
+  static async create(base: string, name: string, opts: { account?: boolean } = {}): Promise<Client> {
     const c = new Client(base, name);
     await c.session();
+    if (opts.account) await c.signUp();
     await c.connect();
     return c;
   }
 
+  /** A JSON call with this client's cookie (and the page's origin). */
+  async api(method: string, path: string, body?: unknown, extraHeaders: Record<string, string> = {}): Promise<{ status: number; body: any; setCookie: string | null }> {
+    const res = await fetch(`${this.base}${path}`, {
+      method,
+      headers: { origin: this.base, ...(this.cookie ? { cookie: this.cookie } : {}), ...(body !== undefined ? { 'content-type': 'application/json' } : {}), ...extraHeaders },
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+    });
+    const setCookie = res.headers.get('set-cookie');
+    if (setCookie) this.cookie = setCookie.split(';')[0].endsWith('=') ? '' : setCookie.split(';')[0];
+    const text = await res.text();
+    return { status: res.status, body: text ? JSON.parse(text) : null, setCookie };
+  }
+
+  addresses: { phone: string; email: string } | null = null;
+
+  /** Signs this guest up: phone code, then e-mail code (codes read from the test outbox). */
+  async signUp(addr = testAddresses()): Promise<{ phone: string; email: string }> {
+    const ask = async (channel: string, to: string, purpose: string) => {
+      const r = await this.api('POST', '/api/auth/code', { channel, to, purpose, lang: 'en' });
+      if (r.status !== 200) throw new Error(`code ${channel}: ${r.body?.error}`);
+      const v = await this.api('POST', '/api/auth/verify', { channel, to, purpose, code: outbox.codeFor(to) });
+      if (v.status !== 200) throw new Error(`verify ${channel}: ${v.body?.error}`);
+      return v.body;
+    };
+    const first = await ask('sms', addr.phone, 'login');
+    if (first.result !== 'next') throw new Error(`expected the e-mail step, got ${first.result}`);
+    const done = await ask('email', addr.email, 'signup');
+    if (done.result !== 'account_created') throw new Error(done.result);
+    this.addresses = addr;
+    return addr;
+  }
   async session(): Promise<any> {
     const res = await fetch(`${this.base}/api/session`, {
       method: 'POST',

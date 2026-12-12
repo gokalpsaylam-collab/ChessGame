@@ -7,6 +7,7 @@
 // "Authorization: Bearer …" and as the WebSocket subprotocol "cc.auth.<token>" next to "cc.v1".
 // Every command carries a unique request id; one sent while the socket is down is re-sent with the
 // SAME id after reconnecting, so the server's idempotency turns a retry into the same result.
+// Accounts, the archive, blocks and reports: Accounts.cs (the other half of this class).
 using System;
 using System.Collections.Generic;
 using System.Net.Http;
@@ -19,7 +20,7 @@ namespace ChessCiv.Core
 {
     public enum NetStatus { Idle, Connecting, Online, Reconnecting, Unavailable }
 
-    public class NetClient
+    public partial class NetClient
     {
         /// <summary>The origin the app sends; the server must list it in APP_ORIGINS.</summary>
         public const string AppOrigin = "app://chess-civilizations";
@@ -106,6 +107,7 @@ namespace ChessCiv.Core
                 if (!res.IsSuccessStatusCode) throw new Exception(((int)res.StatusCode).ToString());
                 var body = Json.Parse(await res.Content.ReadAsStringAsync());
                 Me = PlayerInfo.From(Json.Obj(body, "player"));
+                SetAccount(AccountInfo.From(Json.Obj(body, "account")), null);
                 var fresh = Json.Str(body, "token");
                 if (!string.IsNullOrEmpty(fresh)) { token = fresh; saveToken?.Invoke(fresh); }
                 noSession = false;
@@ -212,6 +214,10 @@ namespace ChessCiv.Core
                     break;
                 case "watch_end":
                     if (Json.Str(m, "matchId") is string em) WatchEnd?.Invoke(em);
+                    break;
+                case "session_end":
+                    // signed out everywhere (or the account deleted) from another device: this one becomes a guest
+                    ForgetSession();
                     break;
             }
         }

@@ -656,6 +656,37 @@ async System.Threading.Tasks.Task OnlineIntegration(string url)
     Check("integration: resign ends the game for both", res.Ok && res.Match.Finished && res.Match.Result == "1-0" && res.Match.Reason == "resignation" && await Until(() => lastA.Finished));
     Check("integration: a friend game gives no ranked event", OnlineSync.RankedEvent(lastA, new LookCivs()) == null);
 
+    // Ranked needs an account: a guest is refused; signing up (phone code, then e-mail code) keeps the same player
+    var guestQ = await a.Send("queue.join", F(("tc", "10+0")));
+    Check("integration: a guest cannot join the ranked queue", !guestQ.Ok && guestQ.Error == "account_required", guestQ.Error);
+    var outbox = Environment.GetEnvironmentVariable("CC_TEST_OUTBOX");
+    string LastCode(string to)
+    {
+        string code = null;
+        foreach (var line in System.IO.File.ReadAllLines(outbox))
+            if (line.Trim().Length > 0 && Json.Parse(line) is Dictionary<string, object> m && Json.Str(m, "to") == to && Json.Str(m, "code") is string c) code = c;
+        return code;
+    }
+    var stamp = (DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() % 10000000).ToString("D7");
+    async System.Threading.Tasks.Task<bool> SignUp(NetClient who, string digits, string mail)
+    {
+        var meBefore = who.Me?.Id;
+        var (r1, sent) = await who.RequestCode(CodePurpose.Login, CodeChannel.Sms, "+90 532 " + digits, "en");
+        if (!r1.Ok) { Console.WriteLine("  code: " + r1.Error); return false; }
+        var (r2, step) = await who.Verify(CodePurpose.Login, CodeChannel.Sms, "+90 532 " + digits, LastCode("+90532" + digits), null, "en");
+        if (step != "next") { Console.WriteLine("  phone: " + (r2.Error ?? step)); return false; }
+        var (r3, _) = await who.RequestCode(CodePurpose.Signup, CodeChannel.Email, mail, "en");
+        var (r4, done) = await who.Verify(CodePurpose.Signup, CodeChannel.Email, mail, r3.Ok ? LastCode(mail) : "", null, "en");
+        return done == "account_created" && who.Account != null && who.Me?.Id == meBefore && sent.To.Contains("•");
+    }
+    if (string.IsNullOrEmpty(outbox)) Console.WriteLine("SKIP  ranked part (CC_TEST_OUTBOX not set: the server's AUTH_OUTBOX_FILE)");
+    else {
+    AccountInfo seen = null;
+    a.AccountChanged += (acc, _) => seen = acc;
+    Check("integration: sign-up by phone then e-mail turns the guest into an account", await SignUp(a, stamp, $"a{stamp}@example.com"));
+    Check("integration: the account shows masked addresses only", seen != null && seen.Phone.Contains("•") && seen.Email.Contains("•") && !seen.Phone.Contains(stamp), seen?.Phone);
+    Check("integration: the second player signs up too", await SignUp(b, ((int.Parse(stamp) + 1) % 10000000).ToString("D7"), $"b{stamp}@example.com"));
+
     // Ranked: the queue pairs both, they get ready, play a move each, black resigns → rated
     var qa = await a.Send("queue.join", F(("tc", "10+0")));
     var qb = await b.Send("queue.join", F(("tc", "10+0")));
@@ -683,6 +714,41 @@ async System.Threading.Tasks.Task OnlineIntegration(string url)
     var boards = await a.Leaderboard();
     Check("integration: the leaderboard lists the rated players", boards != null && boards.Ranked.Count > 0 && boards.Ranked.Count <= Boards.Rows
         && boards.Ranked.Exists(row => row.You) && boards.HasMe && boards.MeRanked != null && boards.MeRanked.Rank >= 1, $"rows {boards?.Ranked.Count}");
+
+    // the archive: both games, newest first; the ranked one opens with its moves and the rating change
+    var (ar, page) = await a.Archive();
+    Check("integration: the archive lists the finished games, newest first", ar.Ok && page.Games.Count >= 2 && page.Games[0].Id == qid && page.Games[0].EndedAt >= page.Games[1].EndedAt, ar.Error);
+    var (gr, game) = await a.Archived(qid);
+    Check("integration: an archived game opens with its moves (SAN) and rating", gr.Ok && game.Moves.Count == 2 && game.Moves[0].San == "d4" && game.RatingAfter.HasValue && game.Rated, gr.Error);
+    var pgn = game.Pgn(a.Me.Name);
+    Check("integration: PGN of an archived game", pgn.Contains("1. d4 d5") && pgn.Contains("[TimeControl \"600+0\"]"), pgn);
+    var (nf, _) = await a.Archived("00000000-0000-4000-8000-000000000000");
+    Check("integration: someone else's (or no) game is not found", !nf.Ok && nf.Error == "not_found", nf.Error);
+
+    // report and block the opponent of a shared game; the block list shows them; unblock
+    var rep = await a.Report(qid, b.Me.Id, "abuse", true);
+    var (bl, blocked) = await a.Blocks();
+    Check("integration: report with block, and the block list shows the opponent", rep.Ok && bl.Ok && blocked.Count == 1 && blocked[0].Id == b.Me.Id, rep.Error ?? bl.Error);
+    var un = await a.Unblock(b.Me.Id);
+    var (_, after) = await a.Blocks();
+    Check("integration: unblock", un.Ok && after.Count == 0);
+    var export = await a.ExportData();
+    Check("integration: data export has the player's own games and full phone number", export != null && export.Contains(qid) && export.Contains("+90532" + stamp));
+
+    // the same account on another device by e-mail code: same player; signing out everywhere ends both
+    string tokD = "";
+    var d = new NetClient(() => tokD, t => tokD = t);
+    d.SetServer(url);
+    await d.Connect("Device", "roman");
+    await Until(() => d.Status == NetStatus.Online);
+    var (lr, _) = await d.RequestCode(CodePurpose.Login, CodeChannel.Email, $"a{stamp}@example.com", "en");
+    var (vr, signed) = await d.Verify(CodePurpose.Login, CodeChannel.Email, $"a{stamp}@example.com", lr.Ok ? LastCode($"a{stamp}@example.com") : "", null, "en");
+    Check("integration: signing in on a second device by e-mail gives the same player", signed == "signed_in" && d.Me?.Id == a.Me.Id && d.Account != null, vr.Error ?? signed);
+    await Until(() => d.Status == NetStatus.Online);
+    var outAll = await d.Logout(true);
+    Check("integration: sign out everywhere ends the other device's session too", outAll.Ok && d.Account == null && await Until(() => a.Account == null), $"{outAll.Error} {a.Account?.Phone}");
+    d.Disconnect();
+    }
 
     // a dropped socket reconnects with the same session and gets its state back
     var sync = await a.Send("session.sync");

@@ -8,6 +8,7 @@ import type { Color, GameOverReason, MoveResult, PieceType, PromotionPiece, Squa
 import { STARTING_FEN } from '../core/ChessEngine';
 import { openingName, openingOf, type Opening } from '../core/openings';
 import { AnalysisPanel } from './AnalysisView';
+import { AccountView, type AccountTab } from './AccountView';
 import { GameManager, type GameConfig, type GameEvent, type GameResult } from '../game/GameManager';
 import type { MatchController } from '../game/MatchController';
 import { online, type MatchView, type Rating } from '../online/OnlineClient';
@@ -50,7 +51,7 @@ import { moveStats, nextUnlock, recordOf, type Report, type ResultEvent } from '
 import { rankedEvent } from '../progress/matchEvents';
 import { tierFor as tierMmr, type CosmeticCategory } from '../core/balance';
 
-type ScreenId = 'menu' | 'setup' | 'game' | 'settings' | 'profile' | 'onboarding' | 'lobby';
+type ScreenId = 'menu' | 'setup' | 'game' | 'settings' | 'profile' | 'onboarding' | 'lobby' | 'account';
 /** Same-device clock choices (minutes + increment seconds); null = no clock. */
 /** Clock choices of a local game (same device or against the computer): none, 5+0, 10+5. */
 const CLOCKS: ({ minutes: number; increment: number } | null)[] = [null, { minutes: 5, increment: 0 }, { minutes: 10, increment: 5 }];
@@ -185,6 +186,11 @@ export class UIManager {
       if ((e.type === 'state' || e.type === 'welcome') && e.match) this.applyRanked(e.match);
       if (e.type === 'welcome' && e.rating) this.syncRating(e.rating);
       if (e.type === 'state' && e.match.role === 'spectator') this.onSpectatorState(e.match);
+      // signed in on this device: the account's name becomes the profile's (the rest of the look stays the device's)
+      if (e.type === 'account' && e.name) {
+        const cur = profiles.get();
+        if (cleanUsername(e.name) && cleanUsername(e.name) !== cleanUsername(cur.username)) profiles.save({ ...profiles.draft(), username: cleanUsername(e.name) });
+      }
     });
     // cosmetics opened earlier (e.g. on another visit) whose notice was not shown yet
     queueMicrotask(() => this.unlockNotice([]));
@@ -312,10 +318,39 @@ export class UIManager {
       play: (v) => this.enterOnline(v),
       watch: (code) => void this.startWatching(code),
       menu: () => this.show(profiles.isOnboarded() ? 'menu' : 'onboarding'),
+      account: () => this.openAccount('account'),
       toast: (m) => this.toast(m),
     });
     this.joinCode = undefined;
     this.lobbyAutoSearch = false;
+    this.screenCleanup = () => view.dispose();
+    return view.render();
+  }
+
+  private accountTab: AccountTab = 'account';
+
+  /** The account window: sign-in / sign-up, the online game archive, blocked players. */
+  private openAccount(tab: AccountTab = 'account'): void {
+    this.accountTab = tab;
+    this.show('account');
+  }
+
+  private accountScreen(): HTMLElement {
+    const p = profiles.get();
+    const view = new AccountView({
+      client: online,
+      name: cleanUsername(p.username) || t('game.you'),
+      civ: p.civ,
+      avatar: p.avatarId,
+      tab: this.accountTab,
+      pieceStyle: () => this.pieceStyle(),
+      boardId: p.look.board,
+      toast: (m) => this.toast(m),
+      confirm: (m) => this.confirm(m),
+      openModal: (c, onBackdrop, cls) => this.openModal(c, onBackdrop, cls),
+      closeModal: () => this.closeModal(),
+      menu: () => this.show(this.previousScreen === 'profile' ? 'profile' : 'menu'),
+    });
     this.screenCleanup = () => view.dispose();
     return view.render();
   }
@@ -745,6 +780,7 @@ export class UIManager {
       profile: () => this.profileScreen(),
       onboarding: () => this.onboardingScreen(),
       lobby: () => this.lobbyScreen(),
+      account: () => this.accountScreen(),
     }[id]();
     el.classList.add('screen', `screen-${id}`);
     if (changed) el.classList.add('enter');
@@ -768,6 +804,7 @@ export class UIManager {
         afterReset: () => this.show('onboarding'),
         toast: (m) => this.toast(m),
         play: () => this.startMode('local'),
+        account: () => this.openAccount('account'),
       },
       this.profileTab,
       this.profileColCat,

@@ -31,6 +31,8 @@ export interface LobbyDeps {
   /** Watch someone else's game with its watch code. */
   watch(code: string): void;
   menu(): void;
+  /** The account window (ranked play needs an account). */
+  account(): void;
   toast(message: string): void;
 }
 
@@ -41,7 +43,7 @@ type Phase =
   | { at: 'choose' }
   | { at: 'room'; view: MatchView }
   | { at: 'searching'; tc: string; since: number }
-  | { at: 'notice'; key: string; again?: boolean };
+  | { at: 'notice'; key: string; again?: boolean; account?: boolean };
 
 export class LobbyView {
   private el!: HTMLElement;
@@ -168,6 +170,10 @@ export class LobbyView {
     const known = ['room_full', 'invite_invalid', 'invite_expired', 'room_cancelled', 'already_in_match', 'already_queued', 'rate_limited', 'invalid_field', 'own_room'];
     const err = ack.error ?? 'internal';
     if (err === 'own_room' && ack.match) return this.onView(ack.match);
+    if (err === 'account_required') {
+      this.phase = { at: 'notice', key: 'lobby.err.account_required', account: true };
+      return;
+    }
     if (['room_full', 'invite_invalid', 'invite_expired', 'room_cancelled', 'invalid_field'].includes(err)) {
       this.phase = { at: 'notice', key: `lobby.err.${err === 'invalid_field' ? 'invite_invalid' : err}` };
       return;
@@ -213,6 +219,8 @@ export class LobbyView {
       }
       case 'join':
         return this.join();
+      case 'account':
+        return this.deps.account();
       case 'watch':
         if (this.watchCode.trim()) this.deps.watch(this.watchCode.trim());
         return;
@@ -298,7 +306,7 @@ export class LobbyView {
     const dis = (cond: boolean) => (cond || this.busy || !online ? 'disabled' : '');
     if (p.at === 'notice') {
       return `<div class="lb-card lb-notice w-well" role="alert">${icon('shield')}<p>${esc(t(p.key))}</p>
-        <div class="lb-actions">${p.again ? plate(t('lobby.searchAgain'), { act: 'again', gold: true, icon: 'swords', attrs: dis(false) }) : plate(t('lobby.tryAgain'), { act: 'choose', gold: true, icon: 'restart' })}</div></div>`;
+        <div class="lb-actions">${p.account ? plate(t('account.signUpOrIn'), { act: 'account', gold: true, icon: 'shield' }) : p.again ? plate(t('lobby.searchAgain'), { act: 'again', gold: true, icon: 'swords', attrs: dis(false) }) : plate(t('lobby.tryAgain'), { act: 'choose', gold: true, icon: 'restart' })}</div></div>`;
     }
     if (p.at === 'searching') {
       return `<div class="lb-card lb-search w-well" role="status" aria-live="polite">

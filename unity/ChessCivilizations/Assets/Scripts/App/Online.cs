@@ -121,7 +121,7 @@ namespace ChessCiv.App
         Phase phase = Phase.Choose;
         MatchView view;
         string notice;
-        bool noticeAgain, busy;
+        bool noticeAgain, noticeAccount, busy;
         float searchSince;
         string tc = "5+3", color = "random", code = "", watch = "";
         UnityEngine.UI.Text elapsed, expires, statusLine;
@@ -199,7 +199,7 @@ namespace ChessCiv.App
                     : v.Reason == "expired" ? Net.LobbyError("invite_expired")
                     : v.Role == "creator" ? Lang.T("The room was closed.") : Net.LobbyError("room_cancelled");
                 noticeAgain = v.Kind == "queue";
-                phase = Phase.Notice; view = null;
+                phase = Phase.Notice; noticeAccount = false; view = null;
                 Paint();
                 return;
             }
@@ -227,9 +227,15 @@ namespace ChessCiv.App
         {
             var err = ack.Error ?? "internal";
             if (err == "own_room" && ack.Match != null) { OnView(ack.Match); return; }
+            if (err == "account_required")
+            {
+                // ranked games need an account; friend games stay open to guests
+                phase = Phase.Notice; notice = Lang.T("Ranked games need an account. Sign up once with your phone number; friend games stay open to guests."); noticeAgain = false; noticeAccount = true;
+                return;
+            }
             if (err == "room_full" || err == "invite_invalid" || err == "invite_expired" || err == "room_cancelled" || err == "invalid_field")
             {
-                phase = Phase.Notice; notice = Net.LobbyError(err); noticeAgain = false;
+                phase = Phase.Notice; noticeAccount = false; notice = Net.LobbyError(err); noticeAgain = false;
                 return;
             }
             app.Toast(Net.LobbyError(err));
@@ -250,7 +256,7 @@ namespace ChessCiv.App
         async void Join()
         {
             var c = OnlineRules.NormalizeInvite(code);
-            if (c == null) { phase = Phase.Notice; notice = Net.LobbyError("invite_invalid"); noticeAgain = false; Paint(); return; }
+            if (c == null) { phase = Phase.Notice; noticeAccount = false; notice = Net.LobbyError("invite_invalid"); noticeAgain = false; Paint(); return; }
             var ack = await Run("room.join", new Dictionary<string, object> { ["code"] = c });
             if (ack != null && ack.Ok && ack.Match != null && root != null) OnView(ack.Match);
         }
@@ -314,7 +320,10 @@ namespace ChessCiv.App
                 case Phase.Notice:
                     Center(f.Body, notice ?? "", "");
                     Win.Status(f, Lang.T(friend ? "Play a Friend" : "Ranked Online"), "");
-                    Win.Actions(f, noticeAgain
+                    if (noticeAccount)
+                        Win.Actions(f, (Lang.T("Back to the lobby"), false, () => { phase = Phase.Choose; noticeAccount = false; Paint(); }),
+                            (Lang.T("Sign up or sign in"), true, () => { AccountScreen.OpenTab = AccountScreen.Tab.Account; AccountScreen.BackTo = ScreenId.Lobby; app.Show(ScreenId.Account); }));
+                    else Win.Actions(f, noticeAgain
                         ? (Lang.T("Search again"), true, (UnityEngine.Events.UnityAction)(() => { phase = Phase.Choose; Search(); }))
                         : (Lang.T("Back to the lobby"), true, () => { phase = Phase.Choose; Paint(); }));
                     break;

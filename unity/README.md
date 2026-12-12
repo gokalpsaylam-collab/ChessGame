@@ -70,8 +70,8 @@ Still needed on your side:
 
 | Folder | Content |
 |---|---|
-| `Assets/Scripts/Core` | Engine-independent C#: rules (`ChessBoard`), AI (`ChessAI`), synthesized sound packs (`SoundSynth`), catalog and profile (`Catalog`), game points and levels (`Balance`), achievements (`Achievements`, `ProgressEngine`), lessons (`Lessons`), puzzles (`Puzzles`, `PuzzleData`), opening names (`Openings`, `OpeningData`), game analysis (`Analysis`), looks and menu themes (`Looks`), FEN/PGN start positions (`PositionInput`), interface language (`Lang`, `Strings`), online client and protocol (`NetClient`, `Online`, `Json`), UCI engine bridge (`UciEngine`) |
-| `Assets/Scripts/App` | Unity layer: `Boot` (camera, canvas, screens, match mode), `BoardView`, `GameScreen` (every mode, online in `GameScreen.Online`, phone form in `GameScreen.Compact`), `Online` (lobby), `Engine` (Stockfish), `Compact` (phone layout parts), `Motion` (hall dolly, focus ring, showcase motion), `LessonsScreen` (Lessons / Puzzles tabs), the analysis window in `GameScreen.Analysis`, menus, profile, settings, `Ui` and `Window` helpers, `Services` (save data, sound) |
+| `Assets/Scripts/Core` | Engine-independent C#: rules (`ChessBoard`), AI (`ChessAI`), synthesized sound packs (`SoundSynth`), catalog and profile (`Catalog`), game points and levels (`Balance`), achievements (`Achievements`, `ProgressEngine`), lessons (`Lessons`), puzzles (`Puzzles`, `PuzzleData`), opening names (`Openings`, `OpeningData`), game analysis (`Analysis`), looks and menu themes (`Looks`), FEN/PGN start positions (`PositionInput`), interface language (`Lang`, `Strings`), online client and protocol (`NetClient`, `Online`, `Json`), accounts and game archive (`Accounts`), UCI engine bridge (`UciEngine`) |
+| `Assets/Scripts/App` | Unity layer: `Boot` (camera, canvas, screens, match mode), `BoardView`, `GameScreen` (every mode, online in `GameScreen.Online`, phone form in `GameScreen.Compact`), `Online` (lobby), `AccountScreen` (account, game archive, blocks), `Engine` (Stockfish), `Compact` (phone layout parts), `Motion` (hall dolly, focus ring, showcase motion), `LessonsScreen` (Lessons / Puzzles tabs), the analysis window in `GameScreen.Analysis`, menus, profile, settings, `Ui` and `Window` helpers, `Services` (save data, sound) |
 | `Assets/Scripts/Editor` | Imports art as sprites (ASTC on mobile), creates the scene, applies the mobile Player Settings |
 | `Assets/Resources/Art` | Pieces (four civilization sets and three starter sets, each with busts and minis), boards, halls and menu-theme paintings, banners, emblems, avatars (PNG/JPG converted from the web assets) |
 | `Assets/Resources/Fonts` | Spectral Regular, Medium, SemiBold – the one typeface of the game, full Turkish + English letters (SIL Open Font License, see `Assets/Licenses`) |
@@ -142,6 +142,26 @@ the players' count, closing it sends the spectator away) and a ranked game again
 DATABASE_URL=postgres://… PORT=4192 APP_ORIGINS=app://chess-civilizations npx tsx server/index.ts
 CC_TEST_SERVER=http://127.0.0.1:4192 dotnet run -c Release
 ```
+
+Ranked games need an account. To sign up the two test players, start the server with a dev outbox
+(`AUTH_OUTBOX_FILE=/tmp/outbox.jsonl`, no SMS or e-mail is sent) and pass the same file as `CC_TEST_OUTBOX`.
+The test then also checks the game archive (list, moves, PGN), report + block, unblock, the data export, a second
+device signing in by e-mail and "sign out everywhere". Without `CC_TEST_OUTBOX` the ranked part is skipped.
+
+```
+CC_TEST_SERVER=http://127.0.0.1:4192 CC_TEST_OUTBOX=/tmp/outbox.jsonl dotnet run -c Release
+```
+
+### Account (`App/AccountScreen.cs`, `Core/Accounts.cs`)
+
+Opened from Profile → "Account & games", or from the lobby when a guest tries a ranked game. It is the web's
+account window: sign up with a phone code then an e-mail code (one account per phone, one e-mail per phone),
+sign in by phone or e-mail code, change the phone or e-mail and delete the account with two codes, sign out
+(here or everywhere), and save the data export (to `Application.persistentDataPath/chess-civilizations-data.json`).
+The Games tab lists your archived online games (kept 365 days, only you and your opponent can see them) and
+replays one on a board (first / previous / next / last, arrow keys, Home / End), copies its PGN and lets you block
+or report the opponent. The Blocked tab lists blocked players. The session token is kept like the guest token and
+sent as a bearer token; the server's rules are in [docs/online.md](../docs/online.md).
 
 ## Modes
 
@@ -228,6 +248,8 @@ CC_TEST_SERVER=http://127.0.0.1:4192 dotnet run -c Release
 
 ## Differences from the web game
 
+- Account: the archived game replay has no analysis button, and the data export is saved to a file in the
+  app's data folder instead of downloaded. On phones the account window is the desktop one, scaled.
 - Check calls are spoken as on the web: the army that gives check calls "Check!" in its own language (Ottoman
   "Şah!", Japanese "王手！", Roman "Scacco!", Arabic "كش ملك!") with the platform's voice for that language
   (`App/Speech.cs`: Android TextToSpeech, iOS AVSpeechSynthesizer in `Plugins/iOS/CCSpeech.mm`, the browser's

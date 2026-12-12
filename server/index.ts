@@ -14,6 +14,12 @@
  *   HEARTBEAT_MS / NODE_TIMEOUT_MS   cluster heartbeat (5 s) and when a silent process counts as dead (15 s)
  *   METRICS_TOKEN    bearer token for /metrics (without it /metrics answers loopback only)
  *   ERROR_WEBHOOK_URL / SENTRY_DSN / RELEASE   error reports without personal data (server/report.ts)
+ *   AUTH_SMS=twilio  TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_FROM or TWILIO_MESSAGING_SERVICE_SID
+ *   AUTH_EMAIL=resend  RESEND_API_KEY, EMAIL_FROM
+ *   SMS_COUNTRIES    comma-separated ISO countries SMS codes may go to (e.g. TR,DE; empty = any)
+ *   SMS_DAILY_CAP    most SMS a day for the whole service (default 2000)
+ *   PUBLIC_HOST      the game's host name, for the SMS's one-time-code line
+ *   AUTH_OUTBOX_FILE development only: codes are written to this file instead of being sent
  *
  * Several processes may share one DATABASE_URL (behind a load balancer); see docs/online.md → Birden fazla süreç.
  */
@@ -24,6 +30,7 @@ import { createPool, migrate } from './db';
 import { createApp } from './app';
 import { log } from './log';
 import { configureReporter, report } from './report';
+import { Outbox, httpDelivery, noDelivery, type Delivery } from './auth';
 
 const env = process.env;
 const production = env.NODE_ENV === 'production';
@@ -56,6 +63,25 @@ if (env.MIGRATE_ONLY === '1') {
   process.exit(0);
 }
 
+let delivery: Delivery = noDelivery;
+if (env.AUTH_OUTBOX_FILE) {
+  if (production) {
+    console.error('AUTH_OUTBOX_FILE is for development only; set AUTH_SMS / AUTH_EMAIL instead');
+    process.exit(1);
+  }
+  delivery = new Outbox(env.AUTH_OUTBOX_FILE);
+} else {
+  const twilio =
+    env.AUTH_SMS === 'twilio' && env.TWILIO_ACCOUNT_SID && env.TWILIO_AUTH_TOKEN && (env.TWILIO_FROM || env.TWILIO_MESSAGING_SERVICE_SID)
+      ? { sid: env.TWILIO_ACCOUNT_SID, token: env.TWILIO_AUTH_TOKEN, from: env.TWILIO_FROM, service: env.TWILIO_MESSAGING_SERVICE_SID }
+      : undefined;
+  const resend = env.AUTH_EMAIL === 'resend' && env.RESEND_API_KEY && env.EMAIL_FROM ? { key: env.RESEND_API_KEY, from: env.EMAIL_FROM } : undefined;
+  if (env.AUTH_SMS && !twilio) console.error('AUTH_SMS is set but the Twilio settings are incomplete: no SMS codes');
+  if (env.AUTH_EMAIL && !resend) console.error('AUTH_EMAIL is set but RESEND_API_KEY / EMAIL_FROM are missing: no e-mail codes');
+  if (twilio || resend) delivery = httpDelivery({ twilio, resend, host: env.PUBLIC_HOST });
+}
+if (!delivery.sms || !delivery.email) log('accounts_off', { code: delivery.sms ? 'no_email' : delivery.email ? 'no_sms' : 'no_delivery' });
+
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const dist = env.STATIC_DIR ?? path.join(root, 'dist');
 const app = createApp({
@@ -73,6 +99,10 @@ const app = createApp({
   trustProxy: env.TRUST_PROXY === '1',
   staticDir: existsSync(dist) ? dist : null,
   metricsToken: env.METRICS_TOKEN || undefined,
+  delivery,
+  smsCountries: (env.SMS_COUNTRIES ?? '').split(',').map((s) => s.trim().toUpperCase()).filter(Boolean),
+  ...(env.SMS_DAILY_CAP ? { smsDailyCap: Math.max(1, Number(env.SMS_DAILY_CAP) || 2000) } : {}),
+  ...(env.ARCHIVE_DAYS ? { archiveDays: Math.max(30, Number(env.ARCHIVE_DAYS) || 365) } : {}),
 });
 configureReporter({ webhookUrl: env.ERROR_WEBHOOK_URL, sentryDsn: env.SENTRY_DSN, release: env.RELEASE, node: app.service.nodeId });
 const port = await app.listen(Number(env.PORT ?? 8787), env.HOST ?? '127.0.0.1');

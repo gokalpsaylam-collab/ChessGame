@@ -7,8 +7,8 @@ Gerekenler: bir alan adı (ör. `chess.example.com`), TLS sertifikası veren bir
 ## 1. Kurulum
 
 - [ ] PostgreSQL ayrı bir kullanıcıyla kuruldu; uygulama kullanıcısı yalnızca kendi veritabanının sahibi.
-- [ ] Sırlar dağıtım ortamının gizli değişkenlerinde: `INVITE_SECRET` (en az 32 rastgele karakter), `DATABASE_URL`, `METRICS_TOKEN`, `SENTRY_DSN`. Hiçbiri depoda ya da günlükte yok.
-- [ ] Göçler bir kez çalıştırıldı: `MIGRATE_ONLY=1 npm run server` → `migration_applied` satırları (007'ye kadar).
+- [ ] Sırlar dağıtım ortamının gizli değişkenlerinde: `INVITE_SECRET` (en az 32 rastgele karakter), `DATABASE_URL`, `METRICS_TOKEN`, `SENTRY_DSN`, `TWILIO_AUTH_TOKEN`, `RESEND_API_KEY`. Hiçbiri depoda ya da günlükte yok.
+- [ ] Göçler bir kez çalıştırıldı: `MIGRATE_ONLY=1 npm run server` → `migration_applied` satırları (008'e kadar).
 - [ ] İki süreç başlatıldı (ör. 8787 ve 8788), ikisi de `NODE_ENV=production COOKIE_SECURE=1 TRUST_PROXY=1 ALLOWED_ORIGINS=https://chess.example.com` ile.
 - [ ] Vekil iki sürece dağıtıyor (yapışkan oturum gerekmez), WebSocket yükseltmesi açık, okuma zaman aşımı 60 sn'den uzun.
 - [ ] `curl https://chess.example.com/health` → `{"ok":true,"nodes":2,…}`.
@@ -29,6 +29,20 @@ Cihaz A masaüstü tarayıcı (ev/ofis ağı), cihaz B telefon (Wi-Fi kapalı, m
 - [ ] Beraberlik teklifi, kabulü; hızlı mesaj; terk; rövanş çalışıyor.
 - [ ] Üçüncü bir cihaz izleme koduyla izler; 3 sn geriden görür; oyuncu kapatınca izleyici çıkar.
 - [ ] Sıralı kuyruk: A ve B aynı süreyle **Ara** der, eşleşir, maç sonunda MMR iki tarafta da değişir.
+
+## 2a. Hesaplar (gerçek SMS ve e-posta)
+
+- [ ] Twilio hesabı açıldı; Türkiye için alfanümerik gönderici adı (ör. `CHESSCIV`) ya da Messaging Service onaylandı. `AUTH_SMS=twilio`, `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM`/`TWILIO_MESSAGING_SERVICE_SID` tanımlı.
+- [ ] Resend'de alan adı doğrulandı (SPF, DKIM); `AUTH_EMAIL=resend`, `RESEND_API_KEY`, `EMAIL_FROM` tanımlı. Deneme iletisi spam klasörüne düşmüyor.
+- [ ] `SMS_COUNTRIES=TR`, düşük bir `SMS_DAILY_CAP` (ör. 200) ve `PUBLIC_HOST` ile başlandı; günlükte `accounts_off` yok.
+- [ ] B cihazı (telefon) misafir olarak sıralı kuyruğa girmeye çalışır → "hesap gerekir"; **Hesap aç** ile numarasını yazar, SMS 30 sn içinde gelir (web'de Safari/Chrome kodu SMS'ten önerebilir; uygulamada elle yazılır).
+- [ ] E-posta kodu gelir, hesap açılır; MMR ve geçmiş maçlar korunmuş.
+- [ ] Aynı numarayla başka cihazdan kayıt denemesi aynı hesaba **giriş** olur (ikinci hesap açılmaz); hesabın e-postasına "yeni giriş" bildirimi gelir.
+- [ ] Başka bir hesabın e-postasını eklemeye çalışmak `email_taken` ile reddedilir.
+- [ ] 5 yanlış kod → yeni kod istemek gerekir; 60 sn dolmadan yeniden gönderilemez.
+- [ ] "Tüm cihazlardan çık" diğer cihazı misafire düşürür.
+- [ ] Hesap silme iki kodla yapılır; rakibin arşivinde maç "Silinmiş oyuncu" olarak kalır.
+- [ ] Twilio ve Resend panolarındaki gönderim sayıları beklenenle uyumlu; sunucu günlüklerinde telefon, e-posta ya da kod yok.
 
 ## 3. Bir sürecin çökmesi (maç sürerken)
 
@@ -55,4 +69,4 @@ Cihaz A masaüstü tarayıcı (ev/ofis ağı), cihaz B telefon (Wi-Fi kapalı, m
 
 - [ ] `npm run typecheck`, `npm test`, `npm run test:server`, `npm run test:e2e`, `npm run test:e2e:online` sürüm commit'inde geçiyor.
 - [ ] Stockfish lisans dosyaları (`engine/COPYING.txt`, `engine/SOURCE.txt`) yayında erişilebilir.
-- [ ] Gizlilik: sunucu günlüklerinde (`journalctl`, kapsayıcı günlükleri) oturum belirteci, çerez, davet/izleme kodu, ad, hızlı mesaj ya da IP yok.
+- [ ] Gizlilik: sunucu günlüklerinde (`journalctl`, kapsayıcı günlükleri) oturum belirteci, çerez, davet/izleme kodu, ad, hızlı mesaj, IP, telefon numarası, e-posta adresi ya da doğrulama kodu yok.

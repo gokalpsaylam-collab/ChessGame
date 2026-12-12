@@ -13,8 +13,8 @@ let clock: FakeClock;
 let n1: { app: App; base: string };
 let n2: { app: App; base: string };
 const clients: Client[] = [];
-const client = async (base: string, name: string) => {
-  const c = await Client.create(base, name);
+const client = async (base: string, name: string, account = false) => {
+  const c = await Client.create(base, name, { account });
   clients.push(c);
   return c;
 };
@@ -118,8 +118,8 @@ describe('cluster: two processes, one database', () => {
   });
 
   it('pairs players queued through different processes', async () => {
-    const a = await client(n1.base, 'Alice');
-    const b = await client(n2.base, 'Bora');
+    const a = await client(n1.base, 'Alice', true);
+    const b = await client(n2.base, 'Bora', true);
     const qa = await a.send({ type: 'queue.join', tc: '5+3' });
     expect(qa.error ?? 'ok').toBe('ok');
     expect((await b.send({ type: 'queue.join', tc: '5+3' })).ok).toBe(true);

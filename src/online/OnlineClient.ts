@@ -65,6 +65,36 @@ export interface MatchView {
   abandon?: { claimAt: number };
 }
 
+/** The signed-in account, as the server shows it to its owner (masked addresses). */
+export interface AccountInfo {
+  phone: string;
+  email: string;
+  since: number;
+}
+
+/** One finished game in the player's archive. */
+export interface ArchivedGame {
+  id: string;
+  endedAt: number;
+  kind: 'invite' | 'queue';
+  rated: boolean;
+  tc: string;
+  you: Color;
+  opponent: { id: string; name: string; civ: string; avatar?: string; deleted?: boolean };
+  result: '1-0' | '0-1' | '1/2-1/2';
+  reason: string | null;
+  plies: number;
+  rating?: { before: number; after: number };
+  /** Opened games only. */
+  startFen?: string;
+  moves?: { uci: string; san: string }[];
+}
+
+export type CodePurpose = 'login' | 'signup' | 'change' | 'delete';
+export type CodeChannel = 'sms' | 'email';
+/** An account call's answer: ok with the server's body, or the server's error code (and its extra fields). */
+export type ApiResult<T = Record<string, unknown>> = { ok: true; body: T } | { ok: false; error: string; retryMs?: number; attemptsLeft?: number };
+
 /** Ranked rating as the server keeps it. */
 export interface Rating {
   mmr: number;
@@ -96,7 +126,8 @@ type ServerMsg =
   | { type: 'presence'; matchId: string; online: boolean; claimAt?: number | null; serverNow?: number }
   | { type: 'phrase'; matchId: string; phrase: string }
   | { type: 'spectators'; matchId: string; count: number }
-  | { type: 'watch_end'; matchId: string; reason: string };
+  | { type: 'watch_end'; matchId: string; reason: string }
+  | { type: 'session_end' };
 
 export type ClientEvent =
   | { type: 'status'; status: NetStatus }
@@ -109,7 +140,10 @@ export type ClientEvent =
   /** How many people watch the player's match now. */
   | { type: 'spectators'; matchId: string; count: number }
   /** A player closed the watched match to spectators. */
-  | { type: 'watch_end'; matchId: string; reason: string };
+  | { type: 'watch_end'; matchId: string; reason: string }
+  /** Signed in, signed up, changed, signed out or deleted: the account as it is now (null: a guest).
+   *  `name`: after signing in, the account's own name (the game takes it over). */
+  | { type: 'account'; account: AccountInfo | null; name?: string };
 
 const newRequestId = (): string =>
   typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : `r${Date.now().toString(36)}${Math.random().toString(36).slice(2, 12)}`;
@@ -143,6 +177,8 @@ export interface Boards {
 export class OnlineClient {
   status: NetStatus = 'idle';
   me: PlayerInfo | null = null;
+  /** The account this device is signed in to (undefined until the server has answered once). */
+  account: AccountInfo | null | undefined = undefined;
   private ws: WebSocket | null = null;
   private listeners = new Set<(e: ClientEvent) => void>();
   private inflight = new Map<string, { payload: string; resolve: (a: Ack) => void; reject: (e: Error) => void; timer: number }>();
@@ -197,6 +233,11 @@ export class OnlineClient {
       this.me = body.player;
       this.noSession = false;
       if (this.tokenAuth && typeof body.token === 'string') this.token = body.token;
+      const acc = validAccount(body.account);
+      if (JSON.stringify(acc) !== JSON.stringify(this.account)) {
+        this.account = acc;
+        this.emit({ type: 'account', account: acc });
+      }
     } catch {
       this.setStatus('unavailable');
       this.scheduleReconnect();
@@ -256,6 +297,135 @@ export class OnlineClient {
       if (res.ok) this.reportedPoints = points;
     } catch {
       /* offline: sent again next time */
+    }
+  }
+
+  // ───────────────────────── accounts, archive, blocks ─────────────────────────
+
+  /** A JSON call to the server with this device's session. */
+  private async call<T = Record<string, unknown>>(method: 'GET' | 'POST' | 'DELETE', path: string, body?: unknown): Promise<ApiResult<T>> {
+    if (this.tokenAuth && !this.base) return { ok: false, error: 'no_server' };
+    try {
+      const headers: Record<string, string> = {};
+      if (body !== undefined) headers['content-type'] = 'application/json';
+      if (this.tokenAuth && this.token) headers.authorization = `Bearer ${this.token}`;
+      const res = await fetch(`${this.base}${path}`, {
+        method,
+        credentials: this.tokenAuth ? 'omit' : 'same-origin',
+        headers,
+        body: body !== undefined ? JSON.stringify(body) : undefined,
+      });
+      const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+      if (!res.ok) {
+        const out: ApiResult<T> = { ok: false, error: typeof data.error === 'string' ? data.error : `http_${res.status}` };
+        if (typeof data.retryMs === 'number') out.retryMs = data.retryMs;
+        if (typeof data.attemptsLeft === 'number') out.attemptsLeft = data.attemptsLeft;
+        return out;
+      }
+      return { ok: true, body: data as T };
+    } catch {
+      return { ok: false, error: 'offline' };
+    }
+  }
+
+  /** Makes sure this device has a session on the server (a guest one if need be). */
+  async ensureSession(name: string, civ: string, avatar: string | null = null): Promise<boolean> {
+    if (this.me) return true;
+    return this.connect(name, civ, avatar);
+  }
+
+  /** Asks for a code by SMS or e-mail. `to` is the address (not needed for "delete"). */
+  requestCode(req: { channel?: CodeChannel; to?: string; purpose: CodePurpose; lang: string }): Promise<ApiResult<{ to: string; confirmTo?: string; ttlMs: number; resendMs: number }>> {
+    return this.call('POST', '/api/auth/code', req);
+  }
+
+  /** Checks a code. Signing in switches this device to the account (its socket reconnects as it). */
+  async verify(req: { channel?: CodeChannel; to?: string; purpose: CodePurpose; code: string; confirmCode?: string; lang: string }): Promise<ApiResult<{ result: 'signed_in' | 'next' | 'account_created' | 'changed' | 'deleted' }>> {
+    const r = await this.call<{ result: 'signed_in' | 'next' | 'account_created' | 'changed' | 'deleted'; token?: string; player?: PlayerInfo; account?: unknown }>('POST', '/api/auth/verify', req);
+    if (!r.ok) return r;
+    const b = r.body;
+    if (b.result === 'signed_in') {
+      if (this.tokenAuth && typeof b.token === 'string') this.token = b.token;
+      this.account = validAccount(b.account);
+      // another player now: their board entry gets this device's points too
+      this.noSession = false;
+      this.reportedPoints = null;
+      if (b.player) {
+        this.me = b.player;
+        this.profile = { ...this.profile, name: b.player.name };
+      }
+      this.emit({ type: 'account', account: this.account, name: b.player?.name });
+      this.reconnect();
+    } else if (b.result === 'account_created' || b.result === 'changed') {
+      this.account = validAccount(b.account);
+      this.emit({ type: 'account', account: this.account });
+    } else if (b.result === 'deleted') this.forgetSession();
+    return r;
+  }
+
+  /** Signs this device out (or every device); this device carries on as a new guest. */
+  async logout(all = false): Promise<ApiResult> {
+    const r = await this.call('POST', '/api/auth/logout', { all });
+    if (r.ok) this.forgetSession();
+    return r;
+  }
+
+  /** A guest deletes what the server keeps about it. */
+  async deleteGuest(): Promise<ApiResult> {
+    const r = await this.call('DELETE', '/api/account');
+    if (r.ok) this.forgetSession();
+    return r;
+  }
+
+  /** Everything the server keeps about the player, as JSON text. */
+  async exportData(): Promise<string | null> {
+    const r = await this.call('GET', '/api/account/export');
+    return r.ok ? JSON.stringify(r.body, null, 2) : null;
+  }
+
+  archive(before?: number): Promise<ApiResult<{ matches: ArchivedGame[]; more: boolean }>> {
+    return this.call('GET', `/api/matches?limit=20${before ? `&before=${before}` : ''}`);
+  }
+
+  async archived(id: string): Promise<ArchivedGame | null> {
+    const r = await this.call<{ match: ArchivedGame }>('GET', `/api/matches/${encodeURIComponent(id)}`);
+    return r.ok ? r.body.match : null;
+  }
+
+  blocks(): Promise<ApiResult<{ blocked: { id: string; name: string; civ: string }[] }>> {
+    return this.call('GET', '/api/blocks');
+  }
+
+  block(playerId: string): Promise<ApiResult> {
+    return this.call('POST', '/api/blocks', { playerId });
+  }
+
+  unblock(playerId: string): Promise<ApiResult> {
+    return this.call('DELETE', `/api/blocks/${encodeURIComponent(playerId)}`);
+  }
+
+  report(req: { playerId: string; matchId: string; reason: 'cheating' | 'abuse' | 'name' | 'other'; block?: boolean }): Promise<ApiResult> {
+    return this.call('POST', '/api/reports', req);
+  }
+
+  /** The session is gone (signed out, deleted, or ended from another device): carry on as a new guest. */
+  private forgetSession(): void {
+    if (this.tokenAuth) this.token = null;
+    this.me = null;
+    this.account = null;
+    this.reportedPoints = null;
+    this.emit({ type: 'account', account: null });
+    this.reconnect();
+  }
+
+  /** Drops the socket and opens a new one with the session as it is now (only if online play was wanted). */
+  private reconnect(): void {
+    const ws = this.ws;
+    this.ws = null;
+    ws?.close();
+    if (this.wanted) {
+      this.setStatus('reconnecting');
+      void this.connect(this.profile.name, this.profile.civ, this.profile.avatar);
     }
   }
 
@@ -336,6 +506,8 @@ export class OnlineClient {
     if (msg.type === 'phrase' && typeof msg.matchId === 'string' && isQuickPhrase(msg.phrase)) this.emit({ type: 'phrase', matchId: msg.matchId, phrase: msg.phrase });
     if (msg.type === 'spectators' && typeof msg.matchId === 'string' && Number.isInteger(msg.count) && msg.count >= 0) this.emit({ type: 'spectators', matchId: msg.matchId, count: msg.count });
     if (msg.type === 'watch_end' && typeof msg.matchId === 'string') this.emit({ type: 'watch_end', matchId: msg.matchId, reason: String(msg.reason) });
+    // signed out everywhere (or deleted) from another device: this one is a guest again
+    if (msg.type === 'session_end') this.forgetSession();
   }
 
   private setStatus(s: NetStatus): void {
@@ -347,6 +519,11 @@ export class OnlineClient {
   private emit(e: ClientEvent): void {
     this.listeners.forEach((l) => l(e));
   }
+}
+
+function validAccount(v: unknown): AccountInfo | null {
+  const a = v as Partial<AccountInfo> | null;
+  return a && typeof a.phone === 'string' && typeof a.email === 'string' && Number.isFinite(a.since) ? { phone: a.phone, email: a.email, since: a.since! } : null;
 }
 
 /** Shared instance (one connection per tab). */
