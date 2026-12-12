@@ -72,7 +72,8 @@ export async function offlineStatus(): Promise<OfflineStatus | null> {
 const saveData = () => (navigator as { connection?: { saveData?: boolean } }).connection?.saveData === true;
 
 export function registerApp(): void {
-  if (!import.meta.env.PROD || isNative() || !('serviceWorker' in navigator)) return;
+  // the phone and desktop apps carry their files with them: no service worker, no install prompt
+  if (!import.meta.env.PROD || isNative() || /Electron/i.test(navigator.userAgent) || !('serviceWorker' in navigator)) return;
   window.addEventListener('beforeinstallprompt', (e) => {
     e.preventDefault();
     installEvent = e as InstallPrompt;

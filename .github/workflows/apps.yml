@@ -1,0 +1,50 @@
+# Builds the Windows installer and the Android app on GitHub's machines (Actions → "Build apps" →
+# Run workflow, or a pushed tag like v1.0.0). The results are under the run's "Artifacts".
+# The online server's address comes from the repository variables VITE_ONLINE_SERVER and
+# VITE_PUBLIC_URL (Settings → Secrets and variables → Actions → Variables); empty = offline-only build.
+name: Build apps
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+env:
+  VITE_ONLINE_SERVER: ${{ vars.VITE_ONLINE_SERVER }}
+  VITE_PUBLIC_URL: ${{ vars.VITE_PUBLIC_URL }}
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm run win:build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-installer
+          path: release/*.exe
+
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - run: npm ci
+      - run: npm run android:sync
+      # an unsigned test build (installs on a phone with "unknown sources"); the Play Store needs the
+      # signed bundle from Android Studio (docs/android.md)
+      - run: ./gradlew assembleDebug
+        working-directory: android
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-apk
+          path: android/app/build/outputs/apk/debug/*.apk

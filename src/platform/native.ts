@@ -1,17 +1,26 @@
 /**
- * Native shell (Capacitor, iOS app). In a browser every helper here is a no-op.
+ * Native shell (Capacitor: the iOS and Android apps). In a browser every helper here is a no-op.
  *
  * - Saved data: the game keeps its profile and settings in localStorage. iOS may clear a web view's
  *   storage when the device runs low on space, so in the app every write is mirrored to the native
- *   key-value store (Capacitor Preferences, i.e. UserDefaults) and restored from it before the game starts.
- * - Online server: the app is served from capacitor://localhost, so the online service is reached at
+ *   key-value store (Capacitor Preferences: UserDefaults on iOS, SharedPreferences on Android) and restored from it before the game starts.
+ * - Online server: the app is served from capacitor://localhost (iOS) or
+ *   https://localhost (Android), so the online service is reached at
  *   the absolute address given at build time in VITE_ONLINE_SERVER (empty = online play unavailable).
  */
 import { Capacitor } from '@capacitor/core';
 import { Preferences } from '@capacitor/preferences';
+import { App } from '@capacitor/app';
 
 export const isNative = (): boolean => Capacitor.isNativePlatform();
 export const isNativeIOS = (): boolean => isNative() && Capacitor.getPlatform() === 'ios';
+
+/** Closes the Android app (the menu's exit button; iOS apps have none). False where it cannot. */
+export function exitApp(): boolean {
+  if (!isNative() || isNativeIOS()) return false;
+  void App.exitApp().catch(() => {});
+  return true;
+}
 
 /** Origin of the online service for this build ('' = same origin as the page, as on the web). */
 export function onlineBase(): string {

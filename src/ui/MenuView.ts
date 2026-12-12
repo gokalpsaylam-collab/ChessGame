@@ -3,7 +3,7 @@
  * the two halls of champions and the dock with the play modes or the ranked record.
  * Long-lived (owned by UIManager): the open tab and the ranked state stay across visits.
  */
-import { isNativeIOS } from '../platform/native';
+import { exitApp, isNativeIOS } from '../platform/native';
 import { online, type Boards, type Rating } from '../online/OnlineClient';
 import { hallMarkup, paintHall, type HallState } from './hallOfChampions';
 import { civilizations, type CivilizationId } from '../civ/CivilizationManager';
@@ -224,6 +224,7 @@ export class MenuView {
       if (choose) return this.chooseCiv(choose as CivilizationId);
       if (act === 'settings') this.host.openSettings();
       if (act === 'exit') {
+        if (exitApp()) return;
         window.close();
         // a browser tab that the page did not open itself stays open: say how to leave
         if (!isDesktopShell()) window.setTimeout(() => !window.closed && this.host.toast(t('menu.exitWeb')), 150);

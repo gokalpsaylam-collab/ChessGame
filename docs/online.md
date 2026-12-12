@@ -48,33 +48,52 @@ yük dengeleyici ──▶ süreç 1 ─┐
 - WebSocket yükseltmesi çerezle doğrulanır. `Origin` başlığı kontrol edilir (`ALLOWED_ORIGINS`, verilmediyse aynı host).
 - Oturum tarayıcı yenilense de kalır.
 
-### Hesaplar (telefon + e-posta)
+### Hesaplar (e-posta ya da telefon + şifre)
 
-Misafir olarak arkadaş maçı, izleme ve çevrimdışı modlar açıktır. **Sıralı kuyruk hesap ister** (`account_required`). Şifre yoktur: giriş tek kullanımlık 6 haneli kodla yapılır.
+Misafir olarak arkadaş maçı, izleme ve çevrimdışı modlar açıktır. **Sıralı kuyruk hesap ister** (`account_required`). Birinci aşamada doğrulama kodu yoktur: hesap bir e-posta adresi **ya da** cep telefonu numarası ve bir şifreyle açılır.
 
-- **Kayıt:** önce telefon numarası doğrulanır (SMS kodu), sonra o hesabın tek e-posta adresi (e-posta kodu). Kayıt, cihazdaki misafir oyuncuyu hesaba çevirir; MMR ve maçlar kalır.
-- **Kural:** bir telefon numarasıyla yalnızca **bir hesap** açılır, o hesaba yalnızca **bir e-posta** bağlanır (veritabanında kısmi benzersiz dizinler `players_phone_key`, `players_email_key`). Numaralar `libphonenumber-js` ile E.164 biçimine çevrilir; yalnızca cep numarası kabul edilir. E-posta küçük harfe çevrilir.
-- **Giriş:** telefonla ya da e-postayla. Bilinmeyen numara kayda geçer; bilinmeyen e-postaya kod yerine "bu adresle hesap yok" iletisi gider (adresin kayıtlı olup olmadığı yanıttan anlaşılmaz). Telefonla girişte hesabın e-postasına "yeni giriş" bildirimi gider (el değiştirmiş numaralara karşı).
-- **Değiştirme ve silme:** numara ya da adres değişikliği yeni adrese bir, diğer kayıtlı adrese bir kod ister. Hesap silme iki adrese de kod ister. Silinen hesabın adı `Deleted`, telefonu ve e-postası boşaltılır, oturumları silinir, sıralamalardan çıkar; geçmiş maçlar rakibin arşivinde "Silinmiş oyuncu" olarak kalır.
-- **Kod kuralları:** kod 10 dk geçerli, 5 yanlış denemede düşer, yeniden göndermeden önce 60 sn beklenir, bir adrese saatte en çok 5 kod. IP başına saatte 10, oyuncu başına saatte 6 kod; IP başına 10 dakikada 30 doğrulama. Bütün hizmet için günlük SMS tavanı (`SMS_DAILY_CAP`, varsayılan 2000) ve istenirse ülke listesi (`SMS_COUNTRIES=TR`). Kodlar HMAC ile saklanır, isteyen oyuncuya bağlıdır.
+- **Kayıt:** e-posta adresi ya da telefon numarası ve en az 8 karakterlik şifre (en çok 128). İçinde `@` olan girdi e-posta, olmayan telefon sayılır. `0532 123 45 67` gibi "+" olmadan yazılan numara Türkiye numarası okunur; başka ülke için `+49 …` gibi ülke koduyla yazılır. Kayıt, cihazdaki misafir oyuncuyu hesaba çevirir: MMR, maçlar ve ilerleme kalır.
+- **Kural:** her e-posta adresiyle ve her telefon numarasıyla yalnızca **bir hesap** açılır (kısmi benzersiz dizinler `players_phone_key`, `players_email_key`). Diğer adres sonradan eklenebilir (en çok bir telefon, bir e-posta). Numaralar `libphonenumber-js` ile E.164 biçimine çevrilir, yalnızca cep numarası kabul edilir. E-posta küçük harfe çevrilir.
+- **Giriş:** hesabın e-postası ya da telefonu ve şifresi. Bilinmeyen adres ile yanlış şifre aynı yanıtı verir (`bad_credentials`), böylece bir adresin kayıtlı olup olmadığı anlaşılmaz. Giriş, cihaza hesabın yeni bir oturumunu verir; cihazın misafir oyuncusu silinir.
+- **Kaba kuvvete karşı:** tanımlayıcı başına 15 dakikada 10 deneme, hesap başına aynı sınır (şifre gerektiren bütün işlemler), IP başına 15 dakikada 30 giriş (`LOGINS_PER_IP`) ve saatte 10 kayıt (`SIGNUPS_PER_HOUR`). Sınırlar bütün süreçlerde ortaktır (`rate_buckets`).
+- **Şifre saklama:** scrypt (N=2¹⁵, r=8, p=1, 32 bayt, rastgele tuz). Karşılaştırma sabit sürelidir; bilinmeyen adreste de bir scrypt çalışır, yanıt süresi adresin varlığını ele vermez.
+- **Değiştirme ve silme:** adres ekleme/değiştirme ve şifre değiştirme mevcut şifreyi ister. Şifre değişince hesabın diğer cihazlardaki oturumları silinir. Hesap silme şifreyi ister. Silinen hesabın adı `Deleted`, adresleri, şifresi ve kayıtlı ilerlemesi boşaltılır, oturumları silinir, sıralamalardan çıkar; geçmiş maçlar rakibin arşivinde "Silinmiş oyuncu" olarak kalır.
+- **Şifremi unuttum (1. aşama):** oyuncu, hesabındaki adresten destek ekibine yazar. Destek, kimliği doğruladıktan sonra sunucuda `npm run admin -- reset-password <e-posta veya telefon>` çalıştırır. Komut 12 karakterlik geçici bir şifre yazar ve oyuncunun bütün oturumlarını kapatır. Oyuncu girişten sonra şifresini değiştirir. 2. aşamada bunun yerine e-posta/SMS kodu gelecek.
 - **Oturumlar:** "bu cihazdan çık" ya da "tüm cihazlardan çık" (diğer cihazların soketi `session_end` ile kapanır, uygulama misafir olarak sürer).
-- **Veri:** `GET /api/account/export` oyuncunun bütün verisini JSON olarak verir (kendi tam adresleri dahil). Ekranlarda adresler maskelidir (`+90 ••• 45 67`, `a•••@alan.com`) ve başka oyunculara hiç gösterilmez.
-- **Gizlilik:** telefon numarası, e-posta adresi ve kodlar günlüğe, telemetriye ve hata bildirimine yazılmaz.
+- **Veri:** `GET /api/account/export` oyuncunun bütün verisini JSON olarak verir (kendi tam adresleri ve kayıtlı ilerlemesi dahil). Ekranlarda adresler maskelidir (`+90 ••• 45 67`, `a•••@alan.com`) ve başka oyunculara hiç gösterilmez.
+- **Gizlilik:** şifre, telefon numarası ve e-posta adresi günlüğe, telemetriye ve hata bildirimine yazılmaz. Bu bir testle doğrulanır.
+
+### Hesaba bağlı ilerleme (bulut kaydı)
+
+MMR zaten sunucudadır ve hesabın kendisidir. Bunun dışındaki ilerleme de hesaba bağlıdır: hesap başına tek bir JSON belgesi (`players.cloud_save`), web ve Unity'de aynı biçim, sürüm 1 (`src/online/cloudSave.ts`, örnek: `tests/fixtures/cloud-save.v1.json`):
+
+`{ v, updatedAt, profile{username, civ, avatar, look, menuThemeId, ranks, onboarded, createdAt}, stats, history[≤50], progress{points, awards, counters, sets, lessons, processed, unlocksSeen}, puzzles{solved} }`
+
+- **Gönderim:** hesaba giriş yapılmış cihaz her değişiklikten 3 sn sonra belgesini yollar; açılışta bir kez yollar (çevrimdışı kazanılanlar da gider).
+- **Birleştirme sunucuda:** puanlar, sayaçlar, istatistikler ve ders tekrarları için büyük olan alınır (iki cihazın aynı anda kazandığı puan toplanmaz, büyük olan kalır). Başarımlar `kimlik+kademe` ile birleşir, en erken tarih kalır. Kümeler, işlenmiş sonuçlar (son 1000), görülen bildirimler ve çözülen bulmacalar birleşir (temiz çözüm kalır). Günlük bulmaca serisi, son günü büyük olan cihazdan alınır. Profil bloğu (ad, medeniyet, görünüm, unvanlar) `updatedAt` değeri yeni olan cihazdan gelir. Başarım puanı (`ach_points`) belgedeki ödüllerin toplamından küçük olamaz.
+- **Giriş yapınca:** cihazın misafir ilerlemesi kenara alınır, hesabın ilerlemesi yüklenir. Hesapta henüz kayıt yoksa cihazınki gönderilir.
+- **Çıkış yapınca:** hesabın ilerlemesi cihazdan kalkar, misafir ilerlemesi geri gelir (kayıt olan cihazda misafir kalmadığı için aynı ad ve görünümle sıfırdan başlar).
+- **Profil sıfırlama:** `replace: true` ile gönderilir, sunucudaki belge birleştirilmeden değişir.
+- Belge en çok 512 KB'dir. Sunucu her alanı doğrular ve kırpar. Tanımadığı sürümü reddeder (`bad_save`).
 
 Uçlar (hepsi oturum ister; web'de yazma istekleri aynı origin'den gelmelidir):
 
 | Uç | İş |
 |---|---|
-| `POST /api/auth/code` | `{purpose: login\|signup\|change\|delete, channel: sms\|email, to, lang}` → `{to, confirmTo?, ttlMs, resendMs}` (maskeli) |
-| `POST /api/auth/verify` | `{…, code, confirmCode?}` → `signed_in` (yeni oturum; uygulamaya `token`), `next` (e-posta adımı), `account_created`, `changed`, `deleted` |
+| `POST /api/auth/signup` | `{id, password, save?}` → `{result: 'account_created', account}` |
+| `POST /api/auth/login` | `{id, password}` → `{result: 'signed_in', player, account}` (yeni oturum; uygulamaya `token`) |
 | `POST /api/auth/logout` | `{all?: true}` |
-| `DELETE /api/account` | yalnızca misafir kaydı (hesap kodla silinir) |
+| `POST /api/account/contact` | `{kind: email\|phone, value, password}` → `{result: 'changed', account}` |
+| `POST /api/account/password` | `{password, newPassword}` (diğer cihazların oturumları kapanır) |
+| `POST /api/account/delete` | `{password}` (misafir kaydı şifresiz silinir) |
+| `GET /api/account/save` | `{save, savedAt}` (kayıt yoksa `save: null`) |
+| `POST /api/account/save` | `{save, replace?}` → birleşmiş `{save, savedAt}` |
 | `GET /api/account/export` | JSON dökümü |
 | `GET /api/matches?before=&limit=` / `GET /api/matches/:id` | maç arşivi / tek maç (hamleler SAN ile) |
 | `GET/POST /api/blocks`, `DELETE /api/blocks/:id` | engellenenler |
 | `POST /api/reports` | `{matchId, playerId, reason: cheating\|abuse\|name\|other, block?}` |
 
-**Gönderim sağlayıcıları:** SMS için Twilio (`AUTH_SMS=twilio`), e-posta için Resend (`AUTH_EMAIL=resend`). İkisi de tanımlı değilse sunucu `accounts_off` yazar ve kod istekleri `accounts_unavailable` (503) döner; misafir oyun etkilenmez. Geliştirmede `AUTH_OUTBOX_FILE=/tmp/outbox.jsonl` kodları göndermek yerine dosyaya yazar (üretimde reddedilir). Türkiye'ye SMS için Twilio'da alfanümerik gönderici adı (ör. `CHESSCIV`) ve İYS/BTK kayıt süreci gerekir; başlamadan önce `SMS_COUNTRIES=TR` ve düşük bir `SMS_DAILY_CAP` ile deneyin.
+Hata kodları: `invalid_id`, `invalid_email`, `invalid_phone`, `weak_password`, `email_taken`, `phone_taken`, `bad_credentials` (401), `wrong_password`, `same_address`, `already_signed_in`, `finish_match_first`, `rate_limited` (429), `bad_save`.
 
 ### Maç arşivi
 
@@ -390,7 +409,7 @@ DATABASE_URL=postgres://chess:chess-dev@localhost:5432/chess_dev npm run server
 | `PORT` | `8787` | |
 | `HOST` | `127.0.0.1` | Doğrudan dış ağa açmayın; önüne TLS sonlandıran bir ters vekil koyun. |
 | `ALLOWED_ORIGINS` | boş = istekle aynı host | WebSocket ve oturum için izinli tam origin listesi, virgülle ayrılır. Örnek: `https://chess.example.com` |
-| `APP_ORIGINS` | boş = kapalı | iOS uygulamasının origin'leri, virgülle ayrılır. Örnek: `capacitor://localhost`. Bu origin'lere CORS açılır, oturum çerez yerine taşıyıcı jetonla (`Authorization: Bearer`, WebSocket'te `cc.auth.<jeton>` alt protokolü) yürür. Ayrıntı: `docs/ios.md`. |
+| `APP_ORIGINS` | boş = kapalı | Uygulamaların origin'leri, virgülle ayrılır: `capacitor://localhost` (iOS), `https://localhost` (Android), `app://chess-civilizations` (Windows ve Unity). Bu origin'lere CORS açılır, oturum çerez yerine taşıyıcı jetonla (`Authorization: Bearer`, WebSocket'te `cc.auth.<jeton>` alt protokolü) yürür. Ayrıntı: `docs/ios.md`. |
 | `COOKIE_SECURE` | — | `1` = çerez `Secure` olur. HTTPS arkasında **zorunludur**. |
 | `TRUST_PROXY` | — | `1` = istemci IP'si `X-Forwarded-For` başlığından alınır. Yalnızca kendi vekilinizin arkasında kullanın. |
 | `STATIC_DIR` | varsa `dist/` | Sunulacak istemci derlemesi |
@@ -406,16 +425,12 @@ DATABASE_URL=postgres://chess:chess-dev@localhost:5432/chess_dev npm run server
 | `ABANDON_MS` | `45000` | Bağlantısı kopan rakibe karşı maçın talep edilebilmesi için beklenen süre (5000–600000 ms). |
 | `LAG_MAX_MS` | `1000` | Bir hamlede verilebilecek en çok gecikme telafisi (0–5000 ms; 0 = kapalı). |
 | `LAG_BUDGET_MS` | `10000` | Bir oyuncuya maç boyunca verilebilecek toplam telafi (0–60000 ms). |
-| `AUTH_SMS` | — | `twilio` = SMS kodları Twilio ile: `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` ve `TWILIO_FROM` ya da `TWILIO_MESSAGING_SERVICE_SID` |
-| `AUTH_EMAIL` | — | `resend` = e-posta kodları Resend ile: `RESEND_API_KEY`, `EMAIL_FROM` (ör. `Chess Civilizations <no-reply@chess.example.com>`) |
-| `SMS_COUNTRIES` | boş = her ülke | SMS gönderilebilecek ülkeler (ISO kodu, virgülle). Örnek: `TR` |
-| `SMS_DAILY_CAP` | `2000` | Bütün hizmet için günlük en çok SMS |
-| `PUBLIC_HOST` | — | Oyunun alan adı; SMS'in sonuna tek kullanımlık kod satırı (`@chess.example.com #123456`) eklenir |
+| `SIGNUPS_PER_HOUR` | `10` | IP başına saatte en çok hesap açma |
+| `LOGINS_PER_IP` | `30` | IP başına 15 dakikada en çok giriş denemesi |
 | `ARCHIVE_DAYS` | `365` | Biten maçların hamleleri kaç gün saklanır (en az 30) |
-| `AUTH_OUTBOX_FILE` | — | Yalnızca geliştirme: kodlar gönderilmez, bu dosyaya yazılır. Üretimde sunucu başlamaz. |
 | `ONLINE_SERVER` | `http://127.0.0.1:8787` | Vite geliştirme vekilinin hedefi |
 
-Sırları depoya koymayın. `INVITE_SECRET`, `DATABASE_URL`, `TWILIO_AUTH_TOKEN` ve `RESEND_API_KEY` dağıtım ortamının gizli değişkenlerinden gelmelidir.
+Sırları depoya koymayın. `INVITE_SECRET` ve `DATABASE_URL` dağıtım ortamının gizli değişkenlerinden gelmelidir.
 
 ### HTTPS / WSS
 

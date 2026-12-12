@@ -143,21 +143,23 @@ DATABASE_URL=postgres://… PORT=4192 APP_ORIGINS=app://chess-civilizations npx 
 CC_TEST_SERVER=http://127.0.0.1:4192 dotnet run -c Release
 ```
 
-Ranked games need an account. To sign up the two test players, start the server with a dev outbox
-(`AUTH_OUTBOX_FILE=/tmp/outbox.jsonl`, no SMS or e-mail is sent) and pass the same file as `CC_TEST_OUTBOX`.
-The test then also checks the game archive (list, moves, PGN), report + block, unblock, the data export, a second
-device signing in by e-mail and "sign out everywhere". Without `CC_TEST_OUTBOX` the ranked part is skipped.
-
-```
-CC_TEST_SERVER=http://127.0.0.1:4192 CC_TEST_OUTBOX=/tmp/outbox.jsonl dotnet run -c Release
-```
+The test signs up two players with a password (one by phone, then adding an e-mail address; one by e-mail),
+plays a ranked game, and checks the game archive (list, moves, PGN), report + block, unblock, the data export,
+the account's cloud save, a second device signing in by e-mail (a wrong password first), a password change and
+"sign out everywhere".
 
 ### Account (`App/AccountScreen.cs`, `Core/Accounts.cs`)
 
 Opened from Profile → "Account & games", or from the lobby when a guest tries a ranked game. It is the web's
-account window: sign up with a phone code then an e-mail code (one account per phone, one e-mail per phone),
-sign in by phone or e-mail code, change the phone or e-mail and delete the account with two codes, sign out
-(here or everywhere), and save the data export (to `Application.persistentDataPath/chess-civilizations-data.json`).
+account window: sign up or sign in with an e-mail address or a phone number and a password (8+ characters; no
+codes in this first phase), add or change the other address and change the password (the current password
+confirms it), delete the account with the password, sign out (here or everywhere), and save the data export (to
+`Application.persistentDataPath/chess-civilizations-data.json`).
+The account's progress follows it (`App/CloudSync.cs`, `Core/CloudSave.cs`): points, achievements, lessons, solved
+puzzles, looks and history go to the server as the same JSON document the web game uses
+(`tests/fixtures/cloud-save.v1.json`; CoreTests round-trips it). Signing in loads the account's progress and puts
+the device's guest progress aside; signing out brings it back. Every change is sent 3 s later and the server's
+joined result is taken over. The MMR is the server's own.
 The Games tab lists your archived online games (kept 365 days, only you and your opponent can see them) and
 replays one on a board (first / previous / next / last, arrow keys, Home / End), copies its PGN and lets you block
 or report the opponent. The Blocked tab lists blocked players. The session token is kept like the guest token and

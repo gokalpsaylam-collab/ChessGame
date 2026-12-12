@@ -8,5 +8,10 @@
     "backgroundColor": "#08090b",
     "allowsLinkPreview": false,
     "preferredContentMode": "mobile"
+  },
+  "android": {
+    "backgroundColor": "#08090b",
+    "allowMixedContent": false,
+    "captureInput": true
   }
 }

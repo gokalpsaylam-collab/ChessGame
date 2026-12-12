@@ -1,0 +1,82 @@
+# Android uygulaması (Capacitor)
+
+Web oyunu, iOS uygulamasıyla aynı yoldan ([Capacitor](https://capacitorjs.com) 8) bir Android kabuğunda çalışır. Oyunun kodu aynıdır: Vite derlemesi (`dist/`) uygulamanın içine kopyalanır ve Android WebView içinde açılır. Bilgisayara karşı oyun, aynı cihazda maç, dersler, bulmacalar ve Stockfish çevrimdışı çalışır. Çevrimiçi oyun için sunucu adresi derlemeye verilir.
+
+## Gereksinimler
+
+- [Android Studio](https://developer.android.com/studio) (içindeki Android SDK ve JDK 21 ile). Windows, macOS ya da Linux olabilir.
+- Node.js 22 veya üstü
+- Play Store için bir Google Play Console hesabı (tek seferlik 25 $)
+
+## Derle ve aç
+
+```bash
+npm install
+```
+
+```bash
+npm run android
+```
+
+`npm run android` sırasıyla şunları yapar:
+1. Web oyununu derler.
+2. `cap sync android` ile `dist/` klasörünü `android/app/src/main/assets/public` içine kopyalar ve eklentileri günceller.
+3. Android Studio'yu açar.
+
+Android Studio'da üstteki cihaz listesinden bir öykünücü ya da USB ile bağlı bir telefon seçip ▶ ile çalıştırın. Yalnızca kopyalamak için:
+
+```bash
+npm run android:sync
+```
+
+Web kodunda her değişiklikten sonra `npm run android:sync` çalıştırılmalıdır. `android/app/src/main/assets/public` depoya girmez.
+
+**Kendi bilgisayarınız olmadan:** GitHub'da **Actions → Build apps → Run workflow** imzasız bir deneme APK'sı üretir (`.github/workflows/apps.yml`). Çalışma bitince "Artifacts" altındaki `android-apk` indirilir ve telefona kurulur (telefonda "bilinmeyen kaynaklar" izni gerekir).
+
+## Çevrimiçi oyun
+
+Uygulamanın sayfası `https://localhost` adresinden yüklenir. iOS'taki gibi sunucu adresi derlemede verilir ve oturum jetonla taşınır:
+
+```bash
+VITE_ONLINE_SERVER=https://chess.example.com VITE_PUBLIC_URL=https://chess.example.com/ npm run android:sync
+```
+
+Sunucuda bu origin'e izin verin (diğer uygulamalarla birlikte):
+
+```bash
+APP_ORIGINS=capacitor://localhost,https://localhost,app://chess-civilizations
+```
+
+Düz HTTP'ye izin verilmez (`allowMixedContent: false`); sunucu HTTPS olmalıdır.
+
+## Uygulamaya özel davranışlar
+
+- **Kayıtlı veri:** her yazma Capacitor Preferences'a (Android SharedPreferences) da kopyalanır; sistem web verisini silse de profil geri gelir (`src/platform/native.ts`).
+- **Çıkış düğmesi:** menüdeki çıkış düğmesi uygulamayı kapatır (`@capacitor/app`). Telefonun geri tuşu önceki ekrana döner, ana menüde uygulamadan çıkar.
+- **Ekran yönü ve çentik:** iOS ile aynı web yerleşimleri (telefon ve tablet) kullanılır.
+
+## Uygulama kimliği, ikon, açılış ekranı
+
+| Ne | Nerede |
+|---|---|
+| Paket kimliği | `com.chesscivilizations.game`: `capacitor.config.json` ve `android/app/build.gradle` (`applicationId`). **Yayından önce kendi kimliğinizle değiştirin; Play'e yüklendikten sonra değişmez.** |
+| Ad | `android/app/src/main/res/values/strings.xml` |
+| Sürüm | `android/app/build.gradle` → `versionCode` (her yüklemede +1) ve `versionName` ("1.0") |
+| İkon | `android/app/src/main/res/mipmap-*/ic_launcher*.png` (iOS ikonundan üretildi; uyarlanır ikonun zemini `#08090B`) |
+| Açılış ekranı | `android/app/src/main/res/drawable*/splash.png` |
+
+## Google Play'e gönderme
+
+1. Android Studio → **Build → Generate Signed App Bundle / APK → Android App Bundle**. Yeni bir yükleme anahtarı (keystore) oluşturun. **Anahtar dosyasını ve şifresini güvenli bir yerde yedekleyin**; depoya koymayın.
+2. Çıkan `app-release.aab` dosyasını Play Console → uygulamanız → **Test → Dahili test** kanalına yükleyin; birkaç telefonda deneyin.
+3. Play Console'da doldurun: mağaza girişi (kısa ve uzun açıklama, en az 2 telefon ekran görüntüsü, 512 × 512 ikon, 1024 × 500 öne çıkan görsel), **gizlilik politikası adresi**, **Veri güvenliği** formu (hesap açılırsa e-posta/telefon toplanır, şifrelenerek iletilir, kullanıcı silebilir), içerik derecelendirmesi anketi, hedef kitle.
+4. Kişisel geliştirici hesaplarında Google, üretime çıkmadan önce **en az 12 test kullanıcısıyla 14 gün kapalı test** ister. Bunu planınıza ekleyin (şirket hesabında bu şart yoktur).
+5. Üretim kanalına gönderin; inceleme genellikle birkaç gün sürer.
+
+## Lisans
+
+Oyun GPL-3.0-or-later lisanslıdır (Stockfish). Google Play GPL uygulamalarına izin verir. Kaynak kodun erişilebilir olması gerekir (`engine/SOURCE.txt`).
+
+## Burada denenmeyenler
+
+`cap add android` / `cap sync android` çalıştı, ikonlar ve açılış ekranları üretildi, web derlemesi ve testler geçti. Bu ortamda Android SDK olmadığı için **Gradle derlemesi burada çalıştırılmadı**; GitHub Actions iş akışı ve Android Studio bunu yapar.

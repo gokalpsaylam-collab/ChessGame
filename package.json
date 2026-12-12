@@ -1,7 +1,7 @@
 {
   "name": "chess-civilizations",
   "version": "1.0.0",
-  "description": "Chess Game – 2D Civilizations: civilization-themed 2D chess against an AI opponent.",
+  "description": "Chess Game \u2013 2D Civilizations: civilization-themed 2D chess against an AI opponent.",
   "private": true,
   "type": "module",
   "license": "GPL-3.0-or-later",
@@ -19,9 +19,15 @@
     "server:migrate": "MIGRATE_ONLY=1 tsx server/index.ts",
     "admin": "tsx scripts/admin.ts",
     "test:server": "vitest run --config vitest.server.config.ts",
-    "test:e2e:online": "node tests/e2e/online.mjs"
+    "test:e2e:online": "node tests/e2e/online.mjs",
+    "android:sync": "npm run build && cap sync android",
+    "android": "npm run android:sync && cap open android",
+    "desktop": "npm run build && electron electron/main.cjs",
+    "win:build": "npm run build && electron-builder --win nsis --x64"
   },
   "dependencies": {
+    "@capacitor/android": "8.3.8",
+    "@capacitor/app": "8.1.2",
     "@capacitor/core": "8.3.8",
     "@capacitor/preferences": "8.0.1",
     "@fontsource/spectral": "5.3.1",
@@ -37,9 +43,48 @@
     "@types/node": "^22.19.0",
     "@types/pg": "^8.23.1",
     "@types/ws": "^8.18.2",
+    "electron": "38.2.2",
+    "electron-builder": "26.0.12",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2",
     "vite": "^7.3.8",
     "vitest": "^5.1.2"
+  },
+  "main": "electron/main.cjs",
+  "build": {
+    "appId": "com.chesscivilizations.game",
+    "productName": "Chess Civilizations",
+    "copyright": "Chess Civilizations",
+    "directories": {
+      "output": "release",
+      "buildResources": "electron/build"
+    },
+    "files": [
+      "dist/**/*",
+      "electron/main.cjs",
+      "electron/preload.cjs",
+      "electron/build/icon.png",
+      "package.json",
+      "!node_modules/**/*"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "electron/build/icon.png"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "shortcutName": "Chess Civilizations",
+      "artifactName": "ChessCivilizations-Setup-${version}.exe"
+    }
   }
 }

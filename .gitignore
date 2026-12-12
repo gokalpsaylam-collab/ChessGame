@@ -8,3 +8,6 @@ __pycache__/
 # Stockfish binaries for Unity Training (GPL-3.0, one per platform; see StreamingAssets/Stockfish/README.txt)
 unity/ChessCivilizations/Assets/StreamingAssets/Stockfish/stockfish
 unity/ChessCivilizations/Assets/StreamingAssets/Stockfish/stockfish.exe
+
+# desktop installers (npm run win:build)
+release/
