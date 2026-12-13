@@ -4,7 +4,7 @@
   "description": "Chess Game – 2D Civilizations: civilization-themed 2D chess against an AI opponent.",
   "private": true,
   "type": "module",
-  "license": "GPL-3.0-or-later",
+  "license": "MIT",
   "scripts": {
     "dev": "vite",
     "build": "npm run typecheck && vite build",

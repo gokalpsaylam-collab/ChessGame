@@ -22,7 +22,7 @@ Türk, Japon, Mısır ve Roma medeniyetleri yalnızca görsel farklılık sağla
 | Satranç kuralları | [chess.js](https://github.com/jhlywa/chess.js) 1.4.0 + kendi beraberlik katmanımız | BSD-2-Clause |
 | Yapay zekâ | **Kale** – oyunun kendi motoru (`src/ai/kale.ts`, Web Worker içinde; Unity'de birebir aynısı `Core/Kale.cs`) | proje lisansı |
 
-Oyunda üçüncü taraf bir satranç motoru yoktur; bilgisayar rakip, ipucu ve maç analizi tamamen bize ait kodla çalışır ve her platformda (web, iOS, Android, Windows, Unity) aynıdır. Proje şu an **GPL-3.0-or-later** lisanslıdır (bkz. `LICENSE`); eskiden Stockfish yüzünden zorunlu olan bu lisans artık bir zorunluluk değildir, kodun sahibi olarak dilediğiniz lisansı seçebilirsiniz.
+Oyunda üçüncü taraf bir satranç motoru yoktur; bilgisayar rakip, ipucu ve maç analizi tamamen bize ait kodla çalışır ve her platformda (web, iOS, Android, Windows, Unity) aynıdır. Proje **MIT** lisanslıdır (bkz. `LICENSE`); App Store, Google Play ve kapalı kaynak dağıtıma engel yoktur.
 
 ## Görsel tasarım sistemi (v1.2)
 

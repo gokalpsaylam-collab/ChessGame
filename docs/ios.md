@@ -119,7 +119,7 @@ Uygulama jetonu kayıtlı verilerinin yanında (`cc.online.token`) tutar.
 
 Oyun artık Stockfish içermez. Yapay zekâ ve maç analizi, oyunun kendi yazdığımız motoru **Kale** ile çalışır (`src/ai/kale.ts`, Unity'de `Core/Kale.cs`). Böylece GPL ile App Store arasındaki uyumsuzluk sorunu ortadan kalkar.
 
-Depodaki `LICENSE` dosyası hâlâ GPL-3.0-or-later'dır. Kodun tamamı sizin olduğu için yayından önce dilediğiniz lisansı (ör. kapalı kaynak) seçebilirsiniz. Üçüncü taraf paketlerin lisansları (MIT/Apache vb.) için `npm ls` çıktısını gözden geçirin.
+Proje **MIT** lisanslıdır (`LICENSE`); App Store dağıtımıyla uyumludur. Üçüncü taraf paketlerin lisansları (MIT/Apache vb.) için `npm ls` çıktısını gözden geçirin.
 
 ## Burada denenmeyenler
 

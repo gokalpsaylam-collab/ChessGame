@@ -75,7 +75,7 @@ Düz HTTP'ye izin verilmez (`allowMixedContent: false`); sunucu HTTPS olmalıdı
 
 ## Lisans
 
-Oyun Stockfish içermez; yapay zekâ oyunun kendi motoru Kale'dir. Depodaki `LICENSE` GPL-3.0-or-later'dır, ama kod sizin olduğu için yayından önce başka bir lisans seçebilirsiniz.
+Oyun Stockfish içermez; yapay zekâ oyunun kendi motoru Kale'dir. Proje MIT lisanslıdır (`LICENSE`); Google Play'de dağıtıma engel yoktur.
 
 ## Burada denenmeyenler
 
