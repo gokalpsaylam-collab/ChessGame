@@ -26,6 +26,8 @@ Sonuç: `release/ChessCivilizations-Setup-1.0.0.exe`. Kurulum kullanıcıya klas
 
 **Windows bilgisayar olmadan:** GitHub'da **Actions → Build apps → Run workflow**. Çalışma bitince "Artifacts" altındaki `windows-installer` kurulum dosyasıdır.
 
+Bu iş akışı doğrulandı: kurulum dosyası (yaklaşık 100 MB) GitHub'ın Windows makinesinde hatasız üretiliyor. Temiz bir Windows'a kurulup denenmesi henüz yapılmadı (`docs/release-checklist.md` → 1a). Kurulum imzasız olduğu için Windows SmartScreen ilk açılışta uyarı gösterir; aşağıdaki **İmzalama** bölümüne bakın.
+
 ## Çevrimiçi oyun
 
 Sayfa `app://chess-civilizations` adresinden yüklenir (Unity sürümüyle aynı origin). Sunucu adresi derlemeye verilir:

@@ -79,4 +79,4 @@ Oyun Stockfish içermez; yapay zekâ oyunun kendi motoru Kale'dir. Proje MIT lis
 
 ## Burada denenmeyenler
 
-`cap add android` / `cap sync android` çalıştı, ikonlar ve açılış ekranları üretildi, web derlemesi ve testler geçti. Bu ortamda Android SDK olmadığı için **Gradle derlemesi burada çalıştırılmadı**; GitHub Actions iş akışı ve Android Studio bunu yapar.
+`cap add android` / `cap sync android` çalıştı, ikonlar ve açılış ekranları üretildi, web derlemesi ve testler geçti. Gradle derlemesi GitHub Actions'ta (**Build apps**) doğrulandı: `assembleDebug` başarılı, yaklaşık 17 MB'lık APK. Gerçek bir telefona kurulup denenmesi ve imzalı sürüm (AAB) derlemesi henüz yapılmadı (`docs/release-checklist.md` → 1a).
