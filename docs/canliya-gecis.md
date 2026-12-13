@@ -252,6 +252,8 @@ Birinci aşamada doğrulama kodu olmadığı için şifre sıfırlama destek üz
 
 Başkasının hesabını ele geçirmek isteyen biri farklı bir adresten yazabilir. Bu yüzden yanıtı yalnızca hesabın kendi adresine gönderin.
 
+Mağaza açıklamaları (TR/EN, karakter sınırları denetlendi) ve form yanıtları: [`docs/magaza-metinleri.md`](magaza-metinleri.md).
+
 ## 7. Android (Google Play)
 
 Ayrıntılı adımlar: [`docs/android.md`](android.md). Özetle:
