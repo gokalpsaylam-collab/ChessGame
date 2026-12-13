@@ -8,6 +8,7 @@ import { applyLanguage, getLanguage, LANGUAGE_NAMES, t, type Lang } from '../i18
 import { icon, type IconName } from './icons';
 import { h, esc } from './kit';
 import { appBar, windowHead, sectionHead, footBar, plate } from './window';
+import { legalLinks } from './legal';
 import { canInstall, install, offlineStatus, onAppStateChange, runsInstalled } from '../pwa/register';
 
 export interface SettingsHost {
@@ -62,6 +63,7 @@ export function settingsScreen(host: SettingsHost): HTMLElement {
           <div class="setting setting-app" data-role="app-row">${icon('install')}<span class="setting-text"><span class="setting-label">${esc(t('settings.app'))}</span><span class="setting-hint" data-role="app-state">${esc(t('settings.appHint'))}</span><span class="setting-hint app-offline" data-role="app-offline"></span></span>
             <button class="plate setting-btn" data-act="install" hidden>${icon('install')}<span>${esc(t('settings.install'))}</span></button></div>
         </section>
+        ${legalLinks()}
       </div>
       ${footBar(`<b>${esc(t('win.settings.status'))}</b><span>${esc(t('win.settings.statusNote'))}</span>`, plate(t('common.back'), { act: 'back', icon: 'back', gold: true }))}
     </div>

@@ -223,6 +223,7 @@ namespace ChessCiv.App
                 if (up) Para(c.transform, "PwHint", Lang.T("At least 8 characters."), 26, y, lw - 52, 30, 17, Win.Muted, FontStyle.Italic);
                 else Para(c.transform, "Note", Lang.T("Signing in puts this device's guest progress aside; it comes back when you sign out.") + " " + Lang.T("Forgot your password? Write to support from your account's e-mail address or phone."), 26, y, lw - 52, 66, 17, Win.Muted, FontStyle.Italic);
                 ErrorLine(c.transform, 26, up ? y - 38 : y - 70, lw - 300);
+                if (up) Para(c.transform, "Consent", Lang.T("By creating an account you accept the terms of use and confirm you have read the privacy policy."), 26, -556, lw - 52 - 290, 66, 16, Win.Muted, FontStyle.Italic);
                 submit = Plate(c.transform, "Submit", Lang.T(up ? "Create account" : "Sign in"), true, () => Submit(), lw - 26 - 260, -560, 260, 58, 17);
                 submit.interactable = !busy && password.Length >= NetClient.MinPassword;
 
@@ -232,6 +233,8 @@ namespace ChessCiv.App
                 Plate(why.transform, "Export", Lang.T("Download my data"), false, Export, 26, -252, rw - 52);
                 Plate(why.transform, "DelGuest", Lang.T("Delete my guest record on the server"), false, () =>
                     app.Confirm(Lang.T("Delete your guest record (name, games, rating) from the server? This device starts as a new guest."), Lang.T("Delete"), DeleteGuest), 26, -318, rw - 52, 54, 14);
+                Plate(why.transform, "Privacy", Lang.T("Privacy policy"), false, () => app.OpenLegal(LegalPage.Privacy), 26, -384, (rw - 60) / 2, 54, 14);
+                Plate(why.transform, "Terms", Lang.T("Terms of use"), false, () => app.OpenLegal(LegalPage.Terms), 34 + (rw - 60) / 2, -384, (rw - 60) / 2, 54, 14);
                 return;
             }
             var mine = Card(body, "Yours", 44, -30, lw, BodyH - 60, Lang.T("Your account"));

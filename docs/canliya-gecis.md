@@ -215,7 +215,21 @@ Oyunun topladığı veriler (politikaya yazılacaklar):
 - Oyuncu verisini oyundan indirebilir (**Verilerimi indir**) ve hesabını oyundan silebilir (**Hesabı sil**). Apple, hesap açılabilen uygulamalarda uygulama içinden silmeyi şart koşar; bu hazırdır.
 - Maçlar 365 gün saklanır (`ARCHIVE_DAYS`).
 
-Bu bilgilerle bir gizlilik politikası ve kullanım koşulları sayfası hazırlanıp `https://chess.example.com/gizlilik` gibi bir adreste yayınlanmalıdır. Taslağı ben yazabilirim; şirket bilgileri (unvan, adres) sizden gelir. Ticari bir yayın için bir hukukçuya göz attırmanız önerilir.
+**Taslaklar hazır:** `public/legal/` altında Türkçe ve İngilizce gizlilik politikası (KVKK aydınlatma metni) ve kullanım koşulları var. Web oyunuyla birlikte yayınlanırlar:
+
+| Sayfa | Türkçe | İngilizce |
+|---|---|---|
+| Gizlilik politikası | `/legal/gizlilik.html` | `/legal/privacy.html` |
+| Kullanım koşulları | `/legal/kosullar.html` | `/legal/terms.html` |
+
+Oyun içinde **Ayarlar** ekranının altından ve hesap açma formundan bu sayfalara bağlantı verilir (Unity: Ayarlar'daki **Gizlilik / Koşullar** düğmeleri ve Hesap ekranı). Mağazalara gizlilik politikası adresi olarak `https://alanadiniz.com/legal/gizlilik.html` yazılır.
+
+Yayından önce sizin doldurmanız gerekenler (sayfalarda sarı işaretli `[…]` alanlar):
+- unvan, adres, destek e-posta adresi, tarih;
+- sunucu sağlayıcısı ve ülkesi; hata raporlama hizmeti (Sentry) ve ülkesi; hata raporlarının saklama süresi;
+- yaş sınırı (öneri: 13) ve yetkili mahkeme.
+
+Bunları doldurduktan sonra metni bir hukukçuya göstermeniz önerilir: taslak, oyunun gerçekte tuttuğu verilere göre yazıldı ama hukuki görüş değildir. Mobil uygulamalarda bağlantılar `VITE_PUBLIC_URL` adresine (Unity'de `Core/Legal.cs` → `SiteUrl`) gider; bu adres boşsa uygulamanın içindeki kopya açılır (Unity'de çevrimiçi sunucu adresi kullanılır).
 
 ### Destek süreci: şifremi unuttum
 

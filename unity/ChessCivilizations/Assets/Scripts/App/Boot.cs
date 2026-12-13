@@ -384,6 +384,14 @@ namespace ChessCiv.App
             Show(ScreenId.Game);
         }
 
+        /// <summary>Opens the privacy policy or the terms of use in the system browser.</summary>
+        public void OpenLegal(LegalPage page)
+        {
+            var url = Legal.Url(page, Store.Settings.onlineServer);
+            if (url == null) { Toast(Lang.T("Set the online server's address in Settings to open this page.")); return; }
+            Application.OpenURL(url);
+        }
+
         public void Toast(string message)
         {
             // in the game's own type: ivory serif on dark leather in a thin gold frame

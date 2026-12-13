@@ -151,6 +151,15 @@ try {
   await page.waitForSelector('.screen-menu');
   await page.click('[data-act="settings"]');
   check('chosen pack persists after reload', (await page.locator('.pack-opt[data-pack].selected').getAttribute('data-pack')) === 'marble');
+  // ── privacy policy and terms: linked from settings, served next to the game, in the player's language ──
+  const legalLinks = await page.evaluate(() => [...document.querySelectorAll('.settings-screen .legal-link')].map((a) => ({ href: a.getAttribute('href'), target: a.target })));
+  check('settings link the privacy policy and the terms in a new tab', legalLinks.length === 2 && legalLinks.every((l) => l.target === '_blank') && /legal\/(privacy|gizlilik)\.html$/.test(legalLinks[0].href) && /legal\/(terms|kosullar)\.html$/.test(legalLinks[1].href), JSON.stringify(legalLinks));
+  for (const l of legalLinks) {
+    const res = await page.request.get(URL + l.href.replace(/^\.\//, ''));
+    const html = await res.text();
+    const privacy = /privacy|gizlilik/.test(l.href);
+    check(`${l.href} is served (${privacy ? 'KVKK rights' : 'fair play, MIT'}) and links back to the game`, res.ok() && /href="\.\.\/index\.html"/.test(html) && (privacy ? /KVKK/.test(html) && /Download my data|Verilerimi indir/.test(html) : /MIT/.test(html)), String(res.status()));
+  }
   await page.click('[data-act="back"]');
   // play positions that trigger each event and read the sound log
   await page.click('[data-act="play"]');

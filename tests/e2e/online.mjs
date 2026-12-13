@@ -320,6 +320,11 @@ try {
   await A.page.waitForSelector('.lb-actions [data-act="account"]', { timeout: 10000 });
   check('a guest\'s ranked search asks for an account', /account/i.test(await A.page.locator('.screen-lobby').textContent()));
   await A.page.click('.lb-actions [data-act="account"]');
+  await A.page.waitForSelector('.screen-account .legal-consent');
+  const consent = await A.page.evaluate(() => [...document.querySelectorAll('.screen-account .legal-consent a')].map((a) => a.getAttribute('href')));
+  check('the sign-up form links the terms and the privacy policy', consent.length === 2 && consent.some((h) => /legal\/(terms|kosullar)\.html$/.test(h)) && consent.some((h) => /legal\/(privacy|gizlilik)\.html$/.test(h)), consent.join(' '));
+  await A.page.waitForTimeout(700);
+  await A.page.screenshot({ path: `${OUT}/online-signup.png` });
   await signUp(A, 'Alice@Example.com');
   check('sign-up with an e-mail address and a password shows the masked address (no phone yet)', /a•••@example\.com/.test(await A.page.locator('.acc-facts').textContent()) && /Not added/.test(await A.page.locator('.acc-facts').textContent()));
   await A.page.screenshot({ path: `${OUT}/online-account.png` });

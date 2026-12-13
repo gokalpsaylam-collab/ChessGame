@@ -20,6 +20,7 @@ import type { PieceStyle } from '../board/pieceArt';
 import { ChessEngine, type Square } from '../core/ChessEngine';
 import { AnalysisPanel } from './AnalysisView';
 import type { AccountInfo, ApiResult, ArchivedGame, OnlineClient } from '../online/OnlineClient';
+import { legalLinks, signUpConsent } from './legal';
 
 export type AccountTab = 'account' | 'games' | 'blocked';
 
@@ -617,13 +618,14 @@ export class AccountView {
           ${pwField(t('account.password'), 'pw', this.password, up ? 'new-password' : 'current-password', up ? t('account.passwordHint') : '')}
           ${this.errorHTML()}
           <div class="lb-actions">${plate(t(up ? 'account.signUp' : 'account.signIn'), { act: up ? 'signup' : 'login', gold: true, icon: 'next', attrs: `data-primary ${dis}` })}</div>
-          ${up ? '' : `<p class="lb-hint">${esc(t('account.signInNote'))} ${esc(t('account.forgot'))}</p>`}
+          ${up ? signUpConsent() : `<p class="lb-hint">${esc(t('account.signInNote'))} ${esc(t('account.forgot'))}</p>`}
         </div>
         <div class="lb-card acc-card w-well">
           <h3 class="lb-h">${esc(t('account.whyTitle'))}</h3>
           <ul class="acc-list">${['account.why1', 'account.why2', 'account.why3', 'account.why4'].map((k) => `<li>${icon('check')}<span>${esc(t(k))}</span></li>`).join('')}</ul>
           <div class="lb-actions acc-col">${plate(t('account.export'), { act: 'export', icon: 'history', attrs: dis })}</div>
           <button class="w-link-danger" data-act="delete-guest" ${dis}>${icon('close')}<span>${esc(t('account.deleteGuest'))}</span></button>
+          ${legalLinks()}
         </div>
       </div>`;
   }
