@@ -210,7 +210,8 @@ sent as a bearer token; the server's rules are in [docs/online.md](../docs/onlin
   `docs/online.md` → "Birden fazla süreç"). The app needs nothing for it: it reconnects to whichever process answers
   and gets its game back, as after any dropped connection.
 - **Fair play** (online) – each move tells the server how long the player thought on this device (`elapsedMs`),
-  so network lag is given back (at most 1 s a move, 10 s a game). A dead position ends at once as a draw: with every
+  so network lag is given back (at most 1 s a move, 10 s a game, and never more than the round trip the server
+  measures with WebSocket pings, which `ClientWebSocket` answers by itself: nothing to do in Unity). A dead position ends at once as a draw: with every
   pawn locked, Kale walks every position the pieces can reach without a pawn move or a capture and finds no mate
   (`ChessBoard.IsDeadPosition`, `Kale.MateReach`; a flag fall walks further). When the
   opponent's last connection drops, a bar over the board (in the side column on a phone) counts down and, after

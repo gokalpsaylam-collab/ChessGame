@@ -107,6 +107,10 @@ const clocks = (p) =>
   }));
 const waitMoves = (p, n, timeout = 15000) =>
   p.page.waitForFunction((n) => [...document.querySelectorAll('.move-list .mv')].filter((m) => m.textContent.trim() && m.textContent.trim() !== '…').length >= n, n, { timeout });
+const cappedClaims = async () => {
+  const txt = await (await fetch(`http://127.0.0.1:${PORT}/metrics`)).text();
+  return Number(/^cc_lag_claims_capped_total (\d+)/m.exec(txt)?.[1] ?? NaN);
+};
 async function move(p, from, to) {
   await p.page.click(`.square[data-square="${from}"]`);
   await p.page.click(`.square[data-square="${to}"]`);
@@ -164,6 +168,33 @@ try {
   await B.page.waitForFunction(() => document.querySelector('[data-role="net"]')?.hidden !== false, null, { timeout: 30000 });
   const back = await clocks(B);
   check('after the drop the player is back in the same game with the same moves', back.moves.join(' ') === a.moves.join(' '), back.moves.join(' '));
+  // from here white's page records the clocks the server sends, and can lie about its thinking time
+  await A.page.evaluate(() => {
+    window.__cheat = false;
+    window.__clk = null;
+    window.__turnAt = null;
+    window.__think = 0;
+    const send = WebSocket.prototype.send;
+    WebSocket.prototype.send = function (d) {
+      if (!this.__hooked) {
+        this.__hooked = true;
+        this.addEventListener('message', (e) => {
+          try {
+            const m = JSON.parse(e.data);
+            const c = m.match?.clocks ?? m.clocks;
+            if (c) window.__clk = { w: c.w, b: c.b };
+            // white's turn began on this screen: its real thinking time starts here
+            if (c?.running === 'w' && window.__turnAt == null) window.__turnAt = performance.now();
+          } catch {}
+        });
+      }
+      if (typeof d === 'string' && d.includes('"match.move"') && window.__turnAt != null) {
+        if (window.__cheat) window.__think += performance.now() - window.__turnAt;
+        window.__turnAt = null;
+      }
+      return send.call(this, window.__cheat && typeof d === 'string' ? d.replace(/"elapsedMs":\d+/, '"elapsedMs":0') : d);
+    };
+  });
   // play on: white moves, the returning player sees it and answers
   await move(A, 'd2', 'd4');
   await waitMoves(B, 9, 20000);
@@ -174,6 +205,32 @@ try {
   check('the game goes on after the reconnect (moves 9 and 10 on both screens)', a2.moves.length === 10 && a2.moves.join(' ') === b2.moves.join(' '), a2.moves.slice(-2).join(' '));
   check('clocks still agree after the drop (within 2 s)', Math.abs(secs(a2.theirs) - secs(b2.mine)) <= 2 && Math.abs(secs(a2.mine) - secs(b2.theirs)) <= 2, `white ${a2.mine}/${b2.theirs}  black ${a2.theirs}/${b2.mine}`);
   await B.page.screenshot({ path: `${OUT}/network-after-drop.png` });
+
+  // ── a modified client: white thinks 5 s per move but tells the server it took no time at all ──
+  await A.page.waitForTimeout(600);
+  const capped0 = await cappedClaims();
+  const before = await A.page.evaluate(() => window.__clk?.w);
+  await A.page.evaluate(() => {
+    window.__cheat = true;
+    window.__think = 0;
+  });
+  await A.page.waitForTimeout(5000);
+  await move(A, 'c3', 'd4');
+  await waitMoves(B, 11, 20000);
+  await move(B, 'c5', 'b4');
+  await waitMoves(A, 12, 20000);
+  await A.page.waitForTimeout(5000);
+  await move(A, 'c1', 'd2');
+  await waitMoves(B, 13, 20000);
+  await A.page.waitForTimeout(600);
+  const after = await A.page.evaluate(() => window.__clk?.w);
+  const think = (await A.page.evaluate(() => window.__think)) / 1000;
+  const charged = (before - after) / 1000;
+  // the server charges the real thinking time plus the network, minus what it gives back. The old rule
+  // gave back up to 1 s a move on the client's word (≈ 2 s less than the thinking over two moves);
+  // now at most the measured round trip + 0.1 s a move (40 ms line: well under 0.5 s over two)
+  check('a client claiming no thinking time gets back only the measured round trip', typeof before === 'number' && think > 9.5 && charged >= think - 0.5, `thought ${think.toFixed(2)} s, charged ${charged.toFixed(2)} s`);
+  check('the server counts the inflated claims (metrics, no player data)', (await cappedClaims()) >= capped0 + 2, `${capped0} → ${await cappedClaims()}`);
   check('no page errors', errors.length === 0, errors.join(' | '));
 } catch (e) {
   check('network run completed', false, String(e?.stack ?? e));

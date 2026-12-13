@@ -295,6 +295,38 @@ describe('fairness: lag compensation, dead positions, a vanished opponent', () =
     expect(r5.match.clocks.w).toBe(r3.match.clocks.w - 5000 + 3000);
   });
 
+  it('gives back no more than the round trip the server measured, whatever the client claims', async () => {
+    await app.close();
+    ({ app, base } = await startApp(db, clock, { fixedRttMs: 50 }));
+    const a = await client('A');
+    const b = await client('B');
+    const { id, a: m } = await startInviteMatch(a, b, '5+3');
+    const before = app.service.stats.lagClaimsCapped;
+    clock.advance(5000);
+    // a fast line (50 ms) whose client says it thought for no time at all: 50 ms + 100 ms jitter, not 1 s
+    const r1 = await a.send({ type: 'match.move', matchId: id, version: m.version, from: 'e2', to: 'e4', elapsedMs: 0 });
+    expect(r1.match.clocks.w).toBe(300_000 - 5000 + 150 + 3000);
+    expect(app.service.stats.lagClaimsCapped).toBe(before + 1);
+    clock.advance(5000);
+    // an honest claim within the round trip is given back in full and not counted
+    const r2 = await b.send({ type: 'match.move', matchId: id, version: r1.match.version, from: 'e7', to: 'e5', elapsedMs: 4960 });
+    expect(r2.match.clocks.b).toBe(300_000 - 5000 + 40 + 3000);
+    expect(app.service.stats.lagClaimsCapped).toBe(before + 1);
+  });
+
+  it('measures the round trip on the socket itself (local line: almost nothing to give back)', async () => {
+    await app.close();
+    ({ app, base } = await startApp(db, clock, { fixedRttMs: undefined }));
+    const a = await client('A');
+    const b = await client('B');
+    const { id, a: m } = await startInviteMatch(a, b, '5+3');
+    clock.advance(5000);
+    const r1 = await a.send({ type: 'match.move', matchId: id, version: m.version, from: 'e2', to: 'e4', elapsedMs: 0 });
+    const back = r1.match.clocks.w - (300_000 - 5000 + 3000);
+    expect(back).toBeGreaterThanOrEqual(100);
+    expect(back).toBeLessThan(200);
+  });
+
   it('a move that left in time is accepted though it arrives after the clock shows zero; the flag waits for it', async () => {
     const a = await client('A');
     const b = await client('B');

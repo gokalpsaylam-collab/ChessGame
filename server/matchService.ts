@@ -209,6 +209,8 @@ const LIVE: MatchStatus[] = ['open', 'pending', 'active'];
 const sha256 = (s: string) => createHash('sha256').update(s).digest();
 const other = (c: Color): Color => (c === 'w' ? 'b' : 'w');
 const tcId = (r: Pick<MatchRow, 'tc_initial_ms' | 'tc_increment_ms'>) => `${r.tc_initial_ms / 60000}+${r.tc_increment_ms / 1000}`;
+/** Jitter allowed on top of the measured round trip when giving time back for the network. */
+const LAG_SLACK_MS = 100;
 
 /** The keys of the lock a command holds: its transaction takes the same ones as advisory locks. */
 const lockScope = new AsyncLocalStorage<string[]>();
@@ -258,7 +260,7 @@ export class MatchService {
   private flagSweepTimer: NodeJS.Timeout | null = null;
   private bus: Tx | null = null;
   /** Counters for /metrics (this process). */
-  readonly stats = { commands: 0, rejected: 0, failed: 0, pushedRemote: 0 };
+  readonly stats = { commands: 0, rejected: 0, failed: 0, pushedRemote: 0, lagClaimsCapped: 0 };
   private readonly lagMaxMs: number;
   private readonly lagBudgetMs: number;
   private readonly abandonMs: number;
@@ -705,11 +707,16 @@ export class MatchService {
   }
 
   /** Lag compensation for one move: the gap between the server's and the player's own thinking time,
-   *  at most lagMaxMs per move and lagBudgetMs per game and side. Without elapsedMs: none. */
-  private lagComp(row: MatchRow, color: Color, elapsedMs: number | undefined): number {
-    if (elapsedMs === undefined || !row.turn_started_at) return 0;
+   *  but never more than the round trip the server measured on the player's socket (plus a little slack
+   *  for jitter): the client's figure alone could claim any gap. Also at most lagMaxMs per move and
+   *  lagBudgetMs per game and side. Without elapsedMs or a measured round trip: none. */
+  private lagComp(row: MatchRow, color: Color, elapsedMs: number | undefined, rttMs: number | undefined): number {
+    if (elapsedMs === undefined || rttMs === undefined || !row.turn_started_at) return 0;
     const gap = this.now() - row.turn_started_at.getTime() - elapsedMs;
-    return Math.max(0, Math.min(gap, this.lagMaxMs, this.lagLeft(row, color)));
+    const comp = Math.max(0, Math.min(gap, rttMs + LAG_SLACK_MS, this.lagMaxMs, this.lagLeft(row, color)));
+    // claims well past the measured line: counted (no player, match or session in it) to spot modified clients
+    if (gap > rttMs + LAG_SLACK_MS + 500) this.stats.lagClaimsCapped++;
+    return comp;
   }
 
   private lagLeft(row: MatchRow, color: Color): number {
@@ -723,14 +730,15 @@ export class MatchService {
 
   // ───────────────────────── command entry ─────────────────────────
 
-  async handle(playerId: string, cmd: Command): Promise<Ack> {
+  /** net.rttMs: the round trip measured on the socket the command came in on (lag compensation). */
+  async handle(playerId: string, cmd: Command, net: { rttMs?: number } = {}): Promise<Ack> {
     const matchId = 'matchId' in cmd ? cmd.matchId : undefined;
     const keys = [`p:${playerId}`];
     if (matchId) keys.push(`m:${matchId}`);
     this.stats.commands++;
     try {
       if (cmd.type === 'room.join') return await this.joinRoom(playerId, cmd.requestId, cmd.code);
-      const ack = await this.locks.run(keys, () => this.dispatch(playerId, cmd));
+      const ack = await this.locks.run(keys, () => this.dispatch(playerId, cmd, net));
       if (cmd.type === 'queue.join' && ack.ok) void this.tryPair();
       return ack;
     } catch (err) {
@@ -748,7 +756,7 @@ export class MatchService {
     }
   }
 
-  private async dispatch(playerId: string, cmd: Command): Promise<Ack> {
+  private async dispatch(playerId: string, cmd: Command, net: { rttMs?: number }): Promise<Ack> {
     const ack = (match: MatchView | null, extra: Partial<Ack> = {}): Ack => ({ type: 'ack', requestId: cmd.requestId, ok: true, match, ...extra });
     switch (cmd.type) {
       case 'session.sync': {
@@ -854,7 +862,7 @@ export class MatchService {
           if (eng.turn() !== color) throw new CommandError('not_your_turn', row.id);
           const { left } = this.remaining(row);
           // the network's share of the time since the last move goes back to the player (capped)
-          const comp = this.lagComp(row, color, cmd.elapsedMs);
+          const comp = this.lagComp(row, color, cmd.elapsedMs, net.rttMs);
           // a move that arrives after the flag fell loses on time (the finish is committed, the move is not)
           if (left + comp <= 0) return { row: await this.finishOnTime(tx, row), error: 'time_expired' };
           const from = cmd.from as Square;

@@ -206,10 +206,13 @@ WHERE r.handled_at IS NULL ORDER BY r.created_at;
 **Gecikme telafisi (lag compensation)**
 
 - İstemci her hamleyle `elapsedMs` gönderir: sıranın kendi ekranına geldiği andan hamleye kadar geçen süre.
-- Sunucunun ölçtüğü süre bundan uzunsa aradaki fark ağ gecikmesidir ve oyuncuya geri verilir:
-  `telafi = min(sunucu süresi − elapsedMs, LAG_MAX_MS, kalan bütçe)`
+- Sunucu her soketin **gidiş-dönüş süresini (RTT) kendisi ölçer.** 5 sn'de bir WebSocket protokolünün ping çerçevesini gönderir. Bu çerçeveye tarayıcı (ya da Unity'de .NET'in `ClientWebSocket`'i) kendiliğinden yanıt verir; sayfa kodu daha hızlı yanıt veremez. Bağlanınca ilk ping hemen gider. Tahmin, son 5 ölçümün ortancasıdır; tek bir yavaş ya da kaybolan ping onu oynatmaz. Gönderilmemiş bir pinge ya da aynı pinge ikinci kez gelen yanıt sayılmaz (`server/app.ts` → `RttMeter`).
+- Sunucunun ölçtüğü düşünme süresi `elapsedMs`'ten uzunsa aradaki fark ağa düşer ve oyuncuya geri verilir. Ancak bu fark ölçülen gidiş-dönüşü aşamaz:
+  `telafi = min(sunucu süresi − elapsedMs, RTT + 100 ms, LAG_MAX_MS, kalan bütçe)`
 - Bir hamlede en çok `LAG_MAX_MS` (varsayılan 1 sn), maç boyunca her oyuncuya en çok `LAG_BUDGET_MS` (varsayılan 10 sn) telafi verilir. Kullanılan bütçe `lag_used_w_ms` / `lag_used_b_ms` sütunlarında saklanır (göç `006_fairness.sql`).
-- İstemci süreyi kendi lehine yanlış bildirse bile kazancı bu iki sınırla kısıtlıdır. `elapsedMs` sunucu süresinden uzunsa telafi 0'dır.
+- **Hileli istemci:** "hiç düşünmedim" (`elapsedMs: 0`) diyen bir istemci yalnızca gerçek bağlantısının gidiş-dönüşü kadar (+100 ms) süre geri alır; bu da dürüst bir istemcinin alacağı kadardır. Eski kuralda bu, hamle başına 1 sn ediyordu. Kazanç ancak pingleri bilerek geciktiren, tarayıcı dışı bir istemciyle artırılabilir; o zaman da hamle ve bütçe sınırları geçerlidir.
+- `elapsedMs` sunucu süresinden uzunsa ya da henüz hiç ölçüm yoksa telafi 0'dır.
+- Ölçülen gidiş-dönüşü 0,5 sn'den fazla aşan iddialar `cc_lag_claims_capped_total` ölçümünde sayılır. Sayaçta oyuncu, maç ya da oturum bilgisi yoktur; değiştirilmiş istemcilerin ne kadar yaygın olduğunu gösterir.
 - Bayrak zamanlayıcısı, sıradaki oyuncunun kalan bütçesi kadar (en çok `LAG_MAX_MS`) bekler. Böylece yolda olan bir hamle bayrak düşüşünden önce işlenebilir.
 
 **Ölü pozisyon (FIDE 5.2.2 ve 6.9)**
@@ -315,7 +318,7 @@ Birden çok sunucu süreci aynı `DATABASE_URL`'i paylaşabilir. Önlerine WebSo
 - `GET /health`: `{ ok, node, nodes }`. Veritabanına ulaşılamazsa 503 döner. Yük dengeleyicinin sağlık denetimi bunu kullanır.
 - `GET /metrics`: Prometheus metin biçimi.
   - Küme geneli: canlı süreç, açık/bekleyen/etkin maç, sıradaki oyuncu, izleyici, bağlı oyuncu sayısı.
-  - Bu süreç: soket, komut (toplam, reddedilen, iç hata), başka süreçten gelen bildirim, HTTP istek ve 500 sayısı, bildirilen ve bırakılan hata sayısı.
+  - Bu süreç: soket, komut (toplam, reddedilen, iç hata), başka süreçten gelen bildirim, ölçülen gidiş-dönüşü aşan gecikme iddiası (`cc_lag_claims_capped_total`), HTTP istek ve 500 sayısı, bildirilen ve bırakılan hata sayısı.
   - Erişim: `METRICS_TOKEN` tanımlıysa yalnızca `Authorization: Bearer <METRICS_TOKEN>` ile. Tanımlı değilse yalnızca vekilsiz yerel bağlantıdan (`127.0.0.1`, `X-Forwarded-For` başlığı olmadan). Diğer her durumda 404 döner.
 
 ### Yedekleme ve geri yükleme
@@ -457,7 +460,7 @@ location / {
   proxy_set_header Connection "upgrade";
   proxy_set_header Host $host;
   proxy_set_header X-Forwarded-For $remote_addr;
-  proxy_read_timeout 75s;   # sunucu her 20 sn'de ping atar
+  proxy_read_timeout 75s;   # sunucu her 5 sn'de ping atar
 }
 ```
 
@@ -508,7 +511,7 @@ NODE_ENV=production COOKIE_SECURE=1 TRUST_PROXY=1 ALLOWED_ORIGINS=https://chess.
 - birden fazla süreç (`cluster.test.ts`): iki süreç aynı veritabanında, oyuncular farklı süreçlerde tek maç oynar (hamle, çevrimiçi durumu, hızlı mesaj ve paylaşılan aralığı, iki süreçte de soketi olan oyuncunun "çevrimdışı" görünmemesi); aynı komut iki süreçten aynı anda gelince yalnızca birinin kabulü; başka süreçteki izleyici, iki süreci sayan 50 izleyici sınırı ve kapatınca izleyicinin gönderilmesi; farklı süreçlerden sıraya girenlerin eşleşmesi; ortak davet kodu deneme sınırı (anahtarlar HMAC); bir sürecin çökmesi: rakipte "çevrimdışı" ve terk sayacı, ayakta kalan sürece yeniden bağlanma ve bayrağı ayakta kalan sürecin taraması düşürür
 - işletim (`ops.test.ts`): yedek alınır, şema silinir, 10 dk kesinti canlandırılır, yedek boş veritabanına yüklenir, aynı çerezlerle bağlanılır ve maç saatleri durmuş olarak sürer; dolu veritabanına geri yükleme reddedilir; hata bildirimi webhook'a ve Sentry'ye gider ve ad, çerez, davet/izleme kodu, hata mesajı ya da IP içermez; `/health` ve `/metrics` (yerel bağlantı, vekil başlığıyla 404, jetonla erişim)
 - yeniden başlatma: bütün süreçler kapalıyken saatin durması; başka bir süreç ayaktayken süresi biten maçın bitirilmesi
-- adalet: gecikme telafisi (bütçe ve hamle sınırı), telafiyle kurtarılan geç hamle ve bayrak payı, ölü pozisyona giren hamlenin beraberlikle bitmesi, kopan rakibe karşı galibiyet ve beraberlik talebi, `claim_too_early` ve `opponent_online`, mat edemeyen tarafın talebinin beraberlik olması
+- adalet: gecikme telafisi (bütçe ve hamle sınırı, ölçülen gidiş-dönüşle sınır, soket üzerinde gerçek ölçüm; `rtt.test.ts`: ortanca, sahte ve tekrarlanan ping yanıtları), telafiyle kurtarılan geç hamle ve bayrak payı, ölü pozisyona giren hamlenin beraberlikle bitmesi, kopan rakibe karşı galibiyet ve beraberlik talebi, `claim_too_early` ve `opponent_online`, mat edemeyen tarafın talebinin beraberlik olması
 - hesaplar (`accounts.test.ts`): telefon ve e-posta kodları, bir telefona tek hesap / tek e-posta, bilinmeyen e-postaya kod gönderilmemesi, telefonla girişte bildirim e-postası, iki kodla telefon/e-posta değişikliği ve hesap silme, sıralı maçta hesap şartı, arşivin yalnızca iki oyuncuya açık olması ve süre sonunda temizlenmesi, engelleme ve bildirme, dışa aktarma, kod deneme ve gönderim sınırları, günlükte telefon/e-posta/kod olmaması
 - izleyiciler: gecikmeli ve maskeli görünüm, salt okunur komutlar, izleyici sayısı, geçersiz/kendi/bitmiş maç kodları, 50 izleyici sınırı, kapatma ve yeniden açma kuralları, bağlantı kopunca çıkış, rövanşa geçiş, günlükte izleme kodu olmaması
 
@@ -537,8 +540,7 @@ Aşağıdakiler doğrulanmadı ya da tamamlanmadı. **Bu maddeler kapanmadan rek
 
 1. **Ölü pozisyon çözümleyicisi sınırlı.**
    - Kilitli piyon yapılarında duvarın arkasında kalan her taş artık tanınıyor (Kale ile tam gezinti, yukarıya bakın). Tanınmayanlar: piyonları kilitli olmayan ölü pozisyonlar (ör. zorunlu bir taş alma dizisinden sonra ölü olanlar) ve konum sınırını aşanlar. Bunlarda oyun sürer.
-2. **Gecikme telafisi istemcinin bildirimine dayanır.**
-   - Telafi miktarı istemcinin gönderdiği `elapsedMs` ile hesaplanır. Hamle başına `LAG_MAX_MS` ve maç başına `LAG_BUDGET_MS` sınırı, hileli bir istemcinin kazancını en çok 10 saniyeyle kısıtlar.
+2. **Gecikme telafisi: yapıldı.** Telafi artık sunucunun soket üzerinde ölçtüğü gidiş-dönüş süresiyle sınırlı (yukarıya bakın). Cihazın bildirdiği süreyle tek başına kazanç yok. Kalan açık: ping yanıtlarını bilerek geciktiren, tarayıcı dışı bir istemci gecikmesini büyük gösterebilir. Bunun kazancı hamle başına `LAG_MAX_MS` ve maç başına `LAG_BUDGET_MS` ile sınırlı kalır, ama ancak gerçek bir sahte istemciyle ayırt edilebilir.
 3. **Birden fazla süreç: PostgreSQL tek nokta.** Süreçler arası her şey aynı veritabanından geçer. Veritabanı düşerse bütün süreçler durur. Yüksek erişilebilirlik için PostgreSQL'in kendi çoğaltması (ör. yönetilen bir hizmetin yedekli kurulumu) gerekir. Çok sayıda süreçte (onlarca) `LISTEN/NOTIFY` ve saniyelik taramalar ölçülmeli. Bu oturumda en çok iki süreç denendi.
 4. **Terk talebi bağlantıya bakar.** Sekmesi açık ama oynamayan bir rakip "kaybolmuş" sayılmaz; böyle bir oyuncunun süresi saatle biter.
 5. **Sürüm öncesi doğrulamalar.**

@@ -29,7 +29,7 @@ Geliştirme ortamında bunlar yapılamaz: Xcode yalnızca Mac'te çalışır, An
 
 Cihaz A masaüstü tarayıcı (ev/ofis ağı), cihaz B telefon (Wi-Fi kapalı, mobil veri). Mümkünse biri iOS uygulaması (`docs/ios.md`).
 
-Yavaş ağın kendisi otomatik olarak sınanıyor: `npm run test:e2e:network` iki tarayıcıyı 40 ms ve 350 ms gecikmeli bağlantılardan sunucuya bağlar, saatlerin iki ekranda aynı olduğunu, gecikme telafisini (telafi kapalıyken test düşer) ve 8 sn'lik bağlantı kopmasından sonra aynı maça dönüşü denetler. Aşağıdaki maddeler gerçek mobil ağda, gerçek cihazlarla aynı şeylerin denenmesidir.
+Yavaş ağın kendisi otomatik olarak sınanıyor: `npm run test:e2e:network` iki tarayıcıyı 40 ms ve 350 ms gecikmeli bağlantılardan sunucuya bağlar, saatlerin iki ekranda aynı olduğunu, gecikme telafisini (telafi kapalıyken test düşer), "hiç düşünmedim" diyen hileli bir istemcinin süre kazanamadığını ve 8 sn'lik bağlantı kopmasından sonra aynı maça dönüşü denetler. Aşağıdaki maddeler gerçek mobil ağda, gerçek cihazlarla aynı şeylerin denenmesidir.
 
 - [ ] İkisi de `https://` ile açılıyor; tarayıcı geliştirici araçlarında WebSocket `wss://…/ws` olarak bağlı.
 - [ ] A davet oluşturur, bağlantıyı B'ye mesajla yollar; B bağlantıyla katılır, ikisi de **Hazır** der, maç başlar.

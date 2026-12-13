@@ -62,9 +62,47 @@ export interface AppOptions extends ServiceOptions {
   /** Sign-ups one IP address may make in an hour (10) and sign-in tries in 10 minutes (30). */
   signupsPerHour?: number;
   loginsPerIp?: number;
+  /** Tests only: use this round-trip time instead of the one measured on the socket. */
+  fixedRttMs?: number;
 }
 
 const COOKIE = 'cc_session';
+/** Pings every 5 s for the round-trip time; a socket silent for 25 s is dropped. */
+const PING_MS = 5_000;
+const LIVENESS_MS = 25_000;
+
+/** Round-trip time of one socket: the median of the last few pings (one slow or lost ping does not count). */
+export class RttMeter {
+  private seq = 0;
+  private sent = new Map<number, number>();
+  private samples: number[] = [];
+  constructor(private readonly clock: () => number = () => performance.now()) {}
+  /** Payload for the next ping. */
+  ping(): Buffer {
+    const id = ++this.seq;
+    this.sent.set(id, this.clock());
+    // pings that never came back are forgotten
+    for (const k of this.sent.keys()) if (k < id - 8) this.sent.delete(k);
+    const b = Buffer.alloc(4);
+    b.writeUInt32BE(id);
+    return b;
+  }
+  pong(data: Buffer): void {
+    if (data.length !== 4) return;
+    const id = data.readUInt32BE(0);
+    const at = this.sent.get(id);
+    if (at === undefined) return; // unknown or repeated: a pong cannot claim a ping it was not sent
+    this.sent.delete(id);
+    this.samples.push(this.clock() - at);
+    if (this.samples.length > 5) this.samples.shift();
+  }
+  /** Median round trip in ms; undefined before the first pong. */
+  estimate(): number | undefined {
+    if (!this.samples.length) return undefined;
+    const s = [...this.samples].sort((a, b) => a - b);
+    return Math.round(s[Math.floor(s.length / 2)]);
+  }
+}
 const sha = (s: string) => createHash('sha256').update(s).digest();
 const PROTOCOL = 'cc.v1';
 const AUTH_PROTOCOL = 'cc.auth.';
@@ -213,6 +251,7 @@ export function createApp(opts: AppOptions): App {
         ['cc_commands_rejected_total', 'counter', 'Commands refused (rule or access)', service.stats.rejected],
         ['cc_commands_failed_total', 'counter', 'Commands that failed (internal error)', service.stats.failed],
         ['cc_bus_pushes_total', 'counter', 'Pushes delivered here for another process', service.stats.pushedRemote],
+        ['cc_lag_claims_capped_total', 'counter', 'Moves whose claimed network delay far exceeded the measured round trip', service.stats.lagClaimsCapped],
         ['cc_http_requests_total', 'counter', 'HTTP requests', http.requests],
         ['cc_http_errors_total', 'counter', 'HTTP 500 answers', http.errors],
         ['cc_errors_reported_total', 'counter', 'Errors reported', reportStats.reported],
@@ -477,13 +516,23 @@ export function createApp(opts: AppOptions): App {
     let set = sockets.get(playerId);
     if (!set) sockets.set(playerId, (set = new Set()));
     set.add(ws);
-    let alive = true;
-    ws.on('pong', () => (alive = true));
+    // Round-trip time, measured with protocol pings that the browser (or .NET's ClientWebSocket) answers
+    // by itself: page code cannot answer faster, so a modified client can at most make its line look slower.
+    // Lag compensation is capped by it; the liveness check rides on the same pings.
+    const rtt = new RttMeter();
+    let lastPong = Date.now();
+    ws.on('pong', (data) => {
+      lastPong = Date.now();
+      rtt.pong(data);
+    });
+    const sendPing = () => {
+      if (ws.readyState === WebSocket.OPEN) ws.ping(rtt.ping());
+    };
+    sendPing();
     const ping = setInterval(() => {
-      if (!alive) return ws.terminate();
-      alive = false;
-      ws.ping();
-    }, 20_000);
+      if (Date.now() - lastPong > LIVENESS_MS) return ws.terminate();
+      sendPing();
+    }, PING_MS);
     // queue messages until the welcome is out, so the order is always welcome → acks
     let ready = false;
     const pending: string[] = [];
@@ -493,7 +542,7 @@ export function createApp(opts: AppOptions): App {
       const cmd = parsed.cmd;
       if (!cmdLimit.take(playerId) || ((cmd.type === 'room.join' || cmd.type === 'match.watch') && !(await joinLimit.take(playerId))))
         return ws.send(JSON.stringify({ type: 'ack', requestId: cmd.requestId, ok: false, error: 'rate_limited' }));
-      const ack = await service.handle(playerId, cmd);
+      const ack = await service.handle(playerId, cmd, { rttMs: opts.fixedRttMs ?? rtt.estimate() });
       if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(ack));
     };
     ws.on('message', (data) => {

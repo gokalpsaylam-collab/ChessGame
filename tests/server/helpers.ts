@@ -29,9 +29,10 @@ export class FakeClock {
   }
 }
 
+/** Lag compensation sees a 900 ms round trip unless a test passes its own (fixedRttMs: undefined = measured). */
 export async function startApp(db: Db, clock?: FakeClock, extra: Record<string, unknown> = {}): Promise<{ app: App; base: string; port: number }> {
   setQuiet(true);
-  const app = createApp({ db, inviteSecret: 'test-secret-0123456789', now: clock?.now, readyTimeoutMs: 60_000, spectateDelayMs: 150, sweepMs: 0, signupsPerHour: 10_000, loginsPerIp: 10_000, ...extra });
+  const app = createApp({ db, inviteSecret: 'test-secret-0123456789', now: clock?.now, readyTimeoutMs: 60_000, spectateDelayMs: 150, sweepMs: 0, signupsPerHour: 10_000, loginsPerIp: 10_000, fixedRttMs: 900, ...extra });
   const port = await app.listen(0);
   return { app, base: `http://127.0.0.1:${port}`, port };
 }
