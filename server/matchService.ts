@@ -808,7 +808,9 @@ export class MatchService {
           return this.save(tx, row, { status: 'cancelled', reason, ended_at: new Date(this.now()) });
         });
       case 'match.ready':
-        return this.withMatch(playerId, cmd, true, async (row, tx, me) => {
+        // no version check: readiness only touches the sender's own seat, and two players pressing at once
+        // (or one on a slow line, whose view is a step behind) must both count
+        return this.withMatch(playerId, cmd, false, async (row, tx, me) => {
           if (row.status !== 'open' && row.status !== 'pending') throw new CommandError('not_waiting', row.id);
           const patch: Partial<MatchRow> = me === 'creator' ? { ready_creator: true } : { ready_opponent: true };
           const both = (me === 'creator' || row.ready_creator) && (me === 'opponent' || row.ready_opponent);

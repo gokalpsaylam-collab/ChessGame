@@ -22,6 +22,12 @@ export function exitApp(): boolean {
   return true;
 }
 
+/** Android's system Back key (Capacitor would otherwise step back through history or close the app). */
+export function onAndroidBack(handler: () => void): void {
+  if (!isNative() || Capacitor.getPlatform() !== 'android') return;
+  void App.addListener('backButton', handler).catch(() => {});
+}
+
 /** Origin of the online service for this build ('' = same origin as the page, as on the web). */
 export function onlineBase(): string {
   const env = (import.meta as { env?: Record<string, string | undefined> }).env ?? {};

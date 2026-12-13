@@ -203,6 +203,7 @@ export const en: Record<string, string> = {
   'common.confirm': 'Confirm',
   'menu.profile': 'Profile',
   'menu.exitGame': 'Exit Game',
+  'menu.exitAsk': 'Quit Chess Civilizations?',
   'menu.exitWeb': 'To leave the game, close this browser tab.',
   'menu.tab.play': 'Play',
   'menu.tab.ranked': 'Ranked',

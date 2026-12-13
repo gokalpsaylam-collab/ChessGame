@@ -94,7 +94,6 @@ async function signUp(p, id) {
 const prof = (p) => p.page.evaluate(() => JSON.parse(localStorage.getItem('chess-civilizations.profile.v1')));
 const square = (p, sq) => p.page.click(`.square[data-square="${sq}"]`);
 async function move(p, from, to) {
-  await p.page.waitForFunction(() => document.querySelector('.board')?.classList.contains('interactive') !== false, null, { timeout: 5000 }).catch(() => undefined);
   await square(p, from);
   await square(p, to);
 }

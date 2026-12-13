@@ -19,6 +19,7 @@
     "admin": "tsx scripts/admin.ts",
     "test:server": "vitest run --config vitest.server.config.ts",
     "test:e2e:online": "node tests/e2e/online.mjs",
+    "test:e2e:network": "node tests/e2e/network.mjs",
     "android:sync": "npm run build && cap sync android",
     "android": "npm run android:sync && cap open android",
     "desktop": "npm run build && electron electron/main.cjs",

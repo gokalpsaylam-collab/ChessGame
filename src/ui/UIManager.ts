@@ -39,6 +39,7 @@ import { ProfileView, type ProfileTab } from './ProfileView';
 import { SetupView } from './SetupView';
 import { installUiArt, appBar, windowHead, footBar, plate, toolButton } from './window';
 import { profiles, cleanUsername, civRank } from '../profile/ProfileStore';
+import { exitApp } from '../platform/native';
 import { rankInsignia } from './ranks';
 import { AVATARS, TITLES, findById } from '../profile/catalog';
 import { boardLook } from '../profile/boardLook';
@@ -2242,6 +2243,35 @@ export class UIManager {
         resolve(false);
       });
     });
+  }
+
+  /**
+   * Android's Back key. Closes an open dialog or the match menu; in a match it opens the match menu (so a
+   * stray press never leaves the game); on other screens it does what their own Back does; on the main
+   * menu it asks before closing the app. Returns false when there was nothing to do.
+   */
+  async handleBack(): Promise<boolean> {
+    if (this.modal) {
+      this.modal.click(); // the backdrop: dialogs that can be dismissed close, the others stay
+      return true;
+    }
+    const inScreen = (sel: string) => [...this.app.querySelectorAll<HTMLElement>(sel)].find((b) => b.offsetParent !== null && !(b as HTMLButtonElement).disabled);
+    if (this.screen === 'game') {
+      inScreen('[data-act="match-menu"]')?.click(); // opens the match menu, or closes it when open
+      return true;
+    }
+    if (this.screen === 'profile') {
+      void this.profileView?.requestClose();
+      return true;
+    }
+    if (this.screen === 'menu' || this.screen === 'onboarding') {
+      if (await this.confirm(t('menu.exitAsk'))) exitApp();
+      return true;
+    }
+    const back = inScreen('[data-act="back"]') ?? inScreen('[data-act="close"]');
+    if (back) back.click();
+    else this.show(profiles.isOnboarded() ? 'menu' : 'onboarding');
+    return true;
   }
 
   private onKey(e: KeyboardEvent): void {

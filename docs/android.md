@@ -52,7 +52,7 @@ Düz HTTP'ye izin verilmez (`allowMixedContent: false`); sunucu HTTPS olmalıdı
 ## Uygulamaya özel davranışlar
 
 - **Kayıtlı veri:** her yazma Capacitor Preferences'a (Android SharedPreferences) da kopyalanır; sistem web verisini silse de profil geri gelir (`src/platform/native.ts`).
-- **Çıkış düğmesi:** menüdeki çıkış düğmesi uygulamayı kapatır (`@capacitor/app`). Telefonun geri tuşu önceki ekrana döner, ana menüde uygulamadan çıkar.
+- **Çıkış düğmesi:** menüdeki çıkış düğmesi uygulamayı kapatır (`@capacitor/app`). Telefonun **geri tuşu** (`UIManager.handleBack`): açık bir pencere varsa onu kapatır; maçta maç menüsünü açar ya da kapatır (yanlışlıkla basınca maçtan çıkılmaz); diğer ekranlarda o ekranın **Geri** düğmesi gibi çalışır; ana menüde "Chess Civilizations kapatılsın mı?" diye sorar. Tarayıcı testi (`tests/e2e/features.mjs`) aynı işleyiciyi çağırarak bunları denetler.
 - **Ekran yönü ve çentik:** iOS ile aynı web yerleşimleri (telefon ve tablet) kullanılır.
 
 ## Uygulama kimliği, ikon, açılış ekranı

@@ -37,6 +37,19 @@ afterEach(async () => {
 });
 
 describe('invite flow', () => {
+  it('counts both ready presses made on the same view (one player a step behind)', async () => {
+    const a = await client('Alice');
+    const b = await client('Bora');
+    const created = await a.send({ type: 'room.create', tc: '5+3', color: 'w' });
+    const joined = await b.send({ type: 'room.join', code: created.match.inviteCode });
+    const v = joined.match.version;
+    // both press Ready on the same view: the second press arrives after the first changed the version
+    const r1 = await a.send({ type: 'match.ready', matchId: joined.match.id, version: v });
+    const r2 = await b.send({ type: 'match.ready', matchId: joined.match.id, version: v });
+    expect(r1.ok && r2.ok).toBe(true);
+    expect(r2.match.status).toBe('active');
+  });
+
   it('creates a room, joins by code, starts when both are ready, and both sides see the same game', async () => {
     const a = await client('Alice');
     const b = await client('Bora');

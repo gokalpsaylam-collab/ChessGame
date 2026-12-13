@@ -353,6 +353,7 @@ export const tr: Record<string, string> = {
   'common.confirm': 'Onayla',
   'menu.profile': 'Profil',
   'menu.exitGame': 'Oyundan Çık',
+  'menu.exitAsk': 'Chess Civilizations kapatılsın mı?',
   'menu.exitWeb': 'Oyundan çıkmak için bu tarayıcı sekmesini kapat.',
   'menu.tab.play': 'Oyna',
   'menu.tab.ranked': 'Sıralı',

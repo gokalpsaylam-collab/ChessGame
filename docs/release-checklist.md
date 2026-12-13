@@ -15,9 +15,21 @@ Gerekenler: bir alan adı (ör. `chess.example.com`), TLS sertifikası veren bir
 - [ ] `/metrics` dışarıdan jetonsuz 404, jetonla 200: `curl -H "Authorization: Bearer $METRICS_TOKEN" https://chess.example.com/metrics`.
 - [ ] Gözetmen (systemd, Docker veya Kubernetes) çöken süreci yeniden başlatıyor: süreci `kill -9` ile öldürün, birkaç saniye içinde geri geldiğini `/health` ile görün.
 
+## 1a. Uygulama derlemeleri ve ilk açılış (her platformda bir kez)
+
+Geliştirme ortamında bunlar yapılamaz: Xcode yalnızca Mac'te çalışır, Android SDK ve Unity düzenleyicisi ayrıca kurulur. Her maddeyi gerçek bir cihazda deneyin.
+
+- [ ] **iOS** (`docs/ios.md`): Xcode'da arşiv alınır, TestFlight'tan bir iPhone'a (çentikli) ve bir iPad'e kurulur. Uygulama açılır, menü taşmıyor, bir maç Kale'ye karşı oynanır, uygulama kapatılıp açılınca yarım maç devam eder.
+- [ ] **Android** (`docs/android.md`): `npx cap sync android` ve `./gradlew bundleRelease` hatasız; AAB iç test kanalından küçük bir telefona (≤ 6") kurulur. Geri tuşu ana menüde çıkışı sorar, maç içinde maç menüsünü açar.
+- [ ] **Windows** (`docs/windows.md`): kurulum dosyası temiz bir Windows'ta çalışır, oyun açılır, F11 tam ekran olur; Ayarlar → Gizlilik politikası tarayıcıda açılır.
+- [ ] **Unity** (`unity/README.md`): proje Unity 6'da ilk kez açılır; düzenleyici betiklerinde derleme hatası yok; Play modunda menü, bir maç ve çevrimiçi lobi (sunucu adresi girilince) çalışır.
+- [ ] Her uygulamada: telefonu yan çevirme, bildirim/arama gelince oyunun durumu, sessiz modda ses yok, çevrimdışı açılış (uçak modunda) menüye gelir.
+
 ## 2. İki cihazla gerçek ağ testi
 
 Cihaz A masaüstü tarayıcı (ev/ofis ağı), cihaz B telefon (Wi-Fi kapalı, mobil veri). Mümkünse biri iOS uygulaması (`docs/ios.md`).
+
+Yavaş ağın kendisi otomatik olarak sınanıyor: `npm run test:e2e:network` iki tarayıcıyı 40 ms ve 350 ms gecikmeli bağlantılardan sunucuya bağlar, saatlerin iki ekranda aynı olduğunu, gecikme telafisini (telafi kapalıyken test düşer) ve 8 sn'lik bağlantı kopmasından sonra aynı maça dönüşü denetler. Aşağıdaki maddeler gerçek mobil ağda, gerçek cihazlarla aynı şeylerin denenmesidir.
 
 - [ ] İkisi de `https://` ile açılıyor; tarayıcı geliştirici araçlarında WebSocket `wss://…/ws` olarak bağlı.
 - [ ] A davet oluşturur, bağlantıyı B'ye mesajla yollar; B bağlantıyla katılır, ikisi de **Hazır** der, maç başlar.

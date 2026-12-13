@@ -1,4 +1,5 @@
 /** The game: wires the managers together (loaded by main.ts once saved data is in place). */
+import { onAndroidBack } from './platform/native';
 import { GameManager } from './game/GameManager';
 import { UIManager } from './ui/UIManager';
 import { ThroneHall } from './ui/hall';
@@ -36,10 +37,11 @@ async function boot(): Promise<void> {
     syncMotion();
   };
   ui.start();
+  onAndroidBack(() => void ui.handleBack());
   document.body.classList.add('booted');
 
   // Exposed for automated tests / debugging only.
-  (window as unknown as { __chess: unknown }).__chess = { game, audio, voice };
+  (window as unknown as { __chess: unknown }).__chess = { game, audio, voice, back: () => void ui.handleBack() };
 }
 
 void boot();

@@ -151,6 +151,32 @@ try {
   await page.waitForSelector('.screen-menu');
   await page.click('[data-act="settings"]');
   check('chosen pack persists after reload', (await page.locator('.pack-opt[data-pack].selected').getAttribute('data-pack')) === 'marble');
+  // ── Android's Back key (the same handler the app registers): steps back, never drops out of a match ──
+  await page.evaluate(() => window.__chess.back());
+  await page.waitForSelector('.screen-menu');
+  check('Back on Settings returns to the main menu', true);
+  await page.evaluate(() => window.__chess.back());
+  await page.waitForSelector('.modal .confirm, .modal [data-v="1"]');
+  const askText = await page.locator('.modal').textContent();
+  await page.evaluate(() => window.__chess.back());
+  await page.waitForFunction(() => !document.querySelector('.modal-backdrop'));
+  check('Back on the main menu asks before quitting, and Back again cancels', /Quit Chess Civilizations\?/.test(askText) && (await page.locator('.screen-menu').count()) === 1, askText.trim().slice(0, 60));
+  await page.click('[data-act="play"]');
+  await page.click('[data-act="start"]');
+  await page.waitForSelector('.screen-game .piece');
+  await page.evaluate(() => window.__chess.back());
+  const opened = await page.evaluate(() => !document.querySelector('.match-menu').hidden);
+  await page.evaluate(() => window.__chess.back());
+  const closed = await page.evaluate(() => document.querySelector('.match-menu').hidden);
+  check('Back in a match opens the match menu (the game stays), and Back again closes it', opened && closed && (await page.locator('.screen-game').count()) === 1, `${opened}/${closed}`);
+  await page.evaluate(() => window.__chess.game.abandon());
+  await page.click('[data-act="match-menu"]');
+  await page.click('[data-act="menu"]');
+  if (await page.locator('.modal [data-v="1"]').count()) await page.click('.modal [data-v="1"]');
+  await page.waitForSelector('.screen-menu');
+  await page.click('[data-act="settings"]');
+  await page.waitForSelector('.settings-screen .legal-links');
+
   // ── privacy policy and terms: linked from settings, served next to the game, in the player's language ──
   const legalLinks = await page.evaluate(() => [...document.querySelectorAll('.settings-screen .legal-link')].map((a) => ({ href: a.getAttribute('href'), target: a.target })));
   check('settings link the privacy policy and the terms in a new tab', legalLinks.length === 2 && legalLinks.every((l) => l.target === '_blank') && /legal\/(privacy|gizlilik)\.html$/.test(legalLinks[0].href) && /legal\/(terms|kosullar)\.html$/.test(legalLinks[1].href), JSON.stringify(legalLinks));
