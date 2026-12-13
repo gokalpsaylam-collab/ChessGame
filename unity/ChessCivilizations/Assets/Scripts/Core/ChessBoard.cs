@@ -513,72 +513,49 @@ namespace ChessCiv.Core
             return knights == 0 && (bishopsLight == 0 || bishopsDark == 0);  // bishops all on one colour
         }
 
-        /// <summary>
-        /// A dead position the web game also proves (src/core/rules.ts isDeadPosition): only kings and pawns,
-        /// every pawn blocked by a pawn for good, no pawn capture possible, and no king can ever reach an enemy
-        /// pawn that no enemy pawn defends. Nothing can then change but the kings' walks and nobody can give
-        /// check. A sufficient test: positions it cannot prove play on.
-        /// </summary>
-        public bool IsDeadPosition()
+        /// <summary>Positions the dead-position walk may visit: move by move, and on a flag fall (same as src/core/rules.ts).</summary>
+        public const int DeadPositionCap = 60000, FlagFallCap = 200000;
+        [ThreadStatic] static Kale walker;
+
+        /// <summary>Every pawn has a pawn right in front of it (the walk's precondition).</summary>
+        bool LockedPawns()
         {
-            int pawns = 0, kings = 0;
-            var attacked = new bool[2, 64];
+            int pawns = 0;
             for (int s = 0; s < 64; s++)
             {
                 int p = sq[s];
-                if (p == 0) continue;
-                var t = Piece.Type(p);
-                if (t == PieceType.King) { kings++; continue; }
-                if (t != PieceType.Pawn) return false;
+                if (p == 0 || Piece.Type(p) != PieceType.Pawn) continue;
                 pawns++;
-                var side = Piece.SideOf(p);
-                int dr = side == Side.White ? 1 : -1, f = Sq.File(s), r = Sq.Rank(s) + dr;
-                if (r < 0 || r > 7 || Piece.Type(sq[r * 8 + f]) != PieceType.Pawn) return false;   // not blocked for good
-                for (int df = -1; df <= 1; df += 2)
-                {
-                    int af = f + df;
-                    if (af < 0 || af > 7) continue;
-                    int a = r * 8 + af, q = sq[a];
-                    if (q != 0 && Piece.Type(q) == PieceType.Pawn && Piece.SideOf(q) != side) return false;   // a capture now
-                    attacked[(int)side, a] = true;
-                }
+                int r = Sq.Rank(s) + (Piece.SideOf(p) == Side.White ? 1 : -1);
+                if (r < 0 || r > 7 || Piece.Type(sq[r * 8 + Sq.File(s)]) != PieceType.Pawn) return false;
             }
-            if (pawns == 0 || kings != 2) return false;
-            for (int s = 0; s < 64; s++)
-            {
-                if (sq[s] == 0 || Piece.Type(sq[s]) != PieceType.King) continue;
-                int enemy = 1 - (int)Piece.SideOf(sq[s]);
-                var seen = new bool[64]; seen[s] = true;
-                var stack = new Stack<int>(); stack.Push(s);
-                while (stack.Count > 0)
-                {
-                    int cur = stack.Pop();
-                    for (int df = -1; df <= 1; df++)
-                        for (int dr = -1; dr <= 1; dr++)
-                        {
-                            if (df == 0 && dr == 0) continue;
-                            int f = Sq.File(cur) + df, r = Sq.Rank(cur) + dr;
-                            if (f < 0 || f > 7 || r < 0 || r > 7) continue;
-                            int n = r * 8 + f;
-                            if (seen[n]) continue;
-                            int q = sq[n];
-                            if (q != 0 && Piece.Type(q) == PieceType.Pawn)
-                            {
-                                if ((int)Piece.SideOf(q) == enemy && !attacked[enemy, n]) return false;   // it could take it
-                                continue;
-                            }
-                            if (attacked[enemy, n]) continue;
-                            seen[n] = true; stack.Push(n);
-                        }
-                }
-            }
-            return true;
+            return pawns > 0;
+        }
+
+        /// <summary>Kale's walk (<see cref="Kale.MateReach"/>) for a locked pawn structure, else null.</summary>
+        (bool? White, bool? Black)? Walk(int cap)
+        {
+            if (!LockedPawns()) return null;
+            walker ??= new Kale(1);
+            if (!walker.SetFen(Fen())) return null;
+            return walker.MateReach(cap);
+        }
+
+        /// <summary>
+        /// A dead position (FIDE 5.2.2), the same proof as the web game (src/core/rules.ts isDeadPosition): with
+        /// every pawn locked, Kale walks every position the pieces can reach without a pawn move or a capture and
+        /// finds no checkmate for either side, and no such move anywhere. A sufficient test: whatever it cannot
+        /// prove (more than <see cref="DeadPositionCap"/> positions, say) plays on.
+        /// </summary>
+        public bool IsDeadPosition()
+        {
+            var r = Walk(DeadPositionCap);
+            return r.HasValue && r.Value.White == false && r.Value.Black == false;
         }
 
         /// <summary>Can <paramref name="side"/> still mate by some legal sequence (FIDE 6.9, a flag fall)? Same rules as the web game.</summary>
         public bool CanStillMate(Side side)
         {
-            if (IsDeadPosition()) return false;
             int own = 0, other = 0, ownMinor = 0, bishops = 0, light = 0, nonBishop = 0;
             for (int s = 0; s < 64; s++)
             {
@@ -592,7 +569,8 @@ namespace ChessCiv.Core
             if (own == 0) return false;
             if (own == 1 && ownMinor == 1 && other == 0) return false;
             if (nonBishop == 0 && (light == 0 || light == bishops)) return false;   // bishops on one colour only
-            return true;
+            var r = Walk(FlagFallCap);
+            return !(r.HasValue && (side == Side.White ? r.Value.White : r.Value.Black) == false);
         }
 
         /// <summary>Automatic game end (claimable draws are separate).</summary>

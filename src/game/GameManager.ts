@@ -205,7 +205,7 @@ export class GameManager implements MatchController {
     this.stopClock();
     const winner: Color = c === 'w' ? 'b' : 'w';
     // flag fall: the other side wins unless it has no mating material left
-    const insufficient = !canStillMate(this.engine.pieces(), winner);
+    const insufficient = !canStillMate(this.engine.fen(), winner);
     const outcome = insufficient ? 'draw' : winner === this.config.playerColor ? 'victory' : 'defeat';
     this.result = { winner: insufficient ? null : winner, reason: insufficient ? 'timeout_insufficient' : 'timeout', outcome, fullMoves: this.engine.fullMoveCount() } as GameResult;
     this.emit({ type: 'over', result: this.result });

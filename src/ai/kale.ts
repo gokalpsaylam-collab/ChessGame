@@ -549,6 +549,107 @@ export class Kale {
     return out;
   }
 
+  // ───────── can anyone still mate? (dead positions, FIDE 5.2.2 / 6.9) ─────────
+
+  /**
+   * Which sides can still give checkmate by some series of legal moves?
+   *
+   * Walks, breadth first, every position reachable from this one in which no pawn moves and
+   * nothing is captured. Such moves are reversible, so the walk is the whole closed set of
+   * positions the game can reach while its material and pawns stay as they are. A checkmate
+   * found on the way proves that side can mate. If the walk ends without ever meeting a pawn
+   * move or a capture, every reachable position has been seen, and a side without a mate
+   * in it cannot mate at all. A pawn move or capture anywhere, or more than `cap` positions,
+   * leaves the question open.
+   *
+   * Returns [white, black]: true = a mate exists, false = proven impossible, null = not decided.
+   */
+  mateReach(cap: number): [boolean | null, boolean | null] {
+    const b = this.board;
+    const found: [boolean | null, boolean | null] = [null, null];
+    // the pieces that may move: everything but pawns (their squares never change in the walk)
+    const code: number[] = [];
+    const cur: number[] = [];
+    for (let sq = 0; sq < 128; sq++) {
+      if (sq & 0x88) { sq += 7; continue; }
+      const p = b[sq];
+      if (p && (p & 7) !== PAWN) { code.push(p); cur.push(sq); }
+    }
+    const n = code.length, w = n + 2;
+    const states = new Uint8Array((cap + 1) * w);
+    let size = 1;
+    while (size < cap * 2) size <<= 1;
+    const mask = size - 1;
+    const seenLo = new Int32Array(size), seenHi = new Int32Array(size), used = new Uint8Array(size);
+    const insert = (lo: number, hi: number): boolean => {
+      let i = lo & mask;
+      while (used[i]) {
+        if (seenLo[i] === lo && seenHi[i] === hi) return false;
+        i = (i + 1) & mask;
+      }
+      used[i] = 1; seenLo[i] = lo; seenHi[i] = hi;
+      return true;
+    };
+    const root = { side: this.side, castle: this.castle, ep: this.ep, half: this.half, sp: this.sp, lo: this.hashLo, hi: this.hashHi, squares: cur.slice() };
+    states[0] = this.side; states[1] = this.castle;
+    for (let j = 0; j < n; j++) states[2 + j] = cur[j];
+    insert(this.hashLo, this.hashHi);
+    let count = 1, open = false;
+    const next = new Array<number>(n);
+    outer: for (let s = 0; s < count; s++) {
+      if (s > 0) {
+        // load state s (the root is already on the board, en passant right included)
+        for (let j = 0; j < n; j++) b[cur[j]] = 0;
+        const o = s * w;
+        for (let j = 0; j < n; j++) {
+          const sq = states[o + 2 + j];
+          cur[j] = sq; b[sq] = code[j];
+          if ((code[j] & 7) === KING) this.kings[code[j] >> 3] = sq;
+        }
+        this.side = states[o]; this.castle = states[o + 1]; this.ep = -1;
+        this.computeHash();
+      }
+      const total = this.generate(0, true);
+      let legal = false;
+      for (let k = 0; k < total; k++) {
+        const m = this.moves[k];
+        const from = m & 127, to = (m >> 7) & 127, flags = m >> 17;
+        const pawn = (b[from] & 7) === PAWN;
+        if (!this.make(m)) continue;
+        legal = true;
+        if (pawn || (flags & F_CAPTURE)) { this.unmake(); open = true; break outer; }
+        if (insert(this.hashLo, this.hashHi)) {
+          if (count > cap) { this.unmake(); open = true; break outer; }
+          for (let j = 0; j < n; j++) next[j] = cur[j] === from ? to : cur[j];
+          if (flags & F_CASTLE) {
+            const rf = to === 6 ? 7 : to === 2 ? 0 : to === 118 ? 119 : 112;
+            const rt = to === 6 ? 5 : to === 2 ? 3 : to === 118 ? 117 : 115;
+            for (let j = 0; j < n; j++) if (next[j] === rf && (code[j] & 7) === ROOK) next[j] = rt;
+          }
+          const o = count * w;
+          states[o] = this.side; states[o + 1] = this.castle;
+          for (let j = 0; j < n; j++) states[o + 2 + j] = next[j];
+          count++;
+        }
+        this.unmake();
+      }
+      if (!legal && this.inCheck()) {
+        found[this.side ^ 1] = true;
+        if (found[0] && found[1]) break;
+      }
+    }
+    // put the starting position back
+    for (let j = 0; j < n; j++) b[cur[j]] = 0;
+    for (let j = 0; j < n; j++) {
+      b[root.squares[j]] = code[j];
+      if ((code[j] & 7) === KING) this.kings[code[j] >> 3] = root.squares[j];
+    }
+    this.side = root.side; this.castle = root.castle; this.ep = root.ep; this.half = root.half; this.sp = root.sp;
+    this.hashLo = root.lo; this.hashHi = root.hi;
+    const rest = open ? null : false;
+    return [found[0] ?? rest, found[1] ?? rest];
+  }
+
   // ───────── evaluation ─────────
 
   /** Static evaluation from the side to move, centipawns. */

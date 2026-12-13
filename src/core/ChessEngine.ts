@@ -243,7 +243,7 @@ export class ChessEngine {
     if (this.chess.isCheckmate()) return { reason: 'checkmate', winner: this.turn() === 'w' ? 'b' : 'w' };
     if (this.chess.isStalemate()) return { reason: 'stalemate', winner: null };
     if (this.chess.isInsufficientMaterial()) return { reason: 'insufficient_material', winner: null };
-    if (isDeadPosition(this.pieces())) return { reason: 'dead_position', winner: null };
+    if (isDeadPosition(this.fen())) return { reason: 'dead_position', winner: null };
     if (this.repetitionCount() >= 5) return { reason: 'fivefold_repetition', winner: null };
     if (this.halfmoveClock() >= 150) return { reason: 'seventy_five_moves', winner: null };
     if (this.claimedDraw) return { reason: this.claimedDraw, winner: null };

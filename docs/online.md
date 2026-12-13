@@ -214,10 +214,13 @@ WHERE r.handled_at IS NULL ORDER BY r.created_at;
 
 **Ölü pozisyon (FIDE 5.2.2 ve 6.9)**
 
-- `isDeadPosition` (`src/core/rules.ts`, Unity'de `ChessBoard.IsDeadPosition`) kilitli piyon duvarlarını tanır: yalnızca şahlar ve piyonlar vardır, her piyonun önü bir piyonla kapalıdır, hiçbir piyon taş alamaz ve şahlar ulaşılabilir kareler üzerinden savunmasız bir rakip piyona varamaz.
-- Böyle bir pozisyona girilince oyun hemen berabere biter (`dead_position`).
-- Bayrak düşünce de aynı kontrol kullanılır: ölü bir pozisyonda süresi biten oyuncu kaybetmez.
-- Kontrol yeterli koşuldur, tam bir çözümleyici değildir: tanıdığı her pozisyon gerçekten ölüdür, ama her ölü pozisyonu tanımaz (bkz. açık maddeler).
+- `isDeadPosition` (`src/core/rules.ts`, Unity'de `ChessBoard.IsDeadPosition`) her piyonun önü bir piyonla kapalı olduğunda çalışır. Kale motoru (`Kale.mateReach`, Unity'de `Kale.MateReach`) taşların **piyon oynatmadan ve taş almadan** ulaşabileceği bütün pozisyonları gezer.
+  - Bu hamleler geri alınabilir olduğu için gezilen küme, malzeme ve piyonlar değişmeden oyunun varabileceği her şeydir.
+  - Hiçbir yerde ne mat ne de bir piyon hamlesi ya da taş alma çıkmazsa pozisyon ölüdür. Duvarın arkasında kalan şahlar, filler, atlar, kaleler ve vezirler de böylece tanınır (ör. hiçbir rakip piyonla karşılaşamayan bir fil).
+  - Bir piyon hamlesi ya da taş alma mümkün olursa (bir taşın piyon alabilmesi ya da piyona yem olabilmesi dahil) ya da konum sayısı sınırı aşılırsa oyun sürer.
+- Böyle bir pozisyona girilince oyun hemen berabere biter (`dead_position`). Hamle başına sınır 60 000 konumdur (en kötü durumda yaklaşık 0,1 sn; yalnızca piyonları kilitli yapılarda çalışır).
+- Bayrak düşünce `canStillMate` aynı gezintiyi 200 000 konuma kadar yapar ve yalnızca süresi kalan tarafın mat imkânına bakar: ölü bir pozisyonda süresi biten oyuncu kaybetmez. Ör. iki tarafta da duvarın arkasında kalmış birer fil (~90 000 konum) hamle başına kontrolde karara bağlanamaz, ama bayrak düşerse beraberlik olur.
+- Kontrol yeterli koşuldur: tanıdığı her pozisyon gerçekten ölüdür. Piyonların kilitli olmadığı ya da sınırı aşan ölü pozisyonları tanımaz; malzeme durumları (tek şah, tek hafif taş, aynı renk filler) ayrıca bilinir.
 
 **Rakip kaybolursa**
 
@@ -533,8 +536,7 @@ NODE_ENV=production COOKIE_SECURE=1 TRUST_PROXY=1 ALLOWED_ORIGINS=https://chess.
 Aşağıdakiler doğrulanmadı ya da tamamlanmadı. **Bu maddeler kapanmadan rekabetçi sürüm hazır sayılmaz.**
 
 1. **Ölü pozisyon çözümleyicisi sınırlı.**
-   - `isDeadPosition` yalnızca kilitli piyon duvarlarını (yalnızca şah ve piyon) tanır. Fil ya da at içeren kilitli yapılar, zorunlu hamle dizileri gibi diğer ölü pozisyonlar tanınmaz; bunlarda oyun sürer, bayrak düşerse rakip kazanır.
-   - Tam FIDE 6.9 uyumu için genel bir arama (ör. tüm yasal dizilerde mat aranması) gerekir.
+   - Kilitli piyon yapılarında duvarın arkasında kalan her taş artık tanınıyor (Kale ile tam gezinti, yukarıya bakın). Tanınmayanlar: piyonları kilitli olmayan ölü pozisyonlar (ör. zorunlu bir taş alma dizisinden sonra ölü olanlar) ve konum sınırını aşanlar. Bunlarda oyun sürer.
 2. **Gecikme telafisi istemcinin bildirimine dayanır.**
    - Telafi miktarı istemcinin gönderdiği `elapsedMs` ile hesaplanır. Hamle başına `LAG_MAX_MS` ve maç başına `LAG_BUDGET_MS` sınırı, hileli bir istemcinin kazancını en çok 10 saniyeyle kısıtlar.
 3. **Birden fazla süreç: PostgreSQL tek nokta.** Süreçler arası her şey aynı veritabanından geçer. Veritabanı düşerse bütün süreçler durur. Yüksek erişilebilirlik için PostgreSQL'in kendi çoğaltması (ör. yönetilen bir hizmetin yedekli kurulumu) gerekir. Çok sayıda süreçte (onlarca) `LISTEN/NOTIFY` ve saniyelik taramalar ölçülmeli. Bu oturumda en çok iki süreç denendi.

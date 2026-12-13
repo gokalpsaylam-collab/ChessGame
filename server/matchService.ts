@@ -912,7 +912,7 @@ export class MatchService {
           if (at === null) throw new CommandError('opponent_online', row.id);
           if (this.now() < at) throw new CommandError('claim_too_early', row.id);
           // a win only if this side could still mate (as on a flag fall); otherwise, or when asked, a draw
-          const win = cmd.outcome === 'win' && canStillMate(this.engineFor(row).pieces(), color);
+          const win = cmd.outcome === 'win' && canStillMate(this.engineFor(row).fen(), color);
           return this.save(tx, row, { ...this.clockStopPatch(row), ...this.endPatch(win ? color : null, win ? 'abandoned' : 'abandoned_draw', this.now()) });
         });
       case 'match.rematch':
@@ -1291,7 +1291,7 @@ export class MatchService {
     const eng = this.engineFor(row);
     const side = eng.turn();
     const winner = other(side);
-    const mate = canStillMate(eng.pieces(), winner);
+    const mate = canStillMate(eng.fen(), winner);
     log('match_over', { matchId: row.id, code: mate ? 'timeout' : 'timeout_insufficient' });
     const saved = await this.saveRaw(tx, row, {
       [side === 'w' ? 'clock_w_ms' : 'clock_b_ms']: 0,

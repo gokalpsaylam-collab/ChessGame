@@ -1,109 +1,87 @@
 /**
  * Extra FIDE rules the move generator does not decide on its own.
  *
- * `canStillMate` answers the question a flag fall asks (FIDE 6.9): when one side runs
- * out of time, the game is a draw instead of a loss if the opponent "cannot checkmate
- * the player's king by any possible series of legal moves".
+ * `canStillMate` answers the question a flag fall asks (FIDE 6.9): when one side runs out of
+ * time, the game is a draw instead of a loss if the opponent "cannot checkmate the player's
+ * king by any possible series of legal moves". `isDeadPosition` asks it for both sides at once
+ * (FIDE 5.2.2): when neither side can ever mate, the game ends in a draw at once.
  *
- * Covered here (the material-only cases, which are the ones that occur in practice):
- *   - the opponent has a bare king;
- *   - the opponent has king + one knight or bishop and the flagged side has a bare king;
- *   - every piece except the kings is a bishop and all bishops stand on one square colour
- *     (no checkmate is possible for either side).
- * `isDeadPosition` adds the dead positions that come up in real games: only kings and pawns
- * are left, every pawn is blocked by a pawn for good, no pawn can capture and no king can
- * ever reach an enemy pawn it could take. Then nothing on the board can change except the
- * kings' walks, and no side can ever give check: the game is a draw (FIDE 5.2.2). It is a
- * sufficient test, never a false draw: positions it cannot prove (bishops behind a pawn
- * wall, say) are left to play on.
+ * Two kinds of proof:
+ *   - material: a bare king; king + one knight or bishop against a bare king; only bishops left,
+ *     all on one square colour;
+ *   - a locked pawn structure (every pawn has a pawn right in front of it): Kale walks every
+ *     position the pieces can reach without a pawn move or a capture (`Kale.mateReach`). If no
+ *     such move is ever possible, that walk is everything the game can still become, and a side
+ *     that mates nowhere in it can never mate. This covers kings, bishops, knights, rooks or
+ *     queens shut in behind a wall.
+ * Both are sufficient tests, never a false draw: whatever they cannot prove plays on. The same
+ * rules, in the same order and with the same limits, are in Unity's ChessBoard.cs.
  */
-import type { BoardPiece, Color, Square } from './ChessEngine';
+import { Kale } from '../ai/kale';
+import type { Color } from './ChessEngine';
 
-function squareShade(sq: Square): number {
-  return ((sq.charCodeAt(0) - 97) + (Number(sq[1]) - 1)) % 2;
+/** Positions the walk may visit: a move-by-move check (dead position) and a flag fall. */
+export const DEAD_POSITION_CAP = 60_000;
+export const FLAG_FALL_CAP = 200_000;
+
+interface Placed { type: string; color: Color; file: number; rank: number }
+
+function placement(fen: string): Placed[] {
+  const out: Placed[] = [];
+  const rows = fen.trim().split(/\s+/)[0].split('/');
+  rows.forEach((row, i) => {
+    let file = 0;
+    for (const ch of row) {
+      if (ch >= '1' && ch <= '8') { file += Number(ch); continue; }
+      out.push({ type: ch.toLowerCase(), color: ch === ch.toLowerCase() ? 'b' : 'w', file, rank: 7 - i });
+      file++;
+    }
+  });
+  return out;
 }
 
-/** Can `side` still deliver checkmate in this position by some legal sequence (material test)? */
-export function canStillMate(pieces: Map<Square, BoardPiece>, side: Color): boolean {
-  if (isDeadPosition(pieces)) return false;
-  const own: { sq: Square; p: BoardPiece }[] = [];
-  const other: { sq: Square; p: BoardPiece }[] = [];
-  for (const [sq, p] of pieces) {
-    if (p.type === 'k') continue;
-    (p.color === side ? own : other).push({ sq, p });
-  }
-  if (!own.length) return false;
-  if (own.length === 1 && (own[0].p.type === 'n' || own[0].p.type === 'b') && !other.length) return false;
+/** Every pawn has a pawn right in front of it (the precondition for the walk). */
+function lockedPawns(pieces: Placed[]): boolean {
+  const at = new Map(pieces.map((p) => [p.rank * 8 + p.file, p]));
+  const pawns = pieces.filter((p) => p.type === 'p');
+  if (!pawns.length) return false;
+  return pawns.every((p) => at.get((p.rank + (p.color === 'w' ? 1 : -1)) * 8 + p.file)?.type === 'p');
+}
+
+/** No checkmate is possible for `side` on material alone. */
+function materialCannotMate(pieces: Placed[], side: Color): boolean {
+  const own = pieces.filter((p) => p.type !== 'k' && p.color === side);
+  const other = pieces.filter((p) => p.type !== 'k' && p.color !== side);
+  if (!own.length) return true;
+  if (own.length === 1 && (own[0].type === 'n' || own[0].type === 'b') && !other.length) return true;
   const all = [...own, ...other];
-  if (all.every((x) => x.p.type === 'b')) {
-    const shade = squareShade(all[0].sq);
-    if (all.every((x) => squareShade(x.sq) === shade)) return false;
+  if (all.every((p) => p.type === 'b')) {
+    const shade = (all[0].file + all[0].rank) % 2;
+    if (all.every((p) => (p.file + p.rank) % 2 === shade)) return true;
   }
-  return true;
+  return false;
 }
 
-const FILES = 'abcdefgh';
-function sqAt(file: number, rank: number): Square | null {
-  return file < 0 || file > 7 || rank < 0 || rank > 7 ? null : (`${FILES[file]}${rank + 1}` as Square);
-}
-function coords(sq: Square): [number, number] {
-  return [sq.charCodeAt(0) - 97, Number(sq[1]) - 1];
-}
-/** Squares a pawn of `color` on `sq` attacks. */
-function pawnAttacks(sq: Square, color: Color): Square[] {
-  const [f, r] = coords(sq);
-  const dr = color === 'w' ? 1 : -1;
-  return [sqAt(f - 1, r + dr), sqAt(f + 1, r + dr)].filter((x): x is Square => x !== null);
+let walker: Kale | null = null;
+/** The walk's verdict for [white, black], or null when the pawns are not locked. */
+function walk(fen: string, pieces: Placed[], cap: number): [boolean | null, boolean | null] | null {
+  if (!lockedPawns(pieces)) return null;
+  walker ??= new Kale(1);
+  if (!walker.setFen(fen)) return null;
+  return walker.mateReach(cap);
 }
 
-/**
- * True when no sequence of legal moves can ever end in checkmate (a locked pawn wall with
- * only kings behind it). See the file comment for exactly what is proven.
- */
-export function isDeadPosition(pieces: Map<Square, BoardPiece>): boolean {
-  const pawns: { sq: Square; color: Color }[] = [];
-  const kings: { sq: Square; color: Color }[] = [];
-  for (const [sq, p] of pieces) {
-    if (p.type === 'p') pawns.push({ sq, color: p.color });
-    else if (p.type === 'k') kings.push({ sq, color: p.color });
-    else return false;
-  }
-  if (!pawns.length || kings.length !== 2) return false;
-  const at = (sq: Square | null) => (sq ? pieces.get(sq) : undefined);
-  const attackedBy = new Map<Color, Set<Square>>([['w', new Set()], ['b', new Set()]]);
-  for (const { sq, color } of pawns) {
-    const [f, r] = coords(sq);
-    // blocked for good: a pawn stands right in front (and that pawn never moves either)
-    if (at(sqAt(f, r + (color === 'w' ? 1 : -1)))?.type !== 'p') return false;
-    for (const a of pawnAttacks(sq, color)) {
-      const t = at(a);
-      if (t?.type === 'p' && t.color !== color) return false;   // a capture is possible now
-      attackedBy.get(color)!.add(a);
-    }
-  }
-  // each king walks over empty squares the enemy pawns do not attack; it must never stand next
-  // to an enemy pawn that no enemy pawn defends (it could take it and open the position)
-  for (const k of kings) {
-    const enemy: Color = k.color === 'w' ? 'b' : 'w';
-    const seen = new Set<Square>([k.sq]);
-    const queue: Square[] = [k.sq];
-    while (queue.length) {
-      const cur = queue.pop()!;
-      const [f, r] = coords(cur);
-      for (let df = -1; df <= 1; df++) for (let dr = -1; dr <= 1; dr++) {
-        if (!df && !dr) continue;
-        const n = sqAt(f + df, r + dr);
-        if (!n || seen.has(n)) continue;
-        const p = at(n);
-        if (p?.type === 'p') {
-          if (p.color === enemy && !attackedBy.get(enemy)!.has(n)) return false;
-          continue;
-        }
-        if (attackedBy.get(enemy)!.has(n)) continue;
-        seen.add(n);
-        queue.push(n);
-      }
-    }
-  }
-  return true;
+/** Can `side` still deliver checkmate by some series of legal moves? (a flag fall: win or draw) */
+export function canStillMate(fen: string, side: Color): boolean {
+  const pieces = placement(fen);
+  if (materialCannotMate(pieces, side)) return false;
+  const r = walk(fen, pieces, FLAG_FALL_CAP);
+  return !(r && r[side === 'w' ? 0 : 1] === false);
+}
+
+/** True when neither side can ever give checkmate: the game is drawn at once. */
+export function isDeadPosition(fen: string): boolean {
+  // (pawnless material draws are chess.js's insufficient material; this is the locked wall)
+  const r = walk(fen, placement(fen), DEAD_POSITION_CAP);
+  return !!r && r[0] === false && r[1] === false;
 }

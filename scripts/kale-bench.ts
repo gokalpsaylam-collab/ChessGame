@@ -35,5 +35,15 @@ const levels = POSITIONS.slice(0, 5).flatMap((fen) => [1, 2, 3, 4, 5, 6].map((le
   return { fen, level, seed: 12345, move: r.move, score: r.score };
 }));
 const evals = POSITIONS.map((fen) => { k.setFen(fen); return { fen, eval: k.evaluate() }; });
-writeFileSync(new URL('../tests/fixtures/kale-bench.json', import.meta.url), JSON.stringify({ perft, keys, evals, search, levels }, null, 1) + '\n');
-console.log(`perft ${perft.length}, keys ${keys.length}, evals ${evals.length}, search ${search.length}, levels ${levels.length}`);
+// the dead-position walk (src/core/rules.ts): [white, black] = true / false / null, at both limits
+const REACH = [
+  '8/8/1k6/p1p1p1p1/P1P1P1P1/8/3K4/8 w - - 0 1',
+  '8/8/1k6/p1p1p1p1/P1P1P1P1/8/3K4/5B2 w - - 0 1',
+  '3b4/8/1k6/p1p1p1p1/P1P1P1P1/8/3K4/5B2 w - - 0 1',
+  '8/8/1k6/p1p1p1p1/P1P1P1P1/8/3K4/2B5 w - - 0 1',
+  '7r/8/1k6/p1p1p1p1/PpPpPpPp/1P1P1P1P/3K4/R7 w - - 0 1',
+  '8/8/8/p1p1p1p1/P1P1P1P1/8/3K4/1k6 w - - 0 1',
+];
+const reach = REACH.flatMap((fen) => [60000, 200000].map((cap) => { k.setFen(fen); return { fen, cap, result: k.mateReach(cap) }; }));
+writeFileSync(new URL('../tests/fixtures/kale-bench.json', import.meta.url), JSON.stringify({ perft, keys, evals, search, levels, reach }, null, 1) + '\n');
+console.log(`perft ${perft.length}, keys ${keys.length}, evals ${evals.length}, search ${search.length}, levels ${levels.length}, reach ${reach.length}`);

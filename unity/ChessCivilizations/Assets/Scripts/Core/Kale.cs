@@ -549,6 +549,115 @@ namespace ChessCiv.Core
         /// <summary>The legal moves (UCI), in generation order.</summary>
         public List<string> LegalMoves() { var l = new List<string>(); foreach (int m in Legal()) l.Add(Uci(m)); return l; }
 
+        // ───────── can anyone still mate? (dead positions, FIDE 5.2.2 / 6.9) ─────────
+
+        /// <summary>
+        /// Which sides can still give checkmate by some series of legal moves? Same walk as the web game's
+        /// <c>Kale.mateReach</c>: breadth first over every position reachable without a pawn move or a capture
+        /// (such moves are reversible, so that is everything the game can still become while its material and
+        /// pawns stay). A mate found proves that side can mate; a walk that ends without ever meeting a pawn
+        /// move or capture proves a side with no mate in it never can. A pawn move or capture anywhere, or more
+        /// than <paramref name="cap"/> positions, leaves it open. Returns (white, black): true / false / null.
+        /// </summary>
+        public (bool? White, bool? Black) MateReach(int cap)
+        {
+            var b = board;
+            bool?[] found = { null, null };
+            var code = new List<int>();
+            var curList = new List<int>();
+            for (int sq = 0; sq < 128; sq++)
+            {
+                if ((sq & 0x88) != 0) { sq += 7; continue; }
+                int p = b[sq];
+                if (p != 0 && (p & 7) != Pawn) { code.Add(p); curList.Add(sq); }
+            }
+            int n = code.Count, w = n + 2;
+            var cur = curList.ToArray();
+            var rootSquares = curList.ToArray();
+            var states = new byte[(cap + 1) * w];
+            int size = 1;
+            while (size < cap * 2) size <<= 1;
+            int mask = size - 1;
+            var seenLo = new int[size]; var seenHi = new int[size]; var used = new bool[size];
+            bool Insert(int lo, int hi)
+            {
+                int i = lo & mask;
+                while (used[i])
+                {
+                    if (seenLo[i] == lo && seenHi[i] == hi) return false;
+                    i = (i + 1) & mask;
+                }
+                used[i] = true; seenLo[i] = lo; seenHi[i] = hi;
+                return true;
+            }
+            int rSide = side, rCastle = castle, rEp = ep, rHalf = half, rSp = sp, rLo = hashLo, rHi = hashHi;
+            states[0] = (byte)side; states[1] = (byte)castle;
+            for (int j = 0; j < n; j++) states[2 + j] = (byte)cur[j];
+            Insert(hashLo, hashHi);
+            int count = 1;
+            bool open = false;
+            var next = new int[n];
+            for (int s = 0; s < count && !open; s++)
+            {
+                if (s > 0)
+                {
+                    for (int j = 0; j < n; j++) b[cur[j]] = 0;
+                    int o = s * w;
+                    for (int j = 0; j < n; j++)
+                    {
+                        int sq = states[o + 2 + j];
+                        cur[j] = sq; b[sq] = code[j];
+                        if ((code[j] & 7) == King) kings[code[j] >> 3] = sq;
+                    }
+                    side = states[o]; castle = states[o + 1]; ep = -1;
+                    ComputeHash();
+                }
+                int total = Generate(0, true);
+                bool legal = false;
+                for (int k = 0; k < total; k++)
+                {
+                    int m = moves[k];
+                    int from = m & 127, to = (m >> 7) & 127, flags = m >> 17;
+                    bool pawn = (b[from] & 7) == Pawn;
+                    if (!Make(m)) continue;
+                    legal = true;
+                    if (pawn || (flags & FCapture) != 0) { Unmake(); open = true; break; }
+                    if (Insert(hashLo, hashHi))
+                    {
+                        if (count > cap) { Unmake(); open = true; break; }
+                        for (int j = 0; j < n; j++) next[j] = cur[j] == from ? to : cur[j];
+                        if ((flags & FCastle) != 0)
+                        {
+                            int rf = to == 6 ? 7 : to == 2 ? 0 : to == 118 ? 119 : 112;
+                            int rt = to == 6 ? 5 : to == 2 ? 3 : to == 118 ? 117 : 115;
+                            for (int j = 0; j < n; j++) if (next[j] == rf && (code[j] & 7) == Rook) next[j] = rt;
+                        }
+                        int o = count * w;
+                        states[o] = (byte)side; states[o + 1] = (byte)castle;
+                        for (int j = 0; j < n; j++) states[o + 2 + j] = (byte)next[j];
+                        count++;
+                    }
+                    Unmake();
+                }
+                if (open) break;
+                if (!legal && InCheck())
+                {
+                    found[side ^ 1] = true;
+                    if (found[0] == true && found[1] == true) break;
+                }
+            }
+            // put the starting position back
+            for (int j = 0; j < n; j++) b[cur[j]] = 0;
+            for (int j = 0; j < n; j++)
+            {
+                b[rootSquares[j]] = code[j];
+                if ((code[j] & 7) == King) kings[code[j] >> 3] = rootSquares[j];
+            }
+            side = rSide; castle = rCastle; ep = rEp; half = rHalf; sp = rSp; hashLo = rLo; hashHi = rHi;
+            bool? rest = open ? (bool?)null : false;
+            return (found[0] ?? rest, found[1] ?? rest);
+        }
+
         // ───────── evaluation ─────────
 
         /// <summary>Static evaluation from the side to move, centipawns.</summary>

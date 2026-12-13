@@ -117,7 +117,8 @@ migration of old XP saves, and the Turkish texts (placeholders, case endings in 
 It also replays every puzzle (and refuses a wrong move), checks the opening names (transpositions included)
 and the analysis maths (Scholar's mate: 3… Nf6 is a blunder, the mate is the best move).
 
-It checks dead positions (a locked pawn wall is dead; a gap, a capture, a free pawn or a reachable pawn is not)
+It checks dead positions (a locked pawn wall is dead, also with a bishop shut in behind it; a gap, a capture, a free
+pawn, a reachable pawn or a piece that can get at one is not; the walk gives the web engine's answers)
 and who can still mate after a flag fall.
 
 It checks the name filter (flagged, allowed and staff names, the same cases as the web), the quick-phrase ids
@@ -206,8 +207,9 @@ sent as a bearer token; the server's rules are in [docs/online.md](../docs/onlin
   `docs/online.md` → "Birden fazla süreç"). The app needs nothing for it: it reconnects to whichever process answers
   and gets its game back, as after any dropped connection.
 - **Fair play** (online) – each move tells the server how long the player thought on this device (`elapsedMs`),
-  so network lag is given back (at most 1 s a move, 10 s a game). A locked pawn wall (kings and pawns only, no
-  captures, no way in) ends at once as a draw (`ChessBoard.IsDeadPosition`, also used on a flag fall). When the
+  so network lag is given back (at most 1 s a move, 10 s a game). A dead position ends at once as a draw: with every
+  pawn locked, Kale walks every position the pieces can reach without a pawn move or a capture and finds no mate
+  (`ChessBoard.IsDeadPosition`, `Kale.MateReach`; a flag fall walks further). When the
   opponent's last connection drops, a bar over the board (in the side column on a phone) counts down and, after
   45 s, offers Claim the win / Call it a draw (`match.claimAbandon`).
 - **Spectators** (online) – the match menu copies the 10-letter watch code ("Copy watch code") and opens or

@@ -53,9 +53,17 @@ Check("stalemate", new ChessBoard("7k/5Q2/6K1/8/8/8/8/8 b - - 0 1").AutomaticEnd
     bool Dead(string fen) => new ChessBoard(fen).IsDeadPosition();
     var wall = new ChessBoard("8/8/1k6/p1p1p1p1/P1P1P1P1/8/3K4/8 w - - 0 1");
     Check("dead position: a locked wall with only kings ends the game, nobody can mate", wall.IsDeadPosition() && wall.AutomaticEnd() == GameOverReason.DeadPosition && !wall.CanStillMate(Side.White) && !wall.CanStillMate(Side.Black));
-    Check("dead position: a gap, a capture, a reachable pawn, a free pawn or a bishop is not proven dead",
+    Check("dead position: a gap, a capture, a reachable pawn or a free pawn is not proven dead",
         !Dead("8/8/1k6/p1p1p3/P1P1P3/8/3K4/8 w - - 0 1") && !Dead("8/8/1k6/ppp1p1p1/P1P1P1P1/8/3K4/8 w - - 0 1") && !Dead("8/8/8/p1p1p1p1/P1P1P1P1/8/3K4/1k6 w - - 0 1")
-        && !Dead("8/7p/1k6/p1p1p1p1/P1P1P1P1/8/3K4/8 w - - 0 1") && !Dead("8/8/1k6/p1p1p1p1/P1P1P1P1/8/3K4/5B2 w - - 0 1") && !Dead(ChessBoard.StartFen));
+        && !Dead("8/7p/1k6/p1p1p1p1/P1P1P1P1/8/3K4/8 w - - 0 1") && !Dead(ChessBoard.StartFen));
+    var shut = new ChessBoard("8/8/1k6/p1p1p1p1/P1P1P1P1/8/3K4/5B2 w - - 0 1");
+    Check("dead position: a bishop shut in behind the wall that never meets an enemy pawn ends the game", shut.IsDeadPosition() && shut.AutomaticEnd() == GameOverReason.DeadPosition && !shut.CanStillMate(Side.White));
+    Check("dead position: a piece that can get at a pawn, or be taken by one, plays on",
+        !Dead("8/8/1k6/p1p1p1p1/P1P1P1P1/8/3K4/2B5 w - - 0 1") && !Dead("8/8/1k6/p1p1p1p1/PpPpPpPp/1P1P1P1P/3K4/N7 w - - 0 1")
+        && !Dead("8/8/1k6/p1p1p1p1/P1P1P1P1/8/3K4/R7 w - - 0 1") && !Dead("7r/8/1k6/p1p1p1p1/PpPpPpPp/1P1P1P1P/3K4/R7 w - - 0 1")
+        && new ChessBoard("8/8/1k6/p1p1p1p1/P1P1P1P1/8/3K4/R7 w - - 0 1").CanStillMate(Side.White));
+    var two = new ChessBoard("3b4/8/1k6/p1p1p1p1/P1P1P1P1/8/3K4/5B2 w - - 0 1");
+    Check("dead position: a flag fall searches further than the move-by-move check (a bishop on each side)", !two.IsDeadPosition() && !two.CanStillMate(Side.White) && !two.CanStillMate(Side.Black));
     Check("flag fall: the web game's mate rules (bare king, lone minor, one-coloured bishops)",
         !new ChessBoard("8/8/4k3/8/8/4K3/8/8 w - - 0 1").CanStillMate(Side.White) && !new ChessBoard("8/8/4k3/8/8/2B1K3/8/8 w - - 0 1").CanStillMate(Side.White)
         && new ChessBoard("8/8/4k3/8/8/2B1K3/8/7p w - - 0 1").CanStillMate(Side.White) && !new ChessBoard("8/8/2b1k3/8/8/3BK3/8/8 w - - 0 1").CanStillMate(Side.White)
@@ -554,6 +562,18 @@ Lang.Set("en");
         if (r.Move != (x["move"] as string) || r.Score != (int)Json.Num(x, "score")) { bad++; first = first.Length > 0 ? first : $"{Json.Str(x, "fen")} level {Json.Num(x, "level")}: {r.Move} {r.Score} (web {x["move"]} {x["score"]})"; }
     }
     Check("Kale: every level with a seed plays the web engine's move", bad == 0, first);
+    bad = 0; first = "";
+    foreach (Dictionary<string, object> x in Rows("reach"))
+    {
+        var wk = new Kale(1);
+        wk.SetFen(Json.Str(x, "fen"));
+        string key = wk.Key(); long moves = wk.Perft(2);
+        var r = wk.MateReach((int)Json.Num(x, "cap"));
+        var want = (List<object>)x["result"];
+        bool same = Equals(r.White, want[0] as bool?) && Equals(r.Black, want[1] as bool?) && wk.Key() == key && wk.Perft(2) == moves;
+        if (!same) { bad++; first = first.Length > 0 ? first : $"{Json.Str(x, "fen")} cap {Json.Num(x, "cap")}: {r.White} {r.Black} (web {want[0]} {want[1]})"; }
+    }
+    Check("Kale: the dead-position walk gives the web engine's answers and puts the position back", bad == 0, first);
     // the same legal moves as the game's own rules
     bad = 0;
     foreach (var fen in new[] { ChessBoard.StartFen, "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1", "rnbqkb1r/pp1p1pPp/8/2p1pP2/1P1P4/3P3P/P1P1P3/RNBQKBNR w KQkq e6 0 1", "4k3/8/8/8/8/8/3q4/4K3 w - - 0 1" })

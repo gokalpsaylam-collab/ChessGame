@@ -18,6 +18,7 @@ interface Bench {
   evals: { fen: string; eval: number }[];
   search: { fen: string; depth: number; move: string | null; score: number; mate: number | null; nodes: number }[];
   levels: { fen: string; level: number; seed: number; move: string | null; score: number }[];
+  reach: { fen: string; cap: number; result: [boolean | null, boolean | null] }[];
 }
 const bench: Bench = JSON.parse(readFileSync(new URL('../fixtures/kale-bench.json', import.meta.url), 'utf8'));
 
@@ -134,6 +135,15 @@ describe('Kale: the shared benchmark (tests/fixtures/kale-bench.json, also check
       k.newGame();
       const r = k.choose(x.fen, x.level, x.seed);
       expect({ move: r.move, score: r.score }, `${x.fen} level ${x.level}`).toEqual({ move: x.move, score: x.score });
+    }
+  });
+  it('the dead-position walk', () => {
+    const k = new Kale(1);
+    for (const x of bench.reach) {
+      k.setFen(x.fen);
+      const key = k.key(), moves = k.perft(2);
+      expect(k.mateReach(x.cap), `${x.fen} cap ${x.cap}`).toEqual(x.result);
+      expect([k.key(), k.perft(2)], 'the position is put back').toEqual([key, moves]);
     }
   });
 });
