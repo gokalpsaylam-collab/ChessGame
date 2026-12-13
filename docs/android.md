@@ -1,6 +1,6 @@
 # Android uygulaması (Capacitor)
 
-Web oyunu, iOS uygulamasıyla aynı yoldan ([Capacitor](https://capacitorjs.com) 8) bir Android kabuğunda çalışır. Oyunun kodu aynıdır: Vite derlemesi (`dist/`) uygulamanın içine kopyalanır ve Android WebView içinde açılır. Bilgisayara karşı oyun, aynı cihazda maç, dersler, bulmacalar ve Stockfish çevrimdışı çalışır. Çevrimiçi oyun için sunucu adresi derlemeye verilir.
+Web oyunu, iOS uygulamasıyla aynı yoldan ([Capacitor](https://capacitorjs.com) 8) bir Android kabuğunda çalışır. Oyunun kodu aynıdır: Vite derlemesi (`dist/`) uygulamanın içine kopyalanır ve Android WebView içinde açılır. Bilgisayara karşı oyun, aynı cihazda maç, dersler, bulmacalar ve bilgisayar rakip (Kale motoru) çevrimdışı çalışır. Çevrimiçi oyun için sunucu adresi derlemeye verilir.
 
 ## Gereksinimler
 
@@ -75,7 +75,7 @@ Düz HTTP'ye izin verilmez (`allowMixedContent: false`); sunucu HTTPS olmalıdı
 
 ## Lisans
 
-Oyun GPL-3.0-or-later lisanslıdır (Stockfish). Google Play GPL uygulamalarına izin verir. Kaynak kodun erişilebilir olması gerekir (`engine/SOURCE.txt`).
+Oyun Stockfish içermez; yapay zekâ oyunun kendi motoru Kale'dir. Depodaki `LICENSE` GPL-3.0-or-later'dır, ama kod sizin olduğu için yayından önce başka bir lisans seçebilirsiniz.
 
 ## Burada denenmeyenler
 

@@ -1,8 +1,8 @@
 /* Chess Civilizations service worker (built by vite.config.ts → dist/sw.js; the lists below are filled in at build).
  *
- * - install: the app shell (page, scripts, styles, fonts, Stockfish) is cached; a failure here keeps the old worker.
+ * - install: the app shell (page, scripts, styles, fonts, the engine worker) is cached; a failure here keeps the old worker.
  * - activate: caches of older builds are removed.
- * - the page sends "fill" once it has loaded: the rest of the game's files (art, engine fallback) are then fetched in
+ * - the page sends "fill" once it has loaded: the rest of the game's files (art) are then fetched in
  *   the background, one at a time, so the whole game opens without a network (the page skips it when the browser
  *   asks to save data). A stopped worker picks it up at the next "fill".
  * - fetch: same-origin GETs only. The page itself goes to the network first (a new build shows up at once) and falls

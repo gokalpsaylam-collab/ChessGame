@@ -1,5 +1,6 @@
 // The computer's strength in eight levels under the three difficulty tiers (Easy 1–2, Normal 3–5, Hard 6–8),
-// the same table as the web game (src/ai/AIController.ts), and how long it waits before it answers.
+// the same as the web game (src/ai/AIController.ts; the engine's own table is Kale.Levels), and how long it waits
+// before it answers.
 using System;
 using System.Collections.Generic;
 using System.Text.RegularExpressions;
@@ -22,19 +23,6 @@ namespace ChessCiv.Core
 
         /// <summary>The levels under a tier.</summary>
         public static int[] In(Difficulty d) => d == Difficulty.Easy ? new[] { 1, 2 } : d == Difficulty.Normal ? new[] { 3, 4, 5 } : new[] { 6, 7, 8 };
-
-        /// <summary>Stockfish per level: skill (0–20) and a depth, or a move time in ms.</summary>
-        public static (int skill, int depth, int movetime) Uci(int level) => Clamp(level) switch
-        {
-            1 => (0, 1, 0),
-            2 => (0, 2, 0),
-            3 => (3, 5, 0),
-            4 => (6, 7, 0),
-            5 => (8, 8, 0),
-            6 => (12, 10, 0),
-            7 => (16, 0, 800),
-            _ => (20, 0, 1200),
-        };
 
         /// <summary>How long the computer waits before its move shows (seconds); <paramref name="clockLeft"/> &lt; 0 = no clock.</summary>
         public static float ReplyDelay(float clockLeft) => clockLeft >= 0 && clockLeft < LowClockSeconds ? LowClockReplySeconds : ReplySeconds;

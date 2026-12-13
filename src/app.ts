@@ -24,7 +24,7 @@ async function boot(): Promise<void> {
   settings.onChange(() => hall.refreshMotion());
 
   const game = new GameManager();
-  // Stockfish loads in its Web Worker when a computer-opponent mode (training / local match) is opened.
+  // The engine (Kale) starts in its Web Worker when a computer-opponent mode (training / local match) is opened.
 
   await Promise.all([UIManager.preloadAssets(), audio.init(), document.fonts?.ready]);
 

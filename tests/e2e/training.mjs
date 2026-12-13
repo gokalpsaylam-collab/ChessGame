@@ -1,6 +1,6 @@
 // Training mode in the browser: mode choice on the main menu, start position from FEN / PGN
-// (with clear errors), Stockfish loading in its worker while the page stays responsive,
-// hint and undo, the engine licence and source notice. Run `npm run build` first.
+// (with clear errors), the engine (Kale) starting in its worker while the page stays responsive,
+// hint and undo, the engine line. Run `npm run build` first.
 import { spawn } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -37,7 +37,7 @@ try {
   await page.waitForSelector('.screen-menu .mm-modes');
   const modes = await page.locator('.mm-mode b').allTextContents();
   check('main menu offers the five modes (Computer, Local, Friend, Lessons, Custom Position)', modes.join('|') === 'Play vs Computer|Local Match|Play a Friend|Lessons|Custom Position', modes.join('|'));
-  check('Stockfish is not loaded on the main menu', !workers.some((u) => /stockfish/.test(u)), workers.join(' '));
+  check('the engine is not started on the main menu', !workers.some((u) => /kale/.test(u)), workers.join(' '));
   await page.click('.mm-mode[data-mode="training"]');
   check('the chosen mode is marked', (await page.locator('.mm-mode[data-mode="training"]').getAttribute('aria-checked')) === 'true');
 
@@ -55,16 +55,16 @@ try {
   await page.click('.mm-band [data-act="play"]');
   await page.waitForSelector('.training-screen .training-pos');
   check('training opens the setup with a start-position field', (await page.locator('.training-screen .w-title').textContent()).trim() === 'Training Game');
-  await page.waitForFunction(() => /ready|built-in/.test(document.querySelector('[data-role="engine-state"]')?.textContent ?? ''), null, { timeout: 20000 });
-  check('Stockfish loads in a Web Worker when training opens', workers.some((u) => /stockfish/.test(u)), workers.join(' '));
+  await page.waitForFunction(() => !!window.__chess.game.ai.client, null, { timeout: 20000 });
+  await page.waitForTimeout(300);
+  check('the engine (Kale) starts in a Web Worker when training opens', workers.some((u) => /kale/.test(u)), workers.join(' '));
   const maxGap = await page.evaluate(() => Math.max(...window.__gaps.slice(1)));
   check('the page keeps rendering while the engine loads (longest frame < 200 ms)', maxGap < 200, `${maxGap.toFixed(0)} ms`);
 
-  // licence + source notice
-  const lic = await page.request.get(new globalThis.URL('engine/COPYING.txt', URL).href);
-  const src = await page.request.get(new globalThis.URL('engine/SOURCE.txt', URL).href);
-  check('Stockfish licence (GPL-3.0) and the corresponding-source notice are served', lic.ok() && /GNU GENERAL PUBLIC LICENSE/.test(await lic.text()) && src.ok() && /github\.com\/nmrugg\/stockfish\.js/.test(await src.text()));
-  check('licence and source links on the training setup', (await page.locator('.tr-license a[href$="engine/COPYING.txt"]').count()) === 1 && (await page.locator('.tr-license a[href$="engine/SOURCE.txt"]').count()) === 1);
+  // the game's own engine: no third-party engine files are served
+  const old = await page.request.get(new globalThis.URL('engine/stockfish-19-lite-single.js', URL).href);
+  check('no third-party engine is shipped (the old Stockfish files are gone)', !old.ok() || !/stockfish/i.test(await old.text()));
+  check('the training setup names the engine', /Kale/.test((await page.locator('.tr-license').textContent()) ?? ''));
 
   // bad input → clear error, nothing starts
   await page.fill('[data-role="position"]', 'not a position');

@@ -123,7 +123,6 @@ namespace ChessCiv.App
                 playerCiv = Store.Profile.Civ; aiCiv = playerCiv == Civ.Roman ? Civ.Turkish : Civ.Roman;
             }
             else if (mode == MatchMode.Training && !string.IsNullOrEmpty(app.StartFen)) { startFen = app.StartFen; startMoves = new List<string>(app.StartMoves); }
-            if (VsAi) Stockfish.Warm();
             var clock = Boot.Clocks[ClockIndex];
             clocked = (Hotseat || mode == MatchMode.Single) && clock.minutes > 0;
             clockInc = clock.increment;
@@ -712,30 +711,27 @@ namespace ChessCiv.App
 
         void StartAi()
         {
-            aiEngine = new ChessAI();
+            aiEngine = new ChessAI(0, 17);   // a fresh engine per move: a cancelled search may still be finishing on its thread
             var copy = board.Clone();
             var lvl = aiLevel;
             aiStartedAt = Time.unscaledTime;
+            var engine = aiEngine;
+            // Kale, the game's own engine; a low clock means a short search
+            int cap = clocked && ClockLeft(Piece.Other(playerSide)) < AiLevels.LowClockSeconds ? 250 : 0;
 #if UNITY_WEBGL && !UNITY_EDITOR
-            // the Stockfish WASM worker when it is ready, else the built-in engine (no threads in the browser)
-            var web = Stockfish.Choose(copy, lvl);
-            var engine = aiEngine;
-            aiTask = web != null ? OrElse(web, () => engine.Choose(copy, lvl)) : Task.FromResult(aiEngine.Choose(copy, lvl));
+            // no threads in the browser: a short search on the main thread
+            aiTask = Task.FromResult(engine.Choose(copy, lvl, cap > 0 ? cap : WebGLSearchMs));
 #else
-            var engine = aiEngine;
-            // Stockfish where it runs (desktop or Android with the binary), else the built-in engine
-            var sf = Stockfish.Engine;
-            aiTask = sf != null ? Task.Run(() => { var r = sf.Choose(copy, lvl); return r.Found ? r : engine.Choose(copy, lvl); }) : Task.Run(() => engine.Choose(copy, lvl));
+            aiTask = Task.Run(() => engine.Choose(copy, lvl, cap));
 #endif
             view.SetInteractive(false);
         }
 
+        /// <summary>A hint searches this long at full strength (web: HINT_MS).</summary>
+        const int HintMs = 700;
 #if UNITY_WEBGL && !UNITY_EDITOR
-        static async Task<ChessAI.Result> OrElse(Task<ChessAI.Result> t, System.Func<ChessAI.Result> fallback)
-        {
-            var r = await t;
-            return r.Found ? r : fallback();
-        }
+        /// <summary>WebGL has no threads: the engine searches on the main thread for at most this long.</summary>
+        const int WebGLSearchMs = 300;
 #endif
 
         void CancelThinking()
@@ -1051,19 +1047,16 @@ namespace ChessCiv.App
                 return;
             }
             if (Hotseat || !CanMove() || hintTask != null) return;
-            hintEngine = new ChessAI();
+            hintEngine = new ChessAI(0, 17);
             hintFor = posVersion;
             var copy = board.Clone();
             statusSub.text = Lang.T("Looking for the best move…");
             hintBtn.interactable = false;
+            var engine = hintEngine;
 #if UNITY_WEBGL && !UNITY_EDITOR
-            var web = Stockfish.Hint(copy);
-            var engine = hintEngine;
-            hintTask = web != null ? OrElse(web, () => engine.Think(copy, 6, 700)) : Task.FromResult(hintEngine.Think(copy, 6, 700));
+            hintTask = Task.FromResult(engine.Think(copy, 64, WebGLSearchMs));
 #else
-            var engine = hintEngine;
-            var sf = Stockfish.Engine;
-            hintTask = sf != null ? Task.Run(() => { var r = sf.Hint(copy); return r.Found ? r : engine.Think(copy, 6, 700); }) : Task.Run(() => engine.Think(copy, 6, 700));
+            hintTask = Task.Run(() => engine.Think(copy, 64, HintMs));   // full strength for a moment (web: HINT_MS)
 #endif
         }
 

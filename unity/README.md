@@ -5,8 +5,8 @@ play vs the computer, a local match on one device (optional clock), the six less
 position (FEN or PGN), the collection (board, hall and pieces chosen separately, three starter
 piece sets), the five menu themes, game points, levels, the 54 achievements and the English /
 Turkish interface. Online play (Play a Friend, Ranked with MMR) uses the web game's server, and
-every game against the computer (and its hints and the game analysis) uses Stockfish on desktop,
-Android and WebGL.
+every game against the computer (and its hints and the game analysis) uses Kale, the game's own
+engine, on every platform including iOS.
 
 ## Open it
 
@@ -71,7 +71,7 @@ Still needed on your side:
 | Folder | Content |
 |---|---|
 | `Assets/Scripts/Core` | Engine-independent C#: rules (`ChessBoard`), AI (`ChessAI`), synthesized sound packs (`SoundSynth`), catalog and profile (`Catalog`), game points and levels (`Balance`), achievements (`Achievements`, `ProgressEngine`), lessons (`Lessons`), puzzles (`Puzzles`, `PuzzleData`), opening names (`Openings`, `OpeningData`), game analysis (`Analysis`), looks and menu themes (`Looks`), FEN/PGN start positions (`PositionInput`), interface language (`Lang`, `Strings`), online client and protocol (`NetClient`, `Online`, `Json`), accounts and game archive (`Accounts`), UCI engine bridge (`UciEngine`) |
-| `Assets/Scripts/App` | Unity layer: `Boot` (camera, canvas, screens, match mode), `BoardView`, `GameScreen` (every mode, online in `GameScreen.Online`, phone form in `GameScreen.Compact`), `Online` (lobby), `AccountScreen` (account, game archive, blocks), `Engine` (Stockfish), `Compact` (phone layout parts), `Motion` (hall dolly, focus ring, showcase motion), `LessonsScreen` (Lessons / Puzzles tabs), the analysis window in `AnalysisWindow` (opened from `GameScreen.Analysis` and the archive replay), menus, profile, settings, `Ui` and `Window` helpers, `Services` (save data, sound) |
+| `Assets/Scripts/App` | Unity layer: `Boot` (camera, canvas, screens, match mode), `BoardView`, `GameScreen` (every mode, online in `GameScreen.Online`, phone form in `GameScreen.Compact`), `Online` (lobby), `AccountScreen` (account, game archive, blocks), `Compact` (phone layout parts), `Motion` (hall dolly, focus ring, showcase motion), `LessonsScreen` (Lessons / Puzzles tabs), the analysis window in `AnalysisWindow` (opened from `GameScreen.Analysis` and the archive replay), menus, profile, settings, `Ui` and `Window` helpers, `Services` (save data, sound) |
 | `Assets/Scripts/Editor` | Imports art as sprites (ASTC on mobile), creates the scene, applies the mobile Player Settings |
 | `Assets/Resources/Art` | Pieces (four civilization sets and three starter sets, each with busts and minis), boards, halls and menu-theme paintings, banners, emblems, avatars (PNG/JPG converted from the web assets) |
 | `Assets/Resources/Fonts` | Spectral Regular, Medium, SemiBold – the one typeface of the game, full Turkish + English letters (SIL Open Font License, see `Assets/Licenses`) |
@@ -83,28 +83,21 @@ All UI is built from code at runtime, so there are no prefabs to wire up.
 - Full rules: castling, en passant, promotion, check, checkmate, stalemate, insufficient
   material, fivefold repetition and the 75-move rule end the game; threefold repetition and the
   50-move rule can be claimed. Moves are shown in SAN; PGN can be copied.
-- The built-in engine plays vs Computer, lessons and custom positions everywhere:
-  iterative-deepening alpha-beta with quiescence search and piece-square tables, on a worker thread.
-  Eight levels under the three tiers (Easy 1–2, Normal 3–5, Hard 6–8; `Core/AiLevels.cs`): levels 1–2 pick
-  among the better moves with some randomness, 3–8 search deeper and longer (0.5 s up to 1.6 s). The computer's
+- Eight computer levels under the three tiers (Easy 1–2, Normal 3–5, Hard 6–8; `Core/AiLevels.cs`): levels 1–5
+  add a shrinking random spread to the move scores, 6–8 play their best move and search deeper and longer
+  (up to 1.6 s). The computer's
   move shows two seconds after the player's (0.3 s when its own clock is under 30 s).
-- **Stockfish for every game against the computer** (Single and Training, the hint and the game analysis), with the web game's level table (`AiLevels.Uci`: level 1 skill 0 / depth 1 …
-  level 5 skill 8 / depth 8 … level 8 skill 20 / 1.2 s; the hint is full strength for 0.7 s). `App/Engine.cs` picks the way per platform:
-  - Desktop (Windows, macOS, Linux): `Core/UciEngine.cs` runs a UCI engine as its own process. Put it at
-    `Assets/StreamingAssets/Stockfish/stockfish` (`stockfish.exe` on Windows; on macOS and Linux mark it executable).
-  - Android: the arm64 Stockfish build (for example `stockfish-android-armv8` from stockfishchess.org), renamed
-    `Assets/Plugins/Android/libs/arm64-v8a/libstockfish.so`. Android lets an app run a file only from its native
-    library folder, so it is packed as a native library; `Editor/StockfishBuild.cs` makes Gradle extract it on
-    install, and `Engine.cs` starts it through `java.lang.ProcessBuilder` and talks UCI over its pipes.
-  - WebGL: the web game's own single-threaded "lite" WASM build in a Web Worker (`Plugins/WebGL/CCStockfish.jslib`),
-    driven by `Core/UciAsync.cs` (UCI without blocking; the browser has no threads to wait on). The build copies
-    `stockfish-19-lite-single.js/.wasm` from the repository's `public/engine` (made by `npm install`) into
-    `StreamingAssets/Stockfish/web` and removes them afterwards.
-  - iOS: the built-in engine. iOS apps may not start another program, so Stockfish would have to be compiled into
-    the app itself as a library.
-  Without the engine files the built-in engine plays, and the Training setup says which one plays. On WebGL
-  the analysis asks the worker one position at a time (`UciAsync.Analyse`) instead of a worker thread.
-  Stockfish is GPLv3: a build that ships it must offer its source and licence, as the web game does.
+- **Kale, the game's own engine, for every game against the computer** (Single and Training, the hint and the
+  game analysis). `Core/Kale.cs` is a line-for-line port of the web game's `src/ai/kale.ts` (0x88 board,
+  iterative deepening with PVS, transposition table, null move, LMR, quiescence, tapered evaluation) using
+  integer maths only, so both play exactly the same moves for the same position, level and seed;
+  `tests/fixtures/kale-bench.json` holds the shared numbers and both test suites check them.
+  `Kale.Levels` is the level table (depth / time cap / noise: level 1 depth 1 with wide noise … level 6
+  depth 6 without noise, level 7 depth 9 / 1 s, level 8 full depth / 1.6 s); the hint is full strength for
+  0.7 s. `Core/ChessAI.cs` adapts it to the board types. The search runs on a worker thread (`Task.Run`);
+  on WebGL, which has no threads, it runs in the frame capped at 0.3 s, and the analysis scores one position
+  per frame. No engine files, plugins or native libraries are needed on any platform, and there is no
+  third-party licence to honour.
 
 ### Tests outside Unity
 
@@ -134,8 +127,8 @@ The lessons, puzzles, openings and the name filter's word list are generated fro
 `npx tsx scripts/gen-unity-data.ts` (run from the repository root after changing them).
 
 It also checks the online protocol helpers (invite codes, watch codes, request ids, state replay, ranked events,
-a spectator's view and a player's watch block) and the UCI bridge (with the web game's Stockfish build run by Node,
-skipped when missing). With a running server it plays a friend game (with a third client watching it: read only,
+a spectator's view and a player's watch block) and Kale (perft, hash keys, evaluation, search and level
+choices against the web game's bench, mate finding, time limit, cancelling). With a running server it plays a friend game (with a third client watching it: read only,
 the players' count, closing it sends the spectator away) and a ranked game against it:
 
 ```
@@ -193,7 +186,7 @@ sent as a bearer token; the server's rules are in [docs/online.md](../docs/onlin
   (the web game's list of about 160 openings, found by position, so transpositions get the same name).
 - **Game analysis** – "Analyse the game" in the result window (local and online) and in the archived-game replay
   (`App/AnalysisWindow.cs`, shared by both): every position is scored by
-  Stockfish where it runs (else by the built-in engine, marked "rough"); accuracy and inaccuracy / mistake /
+  Kale at full strength (0.25 s per position, on a worker thread); accuracy and inaccuracy / mistake /
   blunder counts per side, a winning-chances graph and the key moments with the better move. A moment opens its
   position on the board with the better move marked. Same formulas as the web (Lichess winning chances and
   accuracy).
@@ -265,7 +258,7 @@ sent as a bearer token; the server's rules are in [docs/online.md](../docs/onlin
   dolly (`App/Motion.cs`). All of it stops with Animations off and behind other screens.
 - Keyboard: arrows move a square cursor on the board and Enter / Space picks and moves (Esc drops the
   picked piece); Tab / Shift+Tab move between controls with a gold focus ring.
-- Stockfish everywhere but iOS (see Rules and AI).
+- The same engine (Kale) as the web game on every platform, iOS included (see Rules and AI).
 - Main menu (`App/MenuDesk.cs`), the web menu at 1920 × 1080: a 64-unit top bar (pawn mark, Play / Ranked tabs,
   exit, and the nameplate: avatar, name and a civilization selector that opens a list of the four civilizations
   with the current one ticked), a gold cornice, and two leaderboards on worn cloth banners hanging straight from it

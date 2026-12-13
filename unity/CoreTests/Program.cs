@@ -248,17 +248,12 @@ while (plies < 60 && g.AutomaticEnd() == GameOverReason.None)
 }
 Check("AI plays a 60-ply game with legal moves", plies >= 60 || g.AutomaticEnd() != GameOverReason.None, $"{plies} plies in {sw2.ElapsedMilliseconds} ms");
 
-// AI levels: eight under three tiers, the same Stockfish table as the web game, the reply delay
+// AI levels: eight under three tiers (the engine's table is Kale.Levels, checked below), the reply delay
 Check("levels: 1–2 Easy, 3–5 Normal, 6–8 Hard; tiers pick 2 · 5 · 8",
     AiLevels.Tier(1) == Difficulty.Easy && AiLevels.Tier(2) == Difficulty.Easy && AiLevels.Tier(3) == Difficulty.Normal && AiLevels.Tier(5) == Difficulty.Normal
     && AiLevels.Tier(6) == Difficulty.Hard && AiLevels.Tier(8) == Difficulty.Hard
     && AiLevels.Of(Difficulty.Easy) == 2 && AiLevels.Of(Difficulty.Normal) == 5 && AiLevels.Of(Difficulty.Hard) == 8
     && string.Join(",", AiLevels.In(Difficulty.Normal)) == "3,4,5");
-{
-    bool rising = true;
-    for (int l = 2; l <= AiLevels.Max; l++) if (AiLevels.Uci(l).skill < AiLevels.Uci(l - 1).skill) rising = false;
-    Check("levels: Stockfish skill rises with the level (1 = skill 0 depth 1, 8 = skill 20 for 1.2 s)", rising && AiLevels.Uci(1) == (0, 1, 0) && AiLevels.Uci(8) == (20, 0, 1200) && AiLevels.Uci(5) == (8, 8, 0));
-}
 Check("the computer answers after 2 s, 0.3 s under 30 s on its clock", AiLevels.ReplyDelay(-1) == 2f && AiLevels.ReplyDelay(300) == 2f && AiLevels.ReplyDelay(29.5f) == 0.3f);
 foreach (var lvl in new[] { 6, 8 }) { var r = ai.Choose(mate1, lvl); Check($"AI level {lvl} finds mate in one", r.Move.Uci == "e1e8", r.Move.Uci); }
 
@@ -511,76 +506,83 @@ Lang.Set("en");
     Check("a lower MMR keeps the peak and opens nothing new", again.Count == 0);
 }
 
-// ───────── Stockfish over UCI (the web game's WASM build, run by node, stands in for a native binary) ─────────
+// ───────── Kale, the game's own engine: the same answers as the web game (tests/fixtures/kale-bench.json) ─────────
 {
-    var engineDir = System.IO.Path.GetFullPath("../../public/engine");
-    var js = System.IO.Path.Combine(engineDir, "stockfish-19-lite-single.js");
-    UciEngine sf = null;
-    string tmp = null;
-    if (System.IO.File.Exists(js))
+    var benchPath = System.IO.Path.Combine(AppContext.BaseDirectory, "../../../../../tests/fixtures/kale-bench.json");
+    var bench = (Dictionary<string, object>)Json.Parse(System.IO.File.ReadAllText(benchPath));
+    List<object> Rows(string name) => (List<object>)bench[name];
+    var k = new Kale();
+    int bad = 0; string first = "";
+    foreach (Dictionary<string, object> x in Rows("perft"))
     {
-        tmp = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "cc-uci-" + Guid.NewGuid().ToString("N"));
-        System.IO.Directory.CreateDirectory(tmp);
-        System.IO.File.Copy(js, System.IO.Path.Combine(tmp, "stockfish.cjs"));
-        System.IO.File.Copy(System.IO.Path.Combine(engineDir, "stockfish-19-lite-single.wasm"), System.IO.Path.Combine(tmp, "stockfish.wasm"));
-        sf = UciEngine.Start("node", "\"" + System.IO.Path.Combine(tmp, "stockfish.cjs") + "\"", 20000);
+        k.SetFen(Json.Str(x, "fen"));
+        long n = k.Perft((int)Json.Num(x, "depth"));
+        if (n != (long)Json.Num(x, "nodes")) { bad++; first = first.Length > 0 ? first : $"perft {Json.Str(x, "fen")}: {n}"; }
     }
-    if (sf == null) Console.WriteLine("SKIP  Stockfish over UCI (node or the engine files missing)");
-    else
+    Check("Kale: perft matches the known counts", bad == 0, first);
+    bad = 0; first = "";
+    foreach (Dictionary<string, object> x in Rows("keys"))
     {
-        Check("UCI: the engine starts and names itself", sf.Alive && sf.Name.StartsWith("Stockfish"), sf.Name);
-        var mateIn1 = new ChessBoard("6k1/5ppp/8/8/8/8/5PPP/R5K1 w - - 0 1");
-        var hint = sf.Hint(mateIn1);
-        Check("UCI: full strength finds the back-rank mate", hint.Found && hint.Move.Uci == "a1a8", hint.Found ? hint.Move.Uci : "none");
-        var easy = sf.Choose(new ChessBoard(), 2);
-        Check("UCI: an easy move is a legal move of the position", easy.Found && new ChessBoard().LegalMoves().Contains(easy.Move));
-        var black = new ChessBoard(); black.TryPlayUci("e2e4");
-        var reply = sf.Choose(black, 5);
-        Check("UCI: it answers for the side to move", reply.Found && black[reply.Move.From] != 0 && Piece.SideOf(black[reply.Move.From]) == Side.Black);
-        Check("UCI: a mated position has no move", sf.BestMove("rnb1kbnr/pppp1ppp/8/4p3/6Pq/5P2/PPPPP2P/RNBQKBNR w KQkq - 1 3", 20, 4, 0, 5000) == null);
-        sf.Dispose();
-        Check("UCI: the process ends with quit", !sf.Alive);
+        k.SetFen(Json.Str(x, "fen"));
+        if (k.Key() != Json.Str(x, "key")) { bad++; first = first.Length > 0 ? first : $"{Json.Str(x, "fen")}: {k.Key()}"; }
     }
-    // the WebGL path: the same engine spoken to without blocking (lines fed in, the clock polled)
-    var pipe = tmp != null ? ProcessPipe.Start("node", "\"" + System.IO.Path.Combine(tmp, "stockfish.cjs") + "\"") : null;
-    if (pipe == null) Console.WriteLine("SKIP  Stockfish over async UCI (node or the engine files missing)");
-    else
+    Check("Kale: position keys equal the web engine's", bad == 0, first);
+    bad = 0; first = "";
+    foreach (Dictionary<string, object> x in Rows("evals"))
     {
-        var ua = new UciAsync(pipe.Write);
-        pipe.Line += ua.Feed;
-        var clock = System.Diagnostics.Stopwatch.StartNew();
-        T Run<T>(System.Threading.Tasks.Task<T> t) { while (!t.IsCompleted) { ua.Poll(clock.Elapsed.TotalSeconds); System.Threading.Thread.Sleep(10); } return t.Result; }
-        Check("async UCI: the engine starts and names itself", Run(ua.Start()) && ua.Name.StartsWith("Stockfish"), ua.Name);
-        var mate = new ChessBoard("6k1/5ppp/8/8/8/8/5PPP/R5K1 w - - 0 1");
-        // two searches asked at once run one after the other
-        var first = ua.Hint(mate);
-        var second = ua.Choose(new ChessBoard(), 2);
-        Check("async UCI: full strength finds the back-rank mate", Run(first) is var h && h.Found && h.Move.Uci == "a1a8", first.Result.Found ? first.Result.Move.Uci : "none");
-        Check("async UCI: a second search waits its turn and gives a legal move", Run(second) is var e2 && e2.Found && new ChessBoard().LegalMoves().Contains(e2.Move));
-        // the WebGL analysis: a mate in one is scored as a mate with its move; a quiet start as a small score
-        var am = Run(ua.Analyse(mate.Fen(), 300));
-        Check("async UCI: analysis scores the mate and names its move", am is RawEval m1 && m1.Mate == 1 && m1.Best == "a1a8", am is RawEval x ? $"cp {x.Cp} mate {x.Mate} {x.Best}" : "null");
-        var a0 = Run(ua.Analyse(new ChessBoard().Fen(), 200));
-        Check("async UCI: analysis of the start is close to equal", a0 is RawEval s0 && s0.Cp is int c0 && Math.Abs(c0) < 120 && s0.Best != null);
-        // an engine that never answers: the clock ends the wait with no move
-        var mute = new UciAsync(_ => { });
-        var dead = mute.Choose(new ChessBoard(), 2);
-        mute.Poll(0); mute.Poll(1000);
-        Check("async UCI: a silent engine times out with no move", dead.Wait(2000) && !dead.Result.Found && !mute.Alive);
-        pipe.Write("quit"); pipe.Close(1000); pipe.Dispose();
+        k.SetFen(Json.Str(x, "fen"));
+        if (k.Evaluate() != (int)Json.Num(x, "eval")) { bad++; first = first.Length > 0 ? first : $"{Json.Str(x, "fen")}: {k.Evaluate()}"; }
     }
-    // a worker posts its lines in one burst, before any await resumes (WebGL): the start must not miss "uciok"
-    UciAsync burst = null;
-    burst = new UciAsync(c =>
+    Check("Kale: static evaluation equals the web engine's", bad == 0, first);
+    bad = 0; first = "";
+    var swk = Stopwatch.StartNew();
+    foreach (Dictionary<string, object> x in Rows("search"))
     {
-        if (c == "uci") foreach (var l in new[] { "id name Burst 1", "id author x", "option name Hash type spin", "uciok" }) burst.Feed(l);
-        else if (c == "isready") burst.Feed("readyok");
-    });
-    var bs = burst.Start();
-    burst.Poll(0);
-    Check("async UCI: lines in one burst still start the engine", bs.Wait(2000) && bs.Result && burst.Name == "Burst 1", burst.Name);
-    Check("UCI: a missing engine file gives null, not an exception", UciEngine.Start("/nonexistent/stockfish") == null);
-    if (tmp != null) try { System.IO.Directory.Delete(tmp, true); } catch { }
+        k.NewGame();
+        var r = k.Best(Json.Str(x, "fen"), (int)Json.Num(x, "depth"));
+        object m = x["mate"];
+        bool same = r.Move == (x["move"] as string) && r.Score == (int)Json.Num(x, "score") && r.Nodes == (long)Json.Num(x, "nodes")
+            && (m == null ? r.MateIn == null : r.MateIn == (int)Convert.ToDouble(m));
+        if (!same) { bad++; first = first.Length > 0 ? first : $"{Json.Str(x, "fen")} d{Json.Num(x, "depth")}: {r.Move} {r.Score} {r.Nodes} (web {x["move"]} {x["score"]} {x["nodes"]})"; }
+    }
+    Check("Kale: fixed-depth searches give the web engine's move, score and node count", bad == 0, first.Length > 0 ? first : $"{swk.ElapsedMilliseconds} ms");
+    bad = 0; first = "";
+    foreach (Dictionary<string, object> x in Rows("levels"))
+    {
+        k.NewGame();
+        var r = k.Choose(Json.Str(x, "fen"), (int)Json.Num(x, "level"), (int)Json.Num(x, "seed"));
+        if (r.Move != (x["move"] as string) || r.Score != (int)Json.Num(x, "score")) { bad++; first = first.Length > 0 ? first : $"{Json.Str(x, "fen")} level {Json.Num(x, "level")}: {r.Move} {r.Score} (web {x["move"]} {x["score"]})"; }
+    }
+    Check("Kale: every level with a seed plays the web engine's move", bad == 0, first);
+    // the same legal moves as the game's own rules
+    bad = 0;
+    foreach (var fen in new[] { ChessBoard.StartFen, "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1", "rnbqkb1r/pp1p1pPp/8/2p1pP2/1P1P4/3P3P/P1P1P3/RNBQKBNR w KQkq e6 0 1", "4k3/8/8/8/8/8/3q4/4K3 w - - 0 1" })
+    {
+        k.SetFen(fen);
+        var a2 = k.LegalMoves(); a2.Sort(StringComparer.Ordinal);
+        var b2 = new List<string>(); foreach (var mv in new ChessBoard(fen).LegalMoves()) b2.Add(mv.Uci); b2.Sort(StringComparer.Ordinal);
+        if (string.Join(",", a2) != string.Join(",", b2)) bad++;
+    }
+    Check("Kale: the same legal moves as the game's rules", bad == 0);
+    var mated = k.Best("3R2k1/5ppp/8/8/8/8/8/6K1 b - - 1 1", 3);
+    Check("Kale: a mated side has no move (mate 0)", mated.Move == null && mated.MateIn == 0);
+    var m3 = k.Best("r1b1kb1r/pppp1ppp/5q2/4n3/3KP3/2N3PN/PPP4P/R1BQ1B1R b kq - 0 1", 8);
+    Check("Kale: finds the mate in three", m3.MateIn == 3, $"{m3.Move} mate {m3.MateIn}");
+    var t0 = Stopwatch.StartNew();
+    var timed = k.Best("r1bq1rk1/ppp2ppp/2np1n2/2b1p3/2B1P3/2NP1N2/PPP2PPP/R1BQ1RK1 w - - 0 7", 64, 150);
+    Check("Kale: stops on time", t0.ElapsedMilliseconds < 600 && timed.Move != null, $"{t0.ElapsedMilliseconds} ms, depth {timed.Depth}, {timed.Nodes} nodes");
+    var kr = new KaleRandom(1); bool inRange = true;
+    for (int i = 0; i < 1000; i++) { int v = kr.Spread(30); if (v < -30 || v > 30) inRange = false; }
+    Check("Kale: the noise stays in its range", inRange);
+    bool rising = true;
+    for (int l = 2; l <= 8; l++) if (Kale.Levels[l].Depth < Kale.Levels[l - 1].Depth || Kale.Levels[l].Noise > Kale.Levels[l - 1].Noise || Kale.Levels[l].TimeMs < Kale.Levels[l - 1].TimeMs) rising = false;
+    Check("Kale: the levels grow stronger (deeper, longer, less noise) and answer inside the 2 s pause", rising && Kale.Levels[8].TimeMs < AiLevels.ReplySeconds * 1000);
+    // a search stopped from another thread returns at once
+    var cancelAi = new ChessAI(5);
+    var stopper = System.Threading.Tasks.Task.Run(() => cancelAi.Think(new ChessBoard(), 64, 20000));
+    System.Threading.Thread.Sleep(100);
+    cancelAi.Cancel = true;
+    Check("Kale: Cancel stops a search from another thread", stopper.Wait(2000) && stopper.Result.Found);
 }
 
 // ───────── the cloud save: the same document as the web game (tests/fixtures/cloud-save.v1.json) ─────────

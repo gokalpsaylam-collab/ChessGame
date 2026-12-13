@@ -1,6 +1,6 @@
 # iOS uygulaması (Capacitor)
 
-Web oyunu, [Capacitor](https://capacitorjs.com) 8 ile yerel bir iOS kabuğunda çalışır. iPhone ve iPad için tek uygulamadır. Oyunun kodu aynıdır: Vite derlemesi (`dist/`) uygulamanın içine kopyalanır ve WKWebView içinde açılır. Bilgisayara karşı oyun, aynı cihazda maç, dersler, koleksiyon, başarımlar ve Stockfish çevrimdışı çalışır. Çevrimiçi oyun için sunucu adresinin derlemeye verilmesi gerekir (aşağıda).
+Web oyunu, [Capacitor](https://capacitorjs.com) 8 ile yerel bir iOS kabuğunda çalışır. iPhone ve iPad için tek uygulamadır. Oyunun kodu aynıdır: Vite derlemesi (`dist/`) uygulamanın içine kopyalanır ve WKWebView içinde açılır. Bilgisayara karşı oyun, aynı cihazda maç, dersler, koleksiyon, başarımlar ve bilgisayar rakip (Kale motoru) çevrimdışı çalışır. Çevrimiçi oyun için sunucu adresinin derlemeye verilmesi gerekir (aşağıda).
 
 ## Gereksinimler
 
@@ -115,15 +115,11 @@ Uygulama jetonu kayıtlı verilerinin yanında (`cc.online.token`) tutar.
    - yaş derecelendirmesi;
    - "App Privacy" bölümü: veri toplanmaz. Çevrimiçi oyun açıksa misafir adı ve hamleler yalnızca oyun için sunucuda tutulur.
 
-## Lisans uyarısı (karar sizde)
+## Lisans
 
-Oyun **GPL-3.0-or-later** lisanslıdır, çünkü Stockfish GPL-3.0'dır. App Store dağıtım koşullarının GPL ile uyumlu olup olmadığı tartışmalıdır. Özgür Yazılım Vakfı uyumsuz sayar; bu yüzden geçmişte GPL lisanslı uygulamalar App Store'dan kaldırılmıştır.
+Oyun artık Stockfish içermez. Yapay zekâ ve maç analizi, oyunun kendi yazdığımız motoru **Kale** ile çalışır (`src/ai/kale.ts`, Unity'de `Core/Kale.cs`). Böylece GPL ile App Store arasındaki uyumsuzluk sorunu ortadan kalkar.
 
-Stockfish'in telif sahipleri sizin değildir. Yayından önce şu seçeneklerden birini değerlendirin:
-- **(a)** iOS derlemesinden Stockfish'i çıkarıp yerleşik yedek yapay zekâyı kullanmak. Bu yapay zekâ zaten vardır; Eğitim modu daha zayıf olur. Kendi kodunuzu ayrıca başka bir lisansla da sunabilirsiniz.
-- **(b)** Hukuki görüş almak.
-
-Kaynak kodun ve lisans metninin uygulamadan erişilebilir olması (`engine/COPYING.txt`, `engine/SOURCE.txt`) GPL'nin bir koşuludur, ama App Store sorununu tek başına çözmez.
+Depodaki `LICENSE` dosyası hâlâ GPL-3.0-or-later'dır. Kodun tamamı sizin olduğu için yayından önce dilediğiniz lisansı (ör. kapalı kaynak) seçebilirsiniz. Üçüncü taraf paketlerin lisansları (MIT/Apache vb.) için `npm ls` çıktısını gözden geçirin.
 
 ## Burada denenmeyenler
 

@@ -111,10 +111,6 @@ export class GameManager implements MatchController {
     return this.result;
   }
 
-  get aiUsesFallback(): boolean {
-    return this.ai.isUsingFallback();
-  }
-
   on(l: (e: GameEvent) => void): () => void {
     this.listeners.add(l);
     return () => this.listeners.delete(l);
@@ -123,11 +119,6 @@ export class GameManager implements MatchController {
   /** Warm up the engine early (e.g. while the player is in menus). */
   preloadAI(): void {
     void this.ai.init();
-  }
-
-  /** Resolves once the engine has loaded in its worker (or the built-in fallback took over). */
-  async whenAiReady(): Promise<void> {
-    await this.ai.init().catch(() => undefined);
   }
 
   /** Starts a game; with `resume`, carries on a saved one from where it stood (moves and clocks). */

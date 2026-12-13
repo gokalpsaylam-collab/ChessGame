@@ -833,13 +833,12 @@ export class UIManager {
     const training = this.matchMode === 'training';
     const hotseat = this.matchMode === 'hotseat';
     const set = this.pieceStyle();
-    const base = import.meta.env?.BASE_URL ?? './';
     const trainingBlock = training
       ? `<div class="training-pos w-well">
           <h3 class="option-label">${icon('history')}<span>${esc(t('training.position'))}</span></h3>
           <textarea class="lb-input tr-pos" data-role="position" rows="3" spellcheck="false" aria-describedby="tr-err" placeholder="${esc(t('training.positionHint'))}">${esc(this.trainingText)}</textarea>
           <p class="tr-err" id="tr-err" role="alert">${this.trainingError ? esc(t(`training.err.${this.trainingError}`)) : ''}</p>
-          <p class="tr-license">${esc(t('training.engine'))} · <a href="${base}engine/COPYING.txt" target="_blank" rel="noopener">${esc(t('training.licence'))}</a> · <a href="${base}engine/SOURCE.txt" target="_blank" rel="noopener">${esc(t('training.source'))}</a> · <span data-role="engine-state">${esc(t(this.local.aiUsesFallback ? 'training.engineFallback' : 'training.engineLoading'))}</span></p>
+          <p class="tr-license">${esc(t('training.engine'))}</p>
         </div>`
       : '';
     const civCards = (group: 'playerCiv' | 'aiCiv') =>
@@ -983,11 +982,6 @@ export class UIManager {
       el.addEventListener('input', (e) => {
         const ta = e.target as HTMLTextAreaElement;
         if (ta.dataset.role === 'position') this.trainingText = ta.value;
-      });
-      // the engine's state, once it has loaded (or fallen back) in its worker
-      void this.local.whenAiReady().then(() => {
-        const st = el.querySelector('[data-role="engine-state"]');
-        if (st) st.textContent = t(this.local.aiUsesFallback ? 'training.engineFallback' : 'training.engineReady');
       });
     }
     return el;
@@ -1248,7 +1242,7 @@ export class UIManager {
           <ol class="move-list" id="move-list" data-role="moves" aria-label="${esc(t('game.history'))}"></ol>
         </section>
         <section class="mp-section mp-captured">
-          <h3 class="mp-title">${esc(t('game.captured'))}<span class="engine-note" data-role="note"></span></h3>
+          <h3 class="mp-title">${esc(t('game.captured'))}</h3>
           <div data-role="captured"></div>
         </section>
         <div class="mp-footer">
@@ -1299,7 +1293,6 @@ export class UIManager {
       moves: q('moves'),
       captured: q('captured'),
       claim: q('claim'),
-      note: q('note'),
       flip: q('flip'),
       takeback: el.querySelector<HTMLElement>('[data-role="takeback"]')!,
       redo: el.querySelector<HTMLElement>('[data-role="redo"]')!,
@@ -1837,7 +1830,6 @@ export class UIManager {
       claimHtml += `<span class="draw-offer" role="alert"><span>${esc(t('online.drawOfferIn'))}</span>${btn(t('online.accept'), { icon: 'check', size: 'sm', attrs: 'data-act="accept-draw"' })}${btn(t('online.decline'), { icon: 'close', size: 'sm', attrs: 'data-act="decline-draw"' })}</span>`;
     if (this.gameEls.claim.innerHTML !== claimHtml) this.gameEls.claim.innerHTML = claimHtml;
 
-    this.gameEls.note.textContent = this.game.aiUsesFallback ? t('game.engineFallback') : '';
     if (this.gameEls.takeback) (this.gameEls.takeback as HTMLButtonElement).disabled = reviewing || !this.game.canTakeBack();
     if (this.gameEls.redo) (this.gameEls.redo as HTMLButtonElement).disabled = reviewing || !this.game.canRedo();
     if (this.gameEls.hint) (this.gameEls.hint as HTMLButtonElement).disabled = !playerTurn;

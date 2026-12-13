@@ -256,7 +256,7 @@ Ayrıntılı adımlar: [`docs/ios.md`](ios.md). Bir **Mac** gerekir (kendi Mac'i
 2. Xcode'da Team seçin, paket kimliğini ayarlayın, gerçek bir iPhone'da deneyin.
 3. **Product → Archive → Distribute** ile App Store Connect'e yükleyin; önce **TestFlight** ile deneyin.
 4. App Store Connect: ekran görüntüleri (6,9" iPhone ve 13" iPad), açıklama, gizlilik politikası, "App Privacy" (e-posta/telefon: hesap için, izleme yok), yaş derecelendirmesi.
-5. **Lisans uyarısı:** Stockfish GPL lisanslıdır; App Store ile uyumu tartışmalıdır. `docs/ios.md` → "Lisans uyarısı" bölümünü okuyup karar verin (önerim: iOS'ta Stockfish'siz derleme ya da hukuki görüş).
+5. **Lisans:** Oyun artık Stockfish içermez (kendi motorumuz Kale), App Store engeli yok. `LICENSE` dosyasını yayından önce istediğiniz lisansa çevirebilirsiniz (`docs/ios.md` → "Lisans").
 
 ## 9. Windows
 

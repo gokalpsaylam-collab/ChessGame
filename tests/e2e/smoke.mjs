@@ -462,8 +462,8 @@ try {
   await page.waitForSelector('.screen-game .piece');
   await page.waitForFunction(() => window.__chess.game.engine.history().length === 2);
   check('Continue restores the same moves', savedMoves?.split(' ').length === 2 && (await page.evaluate(() => window.__chess.game.engine.history().map((m) => m.lan).join(' '))) === savedMoves, savedMoves);
-  const fallback = await page.evaluate(() => window.__chess.game.aiUsesFallback);
-  check('Stockfish engine in use (not fallback)', !fallback);
+  const inWorker = await page.evaluate(() => !!window.__chess.game.ai.client && !window.__chess.game.ai.client.mainThread);
+  check("the game's own engine (Kale) plays from its Web Worker", inWorker);
   const hist = await page.evaluate(() => ({ row: [...document.querySelectorAll('.move-list li:first-child > span, .move-list li:first-child > button')].map((e) => e.textContent).join(' '), latest: document.querySelectorAll('.move-list .mv.latest').length, latestText: document.querySelector('.move-list .mv.latest')?.textContent }));
   check('move history shows "1. e4 <reply>" with the latest move highlighted', hist.row?.startsWith('1. e4 ') && hist.latest === 1 && hist.latestText === aiMove, JSON.stringify(hist));
   await page.click('[data-act="flip"]');

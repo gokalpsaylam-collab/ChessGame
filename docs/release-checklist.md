@@ -66,5 +66,5 @@ Cihaz A masaüstü tarayıcı (ev/ofis ağı), cihaz B telefon (Wi-Fi kapalı, m
 ## 6. Son kontrol
 
 - [ ] `npm run typecheck`, `npm test`, `npm run test:server`, `npm run test:e2e`, `npm run test:e2e:online` sürüm commit'inde geçiyor.
-- [ ] Stockfish lisans dosyaları (`engine/COPYING.txt`, `engine/SOURCE.txt`) yayında erişilebilir.
+- [ ] `LICENSE` dosyası seçtiğiniz lisansı gösteriyor (oyunda GPL bileşen yok; motor Kale bizim).
 - [ ] Gizlilik: sunucu günlüklerinde (`journalctl`, kapsayıcı günlükleri) oturum belirteci, çerez, davet/izleme kodu, ad, hızlı mesaj, IP, telefon numarası, e-posta adresi ya da doğrulama kodu yok.

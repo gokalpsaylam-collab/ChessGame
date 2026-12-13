@@ -24,7 +24,7 @@ function serviceWorker(): Plugin {
       walk(outDir);
       const skip = (f: string) => f === 'sw.js' || f.endsWith('.woff') || f === 'assets/brand/piyon.png';
       const shell = (f: string) =>
-        f === 'index.html' || f === 'manifest.webmanifest' || /^assets\/[^/]+\.(js|css|woff2)$/.test(f) || f.startsWith('engine/') || f.startsWith('assets/brand/');
+        f === 'index.html' || f === 'manifest.webmanifest' || /^assets\/[^/]+\.(js|css|woff2)$/.test(f) || f.startsWith('assets/brand/');
       const list = files.filter((f) => !skip(f)).sort();
       const hash = createHash('sha256');
       for (const f of list) hash.update(f + ':' + statSync(join(outDir, f)).size + '\n');

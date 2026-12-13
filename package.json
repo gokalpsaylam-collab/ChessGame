@@ -1,12 +1,11 @@
 {
   "name": "chess-civilizations",
   "version": "1.0.0",
-  "description": "Chess Game \u2013 2D Civilizations: civilization-themed 2D chess against an AI opponent.",
+  "description": "Chess Game – 2D Civilizations: civilization-themed 2D chess against an AI opponent.",
   "private": true,
   "type": "module",
   "license": "GPL-3.0-or-later",
   "scripts": {
-    "postinstall": "node scripts/copy-engine.mjs",
     "dev": "vite",
     "build": "npm run typecheck && vite build",
     "preview": "vite preview",
@@ -34,7 +33,6 @@
     "chess.js": "1.4.0",
     "libphonenumber-js": "^1.13.18",
     "pg": "^8.23.1",
-    "stockfish": "19.0.1",
     "ws": "^8.23.1"
   },
   "devDependencies": {

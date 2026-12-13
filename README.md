@@ -4,7 +4,7 @@ Medeniyet temalı, yapay zekâya karşı oynanan satranç oyunu (v1.1). Arayüz 
 Türk, Japon, Mısır ve Roma medeniyetleri yalnızca görsel farklılık sağlar; kurallar ve güç dengesi herkes için aynıdır.
 
 
-**Unity sürümü:** oyunun Unity (C#) ile yeniden yazılmış hâli `unity/ChessCivilizations` klasöründedir. Çevrimdışı her şey oradadır (bilgisayara karşı, aynı cihazda maç, dersler, özel konum, koleksiyon ve menü temaları, oyun puanı, seviye ve başarımlar, Türkçe arayüz); çevrim içi oyun (arkadaşla, sıralı) web sunucusunu kullanır; Stockfish masaüstü, Android ve WebGL'de bilgisayara karşı her oyunda, ipucunda ve maç analizinde oynar. Hesap ve hesaba bağlı ilerleme web ile aynıdır (aynı sunucu, aynı bulut kaydı biçimi). Açma talimatı ve farklar için `unity/README.md`.
+**Unity sürümü:** oyunun Unity (C#) ile yeniden yazılmış hâli `unity/ChessCivilizations` klasöründedir. Çevrimdışı her şey oradadır (bilgisayara karşı, aynı cihazda maç, dersler, özel konum, koleksiyon ve menü temaları, oyun puanı, seviye ve başarımlar, Türkçe arayüz); çevrim içi oyun (arkadaşla, sıralı) web sunucusunu kullanır; bilgisayara karşı her oyun, ipucu ve maç analizi her platformda (iOS dahil) oyunun kendi motoru Kale ile oynanır (`Core/Kale.cs`, web sürümüyle hamle hamle aynı). Hesap ve hesaba bağlı ilerleme web ile aynıdır (aynı sunucu, aynı bulut kaydı biçimi). Açma talimatı ve farklar için `unity/README.md`.
 
 **Canlıya geçiş:** oyunu yayına almak için yapılacak her şey, sırasıyla ve maliyetleriyle: [`docs/canliya-gecis.md`](docs/canliya-gecis.md).
 
@@ -20,10 +20,9 @@ Türk, Japon, Mısır ve Roma medeniyetleri yalnızca görsel farklılık sağla
 |---|---|---|
 | Dil / derleme | TypeScript + Vite (tarayıcıda çalışır, düşük sistem gereksinimi) | MIT / Apache-2.0 |
 | Satranç kuralları | [chess.js](https://github.com/jhlywa/chess.js) 1.4.0 + kendi beraberlik katmanımız | BSD-2-Clause |
-| Yapay zekâ | [Stockfish 19](https://github.com/nmrugg/stockfish.js) (lite, tek iş parçacıklı WASM, Web Worker içinde) | GPL-3.0 |
-| Yedek yapay zekâ | Yerleşik alfa-beta araması (Stockfish yüklenemezse) | proje lisansı |
+| Yapay zekâ | **Kale** – oyunun kendi motoru (`src/ai/kale.ts`, Web Worker içinde; Unity'de birebir aynısı `Core/Kale.cs`) | proje lisansı |
 
-Stockfish GPL-3.0 olduğu için proje de **GPL-3.0-or-later** ile lisanslanmıştır (bkz. `LICENSE`).
+Oyunda üçüncü taraf bir satranç motoru yoktur; bilgisayar rakip, ipucu ve maç analizi tamamen bize ait kodla çalışır ve her platformda (web, iOS, Android, Windows, Unity) aynıdır. Proje şu an **GPL-3.0-or-later** lisanslıdır (bkz. `LICENSE`); eskiden Stockfish yüzünden zorunlu olan bu lisans artık bir zorunluluk değildir, kodun sahibi olarak dilediğiniz lisansı seçebilirsiniz.
 
 ## Görsel tasarım sistemi (v1.2)
 
@@ -66,7 +65,7 @@ Stockfish GPL-3.0 olduğu için proje de **GPL-3.0-or-later** ile lisanslanmış
   - **Maç araçları (v7):**
     - **Take back:** oyuncunun son hamlesini ve yapay zekânın cevabını geri alır. İstatistikler yalnızca biten maçlardan hesaplandığı için etkilenmez.
     - **Redo:** geri alınan hamleleri kayıttan yeniden oynar; yapay zekânın kayıtlı cevabını kullanır, yeni arama yapmaz. Geri aldıktan sonra farklı bir hamle oynanınca devre dışı kalır.
-    - **Hint:** Stockfish tam güçte kısa bir arama yapar ve önerilen hamleyi tahtada yeşil kareyle gösterir. Tahtanın üst çerçevesinde hamlenin ne sağladığını anlatan kısa bir cümle çıkar (öncelik: şah çekmek, taş almak, rakip taşa yeni saldırı; hiçbiri yoksa yalnızca hamle). Gerekçe gerçek konumun bir kopyasından okunur (`src/core/explain.ts`), metin arayüz dilindedir (`src/i18n/explainText.ts`). Konum değişince temizlenir.
+    - **Hint:** Kale tam güçte kısa bir arama yapar (0,7 sn) ve önerilen hamleyi tahtada yeşil kareyle gösterir. Tahtanın üst çerçevesinde hamlenin ne sağladığını anlatan kısa bir cümle çıkar (öncelik: şah çekmek, taş almak, rakip taşa yeni saldırı; hiçbiri yoksa yalnızca hamle). Gerekçe gerçek konumun bir kopyasından okunur (`src/core/explain.ts`), metin arayüz dilindedir (`src/i18n/explainText.ts`). Konum değişince temizlenir.
     - **Geçersiz hamle gerekçesi:** reddedilen hamlede aynı yerde 3 saniyelik kısa bir açıklama çıkar. Öncelik şahın güvenliğidir (açmazdaki taş, karşılanmayan şah, şahın tehdit altındaki kareye gitmesi), sonra yasak rok (hak yok, arada taş, şah altında, tehdit altındaki kareden geçme veya kareye inme), sonra taşın o kareye gidememesi. Tahta değişmez; ardından geçerli hamle oynanabilir.
     - **Hamle geçmişini inceleme:** geçmişteki bir hamleye tıklamak o hamleden sonraki konumu gösterir. İnceleme sırasında hamle yapılamaz, kayıt değişmez; Back / Next / Resume araçları ve Escape ile maça dönülür.
     - **Sürükle-bırak:** fare, kalem ve dokunmatik ile çalışır; tıklayarak oynama da devam eder.
@@ -128,8 +127,6 @@ Gereksinim: Node.js 20 veya üstü.
 npm install
 ```
 
-`npm install`, Stockfish dosyalarını otomatik olarak `public/engine/` klasörüne kopyalar.
-
 Geliştirme sunucusunu başlatmak için (http://localhost:5173):
 
 ```bash
@@ -151,20 +148,20 @@ npm run preview
 ### Uygulama olarak yükleme ve çevrimdışı oyun (PWA)
 
 - `public/manifest.webmanifest`: ad, `standalone` görünüm, koyu tema rengi ve üç simge. Chrome / Edge / Android'de adres çubuğundan ya da **Ayarlar → Uygulama ve çevrimdışı oyun → Yükle** düğmesiyle yüklenir (düğme yalnızca tarayıcı yüklemeyi önerdiğinde görünür); iOS Safari'de "Ana Ekrana Ekle" ile açılır.
-- Hizmet çalışanı (`src/pwa/sw-template.js`) derlemede üretilir: `vite.config.ts` içindeki `serviceWorker()` eklentisi `dist/` klasöründeki dosyaların listesini ve bu listeden türetilen sürüm anahtarını `dist/sw.js` dosyasına yazar. Kurulumda kabuk (sayfa, betikler, stiller, yazı tipleri, Stockfish) önbelleğe alınır; sayfa açılınca kalan görseller ve sesler arka planda tek tek indirilir (veri tasarrufu açıksa indirilmez). Yeni bir derleme eski önbelleği siler.
+- Hizmet çalışanı (`src/pwa/sw-template.js`) derlemede üretilir: `vite.config.ts` içindeki `serviceWorker()` eklentisi `dist/` klasöründeki dosyaların listesini ve bu listeden türetilen sürüm anahtarını `dist/sw.js` dosyasına yazar. Kurulumda kabuk (sayfa, betikler, stiller, yazı tipleri, Kale motoru) önbelleğe alınır; sayfa açılınca kalan görseller ve sesler arka planda tek tek indirilir (veri tasarrufu açıksa indirilmez). Yeni bir derleme eski önbelleği siler.
 - Sayfa istekleri önce ağdan gelir (bağlantı yoksa önbellekteki sayfa); dosyalar önce önbellekten. `/api`, `/ws` ve `/health` hiçbir zaman önbelleğe alınmaz: çevrim içi modlar bağlantı ister.
 - Ayarlar ekranı durumu gösterir: "Çevrimdışı hazırlık: n / toplam" ve bitince "Çevrimdışı hazır." Hizmet çalışanı yalnızca üretim derlemesinde ve tarayıcıda kaydedilir (geliştirme sunucusunda ve iOS uygulamasında yok).
-- Test: `tests/e2e/offline.mjs` manifesti ve simgeleri, önbelleğin tamamen dolmasını, sonra bağlantı kesikken menüyü, Stockfish'e karşı bir hamleyi, yarım kalan maç teklifini ve ders / bulmaca listesini sınar.
+- Test: `tests/e2e/offline.mjs` manifesti ve simgeleri, önbelleğin tamamen dolmasını, sonra bağlantı kesikken menüyü, bilgisayara karşı bir hamleyi, yarım kalan maç teklifini ve ders / bulmaca listesini sınar.
 
 ## Oyun modları ve ilerleme (v4.0 – ChessGame v2)
 
 Yeni profil yalnızca ad ister ve klasik tahta, salon ve taşlarla başlar. Ana menüde dört mod vardır:
 
 - **Dersler:** on iki ders (kısa rok ilk sırada, sonra uzun rok, geçerken alma, terfi, arka sıra matı, at çatalı, şahtan kurtulma, pata tuzağı, açmaz, şiş, boğulmuş mat ve küçük terfi). İlk tamamlama bir kez oyun puanı verir; dersler tekrar oynanabilir. Ders listesi diğer pencerelerle aynı düzendedir: başlık, Dersler / Bulmacalar sekmesi, gömme liste, altta kaç dersin tamamlandığını söyleyen taş şerit ve Geri Dön.
-- **Bulmacalar:** Dersler penceresinin ikinci sekmesi. Stockfish'in kendi kendine oynadığı oyunlardan seçilip motorla doğrulanmış 44 pozisyon: 1, 2 ve 3 hamlede mat (11 tane 3 hamlede mat) ile malzeme kazanma. Yanlış hamle geri alınır ("Daha güçlü bir hamle ara"); karşı taraf cevabını 0,6 sn sonra kendisi oynar; mat bulmacasının son hamlesinde mat eden her hamle kabul edilir. İpucu taşı gösterir ama hatasız çözümü bozar. Bulmacalar oyun puanı vermez ama altı başarıma sayılır (ilk bulmaca, 10/25 farklı bulmaca, 5/15 hatasız, bir 3 hamlede mat, günün bulmacası, art arda günler); çözülenler ve hatasız olanlar ayrıca cihazda saklanır (`chess-civilizations.puzzles.v1`). Liste `src/progress/puzzles.ts` içindedir; birim testi her çizgiyi oynayıp mat ya da malzeme kazancını doğrular.
+- **Bulmacalar:** Dersler penceresinin ikinci sekmesi. motor oyunlarından seçilip çevrimdışı bir motorla doğrulanmış (oyuna motor kodu girmez) 44 pozisyon: 1, 2 ve 3 hamlede mat (11 tane 3 hamlede mat) ile malzeme kazanma. Yanlış hamle geri alınır ("Daha güçlü bir hamle ara"); karşı taraf cevabını 0,6 sn sonra kendisi oynar; mat bulmacasının son hamlesinde mat eden her hamle kabul edilir. İpucu taşı gösterir ama hatasız çözümü bozar. Bulmacalar oyun puanı vermez ama altı başarıma sayılır (ilk bulmaca, 10/25 farklı bulmaca, 5/15 hatasız, bir 3 hamlede mat, günün bulmacası, art arda günler); çözülenler ve hatasız olanlar ayrıca cihazda saklanır (`chess-civilizations.puzzles.v1`). Liste `src/progress/puzzles.ts` içindedir; birim testi her çizgiyi oynayıp mat ya da malzeme kazancını doğrular.
 - **Günün bulmacası:** Bulmacalar sekmesinin en üstündeki kart. Yerel takvim gününe göre herkes için aynı bulmaca (`dailyPuzzle`, her gün başka bir tane); bugün çözüldüyse kart yeşil onay ve "Bugün çözüldü – yenisi yarın" gösterir. Art arda günlerde çözmek seri oluşturur; kartta ve çözüm penceresinde "Art arda gün: n" yazar. Bir gün atlanırsa seri 1'den başlar.
 - **Açılış adı:** standart başlangıçtan oynanan maçlarda başlığın altında açılışın ECO kodu ve adı görünür (yaklaşık 160 açılış, Türkçe ve İngilizce; hamle sırası farklı olsa da aynı konum aynı adı alır, `src/core/openings.ts`).
-- **Maç analizi:** maç bitince sonuç penceresinden ya da oyun menüsünden "Maçı analiz et". Her konum Stockfish ile (tam güç, konum başına ~0,5 sn; açılamazsa yerleşik motorla kaba bir bakış) değerlendirilir; her iki taraf için isabet yüzdesi, küçük hata / hata / büyük hata sayıları, maç boyunca kazanma şansı grafiği ve kritik anlar (daha iyi hamleyle birlikte) gösterilir. Bir ana tıklamak o konumu tahtada açar ve daha iyi hamleyi işaretler. Hesaplar Lichess'in kazanma şansı ve isabet formüllerini izler (`src/ai/analysis.ts`).
+- **Maç analizi:** maç bitince sonuç penceresinden ya da oyun menüsünden "Maçı analiz et". Her konum oyunun kendi motoru Kale ile (tam güç, konum başına ~0,25 sn, arka planda) değerlendirilir; her iki taraf için isabet yüzdesi, küçük hata / hata / büyük hata sayıları, maç boyunca kazanma şansı grafiği ve kritik anlar (daha iyi hamleyle birlikte) gösterilir. Bir ana tıklamak o konumu tahtada açar ve daha iyi hamleyi işaretler. Hesaplar Lichess'in kazanma şansı ve isabet formüllerini izler (`src/ai/analysis.ts`).
 - **Mod adları her yerde aynıdır:** Dersler, Bilgisayara Karşı, Yerel Maç, Arkadaşla Oyna, Özel Pozisyon; oyun puanı payları, başarım grupları ve maç geçmişi de bu adları kullanır (iki oyunculu modlar birlikte "Oyuncuya karşı").
 - **Single:** bilgisayara karşı üç zorluk (Kolay, Normal, Zor) altında 1–8 seviye, isteğe bağlı saat (5+0, 10+5). Bilgisayar her hamlesini 2 saniye bekledikten sonra yapar (kendi saatinde 30 saniyeden az kaldıysa 0,3 sn); düşünme süresi kendi saatinden düşer. Seçilen seviye ve saat hatırlanır.
 - **Yarım kalan maç:** bilgisayara karşı, özel pozisyon ve aynı cihazdaki maçlar her hamleden sonra cihaza kaydedilir; sayfa yenilenir ya da uygulama kapanırsa bir sonraki açılışta "Devam et" / "Bırak" diye sorulur (hamleler ve saatler aynen geri gelir, uzakta geçen süre sayılmaz). Biten maç kaydedilmez.
@@ -187,8 +184,6 @@ DATABASE_URL=postgres://chess:chess-dev@localhost:5432/chess_dev npm run server
 
 **İşletim:** sunucu, aynı PostgreSQL'i paylaşan birden çok süreç olarak bir yük dengeleyicinin arkasında çalışabilir (yapışkan oturum gerekmez; kilitler, bağlantılar, eşleştirme sırası, izleyiciler ve hız sınırları veritabanında, yayın `LISTEN/NOTIFY` ile). Çöken sürecin maçlarını diğerleri sürdürür; bütün süreçler kapalıyken saatler işlemez. `scripts/db-backup.sh` / `scripts/db-restore.sh` yedek alır ve boş bir veritabanına geri yükler. Hatalar kişisel veri olmadan bir webhook'a ya da Sentry'ye bildirilir. `/health` ve `/metrics` (Prometheus) uçları vardır. Ayrıntılar: [docs/online.md](docs/online.md) → Birden fazla süreç, Hata bildirimi, Yedekleme ve geri yükleme. Gerçek sunucuda yapılacak denemeler: [docs/release-checklist.md](docs/release-checklist.md).
 
-Stockfish (GPL-3.0) lisansı ve karşılık gelen kaynak kod bilgisi derlemeyle birlikte `engine/COPYING.txt` ve `engine/SOURCE.txt` olarak yayımlanır; Eğitim ekranından bağlantı verilir.
-
 ## Testler
 
 Birim testleri (kurallar ve yapay zekâ):
@@ -210,7 +205,7 @@ Ekran görüntüleri `test-results/` klasörüne kaydedilir.
 - **Tür denetimi:** istemci ve sunucu (`tsc --noEmit`) temiz. **Derleme:** `npm run build` başarılı.
 - **Birim testleri: 235/235** – bulut kaydı (web ile Unity'nin ortak örnek belgesi, gidiş-dönüş, MMR'nin aynı hesapta kalması), ölü pozisyon (kilitli piyon duvarı ve ölü sayılmaması gereken durumlar), açılış adları, analiz hesapları, 44 bulmacanın her çizgisi, bulmaca başarımları ve günün bulmacası serisi, 12 ders, kurallar, yapay zekâ, inceleme, profil (eski XP'nin taşınması, kilitli görünümün klasiğe dönmesi, yeniden girişte kalıcılık), dersler (her cevap yasal ve görevi yapıyor), ilerleme (denge değerleri, 54 başarım ve 12'lik ilk dilim, desteklenen koşullar, katalogla genişletme, aynı olayın tek uygulanması, mod başına puan, becerinin hamleyi yapana yazılması, en yüksek MMR ile açılış, sunucu görünümünden sıralı olay, 54 başarımın tamamının ulaşılabilirliği).
 - **Sunucu testleri: 80/80** – PostgreSQL ile; hesaplar (e-posta ya da telefonla şifreli kayıt ve giriş, bir adrese tek hesap, kaba kuvvet sınırı, şifreyle adres ekleme, şifre değiştirme ve silme, hesaba bağlı ilerlemenin birleştirilmesi, MMR'nin hesapla gelmesi, maç arşivi, engelleme ve bildirme, veri dışa aktarma, günlükte telefon/e-posta/şifre olmaması); iki süreç tek veritabanında (farklı süreçlerdeki oyuncular, aynı anda gelen aynı komut, süreçler arası izleyici ve eşleştirme, ortak hız sınırı, çöken süreç sonrası çevrimiçi durumu, terk sayacı ve bayrak), yedekten boş veritabanına geri yükleme ve maçın sürmesi, kesintide saatin durması, kişisel veri içermeyen hata bildirimi (webhook ve Sentry), `/health` ve `/metrics`, rekabet adaleti (gecikme telafisi ve bütçesi, bayrak payı, ölü pozisyonla beraberlik, kopan rakibe karşı galibiyet / beraberlik talebi ve erken talebin reddi), izleyici modu (gecikmeli maskeli görünüm, salt okunur, sayaç, sınır, kapatma, rövanşa geçiş), sıralı maçta iki tarafta ±20, yenilgide en yüksek değerin korunması, iptal (hamlesiz) maç, puansız arkadaş maçı, puanlı süre kaybı dahil.
-- **Uçtan uca:** smoke 113/113, menu 334/334, themes 25/25, pieces 23/23, features 21/21, layout 37/37, training 15/15, input 7/7, review 24/24, study 17/17 (açılış adı, maç analizi, bulmaca akışı, günün bulmacası ve serisi), offline 12/12 (manifest ve simgeler, önbelleğin dolması, bağlantısız menü, Stockfish'e karşı hamle, yarım kalan maç, ders listesi).
+- **Uçtan uca:** smoke 113/113, menu 334/334, themes 25/25, pieces 23/23, features 21/21, layout 37/37, training 15/15, input 7/7, review 24/24, study 17/17 (açılış adı, maç analizi, bulmaca akışı, günün bulmacası ve serisi), offline 12/12 (manifest ve simgeler, önbelleğin dolması, bağlantısız menü, Kale'ye karşı hamle, yarım kalan maç, ders listesi).
   - Yeni profil klasik başlar; kısa rok dersinde yanlış hamle reddi, "+20 game points" ve "First Castle +10 achievement points", tekrar oynamada ödül olmaması.
   - Koleksiyon: üç bağımsız seçim, kilitli öğenin koşulu ve önizlemesi (seçimi değiştirmeden), 1059 MMR'de kilitli / 1060'ta açık ve tek seferlik bildirim, yeniden yüklemede ve MMR düşünce kalıcılık, sonraki maçta seçilen tahtanın kullanılması.
   - Single galibiyetinde zorluk puanı + mat bonusu ve ilk galibiyet başarımı, yenilemede tekrar ödül olmaması; aynı cihazda VS'de profil/misafir tarafı ve yalnızca profile ödül, MMR yok.
@@ -341,7 +336,9 @@ Sancak kumaşları `art/banners/<civ>.webp` kaynaklarından `python3 -I scripts/
 ```
 src/
   core/ChessEngine.ts            Chess Engine – kurallar (arayüzden bağımsız, birim testli)
-  ai/AIController.ts             AI Controller – Stockfish Worker, zorluk profilleri, yedek motor
+  ai/AIController.ts             AI Controller – seviyeler, ipucu, Kale istemcisi
+  ai/kale.ts, ai/kale.worker.ts  Kale: oyunun kendi motoru ve Web Worker'ı
+  ai/KaleClient.ts               Worker ile konuşan istemci (worker yoksa ana iş parçacığında kısa arama)
   ai/simpleSearch.ts             Yedek alfa-beta araması
   ai/fallback.worker.ts          Yedek aramanın Worker'ı
   game/GameManager.ts            Game Manager – sıra, hamleler, beraberlik talepleri, sonuç
@@ -357,7 +354,7 @@ src/
   ui/AnalysisView.ts             Maç analizi penceresi (grafik, isabet, kritik anlar)
   ui/rewards.ts                  Sonuç penceresindeki ödül satırları
   core/openings.ts               Açılış adları (ECO)
-  ai/analysis.ts, ai/Analyzer.ts Analiz hesapları ve Stockfish istemcisi
+  ai/analysis.ts, ai/Analyzer.ts Analiz hesapları ve analiz için ayrı Kale worker'ı
   progress/puzzles.ts            Bulmacalar ve çözüm kuralları
   ui/hall.ts                     Diğer ekranların arkasındaki karartılmış tema salonu
   audio/AudioManager.ts          Audio Manager
@@ -374,16 +371,20 @@ src/
 
 Her zorluk düğmesi kendi grubunun ortadaki seviyesini seçer (Kolay 2, Normal 5, Zor 8); altındaki küçük düğmelerle tam seviye seçilir.
 
-| Seviye | Grup | Stockfish ayarı |
+| Seviye | Grup | Kale ayarı (`KALE_LEVELS`) |
 |---|---|---|
-| 1 | Kolay | Skill Level 0, derinlik 1 |
-| 2 | Kolay | Skill Level 0, derinlik 2 |
-| 3 | Normal | Skill Level 3, derinlik 5 |
-| 4 | Normal | Skill Level 6, derinlik 7 |
-| 5 | Normal | Skill Level 8, derinlik 8 |
-| 6 | Zor | Skill Level 12, derinlik 10 |
-| 7 | Zor | Skill Level 16, hamle başına 0,8 sn |
-| 8 | Zor | Skill Level 20, hamle başına 1,2 sn |
+| 1 | Kolay | derinlik 1, her hamleye ±260 puanlık rastgelelik |
+| 2 | Kolay | derinlik 2, ±160 |
+| 3 | Normal | derinlik 3, ±100 |
+| 4 | Normal | derinlik 4, ±60 |
+| 5 | Normal | derinlik 5, ±30 |
+| 6 | Zor | derinlik 6, en iyi hamle (en çok 0,7 sn) |
+| 7 | Zor | derinlik 9, en iyi hamle (en çok 1 sn) |
+| 8 | Zor | tam güç, hamle başına 1,6 sn |
+
+Rastgelelikli seviyeler her kök hamlesini puanlar ve puanlara tohumlu (tekrarlanabilir) bir gürültü ekleyip en yükseğini oynar; böylece insan gibi ara sıra hata yaparlar. Elde mat varsa hiçbir seviye onu kaçırmaz.
+
+**Kale motoru:** 0x88 tahta, iteratif derinleşme, PVS, transpozisyon tablosu, şah uzatması, null-move, geç hamle kısaltması (LMR), killer/history sıralaması, sükûnet araması; değerlendirme oyun ortası/oyun sonu arasında geçişli malzeme ve konum tabloları, fil çifti, hareketlilik, piyon yapısı (çift, izole, geçer piyon), açık hatta kale ve şah önü piyon kalkanı. Yalnızca tam sayı aritmetiği kullanır, bu yüzden TypeScript ve C# sürümleri aynı konumda aynı hamleyi, aynı puanı ve aynı düğüm sayısını verir; `tests/fixtures/kale-bench.json` bu sayıları tutar ve iki test takımı da denetler (motor değişince `npx tsx scripts/kale-bench.ts`). Güç ölçümü (yalnızca test amaçlı, kısa süreli maçlar): tam güçte Kale, Elo'su 1800 / 2100 / 2400'e sınırlanmış Stockfish'e karşı 20'şer maçta %88 / %90 / %75 puan aldı.
 
 ### Beraberlik kuralları
 

@@ -1,5 +1,5 @@
-// Post-game analysis (web: src/ui/AnalysisView.ts): every position of a finished game is scored
-// (Stockfish at full strength where it runs, else the built-in engine), then a window shows each side's
+// Post-game analysis (web: src/ui/AnalysisView.ts): every position of a finished game is scored by Kale at
+// full strength (a short search each, as the web game), then a window shows each side's
 // accuracy and slips, the winning-chances graph and the key moments. A moment hands the position back to
 // the caller (the game screen, or the archived-game replay in the Account window), which shows it on its
 // board with the better move marked. One analysis at a time; the last one is kept, so reopening is instant.
@@ -17,7 +17,6 @@ namespace ChessCiv.App
         static Task<GameReview> task;
         static volatile int done;
         static int total;
-        static bool rough;
 
         /// <summary>Analyses the game (start position + UCI moves) and opens the window; <paramref name="onMoment"/>
         /// gets a key moment the player picks (the window is closed first).</summary>
@@ -33,23 +32,16 @@ namespace ChessCiv.App
             review = null;
             done = 0;
             total = moves.Count + 1;
-            var analyse = Stockfish.Analyser();
-            rough = analyse == null;
             string f0 = startFen;
             var list = new List<string>(moves);
-            task = analyse != null ? WithStockfish(f0, list, analyse) : Task.Run(() =>
-            {
-                var positions = Analysis.Positions(f0, list);
-                var evals = new PositionEval[positions.Count];
-                for (int i = 0; i < positions.Count; i++)
-                {
-                    var b = positions[i];
-                    var raw = Analysis.Terminal(b) ?? Analysis.EvaluateWithAI(b);
-                    evals[i] = Analysis.ToWhite(raw, b.Turn);
-                    done = i + 1;
-                }
-                return Analysis.Review(f0, list, evals);
-            });
+#if UNITY_WEBGL && !UNITY_EDITOR
+            // no threads in the browser: one position per frame, each a shorter search
+            var tcs = new TaskCompletionSource<GameReview>();
+            task = tcs.Task;
+            app.StartCoroutine(StepWise(f0, list, tcs));
+#else
+            task = Task.Run(() => Score(f0, list));
+#endif
             app.StartCoroutine(Progress(app, onMoment));
         }
 
@@ -57,21 +49,39 @@ namespace ChessCiv.App
         public static string Line(string startFen, MoveReview m) =>
             $"{MoveNo(string.IsNullOrEmpty(startFen) ? ChessBoard.StartFen : startFen, m)} {m.San}{Glyph(m.Label)}   {LabelName(m.Label)}" + (m.BestSan != null ? "   ·   " + Lang.F("Better: {0}", m.BestSan) : "");
 
-        /// <summary>The review with Stockfish (a worker thread, or the WebGL worker): one position at a time; a position
-        /// it cannot score falls back to the built-in engine.</summary>
-        static async Task<GameReview> WithStockfish(string fen0, List<string> moves, System.Func<string, Task<RawEval?>> analyse)
+        /// <summary>Every position scored by Kale on a worker thread; one engine for the whole game (its table carries over).</summary>
+        static GameReview Score(string f0, List<string> moves)
         {
-            var positions = Analysis.Positions(fen0, moves);
+            var engine = new ChessAI(1);
+            var positions = Analysis.Positions(f0, moves);
             var evals = new PositionEval[positions.Count];
             for (int i = 0; i < positions.Count; i++)
             {
                 var b = positions[i];
-                var raw = Analysis.Terminal(b) ?? await analyse(b.Fen()) ?? Analysis.EvaluateWithAI(b);
+                var raw = Analysis.Terminal(b) ?? Analysis.Evaluate(engine, b);
                 evals[i] = Analysis.ToWhite(raw, b.Turn);
                 done = i + 1;
             }
-            return Analysis.Review(fen0, moves, evals);
+            return Analysis.Review(f0, moves, evals);
         }
+
+#if UNITY_WEBGL && !UNITY_EDITOR
+        static System.Collections.IEnumerator StepWise(string f0, List<string> moves, TaskCompletionSource<GameReview> tcs)
+        {
+            var engine = new ChessAI(1, 16);
+            var positions = Analysis.Positions(f0, moves);
+            var evals = new PositionEval[positions.Count];
+            for (int i = 0; i < positions.Count; i++)
+            {
+                var b = positions[i];
+                var raw = Analysis.Terminal(b) ?? Analysis.Evaluate(engine, b, 120);
+                evals[i] = Analysis.ToWhite(raw, b.Turn);
+                done = i + 1;
+                yield return null;
+            }
+            tcs.SetResult(Analysis.Review(f0, moves, evals));
+        }
+#endif
 
         static System.Collections.IEnumerator Progress(Boot app, System.Action<MoveReview> onMoment)
         {
@@ -126,7 +136,7 @@ namespace ChessCiv.App
             var d = app.OpenModal(900, h);
             var title = Ui.Label(d, "Title", Ui.Spaced(Lang.Upper(Lang.T("Game analysis")), 1), Theme.Display, 34, Win.GoldHi, TextAnchor.MiddleCenter);
             title.rectTransform.At(0, -44, 840, 46, 0.5f, 1);
-            var sub = Ui.Label(d, "Engine", Lang.T(rough ? "Built-in engine (rough)" : "Stockfish"), Theme.Name, 18, Win.Muted, TextAnchor.MiddleCenter, FontStyle.Italic);
+            var sub = Ui.Label(d, "Engine", Lang.T("Kale engine, full strength"), Theme.Name, 18, Win.Muted, TextAnchor.MiddleCenter, FontStyle.Italic);
             sub.rectTransform.At(0, -82, 840, 24, 0.5f, 1);
 
             // accuracy and slips per side

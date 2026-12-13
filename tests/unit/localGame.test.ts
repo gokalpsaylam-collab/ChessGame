@@ -4,7 +4,8 @@
  */
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { GameManager } from '../../src/game/GameManager';
-import { AI_LEVELS, AI_REPLY_MS, LEVEL_PROFILES, LOW_CLOCK_REPLY_MS, TIER_LEVEL, tierOf, type AIController } from '../../src/ai/AIController';
+import { AI_LEVELS, AI_REPLY_MS, LOW_CLOCK_REPLY_MS, TIER_LEVEL, tierOf, type AIController } from '../../src/ai/AIController';
+import { KALE_LEVELS } from '../../src/ai/kale';
 import { parseSavedGame } from '../../src/game/savedGame';
 
 beforeAll(() => {
@@ -33,12 +34,15 @@ describe('computer levels', () => {
   it('eight levels, each in one tier; picking a tier gives the strength it had before levels', () => {
     expect(AI_LEVELS.map(tierOf)).toEqual(['easy', 'easy', 'normal', 'normal', 'normal', 'hard', 'hard', 'hard']);
     expect(TIER_LEVEL).toEqual({ easy: 2, normal: 5, hard: 8 });
-    expect(LEVEL_PROFILES[2]).toMatchObject({ skill: 0, depth: 2 });
-    expect(LEVEL_PROFILES[5]).toMatchObject({ skill: 8, depth: 8 });
-    expect(LEVEL_PROFILES[8]).toMatchObject({ skill: 20, movetime: 1200 });
-    // strength never drops as the level rises
-    const skills = AI_LEVELS.map((l) => LEVEL_PROFILES[l].skill);
-    expect([...skills].sort((a, b) => a - b)).toEqual(skills);
+    expect(KALE_LEVELS[8]).toMatchObject({ noise: 0 });
+    expect(KALE_LEVELS[1].noise).toBeGreaterThan(0);
+    // strength never drops as the level rises: deeper, longer, less noise
+    const depths = AI_LEVELS.map((l) => KALE_LEVELS[l].depth), times = AI_LEVELS.map((l) => KALE_LEVELS[l].timeMs), noise = AI_LEVELS.map((l) => KALE_LEVELS[l].noise);
+    expect([...depths].sort((a, b) => a - b)).toEqual(depths);
+    expect([...times].sort((a, b) => a - b)).toEqual(times);
+    expect([...noise].sort((a, b) => b - a)).toEqual(noise);
+    // the slowest search still answers inside the two-second "thinking" pause
+    expect(Math.max(...times)).toBeLessThan(AI_REPLY_MS);
   });
 
   it('the engine is set to the chosen level (or the tier\'s own level)', async () => {

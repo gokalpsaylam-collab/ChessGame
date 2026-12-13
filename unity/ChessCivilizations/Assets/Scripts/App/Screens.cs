@@ -340,7 +340,6 @@ namespace ChessCiv.App
 
             var aiSide = Piece.Other(app.MatchPlayerSide);
             string set = Looks.PieceSet(Store.Profile.look);
-            if (!hotseat) Stockfish.Warm();   // every computer game plays Stockfish where it runs (web: AIController)
             if (training) PositionField(f.Aside);
             else
             {
@@ -408,7 +407,7 @@ namespace ChessCiv.App
             var ck = Boot.Clocks[Mathf.Clamp(app.AiClock, 0, Boot.Clocks.Length - 1)];
             string clockNote = ck.minutes > 0 ? $" · {ck.minutes}+{ck.increment}" : "";
             string note = hotseat ? Lang.F("Rewards go to your profile's side ({0}) only.", side)
-                : training ? Lang.T("Position games give no rewards.") + "   ·   " + Stockfish.Line()
+                : training ? Lang.T("Position games give no rewards.") + "   ·   " + Lang.T("Engine: Kale – the game's own engine, the same on every device")
                 : Lang.F("You play {0} · computer {1}{2}. Different civilizations, the same rules.", side, LevelName(app.MatchLevel), clockNote);
             Win.Status(f, Lang.F("{0} vs {1}", Lang.T(pc.Name), Lang.T(ac.Name)), note);
             Win.Actions(f, (Lang.T("Back"), false, () => app.Show(ScreenId.Menu)), (Lang.T("Begin battle"), true, Begin));

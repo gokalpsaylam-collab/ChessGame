@@ -1,7 +1,7 @@
 /**
  * Puzzles – positions from engine games in which the side to move has one clear way to win: a
  * mate in one, two or three, or a single move that wins material. Each line was found and checked
- * with Stockfish 19 (scratchpad generator, depth 16 for mates); the line alternates the solver's
+ * offline with an engine (depth 16 for mates; no engine code ships with them); the line alternates the solver's
  * moves and the defender's best replies, starting and ending with the solver.
  *
  * The solver must find each move of the line; the defender's replies are played automatically.

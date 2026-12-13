@@ -21,7 +21,6 @@ export type OnlineNotice =
 export class OnlineMatch implements MatchController {
   readonly engine = new ChessEngine();
   readonly isAiThinking = false;
-  readonly aiUsesFallback = false;
   view: MatchView;
   opponentOnline: boolean;
   net: NetStatus;

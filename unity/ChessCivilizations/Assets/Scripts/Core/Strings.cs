@@ -548,11 +548,8 @@ namespace ChessCiv.Core
             ["Live"] = "Canlı",
             ["Close"] = "Kapat",
             ["Menu"] = "Menü",
-            // Stockfish in Training
-            ["Engine"] = "Motor",
-            ["ready"] = "hazır",
-            ["loading…"] = "yükleniyor…",
-            ["built-in engine"] = "yerleşik motor",
+            // the engine line in Training
+            ["Engine: Kale – the game's own engine, the same on every device"] = "Motor: Kale – oyunun kendi motoru, her cihazda aynı",
             // online play (lobby, online match, ranked)
             ["Wins"] = "Galibiyet",
             ["Losses"] = "Mağlubiyet",
@@ -714,8 +711,7 @@ namespace ChessCiv.Core
             ["Mistake"] = "Hata",
             ["Inaccuracy"] = "Küçük hata",
             ["Good move"] = "İyi hamle",
-            ["Built-in engine (rough)"] = "Yerleşik motor (kaba bakış)",
-            ["Stockfish"] = "Stockfish",
+            ["Kale engine, full strength"] = "Kale motoru, tam güç",
             ["Key moments"] = "Kritik anlar",
             ["No mistakes – a clean game."] = "Kayda değer bir hata yok – temiz bir oyun.",
             ["Better: {0}"] = "Daha iyisi: {0}",

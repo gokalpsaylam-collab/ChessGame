@@ -1,5 +1,5 @@
 // The installable web app: the manifest and its icons, the service worker caching the whole game, and a game
-// against the computer (with Stockfish), the lessons and the puzzles with the network switched off.
+// against the computer (with the game's own engine), the lessons and the puzzles with the network switched off.
 // Run `npm run build` first.
 import { spawn } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
@@ -84,8 +84,8 @@ try {
   await page.click('.square[data-square="e2"]');
   await page.click('.square[data-square="e4"]');
   await page.waitForFunction(() => window.__chess.game.engine.history().length === 2, null, { timeout: 20000 });
-  const engine = await page.evaluate(() => !window.__chess.game.ai.isUsingFallback());
-  check('a game against the computer plays offline, with Stockfish', engine, `stockfish=${engine}`);
+  const engine = await page.evaluate(() => !!window.__chess.game.ai.client && !window.__chess.game.ai.client.mainThread);
+  check('a game against the computer plays offline, with the engine in its worker', engine, `worker=${engine}`);
   const broken = await page.evaluate(() => [...document.images].filter((i) => i.complete && i.naturalWidth === 0 && i.src).map((i) => i.src));
   check('no picture is missing offline', broken.length === 0 && wall, broken.slice(0, 3).join(' '));
   await page.screenshot({ path: `${OUT}/offline-game.png` });

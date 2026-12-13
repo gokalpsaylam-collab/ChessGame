@@ -10,7 +10,6 @@ export interface MatchController {
   readonly engine: ChessEngine;
   readonly gameResult: GameResult | null;
   readonly isAiThinking: boolean;
-  readonly aiUsesFallback: boolean;
   on(l: (e: GameEvent) => void): () => void;
   isPlayerTurn(): boolean;
   canPlayerMovePiece(square: Square): boolean;

@@ -29,7 +29,7 @@ export const GLYPH: Record<Slip, string> = { inaccuracy: '?!', mistake: '?', blu
 export const moveNo = (m: MoveReview) => `${Math.floor(m.ply / 2) + 1}${m.color === 'w' ? '.' : '…'}`;
 
 export class AnalysisPanel {
-  private review: { key: string; result: GameReview; rough: boolean } | null = null;
+  private review: { key: string; result: GameReview } | null = null;
   private run = 0;
   private analyzer: Analyzer | null = null;
 
@@ -58,7 +58,7 @@ export class AnalysisPanel {
       }
     });
     host.openModal(content, stop, 'analysis-modal');
-    if (this.review?.key === key) return this.paint(content, host, this.review.result, this.review.rough);
+    if (this.review?.key === key) return this.paint(content, host, this.review.result);
 
     const id = ++this.run;
     const bar = content.querySelector<HTMLElement>('.an-bar i')!;
@@ -80,8 +80,8 @@ export class AnalysisPanel {
       () => id !== this.run,
     ).then((result) => {
       if (!result || id !== this.run) return;
-      this.review = { key, result, rough: engine.usingFallback };
-      if (content.isConnected) this.paint(content, host, result, engine.usingFallback);
+      this.review = { key, result };
+      if (content.isConnected) this.paint(content, host, result);
     });
   }
 
@@ -97,9 +97,9 @@ export class AnalysisPanel {
     this.analyzer = null;
   }
 
-  private paint(content: HTMLElement, host: AnalysisHost, r: GameReview, rough: boolean): void {
+  private paint(content: HTMLElement, host: AnalysisHost, r: GameReview): void {
     content.querySelector<HTMLElement>('.an-progress')!.hidden = true;
-    content.querySelector<HTMLElement>('[data-role="an-engine"]')!.textContent = t(rough ? 'analysis.engineRough' : 'analysis.engine');
+    content.querySelector<HTMLElement>('[data-role="an-engine"]')!.textContent = t('analysis.engine');
     const body = content.querySelector<HTMLElement>('[data-role="an-body"]')!;
     const slips = r.moves.filter((m) => m.label === 'mistake' || m.label === 'blunder');
     const moments = (slips.length ? slips : r.moves.filter((m) => m.label === 'inaccuracy')).slice(0, 12);

@@ -83,13 +83,19 @@ namespace ChessCiv.Core
             return null;
         }
 
-        /// <summary>A position scored by the built-in engine (when Stockfish is not available): side to move.</summary>
-        public static RawEval EvaluateWithAI(ChessBoard b, int timeMs = 250, int depth = 5)
+        /// <summary>Depth and time cap per position of the post-game analysis (the same as the web game's Analyzer).</summary>
+        public const int Depth = 12, TimeMs = 250;
+
+        /// <summary>A position scored by Kale at full strength: side to move.</summary>
+        public static RawEval EvaluateWithAI(ChessBoard b, int timeMs = TimeMs, int depth = Depth) => Evaluate(new ChessAI(1), b, timeMs, depth);
+
+        /// <summary>The same with an engine kept between positions (its table speeds up the next one).</summary>
+        public static RawEval Evaluate(ChessAI engine, ChessBoard b, int timeMs = TimeMs, int depth = Depth)
         {
-            var r = new ChessAI(1).Think(b, depth, timeMs);
+            var r = engine.Think(b, depth, timeMs);
             if (!r.Found) return new RawEval { Cp = 0 };
             int score = r.Score;
-            if (Math.Abs(score) > ChessAI.Mate - 1000)
+            if (Math.Abs(score) > ChessAI.Mate - 256)
             {
                 int plies = ChessAI.Mate - Math.Abs(score);
                 int moves = Math.Max(1, (plies + 1) / 2);
