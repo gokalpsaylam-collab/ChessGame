@@ -617,8 +617,8 @@ export class AccountView {
           ${up ? `<p class="lb-hint">${esc(t('account.idHint'))}</p>` : ''}
           ${pwField(t('account.password'), 'pw', this.password, up ? 'new-password' : 'current-password', up ? t('account.passwordHint') : '')}
           ${this.errorHTML()}
-          <div class="lb-actions">${plate(t(up ? 'account.signUp' : 'account.signIn'), { act: up ? 'signup' : 'login', gold: true, icon: 'next', attrs: `data-primary ${dis}` })}</div>
-          ${up ? signUpConsent() : `<p class="lb-hint">${esc(t('account.signInNote'))} ${esc(t('account.forgot'))}</p>`}
+          <div class="lb-actions${up ? ' acc-consent-row' : ''}">${up ? signUpConsent() : ''}${plate(t(up ? 'account.signUp' : 'account.signIn'), { act: up ? 'signup' : 'login', gold: true, icon: 'next', attrs: `data-primary ${dis}` })}</div>
+          ${up ? '' : `<p class="lb-hint">${esc(t('account.signInNote'))} ${esc(t('account.forgot'))}</p>`}
         </div>
         <div class="lb-card acc-card w-well">
           <h3 class="lb-h">${esc(t('account.whyTitle'))}</h3>

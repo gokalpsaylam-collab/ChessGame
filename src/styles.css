@@ -2263,6 +2263,10 @@ body:not([data-screen="menu"]):not([data-screen="game"]) { background-color: var
 .legal-links { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 10px; margin: 10px 0 0; font: 600 11px/1.6 var(--f-display); letter-spacing: 0.12em; text-transform: uppercase; color: var(--w-muted); }
 .legal-link { color: var(--w-muted); text-decoration: underline; text-underline-offset: 3px; }
 .legal-link:hover, .legal-link:focus-visible { color: var(--gold-300); }
+.acc-consent-row { align-items: center; flex-wrap: nowrap; }
+.acc-consent-row .plate { flex: 0 0 auto; }
+.acc-consent-row .legal-consent { flex: 1 1 auto; min-width: 0; margin: 0; font-size: 13px; line-height: 1.35; }
+@media (max-width: 560px) { .acc-consent-row { flex-wrap: wrap; } }
 .legal-consent .legal-link { font: inherit; letter-spacing: 0; text-transform: none; }
 .lb-field { display: flex; flex-direction: column; gap: 8px; font: 600 11px/1 var(--f-display); letter-spacing: 0.16em; text-transform: uppercase; color: var(--w-muted); }
 .lb-input { width: 100%; padding: 12px 14px; border-radius: 6px; border: 1px solid #5a4733; background: rgba(16, 12, 10, 0.75); color: var(--w-ivory);
