@@ -543,5 +543,5 @@ Aşağıdakiler doğrulanmadı ya da tamamlanmadı. **Bu maddeler kapanmadan rek
    - Yedekten geri yükleme: **yapıldı** (`scripts/db-backup.sh`, `scripts/db-restore.sh`, `tests/server/ops.test.ts`). Gerçek sunucuda bir kez de elle denenmeli: [docs/release-checklist.md](release-checklist.md).
    - Hata izleme: **yapıldı** (`ERROR_WEBHOOK_URL` / `SENTRY_DSN`; yalnızca maç kimliği, hata kodu ve dosya:satır). Gerçek bir Sentry projesine bağlanıp denenmesi gerekir.
    - **Gerçek ağda iki oyunculu test:** iki ayrı makine, HTTPS/WSS ve mobil ağ. Bu oturumda yapılamaz; adımlar [docs/release-checklist.md](release-checklist.md) içindedir.
-6. Oyuncu hesapları (misafir dışı) ve oyun arşivi sayfası sonraki adımlardır. Puanlı oyun (MMR) ve izleyici modu tamamlandı.
+6. Oyuncu hesapları, oyun arşivi, puanlı oyun (MMR) ve izleyici modu tamamlandı.
 7. Yalnızca **sıralı** çevrimiçi sonuçlar sunucunun kaydından profile ve oyun puanına yazılır (`docs/progression.md`). Arkadaşla oynanan puansız maçlar profil istatistiklerine yazılmaz.

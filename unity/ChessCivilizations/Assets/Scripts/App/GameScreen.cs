@@ -1326,7 +1326,7 @@ namespace ChessCiv.App
             else
             {
                 string modeName = Lang.T(m == Mode.Tutorial ? "Lessons" : m == Mode.Single ? "Vs computer" : "Vs players");
-                foreach (var l in r.Points) lines.Add(Lang.F("+{0} game points", l.Amount) + $"  <color=#bfae92>· {modeName}{(l.Source == "checkmate" ? " · " + Lang.T("Checkmate") : "")}</color>");
+                foreach (var l in r.Points) lines.Add(Lang.F(l.Amount == 1 ? "+{0} game point" : "+{0} game points", l.Amount) + $"  <color=#bfae92>· {modeName}{(l.Source == "checkmate" ? " · " + Lang.T("Checkmate") : "")}</color>");
                 if (puzzle != null) { if (r.Awards.Count == 0) lines.Add(Lang.T("Puzzles give no game points – only achievements.")); }
                 else if (r.Points.Count == 0) lines.Add(m == Mode.Tutorial ? Lang.T("Replay – the lesson's game points were given on its first completion.")
                     : Lang.T("Too short for game points."));

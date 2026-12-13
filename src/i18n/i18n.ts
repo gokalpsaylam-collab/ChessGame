@@ -27,7 +27,9 @@ export function getLanguage(): Lang {
 }
 
 export function t(key: string, vars: Record<string, string | number> = {}): string {
-  const s = DICTS[lang][key] ?? DICTS.en[key] ?? key;
+  // English singular: a `key.one` entry is used when n is 1 ("+1 game point", not "points")
+  const one = vars.n === 1 ? DICTS[lang][`${key}.one`] ?? (lang === 'en' ? DICTS.en[`${key}.one`] : undefined) : undefined;
+  const s = one ?? DICTS[lang][key] ?? DICTS.en[key] ?? key;
   return s.replace(/\{(\w+)\}/g, (_, k) => String(vars[k] ?? `{${k}}`));
 }
 

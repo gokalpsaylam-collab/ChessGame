@@ -184,6 +184,7 @@ namespace ChessCiv.Core
             ["1 game"] = "1 maç",
             ["{0} of {1} lessons completed"] = "{1} dersin {0} tanesi tamam",
             ["+{0} game points"] = "+{0} oyun puanı",
+            ["+{0} game point"] = "+{0} oyun puanı",
             ["+{0} game pts"] = "+{0} oyun puanı",
             ["2–18 characters"] = "2–18 karakter",
             ["2–18 characters. Shown on your profile and in matches."] = "2–18 karakter. Profilinde ve maçlarda görünür.",
