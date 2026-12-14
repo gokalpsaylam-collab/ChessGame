@@ -793,6 +793,9 @@ export class UIManager {
     el.classList.add('screen', `screen-${id}`);
     if (changed) el.classList.add('enter');
     this.app.replaceChildren(el);
+    // a new screen opens at its top: on a short phone browser the page scrolls, and the last screen's
+    // position (the Start button at the foot of the setup) would open the match with the opponent out of view
+    if (changed) window.scrollTo(0, 0);
   }
 
   private onboardingScreen(): HTMLElement {

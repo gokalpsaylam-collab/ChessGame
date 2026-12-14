@@ -7,7 +7,7 @@ import { mkdirSync } from 'node:fs';
 import { extname, join, normalize } from 'node:path';
 import { createRequire } from 'node:module';
 import { onboard } from './lib.mjs';
-const { chromium } = createRequire(import.meta.url)('playwright');
+const { chromium, devices } = createRequire(import.meta.url)('playwright');
 
 const ROOT = 'dist-pages';
 // built with VITE_ONLINE_SERVER (a game server elsewhere): online play is on and the checks below change
@@ -65,14 +65,14 @@ try {
     modes: [...document.querySelectorAll('.mm-mode')].map((b) => b.dataset.mode),
     tabs: document.querySelectorAll('.mm-tab').length,
     halls: [...document.querySelectorAll('.mm-boards [data-state]')].map((b) => b.dataset.state),
-    note: document.querySelector('.mm-boards')?.textContent.replace(/\s+/g, ' ') ?? '',
+    shown: [...document.querySelectorAll('.mm-boards [data-state]')].filter((b) => b.getClientRects().length).length,
   }));
   if (SERVER) {
     check('with a server address the menu offers online play too', menu.modes.includes('friend') && menu.tabs === 2, menu.modes.join());
   } else {
     check('the menu offers the four modes that need no server (no friend game)', menu.modes.join() === 'local,hotseat,lesson,training', menu.modes.join());
     check('no Ranked tab', menu.tabs === 0, String(menu.tabs));
-    check('the halls say ranked play is coming instead of "cannot be reached"', menu.halls.length === 2 && menu.halls.every((s) => s === 'none') && /yakında/.test(menu.note) && !/ulaşılamıyor/.test(menu.note), menu.halls.join());
+    check('the leaderboards are hidden instead of saying "cannot be reached"', menu.halls.length === 2 && menu.halls.every((s) => s === 'none') && menu.shown === 0, `${menu.halls.join()} shown=${menu.shown}`);
   }
   await page.screenshot({ path: `${OUT}/static-menu.png` });
 
@@ -123,6 +123,28 @@ try {
   });
   check('every file the game needs is found under the sub-path', real.length === 0, real.slice(0, 5).join(' '));
   check('no page errors', errors.length === 0, errors.slice(0, 3).join(' | '));
+
+  // a phone browser: the address bar leaves a short window, so the page scrolls. The match must open at its top
+  // (opponent, board, own strip in view), not at the scroll position the setup's Start button left behind.
+  const phone = await browser.newContext({ ...devices['iPhone 14'] });
+  const pp = await phone.newPage();
+  await pp.goto(URL_);
+  await onboard(pp, 'Telefon');
+  await pp.goto(URL_);
+  await pp.waitForSelector('.screen-menu .mm-modes');
+  const menuBoards = await pp.evaluate(() => [...document.querySelectorAll('.mm-boards [data-state]')].filter((b) => b.getClientRects().length).length);
+  await pp.click('[data-act="play"]');
+  await pp.waitForSelector('[data-act="start"]');
+  await pp.click('[data-act="start"]');
+  await pp.waitForSelector('.screen-game .board');
+  const view = await pp.evaluate(() => {
+    const top = (s) => document.querySelector(s)?.getBoundingClientRect();
+    const board = top('.board-frame');
+    return { y: scrollY, vh: innerHeight, boardTop: Math.round(board.top), boardBottom: Math.round(board.bottom) };
+  });
+  check('on a phone the menu shows no empty leaderboards', menuBoards === 0, String(menuBoards));
+  check('on a phone browser the match opens at its top with the whole board in view', view.y === 0 && view.boardTop >= 0 && view.boardBottom <= view.vh, JSON.stringify(view));
+  await phone.close();
 } catch (e) {
   check('static run completed', false, String(e?.stack ?? e));
 } finally {

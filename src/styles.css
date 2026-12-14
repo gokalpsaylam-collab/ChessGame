@@ -3382,6 +3382,8 @@ body[data-screen="menu"] { background-color: var(--w-page); }
 .mm3 .hc-hall .mm-board-note { top: auto; bottom: 30%; z-index: 3; font-size: max(12px, calc(var(--u) * 1.2)); padding: calc(var(--u) * 0.6) calc(var(--u) * 1);
   background: none; box-shadow: none; text-shadow: 0 0 8px rgba(0, 0, 0, 0.95), 0 1px 2px rgba(0, 0, 0, 0.95); }
 .mm3 .hc-board[aria-busy="true"] .hc-list, .mm3 .hc-board[aria-busy="true"] .hc-podium { opacity: 0.55; }
+/* no game server in this build (the static web copy): no boards to show, the hall art alone on every screen size */
+.mm3 .hc-board[data-state="none"] { display: none; }
 
 /* ── entrance: the bays come down from the cornice, the champions take the podium 3 · 2 · 1, the plates follow ── */
 .mm3 .hc-board { animation: hc-bay 0.8s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
