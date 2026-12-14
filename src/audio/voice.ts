@@ -112,6 +112,23 @@ class VoiceManager {
 
 export const voice = new VoiceManager();
 
+/**
+ * iOS speaks only after a first utterance started inside a user gesture; the check calls come later,
+ * after a move. One silent, empty utterance on the first tap or click opens speech for the session.
+ */
+let speechPrimed = false;
+export function primeSpeech(): void {
+  if (speechPrimed || typeof speechSynthesis === 'undefined') return;
+  speechPrimed = true;
+  try {
+    const u = new SpeechSynthesisUtterance(' ');
+    u.volume = 0;
+    speechSynthesis.speak(u);
+  } catch {
+    /* no speech on this device: the check calls stay silent */
+  }
+}
+
 // Some browsers load their voice list late; ask once so it is ready by the first check.
 if (typeof speechSynthesis !== 'undefined') {
   speechSynthesis.getVoices();

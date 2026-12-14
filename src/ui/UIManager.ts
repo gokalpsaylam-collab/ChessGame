@@ -30,7 +30,7 @@ import { civilizations, type CivilizationId } from '../civ/CivilizationManager';
 import { assets } from '../assets/AssetManager';
 import { audio } from '../audio/AudioManager';
 import { watchScrollEdges } from './scrollFade';
-import { voice, CIV_VOICES } from '../audio/voice';
+import { voice, CIV_VOICES, primeSpeech } from '../audio/voice';
 import { settings } from '../settings/SettingsManager';
 import { getLanguage, t } from '../i18n/i18n';
 import { icon } from './icons';
@@ -172,8 +172,9 @@ export class UIManager {
     void this.board.applyTheme(DEFAULT_BOARD_THEME);
     watchScrollEdges(root);
     this.loadAiSetup();
-    // Audio may only start after a user gesture.
-    window.addEventListener('pointerdown', () => audio.unlock(), { once: true });
+    // Audio may only start in a user gesture (on phones: the end of a touch), and resumes after a phone suspends it.
+    audio.listen();
+    window.addEventListener('click', primeSpeech, { capture: true, once: true });
     window.addEventListener('keydown', (e) => this.onKey(e));
     // UI click feedback for every button.
     document.addEventListener('click', (e) => {

@@ -22,6 +22,7 @@
     "test:e2e:online": "node tests/e2e/online.mjs",
     "test:e2e:network": "node tests/e2e/network.mjs",
     "test:e2e:static": "node tests/e2e/static.mjs",
+    "test:e2e:phone-audio": "node tests/e2e/phone-audio.mjs",
     "android:sync": "npm run build && cap sync android",
     "android": "npm run android:sync && cap open android",
     "desktop": "npm run build && electron electron/main.cjs",

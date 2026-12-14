@@ -48,18 +48,49 @@ export class AudioManager {
     return this.music !== null;
   }
 
-  /** Browsers require a user gesture before audio can start. */
+  /**
+   * Browsers start audio only inside a user gesture, and phones are strict about which one: iOS
+   * (Safari and the app's WKWebView) and Android (Chrome and the app's WebView) accept the end of
+   * a touch (pointerup, touchend, click) but not its start (pointerdown/touchstart). A phone also
+   * suspends audio when the game goes to the background, a call comes in or the screen locks
+   * (iOS: "interrupted"). So every gesture tries again until audio runs, and returning to the game
+   * resumes it.
+   */
+  listen(target: Window = window): void {
+    const again = () => this.unlock();
+    for (const type of ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown'])
+      target.addEventListener(type, again, { capture: true, passive: true });
+    target.document.addEventListener('visibilitychange', () => {
+      if (target.document.visibilityState === 'visible' && this.ctx && this.ctx.state !== 'running') void this.ctx.resume().catch(() => {});
+    });
+  }
+
+  /** Create or resume the audio context (from a user gesture). Cheap when audio already runs. */
   unlock(): void {
     if (!this.ctx) {
       try {
-        this.ctx = new AudioContext();
+        // older iOS Safari only has the prefixed constructor
+        const Ctx = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+        this.ctx = Ctx ? new Ctx() : null;
       } catch {
         this.ctx = null;
       }
     }
-    void this.ctx?.resume();
+    const ctx = this.ctx;
+    if (ctx && ctx.state !== 'running') {
+      void ctx.resume().catch(() => {});
+      // iOS: a sound started inside the gesture completes the unlock (one silent sample)
+      try {
+        const s = ctx.createBufferSource();
+        s.buffer = ctx.createBuffer(1, 1, ctx.sampleRate);
+        s.connect(ctx.destination);
+        s.start(0);
+      } catch {
+        /* the resume above is enough where this is not needed */
+      }
+    }
     this.prepare(settings.get().soundPack);
-    this.startMusic();
+    if (this.music?.paused) this.startMusic();
   }
 
   startMusic(): void {
@@ -92,7 +123,21 @@ export class AudioManager {
     if (this.log.length > 50) this.log.shift();
     const vol = settings.get().sfxVolume;
     const ctx = this.ctx;
-    if (vol <= 0 || !ctx || ctx.state !== 'running') return;
+    if (vol <= 0 || !ctx) return;
+    if (ctx.state !== 'running') {
+      // suspended by the phone (background, call, lock): try to resume and play if it comes back at once;
+      // a sound that would arrive late is dropped rather than played out of step with the board
+      const asked = performance.now();
+      void ctx
+        .resume()
+        .then(() => ctx.state === 'running' && performance.now() - asked < 250 && this.start(ctx, name, pack, vol))
+        .catch(() => {});
+      return;
+    }
+    this.start(ctx, name, pack, vol);
+  }
+
+  private start(ctx: AudioContext, name: SoundName, pack: SoundPackId, vol: number): void {
     this.prepare(pack);
     const variants = this.buffers.get(pack)?.get(name);
     if (!variants?.length) return;
