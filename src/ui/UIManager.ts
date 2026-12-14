@@ -15,7 +15,7 @@ import { online, type MatchView, type Rating } from '../online/OnlineClient';
 import { QUICK_PHRASES, isQuickPhrase, type QuickPhrase } from '../online/phrases';
 import { OnlineMatch, type OnlineNotice } from '../online/OnlineMatch';
 import { LobbyView, webLink, type LobbyKind } from './LobbyView';
-import { MenuView, PLAY_MODES, type PlayMode } from './MenuView';
+import { MenuView, playModes, type PlayMode } from './MenuView';
 import { settingsScreen } from './SettingsView';
 import { lessonDoneWindow, nextPuzzle, puzzleDoneWindow, puzzleTask, tutorialWindow, type TutorialTab } from './TutorialView';
 import { rewardHtml } from './rewards';
@@ -146,7 +146,7 @@ export class UIManager {
     this.game = local;
     try {
       const m = localStorage.getItem(MODE_KEY) as PlayMode | null;
-      if (m && PLAY_MODES.some((x) => x.id === m)) this.playMode = m;
+      if (m && playModes().some((x) => x.id === m)) this.playMode = m;
     } catch {
       /* storage unavailable: default mode */
     }
@@ -232,6 +232,11 @@ export class UIManager {
 
   /** A share link (#join=CODE) opens the friend lobby and joins right away; the code leaves the address bar. */
   private takeJoinLink(): boolean {
+    // without a game server (a static web copy) an invite or watch link has nothing to open
+    if (!online.available && /^#(join|watch)=/.test(location.hash)) {
+      history.replaceState(null, '', location.pathname + location.search);
+      return false;
+    }
     const w = /^#watch=([A-Za-z0-9-]{4,16})$/.exec(location.hash);
     if (w) {
       // a watch link (#watch=CODE): the game opens read-only, a few seconds behind
@@ -807,7 +812,7 @@ export class UIManager {
         afterReset: () => this.show('onboarding'),
         toast: (m) => this.toast(m),
         play: () => this.startMode('local'),
-        account: () => this.openAccount('account'),
+        ...(online.available ? { account: () => this.openAccount('account') } : {}),
       },
       this.profileTab,
       this.profileColCat,

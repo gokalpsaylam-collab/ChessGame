@@ -376,6 +376,7 @@ export const tr: Record<string, string> = {
   'board.loading': 'Sıralama yükleniyor…',
   'board.offline': 'Sıralamaya şu anda ulaşılamıyor.',
   'board.empty': 'Bu tabloda henüz oyuncu yok.',
+  'board.none': 'Sıralı maçlar ve sıralama tabloları yakında.',
   'board.hall': 'Şampiyonlar Salonu',
   'board.podium': 'İlk üç',
   'board.rest': '4. ile 10. sıra',

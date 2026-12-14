@@ -1,0 +1,134 @@
+// The static web copy (GitHub Pages): `npm run build:pages` first. Serves dist-pages/ under /ChessGame/ the way
+// GitHub Pages does (no game server beside it) and checks that the game works and leaves online play out
+// instead of showing it as unreachable.
+import { createServer } from 'node:http';
+import { readFile, stat } from 'node:fs/promises';
+import { mkdirSync } from 'node:fs';
+import { extname, join, normalize } from 'node:path';
+import { createRequire } from 'node:module';
+import { onboard } from './lib.mjs';
+const { chromium } = createRequire(import.meta.url)('playwright');
+
+const ROOT = 'dist-pages';
+// built with VITE_ONLINE_SERVER (a game server elsewhere): online play is on and the checks below change
+const SERVER = !!process.env.VITE_ONLINE_SERVER;
+const PREFIX = '/ChessGame/';
+const OUT = 'test-results';
+mkdirSync(OUT, { recursive: true });
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webmanifest': 'application/manifest+json',
+  '.png': 'image/png', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.woff': 'font/woff', '.mp3': 'audio/mpeg', '.ogg': 'audio/ogg', '.wav': 'audio/wav', '.wasm': 'application/wasm' };
+const misses = [];
+const server = createServer(async (req, res) => {
+  const path = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+  if (!path.startsWith(PREFIX)) { misses.push(path); res.writeHead(404); return res.end('not found'); }
+  let file = normalize(join(ROOT, path.slice(PREFIX.length)));
+  if (!file.startsWith(ROOT)) { res.writeHead(403); return res.end(); }
+  try {
+    if ((await stat(file)).isDirectory()) file = join(file, 'index.html');
+    res.writeHead(200, { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream' });
+    res.end(await readFile(file));
+  } catch {
+    misses.push(path);
+    res.writeHead(404);
+    res.end('not found');
+  }
+});
+await new Promise((r) => server.listen(0, '127.0.0.1', r));
+const URL_ = `http://127.0.0.1:${server.address().port}${PREFIX}`;
+
+const results = [];
+const check = (name, ok, detail = '') => {
+  results.push({ name, ok });
+  console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? '  – ' + detail : ''}`);
+};
+const browser = await chromium.launch();
+try {
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const page = await ctx.newPage();
+  const errors = [];
+  const apiCalls = [];
+  page.on('pageerror', (e) => errors.push(String(e)));
+  page.on('console', (m) => m.type() === 'error' && !/Failed to load resource/.test(m.text()) && errors.push(m.text()));
+  page.on('request', (r) => /\/(api|ws)(\/|$|\?)/.test(new URL(r.url()).pathname) && apiCalls.push(r.url()));
+  await page.addInitScript(() => {
+    if (location.protocol === 'about:') return;
+    localStorage.getItem('chess-civilizations.settings.v1') || localStorage.setItem('chess-civilizations.settings.v1', JSON.stringify({ language: 'tr' }));
+  });
+
+  await page.goto(URL_);
+  await onboard(page, 'Ziyaretçi');
+  check('the game opens under /ChessGame/ and the first launch works', true);
+  await page.goto(URL_);
+  await page.waitForSelector('.screen-menu .mm-modes');
+  await page.waitForTimeout(1500);
+  const menu = await page.evaluate(() => ({
+    modes: [...document.querySelectorAll('.mm-mode')].map((b) => b.dataset.mode),
+    tabs: document.querySelectorAll('.mm-tab').length,
+    halls: [...document.querySelectorAll('.mm-boards [data-state]')].map((b) => b.dataset.state),
+    note: document.querySelector('.mm-boards')?.textContent.replace(/\s+/g, ' ') ?? '',
+  }));
+  if (SERVER) {
+    check('with a server address the menu offers online play too', menu.modes.includes('friend') && menu.tabs === 2, menu.modes.join());
+  } else {
+    check('the menu offers the four modes that need no server (no friend game)', menu.modes.join() === 'local,hotseat,lesson,training', menu.modes.join());
+    check('no Ranked tab', menu.tabs === 0, String(menu.tabs));
+    check('the halls say ranked play is coming instead of "cannot be reached"', menu.halls.length === 2 && menu.halls.every((s) => s === 'none') && /yakında/.test(menu.note) && !/ulaşılamıyor/.test(menu.note), menu.halls.join());
+  }
+  await page.screenshot({ path: `${OUT}/static-menu.png` });
+
+  // a game against the computer: the engine (a worker under the sub-path) answers
+  await page.click('.mm-mode[data-mode="local"]');
+  await page.click('.mm-band [data-act="play"]');
+  await page.waitForSelector('.screen-setup');
+  await page.click('[data-seg="color"][data-value="w"]');
+  await page.click('[data-act="start"]');
+  await page.waitForSelector('.screen-game .piece');
+  await page.click('.square[data-square="e2"]');
+  await page.click('.square[data-square="e4"]');
+  await page.waitForFunction(() => window.__chess?.game?.engine?.history?.().length >= 2, null, { timeout: 20000 });
+  check('a game against the computer runs (the engine answers the first move)', true, await page.evaluate(() => window.__chess.game.engine.history().map((m) => m.san ?? m).join(' ')));
+  await page.screenshot({ path: `${OUT}/static-game.png` });
+
+  // the profile has no account button; an invite link has nothing to open and leaves the menu as it is
+  await page.goto(URL_);
+  await page.waitForSelector('.screen-menu .mm-modes');
+  await page.waitForTimeout(600);
+  for (let i = 0; i < 2 && (await page.locator('.modal [data-act="discard"]').count()); i++) await page.click('.modal [data-act="discard"]');
+  await page.click('.mm-profile');
+  await page.waitForSelector('.screen-profile');
+  if (!SERVER) check('the profile offers no account (sign-in needs the server)', (await page.locator('[data-act="account"]').count()) === 0);
+  if (!SERVER) {
+    await page.goto('about:blank');
+    await page.goto(`${URL_}#join=ABCD-EFGH`);
+    await page.waitForSelector('.screen-menu .mm-modes');
+    await page.waitForTimeout(800);
+    check('an invite link opens the menu and drops the code from the address', (await page.locator('.screen-lobby').count()) === 0 && !page.url().includes('#join'), page.url());
+  }
+
+  // legal pages and offline support work under the sub-path
+  const legal = await page.evaluate(async () => (await fetch('./legal/gizlilik.html')).status);
+  check('the privacy policy is served beside the game', legal === 200, String(legal));
+  const sw = await page.evaluate(async () => {
+    const r = await navigator.serviceWorker?.getRegistration();
+    return r ? new URL(r.scope).pathname : null;
+  });
+  check('the service worker (offline play) is registered for /ChessGame/', sw === PREFIX, String(sw));
+  if (!SERVER) check('the page never calls a game server', apiCalls.length === 0, apiCalls.slice(0, 3).join(' '));
+  // the game probes optional files on purpose: a .png before the shipped .webp, music and a board image that are not bundled
+  const { existsSync } = await import('node:fs');
+  const real = misses.filter((m) => {
+    const rel = m.slice(PREFIX.length);
+    if (/^assets\/(sounds\/music|boards\/default_board)\./.test(rel)) return false;
+    return !(rel.endsWith('.png') && existsSync(join(ROOT, rel.replace(/\.png$/, '.webp'))));
+  });
+  check('every file the game needs is found under the sub-path', real.length === 0, real.slice(0, 5).join(' '));
+  check('no page errors', errors.length === 0, errors.slice(0, 3).join(' | '));
+} catch (e) {
+  check('static run completed', false, String(e?.stack ?? e));
+} finally {
+  await browser.close();
+  server.close();
+  const failed = results.filter((r) => !r.ok).length;
+  console.log(`\n${results.length - failed}/${results.length} passed`);
+  process.exit(failed ? 1 : 0);
+}

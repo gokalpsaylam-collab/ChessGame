@@ -17,7 +17,8 @@ import { getLanguage, t } from '../i18n/i18n';
 import { esc, civFlag, civFlagHtml } from './kit';
 
 export type HallKind = 'ranked' | 'achievement';
-export type HallState = 'loading' | 'ready' | 'offline';
+/** none: this build has no game server (a static web copy), so there is no board to load. */
+export type HallState = 'loading' | 'ready' | 'offline' | 'none';
 
 /** Ten places: three on the podium, seven plates. */
 export const HALL_PLACES = 10;
@@ -146,7 +147,7 @@ export function paintHall(
   });
   paintStanding(box, kind, rows, standing);
   const note = box.querySelector<HTMLElement>('.mm-board-note')!;
-  note.textContent = rows.length ? '' : t(state === 'loading' ? 'board.loading' : state === 'offline' ? 'board.offline' : 'board.empty');
+  note.textContent = rows.length ? '' : t(state === 'loading' ? 'board.loading' : state === 'offline' ? 'board.offline' : state === 'none' ? 'board.none' : 'board.empty');
 }
 
 /**

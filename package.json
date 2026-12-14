@@ -8,6 +8,7 @@
   "scripts": {
     "dev": "vite",
     "build": "npm run typecheck && vite build",
+    "build:pages": "npm run typecheck && VITE_STATIC=1 vite build --outDir dist-pages",
     "preview": "vite preview",
     "ios:sync": "npm run build && cap sync ios",
     "ios": "npm run ios:sync && cap open ios",
@@ -20,6 +21,7 @@
     "test:server": "vitest run --config vitest.server.config.ts",
     "test:e2e:online": "node tests/e2e/online.mjs",
     "test:e2e:network": "node tests/e2e/network.mjs",
+    "test:e2e:static": "node tests/e2e/static.mjs",
     "android:sync": "npm run build && cap sync android",
     "android": "npm run android:sync && cap open android",
     "desktop": "npm run build && electron electron/main.cjs",

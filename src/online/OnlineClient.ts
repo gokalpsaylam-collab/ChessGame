@@ -6,7 +6,7 @@
  * a retry into "the same result" rather than a second move. The socket reconnects with
  * backoff; on every (re)connect the server sends a `welcome` with the player's live match.
  */
-import { isNative, onlineBase } from '../platform/native';
+import { isNative, onlineBase, staticSite } from '../platform/native';
 import { isQuickPhrase, type QuickPhrase } from './phrases';
 
 /** In the iOS app the session travels as a bearer token (kept with the saved data), not as a cookie:
@@ -189,6 +189,12 @@ export class OnlineClient {
   /** @param base  origin of the online service ('' = this page's origin)
    *  @param tokenAuth  send the session as a bearer token instead of the cookie (the iOS app) */
   constructor(private base = '', private tokenAuth = false) {}
+
+  /** False when this build has no game server at all (a static web copy or an app built without
+   *  an address): the menus then leave out online play instead of showing it as unreachable. */
+  get available(): boolean {
+    return !(this.tokenAuth && !this.base);
+  }
 
   private get token(): string | null {
     try { return localStorage.getItem(TOKEN_KEY); } catch { return null; }
@@ -549,4 +555,5 @@ function validAccount(v: unknown): AccountInfo | null {
 
 /** Shared instance (one connection per tab). */
 // the web game talks to its own origin; the app to the server named in its build
-export const online = isNative() ? new OnlineClient(onlineBase(), true) : new OnlineClient();
+// the apps and a static web copy reach the server by its address (bearer token); the web game beside its server uses the cookie
+export const online = isNative() || staticSite() ? new OnlineClient(onlineBase(), true) : new OnlineClient();

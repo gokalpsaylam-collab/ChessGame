@@ -1,0 +1,54 @@
+# Publishes the web game to GitHub Pages on every push to the main branch (or Actions → "Web site" →
+# Run workflow). Only the built game (dist-pages/) goes online, not the repository.
+#
+# One-time setting: Settings → Pages → Build and deployment → Source: "GitHub Actions".
+#
+# GitHub Pages serves files only, so this copy has no game server beside it: online play (friend games,
+# ranked, accounts) is left out of the menus. Once a server runs, set the repository variable
+# VITE_ONLINE_SERVER (Settings → Secrets and variables → Actions → Variables) to its address and add
+# this site's origin (https://<user>.github.io) to the server's APP_ORIGINS: online play then appears.
+name: Web site
+
+on:
+  push:
+    branches: [claude/chess-civilizations-mvp]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# one deployment at a time; a newer push replaces a queued one
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      VITE_ONLINE_SERVER: ${{ vars.VITE_ONLINE_SERVER }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm test
+      - run: npm run build:pages
+      # the site as Pages will serve it (under /<repository>/, no server): menus, a game, legal pages, offline
+      - run: npm install --no-save playwright@1.63.0 && npx playwright install --with-deps chromium
+      - run: npm run test:e2e:static
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist-pages
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

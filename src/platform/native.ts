@@ -34,6 +34,13 @@ export function onlineBase(): string {
   return (env.VITE_ONLINE_SERVER ?? '').replace(/\/+$/, '');
 }
 
+/** A static copy of the web game (e.g. GitHub Pages, built with VITE_STATIC=1): no game server beside the page.
+ *  Online play then uses VITE_ONLINE_SERVER like the apps do, and is switched off when that is empty. */
+export function staticSite(): boolean {
+  const env = (import.meta as { env?: Record<string, string | undefined> }).env ?? {};
+  return env.VITE_STATIC === '1';
+}
+
 /** Address of the web game, used for invite links shared from the app ('' = no link, only the code). */
 export function publicWebUrl(): string {
   const env = (import.meta as { env?: Record<string, string | undefined> }).env ?? {};

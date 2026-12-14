@@ -189,6 +189,15 @@ cd /srv/chess/app && sudo -u chess git pull && sudo -u chess npm ci && sudo -u c
 
 Yeni bir veritabanı göçü varsa sunucu açılışta kendisi uygular. Daha büyük trafikte ikinci bir süreç ve sıfır kesintili güncelleme için `docs/online.md` → "Birden fazla süreç".
 
+### GitHub Pages (sunucusuz web sitesi)
+
+Oyunun sunucusuz bir sürümü `https://gokalpsaylam-collab.github.io/ChessGame/` adresinde yayınlanır. `.github/workflows/pages.yml` ("Web site") her push'ta birim testlerini çalıştırır, `npm run build:pages` ile `dist-pages/` üretir, `npm run test:e2e:static` ile sınar ve siteyi yayınlar.
+
+1. **Bir kez:** depoda Settings → Pages → Build and deployment → Source: **GitHub Actions** seçin. (Dal seçeneği "Deploy from a branch" ham geliştirme `index.html`'ini sunar ve site açılmaz.)
+2. Actions → Web site → Run workflow ile ilk yayını başlatın. Sonraki push'lar kendiliğinden yayınlanır.
+3. Sunucu yokken menüde arkadaşla oyun, sıralı sekmesi, sıralama tabloları ve hesap gizlenir; geri kalan her şey tarayıcıda çalışır ve site çevrimdışı da açılır (PWA).
+4. **Sunucu kurulunca:** Settings → Secrets and variables → Actions → Variables → `VITE_ONLINE_SERVER` = `https://chess.example.com`. Sunucunun `.env` dosyasında `APP_ORIGINS` listesine `https://gokalpsaylam-collab.github.io` ekleyin (yol olmadan). Site uygulamalar gibi taşıyıcı jetonla bağlanır. Sonra iş akışını yeniden çalıştırın.
+
 ## 5. Yedekleme ve izleme
 
 **Günlük yedek** (her gece 03:00, 14 gün saklanır). `crontab -e` ile:

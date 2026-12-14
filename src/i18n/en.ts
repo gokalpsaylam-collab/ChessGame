@@ -226,6 +226,7 @@ export const en: Record<string, string> = {
   'board.loading': 'Loading the leaderboard…',
   'board.offline': 'The leaderboard cannot be reached right now.',
   'board.empty': 'No players on this board yet.',
+  'board.none': 'Ranked games and leaderboards are coming soon.',
   'board.hall': 'Hall of Champions',
   'board.podium': 'Top three',
   'board.rest': 'Places 4 to 10',

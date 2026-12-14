@@ -2976,7 +2976,7 @@ body[data-screen="menu"] { background-color: var(--w-page); }
 /* row 1: the strip */
 .mm3 .mm-panel-body { margin-inline: clamp(8px, 1.4vw, 28px); }
 /* equal fifths while they fit; when the names need more room the strip scrolls sideways instead of cutting them */
-.mm3 .mm-modes { padding-inline: 4px; grid-template-columns: repeat(5, minmax(max-content, 1fr)); overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x proximity; scrollbar-width: none; }
+.mm3 .mm-modes { padding-inline: 4px; grid-template-columns: repeat(var(--mm-modes, 5), minmax(max-content, 1fr)); overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x proximity; scrollbar-width: none; }
 .mm3 .mm-modes::-webkit-scrollbar { display: none; }
 .mm3 .mm-mode { scroll-snap-align: start; }
 .mm3 .mm-mode-icon { color: #e0b562; filter: none; }

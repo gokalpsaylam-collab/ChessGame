@@ -12,6 +12,8 @@ Türk, Japon, Mısır ve Roma medeniyetleri yalnızca görsel farklılık sağla
 
 **Android uygulaması (Capacitor):** aynı web oyunu `android/` klasöründeki Android Studio projesiyle derlenir (`npm run android`). Ayrıntı: `docs/android.md`.
 
+**Web sitesi (GitHub Pages):** sunucusuz bir sürüm `npm run build:pages` ile `dist-pages/` klasörüne üretilir ve `.github/workflows/pages.yml` her push'ta testleri çalıştırıp siteyi yayınlar (`https://gokalpsaylam-collab.github.io/ChessGame/`). Sunucu yokken çevrimiçi bölümler gizlenir; bilgisayara karşı, iki kişilik, bulmaca, dersler, analiz ve koleksiyon çalışır. Bir sunucu kurulunca depo değişkeni `VITE_ONLINE_SERVER` adresi alır ve çevrimiçi bölümler açılır. Ayrıntı: `docs/canliya-gecis.md` §4.
+
 **Windows uygulaması (Electron):** aynı web oyunu bir masaüstü penceresinde çalışır (`npm run desktop`), Windows kurulum dosyası `npm run win:build` ile üretilir. Ayrıntı: `docs/windows.md`.
 
 ## Teknoloji
@@ -212,6 +214,7 @@ Ekran görüntüleri `test-results/` klasörüne kaydedilir.
   - Koleksiyon: üç bağımsız seçim, kilitli öğenin koşulu ve önizlemesi (seçimi değiştirmeden), 1059 MMR'de kilitli / 1060'ta açık ve tek seferlik bildirim, yeniden yüklemede ve MMR düşünce kalıcılık, sonraki maçta seçilen tahtanın kullanılması.
   - Single galibiyetinde zorluk puanı + mat bonusu ve ilk galibiyet başarımı, yenilemede tekrar ödül olmaması; aynı cihazda VS'de profil/misafir tarafı ve yalnızca profile ödül, MMR yok.
 - **Yavaş ağ (`npm run test:e2e:network`): 11/11** – iki tarayıcı 40 ms ve 350 ms gecikmeli ayrı bağlantılardan oynar: hamleler ve saatler iki ekranda aynı, gecikme telafisi yavaş oyuncunun saatini korur (telafi kapatılınca test düşer), 8 sn'lik bağlantı kopmasından sonra oyuncu aynı maça döner ve maç sürer; "hiç düşünmedim" diye yalan söyleyen bir istemci yalnızca ölçülen gidiş-dönüş kadar süre geri alır (eski kuralla test düşer) ve iddia ölçümlerde sayılır.
+- **Statik site (`npm run test:e2e:static`): 12/12** – `dist-pages` `/ChessGame/` altında sunulur: sunucusuz menüde 4 oyun modu ve sekmesiz tablolar ("yakında" yazısı), bilgisayara karşı oyun, profilde hesap düğmesi yok, `#join` bağlantısı yok sayılır, gizlilik sayfası açılır, service worker kapsamı `/ChessGame/`, `/api` ve `/ws` çağrısı yok, eksik dosya ve sayfa hatası yok.
 - **Çevrimiçi (`npm run test:e2e:online`): 65/65** – misafire sıralı maç için hesap uyarısı, kayıt formunda koşullar ve gizlilik bağlantıları, arayüzden telefon + e-posta koduyla kayıt (maskeli adresler, günlükte kişisel veri olmaması); rakip kaybolunca geri sayım, talep düğmeleri ve "Rakip maçı terk etti" galibiyeti; izleyici modu (üçüncü tarayıcı izleme bağlantısıyla girer, salt okunur tahta, oyuncularda sayaç, gecikme, sonuç ve rövanşa geçiş, kapatınca menüye dönüş); iki tarayıcı + gerçek sunucu + PostgreSQL: arkadaş maçı akışı (puansız), sıralı kuyrukta eşleşme ve maçın sonuna kadar oynanması, kazananda "+30 game points" ve MMR 1000 → 1020, kaybedende "+8" ve 1000 → 980, iki profilde ve veritabanında aynı değerler, yenilemede ikinci ödül olmaması, profilde MMR ve sonraki kozmetik (1060, 40 kaldı).
 
 ## Medeniyet sanatı

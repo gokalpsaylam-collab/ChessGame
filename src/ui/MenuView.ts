@@ -34,6 +34,8 @@ export const PLAY_MODES: { id: PlayMode; icon: IconName }[] = [
   { id: 'lesson', icon: 'book' },
   { id: 'training', icon: 'dice' },
 ];
+/** The modes this build offers: without a game server, playing a friend online is left out. */
+export const playModes = () => PLAY_MODES.filter((m) => m.id !== 'friend' || online.available);
 type MenuTab = 'play' | 'ranked';
 /** How often an open menu asks the server for the boards again. */
 const BOARD_REFRESH_MS = 20_000;
@@ -102,7 +104,7 @@ export class MenuView {
       <header class="mm-top">
         <h1 class="mm-logo w-brand" lang="en"><img class="mm-logo-mark" src="${BRAND_MARK}" width="44" height="44" alt="" draggable="false"><span>Chess Civilizations</span></h1>
         <div class="mm-tabs" role="tablist" aria-label="${esc(t('menu.title'))}">
-          ${(['play', 'ranked'] as const)
+          ${(online.available ? (['play', 'ranked'] as const) : [])
             .map((id) => `<button class="mm-tab" role="tab" id="mm-tab-${id}" data-tab="${id}" aria-controls="mm-panel" aria-selected="${this.menuTab === id}" tabindex="${this.menuTab === id ? 0 : -1}">${esc(t(`menu.tab.${id}`))}</button>`)
             .join('')}
         </div>
@@ -253,6 +255,7 @@ export class MenuView {
   /** Asks the server for both boards (after sending this profile's achievement points) and repaints them. */
   private refreshBoards(first = false): void {
     if (!this.menuEl) return;
+    if (!online.available) return this.paintBoards('none');
     if (first && !this.boards) this.paintBoards('loading');
     void online
       .reportAchievementPoints(profiles.get().progress.achievementPoints)
@@ -296,7 +299,7 @@ export class MenuView {
       main.dataset.act = 'play';
       main.innerHTML = `${icon('play')}<span>${esc(t('menu.play'))}</span><span class="sr-only" id="mm-play-mode">${esc(t(`mode.${this.host.playMode()}`))}</span>`;
       main.setAttribute('aria-describedby', 'mm-play-mode');
-      body.innerHTML = `<div class="mm-modes" role="radiogroup" aria-label="${esc(t('mode.label'))}">${PLAY_MODES.map(
+      body.innerHTML = `<div class="mm-modes" style="--mm-modes:${playModes().length}" role="radiogroup" aria-label="${esc(t('mode.label'))}">${playModes().map(
         (m) => `<button class="plate mm-mode ${this.host.playMode() === m.id ? 'selected gold' : ''}" role="radio" aria-checked="${this.host.playMode() === m.id}" tabindex="${this.host.playMode() === m.id ? 0 : -1}" data-mode="${m.id}" title="${esc(t(`mode.${m.id}.desc`))}">
             <span class="mm-mode-icon">${icon(m.icon)}</span><span class="mm-mode-text"><b class="mm-mode-name">${esc(t(`mode.${m.id}`))}</b></span></button>`,
       ).join('')}</div>`;
