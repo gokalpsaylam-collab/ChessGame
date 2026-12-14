@@ -450,6 +450,8 @@ export const tr: Record<string, string> = {
   'onboard.step.identity': 'Kimlik',
   'onboard.step.civ': 'Medeniyet',
   'setup.civTitle': 'Medeniyetini seç',
+  'setup.civLabel': 'Medeniyet',
+  'setup.civNote': 'Görünüşü değiştirir, kuralları değil.',
   'setup.identityTitle': 'Kimliğini oluştur',
   'setup.readyTitle': 'Profilin hazır',
   'setup.progress': 'Kurulum ilerlemesi',

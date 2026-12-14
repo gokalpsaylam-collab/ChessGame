@@ -246,8 +246,8 @@ namespace ChessCiv.App
     /// <summary>First steps: 1 Civilization → 2 Identity, in the window design.</summary>
     public class OnboardingScreen : ScreenBase
     {
-        // as on the web: a new player only picks a name and a portrait; the civilization (Turkish by
-        // default) and the look are changed later in the profile
+        // as on the web: a new player picks a name, a civilization (Turkish preselected) and a portrait on
+        // one form; the look (board, hall, pieces) is changed later in the profile
         Civ civ = Civ.Turkish;
         string username = "";
         int avatar = 1;
@@ -270,16 +270,35 @@ namespace ChessCiv.App
             var msg = Ui.Label(f.Body, "Msg", error.Length > 0 ? Lang.T(error) : Lang.T("2–18 characters. Shown on your profile and in matches."), Theme.Name, 17, error.Length > 0 ? Theme.Danger : Win.Muted, TextAnchor.MiddleLeft);
             msg.rectTransform.At(44, -134, 700, 24, 0, 1);
 
-            Win.Caption(f.Body, "AvatarLabel", Lang.T("Avatar"), 44, -184, 400);
+            // the civilization: four banners in a row; the avatars and the preview follow it (the avatar
+            // keeps its place in the list, so a chosen portrait stays chosen in the new civilization)
+            Win.Caption(f.Body, "CivLabel", Lang.T("Civilization"), 44, -184, 400);
+            for (int i = 0; i < 4; i++)
+            {
+                var cc = Catalog.Civs[i];
+                var id = cc.Id;
+                bool on = id == civ;
+                var card = Win.Choice(f.Body, "Civ" + cc.Key, on, () => { civ = id; Paint(); });
+                card.GetComponent<RectTransform>().At(44 + i * 196, -214, 180, 128, 0, 1);
+                var banner = Ui.Picture(card.transform, "Banner", Theme.Banner(id));
+                banner.rectTransform.At(0, -10, 56, 80, 0.5f, 1);
+                var cn = Ui.Label(card.transform, "Name", Lang.T(cc.Name), Theme.Display, 19, Win.Ivory, TextAnchor.MiddleCenter);
+                cn.rectTransform.At(0, 8, 168, 28, 0.5f, 0);
+                if (on) Win.Check(card.transform);
+            }
             var c = Catalog.Get(civ);
+            var civNote = Ui.Label(f.Body, "CivNote", $"{Lang.T(c.Tag)}  ·  {Lang.T("It changes the look, never the rules.")}", Theme.Name, 16, Win.Muted, TextAnchor.MiddleLeft, FontStyle.Italic);
+            civNote.rectTransform.At(44, -350, 780, 24, 0, 1);
+
+            Win.Caption(f.Body, "AvatarLabel", Lang.T("Avatar"), 44, -388, 400);
             for (int i = 0; i <= 4; i++)
             {
                 int idx = i == 4 ? 0 : i + 1;
                 bool sel = avatar == idx;
                 var card = Win.Choice(f.Body, "Avatar" + idx, sel, () => { avatar = idx; Paint(); });
-                card.GetComponent<RectTransform>().At(44 + i * 196, -214, 180, 230, 0, 1);
+                card.GetComponent<RectTransform>().At(44 + i * 196, -418, 180, 210, 0, 1);
                 var pic = Ui.Picture(card.transform, "Art", Theme.Avatar(civ, idx));
-                pic.rectTransform.At(0, -14, 140, 140, 0.5f, 1);
+                pic.rectTransform.At(0, -12, 126, 126, 0.5f, 1);
                 var l = Ui.Label(card.transform, "Name", Lang.T(idx == 0 ? "Civilization emblem" : c.AvatarNames[idx - 1]), Theme.Name, 17, Win.Ivory, TextAnchor.MiddleCenter);
                 l.rectTransform.At(0, 18, 168, 44, 0.5f, 0);
                 if (sel) Win.Check(card.transform);

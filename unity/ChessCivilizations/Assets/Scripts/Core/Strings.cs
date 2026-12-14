@@ -249,6 +249,7 @@ namespace ChessCiv.Core
             ["Civilization"] = "Medeniyet",
             ["Civilization collection"] = "Medeniyet koleksiyonu",
             ["Civilization emblem"] = "Medeniyet amblemi",
+            ["It changes the look, never the rules."] = "Görünüşü değiştirir, kuralları değil.",
             ["Civilization pieces"] = "Medeniyet taşları",
             ["Civilizations change the look, never the rules. You can switch civilization later in your profile."] = "Medeniyetler görünüşü değiştirir, kuralları asla. Medeniyetini daha sonra profilinden değiştirebilirsin.",
             ["Claim draw (50 moves)"] = "Beraberlik iste (50 hamle)",

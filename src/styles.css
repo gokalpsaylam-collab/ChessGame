@@ -1678,6 +1678,15 @@ body:not([data-screen="menu"]):not([data-screen="game"]) { background-color: var
 .su-window .fo-side figcaption span { font-family: var(--f-name); color: var(--w-muted); }
 .su-window .civ-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .sf-window .civ-choice-art { width: min(92px, 60%); }
+/* the civilization on the identity form: four compact banners in a row (two on a phone) */
+.sf-civs .civ-cards-v2 { gap: var(--s-2); }
+.sf-civs .civ-choice { padding: var(--s-2) var(--s-2) var(--s-3); gap: 2px; }
+.sf-window .sf-civs .civ-choice-art { width: min(54px, 60%); }
+.sf-civs .civ-choice-name { font-size: var(--fs-md); }
+.sf-civs .civ-choice-tag { display: none; }
+.sf-window .sf-civs .civ-cards-v2 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+@media (max-width: 600px) { .sf-window .sf-civs .civ-choice-art { width: min(40px, 70%); } .sf-civs .civ-choice-name { font-size: var(--fs-sm); letter-spacing: 0.02em; } }
+.sf-civ-note { margin: calc(var(--s-1) * -1) 0 var(--s-2); font: italic 400 var(--fs-sm)/1.35 var(--f-name); color: var(--w-muted, var(--text-dim)); }
 @media (max-width: 760px) { .su-window .w-head .faceoff { align-self: center; } .su-window .civ-cards { grid-template-columns: minmax(0, 1fr); } }
 .su-window .setup-options { grid-template-columns: minmax(0, 1fr) 30px minmax(0, 1fr); align-items: stretch; }
 .su-window .option-divider::before { background: linear-gradient(180deg, transparent, var(--w-line) 20%, var(--w-line) 80%, transparent); }

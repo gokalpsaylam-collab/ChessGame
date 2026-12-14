@@ -36,10 +36,28 @@ try {
   const mode = async (m) => { await page.click(`.w-toggle [data-mode="${m}"]`); await page.waitForSelector(`.pf-main[data-mode="${m}"]`); };
   const saveNow = async () => { await page.click('[data-act="save"]'); await page.waitForSelector('.toast'); };
 
-  // ── First-time player: name (photo optional) → ready. No civilization step; the first match is classic ──
+  // ── First-time player: name, civilization and photo on one form → ready. The first match is classic ──
   await page.goto(URL);
   await page.waitForSelector('.setup-flow #profile-username');
-  check('first launch asks only for a name (no civilization step, no stepper)', (await page.locator('.sf-stepper li').count()) === 0 && (await page.locator('[data-civ-pick]').count()) === 0 && (await page.locator('.setup-flow [data-act="next"]').count()) === 0);
+  const civForm = await page.evaluate(() => ({
+    civs: [...document.querySelectorAll('.sf-civs [data-civ-pick]')].map((b) => b.dataset.civPick),
+    on: [...document.querySelectorAll('.sf-civs [data-civ-pick][aria-checked="true"]')].map((b) => b.dataset.civPick),
+    group: document.querySelector('.sf-civs [role="radiogroup"]') !== null,
+  }));
+  check('first launch: one form with the name and the four civilizations (Turkish preselected), no stepper', civForm.civs.join() === 'turkish,japanese,egyptian,roman' && civForm.on.join() === 'turkish' && civForm.group && (await page.locator('.sf-stepper li').count()) === 0 && (await page.locator('.setup-flow [data-act="next"]').count()) === 0, JSON.stringify(civForm));
+  await page.fill('#profile-username', 'Deneme');
+  await page.click('[data-civ-pick="japanese"]');
+  const switched = await page.evaluate(() => ({
+    on: document.querySelector('.sf-civs [aria-checked="true"]')?.dataset.civPick,
+    name: document.querySelector('#profile-username').value,
+    avatars: [...new Set([...document.querySelectorAll('.avatar-choice[data-avatar]')].map((b) => b.dataset.avatar.split('-')[0]).filter(Boolean))],
+    card: document.querySelector('.sf-preview .pcard')?.textContent ?? '',
+  }));
+  check('choosing a civilization keeps the typed name and switches the avatars and the preview', switched.on === 'japanese' && switched.name === 'Deneme' && switched.avatars.join() === 'japanese' && /Japan/.test(switched.card), JSON.stringify(switched));
+  await page.keyboard.press('ArrowRight');
+  check('the civilizations are a radio group (arrow keys move the choice)', await page.evaluate(() => document.querySelector('.sf-civs [aria-checked="true"]')?.dataset.civPick === 'egyptian'));
+  await page.click('[data-civ-pick="turkish"]');
+  await page.fill('#profile-username', '');
   await page.click('[data-act="create"]');
   check('username is required', /2–18 characters/.test(await page.locator('#username-msg').textContent()) && (await page.locator('#username-msg.is-error').count()) === 1);
   // Turkish characters must survive typing, display and the stored profile exactly.

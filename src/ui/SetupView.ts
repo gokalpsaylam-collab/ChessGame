@@ -1,11 +1,11 @@
 /**
  * First-time setup – one step, then a "ready" screen:
- *   Create your identity  (username, optional avatar, live profile card)
+ *   Create your identity  (username, civilization, optional avatar, live profile card)
  *   →  Profile created: the castling lesson · a Single game · the collection
- * No civilization choice is needed: a new profile plays its first match on the classic board
- * with the standard white and black pieces (the civilization and the collection can be changed
- * later in the profile). The civilization step is still reachable from the stepper code (step 0)
- * but is not shown. Nothing is stored until "Create profile", which saves once.
+ * The civilization is picked on the same form (its banner, avatars and profile card follow it);
+ * the first match is still played on the classic board with the standard pieces, and everything
+ * can be changed later in the profile. The separate civilization step (step 0) is kept in the code
+ * but not shown. Nothing is stored until "Create profile", which saves once.
  */
 import type { CivilizationId } from '../civ/CivilizationManager';
 import { civilizations } from '../civ/CivilizationManager';
@@ -126,6 +126,9 @@ export class SetupView {
             <input id="profile-username" class="text-input" type="text" maxlength="${USERNAME_MAX}" autocomplete="nickname" spellcheck="false" value="${esc(this.draft.username)}" aria-describedby="username-msg" ${this.error ? 'aria-invalid="true"' : ''}>
             <span id="username-msg" class="field-msg ${this.error ? 'is-error' : ''}" role="${this.error ? 'alert' : 'status'}">${esc(this.error || t('profile.usernameHint'))}</span>
           </label>
+          <div class="field-label" id="sf-civ-label">${esc(t('setup.civLabel'))}</div>
+          <div class="sf-civs">${civCardsHTML(this.draft.civ)}</div>
+          <p class="sf-civ-note">${esc(t(`${civilizations.get(this.draft.civ).nameKey}.tag`))} · ${esc(t('setup.civNote'))}</p>
           <div class="field-label">${esc(t('setup.avatar'))}</div>
           ${this.notice ? `<p class="sf-notice" role="status">${icon('sparkle')}<span>${esc(this.notice)}</span></p>` : ''}
           ${avatarGridHTML(this.draft.civ, this.draft.avatarId)}

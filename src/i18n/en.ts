@@ -292,6 +292,8 @@ export const en: Record<string, string> = {
   'onboard.title': 'Create your profile',
   'onboard.step.identity': 'Identity',
   'setup.civTitle': 'Choose your civilization',
+  'setup.civLabel': 'Civilization',
+  'setup.civNote': 'It changes the look, never the rules.',
   'setup.identityTitle': 'Create your identity',
   'setup.readyTitle': 'Your profile is ready',
   'setup.progress': 'Setup progress',

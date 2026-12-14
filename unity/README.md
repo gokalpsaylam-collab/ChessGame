@@ -287,7 +287,7 @@ sent as a bearer token; the server's rules are in [docs/online.md](../docs/onlin
 - Wording as on the web: Lessons, Vs computer, Vs players, Ranked and MMR (no "Single", "Tutorial" or "Rating").
 - Disabled gold plates turn into dark plates with muted ivory text (`GoldPlateState`), so they stay readable;
   the selected square has a gold ring with a dark outline as well as its tint.
-- Onboarding is one step, as on the web: a name and a portrait (Turkish until the civilization is changed in the profile).
+- Onboarding is one step, as on the web: a name, the civilization (four banners, Turkish preselected; the avatars and the preview follow it) and a portrait.
 - Text (`App/TextFit.cs`): every label made by `Ui.Label` is fitted once laid out. A one-line label gets a box at least
   one Spectral line (1.52 em) tall, never wraps and shrinks (down to 62 %) only when it is wider than its box; spaced
   capitals (`Ui.Spaced` / `Ui.Track`: thin and hair spaces, 0.15 em for labels, 0.075 em for titles of 26 pt and more,
