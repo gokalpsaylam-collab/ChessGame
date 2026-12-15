@@ -49,8 +49,19 @@ namespace ChessCiv.App
             fit.aspectMode = AspectRatioFitter.AspectMode.FitInParent;
             fit.aspectRatio = 16f / 9f;
 
-            var skip = Ui.Button(root, "Skip", Lang.T("Skip") + "  ▶▶", Ui.ButtonKind.Ghost, Close, 20);
-            skip.GetComponent<RectTransform>().At(-28, 28, 150, 52, 1, 0);
+            // a small plate sunk into the film (dark well, gold hairline), not a raised button
+            var plate = Ui.Image(root, "Skip", Theme.Hex("#0a0806", 0.62f), Theme.Rounded, true);
+            plate.rectTransform.At(-20, 20, 104, 32, 1, 0);
+            var line = plate.gameObject.AddComponent<Outline>();
+            line.effectColor = new Color(0.84f, 0.7f, 0.43f, 0.22f);
+            line.effectDistance = new Vector2(1, -1);
+            var label = Ui.Label(plate.transform, "Label", Ui.Spaced(Lang.Upper(Lang.T("Skip")), 2) + "  ›", Theme.BodyBold, 13,
+                new Color(0.91f, 0.84f, 0.7f, 0.78f), TextAnchor.MiddleCenter);
+            label.rectTransform.Fill();
+            label.raycastTarget = false;
+            plate.gameObject.AddComponent<Button>().onClick.AddListener(Close);
+            // the touch area reaches 44 px around the small plate
+            Ui.Image(plate.transform, "Hit", new Color(0, 0, 0, 0), null, true).rectTransform.Fill(-4, -7, -4, -7);
 
             player = gameObject.AddComponent<VideoPlayer>();
             player.playOnAwake = false;

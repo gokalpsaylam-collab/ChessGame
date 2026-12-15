@@ -142,9 +142,9 @@ try {
     const fit = await page.evaluate(() => {
       const v = document.querySelector('.intro video').getBoundingClientRect();
       const b = document.querySelector('[data-intro="skip"]').getBoundingClientRect();
-      return { vw: innerWidth, vh: innerHeight, video: [Math.round(v.width), Math.round(v.height)], skipInside: b.right <= innerWidth && b.bottom <= innerHeight && b.height >= 44 };
+      return { vw: innerWidth, vh: innerHeight, video: [Math.round(v.width), Math.round(v.height)], skipInside: b.right <= innerWidth && b.bottom <= innerHeight, small: b.height <= 32, reach: document.elementFromPoint(b.left + b.width / 2, b.top - 6)?.closest('[data-intro="skip"]') != null && document.elementFromPoint(b.left + b.width / 2, b.bottom + 6)?.closest('[data-intro="skip"]') != null };
     });
-    check('phone: the film fills the width and the buttons are in reach (44 px)', fit.video[0] === fit.vw && fit.skipInside, JSON.stringify(fit));
+    check('phone: the film fills the width; the buttons are small (≤ 32 px) but their touch area reaches 44 px', fit.video[0] === fit.vw && fit.skipInside && fit.small && fit.reach, JSON.stringify(fit));
     await page.tap('.intro video');
     f = await film(page);
     check('a tap on the film turns the sound on (and hides the button)', f && !f.muted && !f.sound && !f.paused, JSON.stringify(f));

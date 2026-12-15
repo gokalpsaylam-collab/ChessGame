@@ -3623,11 +3623,17 @@ body.no-anim .phrase-bubble.is-in { animation: none; }
 .intro { position: fixed; inset: 0; z-index: 10000; background: #000; display: grid; place-items: center; animation: intro-in 0.35s ease both; }
 .intro.is-leaving { opacity: 0; transition: opacity 0.6s ease; pointer-events: none; }
 .intro-video { width: 100%; height: 100%; object-fit: contain; background: #000; }
-.intro-bar { position: absolute; right: max(16px, env(safe-area-inset-right)); bottom: max(16px, env(safe-area-inset-bottom)); display: flex; gap: 10px; }
-.intro-btn { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 18px; border: 1px solid rgba(214, 178, 110, 0.55); border-radius: 999px;
-  background: rgba(12, 10, 8, 0.55); color: #f1e3c4; font: 600 15px/1 var(--f-ui); letter-spacing: 0.08em; text-transform: uppercase; cursor: pointer; backdrop-filter: blur(4px); }
-.intro-btn .icon { width: 18px; height: 18px; }
-.intro-btn:hover { background: rgba(40, 30, 18, 0.75); border-color: rgba(240, 205, 140, 0.85); }
-.intro-btn:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
+.intro-bar { position: absolute; right: max(14px, env(safe-area-inset-right)); bottom: max(14px, env(safe-area-inset-bottom)); display: flex; gap: 8px; }
+/* sunk into the film like the game's inputs and sliders: a recessed plate with a gold hairline, small and quiet */
+.intro-btn { position: relative; display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; border: 0; border-radius: 4px;
+  background: linear-gradient(180deg, rgba(8, 7, 6, 0.62), rgba(24, 20, 16, 0.5));
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.85), inset 0 0 0 1px rgba(214, 178, 110, 0.2), 0 1px 0 rgba(255, 255, 255, 0.05);
+  color: rgba(232, 214, 178, 0.78); font: 600 11px/1 var(--f-ui); letter-spacing: 0.14em; text-transform: uppercase; cursor: pointer;
+  backdrop-filter: blur(3px); transition: color var(--t-med, 0.2s), box-shadow var(--t-med, 0.2s); }
+.intro-btn::after { content: ""; position: absolute; inset: -7px -4px; }   /* 44 px touch target around the small plate */
+.intro-btn .icon { width: 13px; height: 13px; opacity: 0.8; }
+.intro-btn:hover { color: #f1e3c4; box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.85), inset 0 0 0 1px rgba(214, 178, 110, 0.45), 0 1px 0 rgba(255, 255, 255, 0.05); }
+.intro-btn:active { box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.95), inset 0 0 0 1px rgba(214, 178, 110, 0.3); }
+.intro-btn:focus-visible { outline: none; box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.85), inset 0 0 0 1px var(--gold-400); }
 .intro-btn[hidden] { display: none; }
 @keyframes intro-in { from { opacity: 0; } to { opacity: 1; } }
