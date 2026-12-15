@@ -9,12 +9,25 @@
  *
  * Playback order:
  *   1. a recorded file listed in RECORDED below (assets/voices/<civ>/…)
- *   2. the browser's own speech voices for that language (Web Speech API)
+ *   2. the device's speech for that language: the browser's voices (Web Speech API); in the Android app,
+ *      whose WebView has no Web Speech API, Android's own text-to-speech engine (Capacitor plugin)
  *   3. caption only, when the device has no voice for the language
  * A voice of a different language is never used – it would mangle the word.
  */
+import { Capacitor } from '@capacitor/core';
+import { TextToSpeech } from '@capacitor-community/text-to-speech';
 import type { CivilizationId } from '../civ/CivilizationManager';
 import { settings } from '../settings/SettingsManager';
+
+/** The Android app speaks through the system engine (its WebView has no speechSynthesis). */
+const ANDROID_TTS = Capacitor.getPlatform() === 'android';
+/** Languages the Android engine has installed (lower case, '-' separated); null until it answers. */
+let androidLangs: string[] | null = null;
+if (ANDROID_TTS) {
+  TextToSpeech.getSupportedLanguages()
+    .then((r) => (androidLangs = r.languages.map((l) => l.toLowerCase().replace('_', '-'))))
+    .catch(() => (androidLangs = []));
+}
 
 export interface VoiceLine {
   text: string;
@@ -71,6 +84,19 @@ class VoiceManager {
     return null;
   }
 
+  /** The Android engine's language for a civilization (exact tag, else the same language), if installed. */
+  androidLang(civ: CivilizationId): string | null {
+    if (!ANDROID_TTS || !androidLangs) return null;
+    for (const tag of CIV_VOICES[civ].langs) {
+      const want = tag.toLowerCase();
+      if (androidLangs.includes(want)) return tag;
+      const base = want.split('-')[0];
+      const same = androidLangs.find((l) => l === base || l.startsWith(base + '-'));
+      if (same) return same;
+    }
+    return null;
+  }
+
   /** Says "Check!" in the civilization's language; returns what was said. */
   check(civ: CivilizationId): VoiceEvent | null {
     const s = settings.get();
@@ -85,6 +111,17 @@ class VoiceManager {
       a.volume = Math.min(1, vol * 1.1);
       void a.play().catch(() => {});
       ev.via = 'file';
+    } else if (vol > 0 && ANDROID_TTS) {
+      const lang = this.androidLang(civ);
+      if (lang) {
+        const v = CIV_VOICES[civ];
+        void TextToSpeech.stop()
+          .catch(() => {})
+          .then(() => TextToSpeech.speak({ text: line.text, lang, rate: v.rate, pitch: v.pitch, volume: Math.min(1, vol * 1.1), category: 'ambient' }))
+          .catch(() => {});
+        ev.via = 'speech';
+        ev.voice = `android:${lang}`;
+      }
     } else if (vol > 0) {
       const voice = this.speechVoice(civ);
       if (voice) {

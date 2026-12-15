@@ -29,6 +29,7 @@
     "win:build": "npm run build && electron-builder --win nsis --x64 --publish never"
   },
   "dependencies": {
+    "@capacitor-community/text-to-speech": "8.0.2",
     "@capacitor/android": "8.3.8",
     "@capacitor/app": "8.1.2",
     "@capacitor/core": "8.3.8",

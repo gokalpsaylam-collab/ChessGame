@@ -53,6 +53,8 @@ Düz HTTP'ye izin verilmez (`allowMixedContent: false`); sunucu HTTPS olmalıdı
 
 - **Kayıtlı veri:** her yazma Capacitor Preferences'a (Android SharedPreferences) da kopyalanır; sistem web verisini silse de profil geri gelir (`src/platform/native.ts`).
 - **Çıkış düğmesi:** menüdeki çıkış düğmesi uygulamayı kapatır (`@capacitor/app`). Telefonun **geri tuşu** (`UIManager.handleBack`): açık bir pencere varsa onu kapatır; maçta maç menüsünü açar ya da kapatır (yanlışlıkla basınca maçtan çıkılmaz); diğer ekranlarda o ekranın **Geri** düğmesi gibi çalışır; ana menüde "Chess Civilizations kapatılsın mı?" diye sorar. Tarayıcı testi (`tests/e2e/features.mjs`) aynı işleyiciyi çağırarak bunları denetler.
+- **Ses:** taş ve oyun sesleri Web Audio ile çalar; ses ilk dokunuşun sonunda açılır ve telefon onu askıya alırsa (arama, arka plan, kilit) bir sonraki dokunuşta geri gelir (`src/audio/AudioManager.ts`).
+- **"Şah!" sesi:** Android'in WebView'ında Web Speech API (`speechSynthesis`) yoktur; uygulama bu yüzden Android'in kendi seslendirme motorunu `@capacitor-community/text-to-speech` (MIT) eklentisiyle kullanır (`src/audio/voice.ts`). Dil telefonun yüklü dillerinden seçilir (Türkçe, Japonca, İtalyanca, Arapça); dil yüklü değilse yalnızca yazı gösterilir, başka bir dilin sesi kullanılmaz. Eklentinin manifest'i Android 11+ için gereken `TTS_SERVICE` sorgusunu ekler. Türkçe ses yoksa: Ayarlar → Sistem → Diller → Metin okuma çıkışı → tercih edilen motor → ses verilerini yükle.
 - **Ekran yönü ve çentik:** iOS ile aynı web yerleşimleri (telefon ve tablet) kullanılır.
 
 ## Uygulama kimliği, ikon, açılış ekranı
@@ -79,4 +81,4 @@ Oyun Stockfish içermez; yapay zekâ oyunun kendi motoru Kale'dir. Proje MIT lis
 
 ## Burada denenmeyenler
 
-`cap add android` / `cap sync android` çalıştı, ikonlar ve açılış ekranları üretildi, web derlemesi ve testler geçti. Gradle derlemesi GitHub Actions'ta (**Build apps**) doğrulandı: `assembleDebug` başarılı, yaklaşık 17 MB'lık APK. Gerçek bir telefona kurulup denenmesi ve imzalı sürüm (AAB) derlemesi henüz yapılmadı (`docs/release-checklist.md` → 1a).
+`cap add android` / `cap sync android` çalıştı, ikonlar ve açılış ekranları üretildi, web derlemesi ve testler geçti. Gradle derlemesi GitHub Actions'ta (**Build apps**) doğrulandı: `assembleDebug` başarılı, yaklaşık 17 MB'lık APK. Seslendirme eklentisi eklendikten sonra da `assembleDebug` geçti; eklenti APK'da kayıtlı ve birleşik manifest'te `TTS_SERVICE` sorgusu var. Gerçek bir telefona kurulup denenmesi ve imzalı sürüm (AAB) derlemesi henüz yapılmadı (`docs/release-checklist.md` → 1a).
