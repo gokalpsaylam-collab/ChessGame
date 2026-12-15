@@ -1,0 +1,44 @@
+name: chess-civilizations
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: chess
+      POSTGRES_USER: chess
+      POSTGRES_PASSWORD: ${CHESS_DB_PASSWORD:?required}
+    volumes:
+      - chessdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U chess -d chess"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+  game:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:18787:8787"
+    environment:
+      HOST: 0.0.0.0
+      PORT: "8787"
+      NODE_ENV: production
+      DATABASE_URL: postgres://chess:${CHESS_DB_PASSWORD:?required}@db:5432/chess
+      INVITE_SECRET: ${CHESS_INVITE_SECRET:?required}
+      METRICS_TOKEN: ${CHESS_METRICS_TOKEN:?required}
+      COOKIE_SECURE: "1"
+      TRUST_PROXY: "1"
+      ALLOWED_ORIGINS: https://${CHESS_HOST:?required}
+      APP_ORIGINS: app://chess-civilizations
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8787/health').then(r=>r.json()).then(j=>process.exit(j.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+volumes:
+  chessdata:

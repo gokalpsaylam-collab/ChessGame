@@ -7,3 +7,6 @@ __pycache__/
 # desktop installers (npm run win:build)
 release/
 dist-pages/
+.env
+.env.*
+!.env.example
