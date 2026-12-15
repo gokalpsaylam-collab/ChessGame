@@ -38,6 +38,10 @@ VITE_ONLINE_SERVER=https://chess.example.com VITE_PUBLIC_URL=https://chess.examp
 
 Sunucuda `APP_ORIGINS` içinde `app://chess-civilizations` olmalıdır (bkz. `docs/android.md`).
 
+## Açılış videosu
+
+`electron/main.cjs` Chromium'un otomatik oynatma kuralını uygulama için kaldırır (`autoplay-policy=no-user-gesture-required`); açılış filmi bu yüzden sesli başlar. Ayarlar → Açılış videosu ile kapatılabilir.
+
 ## İmzalama (önerilir)
 
 İmzasız bir `.exe` indirildiğinde Windows SmartScreen "Windows bilgisayarınızı korudu" uyarısı gösterir; kullanıcı **Ek bilgi → Yine de çalıştır** demek zorunda kalır. Bunu kaldırmanın iki yolu vardır:

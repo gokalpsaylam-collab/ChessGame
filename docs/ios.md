@@ -84,6 +84,7 @@ Uygulama jetonu kayıtlı verilerinin yanında (`cc.online.token`) tutar.
 - **Çıkış düğmesi:** iOS'ta yoktur. Apple yönergelerine göre uygulamayı sistem kapatır.
 - **Yazı tipi:** Spectral oyunla birlikte paketlenir (`@fontsource/spectral`). Uygulama çevrimdışı açıldığında da aynı görünür.
 - **Ekran yönü:** iPhone'da dikey ve iki yatay, iPad'de dört yön. Web oyununun telefon ve tablet yerleşimleri kullanılır.
+- **Açılış videosu:** uygulamanın web görünümü sesli otomatik oynatmaya izin verir, bu yüzden film sesli başlar. Film `dist/` ile gelir: değişince `npm run build && npx cap sync` gerekir.
 - **Görünüm:** koyu arayüz, açık renkli durum çubuğu, uygulama kategorisi "Board Games".
 
 ## Uygulama kimliği, ikon, açılış ekranı

@@ -685,6 +685,7 @@ namespace ChessCiv.App
             Toggle(body, Lang.T("Battle cries"), Lang.T("Each army calls \"Check!\" in its own language"), 44, y, colW, s.battleCries, v => s.battleCries = v);
             if (Net.Supported)
                 Toggle(body, Lang.T("Opponent messages"), Lang.T("Show the quick messages your online opponent sends"), 44, y - 96, colW, s.opponentPhrases, v => s.opponentPhrases = v);
+            Toggle(body, Lang.T("Opening film"), Lang.T("The intro film plays when the game starts (once per launch)"), 44, y - (Net.Supported ? 192 : 96), colW, s.introVideo, v => s.introVideo = v);
 
             // gameplay column
             float gx = 44 + colW + 60, gw = 1500 - gx - 44;

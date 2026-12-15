@@ -9,10 +9,13 @@ import { settings } from './settings/SettingsManager';
 import { applyLanguage } from './i18n/i18n';
 import { profiles } from './profile/ProfileStore';
 import { cloud } from './online/cloudSync';
+import { introWanted, playIntro } from './ui/intro';
 
 async function boot(): Promise<void> {
   // English unless the player picked another language in Settings.
   applyLanguage(settings.get().language);
+  // the opening film covers the screen while the game loads underneath it
+  if (introWanted()) void playIntro();
 
   const hall = new ThroneHall();
   // The hall sits behind every screen; the main menu draws its own hall over it, so there it pauses.

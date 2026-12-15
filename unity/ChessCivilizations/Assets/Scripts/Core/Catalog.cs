@@ -280,6 +280,8 @@ namespace ChessCiv.Core
         public bool showLegalMoves = true;
         public bool battleCries = true;
         public bool animations = true;
+        /// <summary>Play the opening film when the game starts.</summary>
+        public bool introVideo = true;
         /// <summary>Online: show the quick phrases the opponent sends (off hides them; yours still go out).</summary>
         public bool opponentPhrases = true;
         /// <summary>Interface language: "en" (default) or "tr".</summary>

@@ -26,7 +26,8 @@
     "android:sync": "npm run build && cap sync android",
     "android": "npm run android:sync && cap open android",
     "desktop": "npm run build && electron electron/main.cjs",
-    "win:build": "npm run build && electron-builder --win nsis --x64 --publish never"
+    "win:build": "npm run build && electron-builder --win nsis --x64 --publish never",
+    "test:e2e:intro": "node tests/e2e/intro.mjs"
   },
   "dependencies": {
     "@capacitor-community/text-to-speech": "8.0.2",

@@ -26,7 +26,7 @@ export function settingsScreen(host: SettingsHost): HTMLElement {
     return `<label class="setting">${icon(ic)}<span class="setting-text"><span class="setting-label">${esc(label)}</span><span class="setting-hint">${esc(hint)}</span></span>
       <span class="slider-wrap"><input type="range" class="slider" min="0" max="100" value="${v}" data-key="${key}" style="--val:${v}%"><output>${v}</output></span></label>`;
   };
-  const toggle = (key: 'showLegalMoves' | 'animations' | 'voiceLines' | 'backgroundMotion' | 'opponentPhrases', ic: IconName, label: string, hint: string) =>
+  const toggle = (key: 'showLegalMoves' | 'animations' | 'voiceLines' | 'backgroundMotion' | 'opponentPhrases' | 'introVideo', ic: IconName, label: string, hint: string) =>
     `<label class="setting">${icon(ic)}<span class="setting-text"><span class="setting-label">${esc(label)}</span><span class="setting-hint">${esc(hint)}</span></span>
       <input type="checkbox" class="toggle" ${s[key] ? 'checked' : ''} data-key="${key}"></label>`;
   el.classList.add('w-screen', 'w-fit', 'settings-screen');
@@ -53,6 +53,7 @@ export function settingsScreen(host: SettingsHost): HTMLElement {
           ${sectionHead('', t('settings.gameplay'), t('win.settings.playNote'))}
           ${toggle('showLegalMoves', 'eye', t('settings.legalMoves'), t('settings.legalHint'))}
           ${toggle('animations', 'sparkle', t('settings.animations'), t('settings.animHint'))}
+          ${toggle('introVideo', 'play', t('settings.intro'), t('settings.introHint'))}
           ${toggle('backgroundMotion', 'image', t('settings.bgMotion'), t('settings.bgMotionHint'))}
           <div class="setting setting-packs setting-lang" role="group" aria-labelledby="lang-label">${icon('globe')}<span class="setting-text"><span class="setting-label" id="lang-label">${esc(t('settings.language'))}</span><span class="setting-hint">${esc(t('settings.languageHint'))}</span></span>
             <div class="pack-options w-well" role="radiogroup" aria-labelledby="lang-label">${(['en', 'tr'] as const).map(
@@ -80,7 +81,7 @@ export function settingsScreen(host: SettingsHost): HTMLElement {
   el.addEventListener('change', (e) => {
     const input = e.target as HTMLInputElement;
     const key = input.dataset.key;
-    if (key === 'showLegalMoves' || key === 'animations' || key === 'voiceLines' || key === 'backgroundMotion' || key === 'opponentPhrases') settings.update({ [key]: input.checked });
+    if (key === 'showLegalMoves' || key === 'animations' || key === 'voiceLines' || key === 'backgroundMotion' || key === 'opponentPhrases' || key === 'introVideo') settings.update({ [key]: input.checked });
     if (key === 'sfxVolume') audio.play('move');
   });
   el.addEventListener('click', (e) => {

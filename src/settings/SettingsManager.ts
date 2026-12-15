@@ -16,6 +16,8 @@ export interface Settings {
   backgroundMotion: boolean;
   /** Online: show the quick phrases the opponent sends (off hides them; yours still go out). */
   opponentPhrases: boolean;
+  /** The opening film plays when the game starts (once per launch). */
+  introVideo: boolean;
 }
 
 const KEY = 'chess-civilizations.settings.v1';
@@ -30,6 +32,7 @@ export const DEFAULT_SETTINGS: Settings = {
   voiceLines: true,
   backgroundMotion: true,
   opponentPhrases: true,
+  introVideo: true,
 };
 
 type Listener = (s: Settings) => void;

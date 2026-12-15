@@ -81,6 +81,13 @@ Still needed on your side:
 
 All UI is built from code at runtime, so there are no prefabs to wire up.
 
+### Opening film
+
+`App/Intro.cs` plays `Assets/StreamingAssets/intro.mp4` (the same 720p film as the web game) once per launch over
+the whole window with a `VideoPlayer` into a RenderTexture, sound at the effects volume. **Skip**, Esc, Enter or
+Space fade it out, as does the end of the film; a film that fails or has not started after 6 s closes at once.
+Settings → Opening film turns it off. It needs the Video module (`com.unity.modules.video` in `Packages/manifest.json`).
+
 ### Rules and AI
 
 - Full rules: castling, en passant, promotion, check, checkmate, stalemate, insufficient

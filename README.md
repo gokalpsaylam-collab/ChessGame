@@ -147,6 +147,15 @@ Derlemeyi yerelde önizlemek için:
 npm run preview
 ```
 
+### Açılış videosu
+
+- Oyun açılırken tanıtım filmi (`public/assets/intro/intro.mp4`, 36 sn, 1280×720 H.264/AAC, ~8,7 MB) tüm pencereyi kaplar; menü altında yüklenir (`src/ui/intro.ts`).
+- Her açılışta bir kez oynar (sekme oturumu boyunca). **Geç** düğmesi, Esc, Enter ve Boşluk filmi kapatır; film bitince oyuna yumuşak geçiş yapar.
+- Uygulamalarda (iOS, Android, Windows) sesli başlar. Tarayıcılar sesli otomatik oynatmayı engellediği için web'de sessiz başlar ve **Sesi aç** düğmesi gösterilir; filme dokunmak da sesi açar.
+- Davet ve izleme bağlantılarında (`#join=`, `#watch=`) oynamaz. Film yüklenemezse oyun hemen açılır; 6 saniyede başlamazsa kapanır.
+- **Ayarlar → Açılış videosu** ile kapatılabilir.
+- Hizmet çalışanı filmi önbelleğe almaz ve araya girmez (iOS videoyu parça parça, Range istekleriyle ister); film çevrimdışı oynamaz, oyun yine açılır.
+
 ### Uygulama olarak yükleme ve çevrimdışı oyun (PWA)
 
 - `public/manifest.webmanifest`: ad, `standalone` görünüm, koyu tema rengi ve üç simge. Chrome / Edge / Android'de adres çubuğundan ya da **Ayarlar → Uygulama ve çevrimdışı oyun → Yükle** düğmesiyle yüklenir (düğme yalnızca tarayıcı yüklemeyi önerdiğinde görünür); iOS Safari'de "Ana Ekrana Ekle" ile açılır.
@@ -215,6 +224,7 @@ Ekran görüntüleri `test-results/` klasörüne kaydedilir.
   - Single galibiyetinde zorluk puanı + mat bonusu ve ilk galibiyet başarımı, yenilemede tekrar ödül olmaması; aynı cihazda VS'de profil/misafir tarafı ve yalnızca profile ödül, MMR yok.
 - **Yavaş ağ (`npm run test:e2e:network`): 11/11** – iki tarayıcı 40 ms ve 350 ms gecikmeli ayrı bağlantılardan oynar: hamleler ve saatler iki ekranda aynı, gecikme telafisi yavaş oyuncunun saatini korur (telafi kapatılınca test düşer), 8 sn'lik bağlantı kopmasından sonra oyuncu aynı maça döner ve maç sürer; "hiç düşünmedim" diye yalan söyleyen bir istemci yalnızca ölçülen gidiş-dönüş kadar süre geri alır (eski kuralla test düşer) ve iddia ölçümlerde sayılır.
 - **Telefon sesi (`npm run test:e2e:phone-audio`): 10/10** – Android ve iPhone gibi davranan sayfada ses yalnızca dokunuşun sonunda (pointerup, touchend, click) veya bir tuşla açılabilir ve telefon sesi arka planda askıya alır: ilk dokunuş sesi açar, maçta başlangıç ve hamle sesleri duyulur, ses askıya alındıktan sonra bir sonraki dokunuş onu geri getirir (eski kodla 8 kontrol düşer).
+- **Açılış videosu (`npm run test:e2e:intro`): 19/19** – otomasyonda film yok; uygulama ayarında sesli oynar, pencereyi kaplar, oyun altında yüklenir; Geç, Esc ve filmin sonu oyuna geçer; ayar kapalıyken oynamaz; masaüstü tarayıcıda ve iPhone'da sessiz başlar, "Sesi aç" ve dokunuş sesi açar, düğmeler 44 px; davet bağlantısında oynamaz; film yüklenemezse oyun açılır; hizmet çalışanı filme dokunmaz.
 - **Statik site (`npm run test:e2e:static`): 14/14** – `dist-pages` `/ChessGame/` altında sunulur: sunucusuz menüde 4 oyun modu, sekme ve boş sıralama tablosu yok, bilgisayara karşı oyun, profilde hesap düğmesi yok, `#join` bağlantısı yok sayılır, gizlilik sayfası açılır, service worker kapsamı `/ChessGame/`, `/api` ve `/ws` çağrısı yok, eksik dosya ve sayfa hatası yok; telefon tarayıcısında (iPhone 14, adres çubuğuyla 664 px) maç ekranı en üstten açılır ve tahtanın tamamı görünür.
 - **Çevrimiçi (`npm run test:e2e:online`): 65/65** – misafire sıralı maç için hesap uyarısı, kayıt formunda koşullar ve gizlilik bağlantıları, arayüzden telefon + e-posta koduyla kayıt (maskeli adresler, günlükte kişisel veri olmaması); rakip kaybolunca geri sayım, talep düğmeleri ve "Rakip maçı terk etti" galibiyeti; izleyici modu (üçüncü tarayıcı izleme bağlantısıyla girer, salt okunur tahta, oyuncularda sayaç, gecikme, sonuç ve rövanşa geçiş, kapatınca menüye dönüş); iki tarayıcı + gerçek sunucu + PostgreSQL: arkadaş maçı akışı (puansız), sıralı kuyrukta eşleşme ve maçın sonuna kadar oynanması, kazananda "+30 game points" ve MMR 1000 → 1020, kaybedende "+8" ve 1000 → 980, iki profilde ve veritabanında aynı değerler, yenilemede ikinci ödül olmaması, profilde MMR ve sonraki kozmetik (1060, 40 kaldı).
 

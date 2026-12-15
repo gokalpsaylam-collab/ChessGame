@@ -164,6 +164,7 @@ namespace ChessCiv.App
             Speech.Warm();   // the voice list loads in the background, ready by the first check
             Show(Store.Profile.onboarded ? ScreenId.Menu : ScreenId.Onboarding);
             if (Store.Profile.onboarded) OfferResume();
+            Intro.Play(CanvasRoot);   // the opening film covers the first screen while it settles
         }
 
         // new labels are fitted once their boxes are set, before the frame is drawn
@@ -175,7 +176,7 @@ namespace ChessCiv.App
             Pace();
             current?.Tick();
             // Esc, and the Android back button (Unity reports it as Escape)
-            if (Input.GetKeyDown(KeyCode.Escape))
+            if (Input.GetKeyDown(KeyCode.Escape) && !Intro.Playing)
             {
                 if (ModalLayer.childCount > 0) { CloseModal(); return; }
                 var board = BoardView.Focused;

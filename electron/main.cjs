@@ -59,6 +59,9 @@ app.on('second-instance', () => {
   }
 });
 
+// the opening film starts with its sound, as in the iOS and Android apps
+app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
+
 app.whenReady().then(() => {
   Menu.setApplicationMenu(null);
   protocol.handle(SCHEME, (req) => {

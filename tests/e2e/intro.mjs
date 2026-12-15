@@ -1,0 +1,192 @@
+// The opening film (`npm run build` first). Automated browsers skip it, so these pages ask for it with `?intro`.
+import { createServer } from 'node:http';
+import { readFile, stat } from 'node:fs/promises';
+import { extname, join, normalize, resolve } from 'node:path';
+import { createRequire } from 'node:module';
+const { chromium, devices } = createRequire(import.meta.url)('playwright');
+
+const ROOT = resolve('dist');
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.webp': 'image/webp', '.png': 'image/png', '.woff2': 'font/woff2', '.mp4': 'video/mp4', '.webmanifest': 'application/manifest+json' };
+let introRequests = 0;
+const server = createServer(async (req, res) => {
+  const path = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+  let file = normalize(join(ROOT, path));
+  if (!file.startsWith(ROOT)) return res.writeHead(403).end();
+  try {
+    if ((await stat(file)).isDirectory()) file = join(file, 'index.html');
+    const body = await readFile(file);
+    if (path.endsWith('intro.mp4')) introRequests++;
+    // video is fetched in byte ranges, as a real web server answers them
+    const range = /bytes=(\d+)-(\d*)/.exec(req.headers.range ?? '');
+    if (range) {
+      const start = Number(range[1]);
+      const end = range[2] ? Number(range[2]) : body.length - 1;
+      res.writeHead(206, { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream', 'accept-ranges': 'bytes', 'content-range': `bytes ${start}-${end}/${body.length}`, 'content-length': end - start + 1 });
+      return res.end(body.subarray(start, end + 1));
+    }
+    res.writeHead(200, { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream', 'accept-ranges': 'bytes' });
+    res.end(body);
+  } catch {
+    res.writeHead(404).end();
+  }
+});
+await new Promise((r) => server.listen(0, '127.0.0.1', r));
+const BASE = `http://127.0.0.1:${server.address().port}/`;
+
+const results = [];
+const check = (name, ok, detail = '') => {
+  results.push({ name, ok });
+  console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? '  – ' + detail : ''}`);
+};
+const tr = () => {
+  if (location.protocol === 'about:') return;
+  localStorage.getItem('chess-civilizations.settings.v1') || localStorage.setItem('chess-civilizations.settings.v1', JSON.stringify({ language: 'tr' }));
+};
+const film = (page) =>
+  page.evaluate(() => {
+    const v = document.querySelector('.intro video');
+    return v ? { t: v.currentTime, paused: v.paused, muted: v.muted, sound: !document.querySelector('[data-intro="sound"]').hidden, w: v.videoWidth, dur: Math.round(v.duration) } : null;
+  });
+
+const browser = await chromium.launch();
+// the apps allow a film with sound to start by itself: Electron with this switch (electron/main.cjs),
+// Capacitor's web views by their own settings
+const appBrowser = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] });
+try {
+  // ── a desktop app / phone app: the film starts by itself, with its sound ──
+  {
+    const ctx = await appBrowser.newContext({ viewport: { width: 1280, height: 720 } });
+    const page = await ctx.newPage();
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(String(e)));
+    await page.addInitScript(tr);
+    await page.goto(BASE + 'index.html');
+    await page.waitForSelector('#profile-username');
+    check('an automated browser opens straight into the game (no film)', (await page.locator('.intro').count()) === 0);
+
+    await page.goto(BASE + '?intro');
+    await page.waitForSelector('.intro video');
+    await page.waitForFunction(() => document.querySelector('.intro video')?.currentTime > 0.5, null, { timeout: 10000 });
+    const f = await film(page);
+    check('the film plays full screen over the game, with its sound', f && !f.paused && !f.muted && !f.sound && f.w === 1280 && f.dur === 36, JSON.stringify(f));
+    const box = await page.locator('.intro').boundingBox();
+    check('it covers the whole window', box.width === 1280 && box.height === 720, JSON.stringify(box));
+    check('the game loads underneath it meanwhile', (await page.locator('#profile-username').count()) === 1);
+    const skip = await page.locator('[data-intro="skip"]').textContent();
+    check('a "Skip" button is offered (Esc / Enter / Space skip without it)', /Geç/.test(skip), skip.trim());
+    await page.click('[data-intro="skip"]');
+    await page.waitForSelector('.intro', { state: 'detached', timeout: 2000 });
+    check('"Skip" ends it and the game is there', await page.locator('#profile-username').isVisible());
+
+    // the end of the film fades into the game
+    await page.goto(BASE + '?intro');
+    await page.waitForFunction(() => document.querySelector('.intro video')?.readyState >= 2, null, { timeout: 10000 });
+    await page.evaluate(() => { const v = document.querySelector('.intro video'); v.currentTime = v.duration - 0.3; });
+    await page.waitForSelector('.intro', { state: 'detached', timeout: 5000 });
+    check('at its end the film gives way to the game', await page.locator('#profile-username').isVisible());
+
+    // Escape skips too
+    await page.goto(BASE + '?intro');
+    await page.waitForSelector('.intro video');
+    await page.keyboard.press('Escape');
+    await page.waitForSelector('.intro', { state: 'detached', timeout: 2000 });
+    check('Escape skips it', (await page.locator('.intro').count()) === 0);
+
+    // the setting turns it off
+    await page.evaluate(() => {
+      const s = JSON.parse(localStorage.getItem('chess-civilizations.settings.v1'));
+      localStorage.setItem('chess-civilizations.settings.v1', JSON.stringify({ ...s, introVideo: false }));
+    });
+    await page.goto(BASE + '?intro');
+    await page.waitForSelector('#profile-username');
+    await page.waitForTimeout(300);
+    check('"Opening film" off in Settings: no film', (await page.locator('.intro').count()) === 0);
+    check('no page errors', errors.length === 0, errors.slice(0, 2).join(' | '));
+    await ctx.close();
+  }
+
+  // ── a desktop browser: the same film, muted until a click ──
+  {
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+    const page = await ctx.newPage();
+    await page.addInitScript(tr);
+    await page.goto(BASE + '?intro');
+    await page.waitForFunction(() => document.querySelector('.intro video')?.currentTime > 0.3, null, { timeout: 10000 });
+    const f = await film(page);
+    check('desktop browser (no sound before a click): the film starts muted with "Sound on"', f && !f.paused && f.muted && f.sound, JSON.stringify(f));
+    await page.click('[data-intro="sound"]');
+    const g = await film(page);
+    check('"Sound on" turns the sound on', g && !g.muted && !g.sound && !g.paused, JSON.stringify(g));
+    await ctx.close();
+  }
+
+  // ── a browser: no sound before the first tap, so it starts muted with "Sound on" ──
+  {
+    const ctx = await browser.newContext({ ...devices['iPhone 14'] });
+    const page = await ctx.newPage();
+    await page.addInitScript(tr);
+    await page.addInitScript(() => {
+      // the browser's rule: a video with sound may not start before a user gesture
+      const play = HTMLMediaElement.prototype.play;
+      let tapped = false;
+      addEventListener('click', () => (tapped = true), true);
+      HTMLMediaElement.prototype.play = function () {
+        if (!this.muted && !tapped) return Promise.reject(new DOMException('needs a gesture', 'NotAllowedError'));
+        return play.call(this);
+      };
+    });
+    await page.goto(BASE + '?intro');
+    await page.waitForFunction(() => document.querySelector('.intro video')?.currentTime > 0.3, null, { timeout: 10000 });
+    let f = await film(page);
+    check('phone browser: the film still starts, muted, with a "Sound on" button', f && !f.paused && f.muted && f.sound, JSON.stringify(f));
+    const fit = await page.evaluate(() => {
+      const v = document.querySelector('.intro video').getBoundingClientRect();
+      const b = document.querySelector('[data-intro="skip"]').getBoundingClientRect();
+      return { vw: innerWidth, vh: innerHeight, video: [Math.round(v.width), Math.round(v.height)], skipInside: b.right <= innerWidth && b.bottom <= innerHeight && b.height >= 44 };
+    });
+    check('phone: the film fills the width and the buttons are in reach (44 px)', fit.video[0] === fit.vw && fit.skipInside, JSON.stringify(fit));
+    await page.tap('.intro video');
+    f = await film(page);
+    check('a tap on the film turns the sound on (and hides the button)', f && !f.muted && !f.sound && !f.paused, JSON.stringify(f));
+    await page.tap('[data-intro="skip"]');
+    await page.waitForSelector('.intro', { state: 'detached', timeout: 2000 });
+    check('phone: "Skip" opens the game', await page.locator('#profile-username').isVisible());
+    await ctx.close();
+  }
+
+  // ── an invite link: a friend is waiting, so no film ──
+  {
+    const ctx = await browser.newContext();
+    const page = await ctx.newPage();
+    await page.addInitScript(tr);
+    await page.goto(BASE + '?intro#join=ABCDEF');
+    await page.waitForTimeout(800);
+    check('an invite link opens without the film', (await page.locator('.intro').count()) === 0);
+    await ctx.close();
+  }
+
+  // ── offline / missing file: the game opens anyway ──
+  {
+    const ctx = await browser.newContext();
+    const page = await ctx.newPage();
+    await page.addInitScript(tr);
+    await page.route('**/intro.mp4', (r) => r.abort());
+    await page.goto(BASE + '?intro');
+    await page.waitForSelector('#profile-username');
+    await page.waitForSelector('.intro', { state: 'detached', timeout: 3000 });
+    check('when the film cannot load, the game opens at once', await page.locator('#profile-username').isVisible());
+    await ctx.close();
+  }
+
+  const sw = await readFile(join(ROOT, 'sw.js'), 'utf8');
+  check('the service worker neither stores nor serves the film (iOS range requests)', !/intro\.mp4/.test(sw.replace(/const DIRECT[^\n]*/, '')) && /DIRECT\.test/.test(sw));
+} catch (e) {
+  check('intro run completed', false, String(e?.stack ?? e));
+} finally {
+  await browser.close();
+  await appBrowser.close();
+  server.close();
+  const failed = results.filter((r) => !r.ok).length;
+  console.log(`\n${results.length - failed}/${results.length} passed`);
+  process.exit(failed ? 1 : 0);
+}
