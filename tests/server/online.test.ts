@@ -796,6 +796,15 @@ describe('the iOS app (bearer token instead of the cookie)', () => {
     expect((await fetch(`${appBase}/api/session`, { method: 'OPTIONS', headers: { origin: 'https://evil.example' } })).status).toBe(403);
   });
 
+  it('lets the app send its token to every endpoint it calls (browsers check the preflight)', async () => {
+    for (const path of ['/api/session', '/api/leaderboard', '/api/progress', '/api/account']) {
+      const pre = await fetch(`${appBase}${path}`, { method: 'OPTIONS', headers: { origin: APP, 'access-control-request-headers': 'authorization' } });
+      expect(pre.status, path).toBe(204);
+      expect(pre.headers.get('access-control-allow-origin'), path).toBe(APP);
+      expect(pre.headers.get('access-control-allow-headers') ?? '', path).toContain('authorization');
+    }
+  });
+
   it('gives the app a token (no cookie), keeps the player on that token, and opens the socket with it', async () => {
     const first = await session();
     expect(first.headers.get('set-cookie')).toBeNull();

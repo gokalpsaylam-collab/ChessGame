@@ -311,7 +311,8 @@ export function createApp(opts: AppOptions): App {
       const cors = corsHeaders(req);
       if (req.method === 'OPTIONS') {
         if (!fromApp(req)) return json(res, 403, { error: 'bad_origin' });
-        res.writeHead(204, { ...cors, 'access-control-allow-methods': 'GET', 'access-control-max-age': '600' });
+        // the app sends its bearer token so the server can mark the player's own rows
+        res.writeHead(204, { ...cors, 'access-control-allow-methods': 'GET', 'access-control-allow-headers': 'authorization', 'access-control-max-age': '600' });
         return void res.end();
       }
       if (req.method !== 'GET') return json(res, 405, { error: 'method' }, cors);
