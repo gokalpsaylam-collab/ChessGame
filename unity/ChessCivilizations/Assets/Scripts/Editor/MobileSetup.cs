@@ -21,6 +21,8 @@ namespace ChessCiv.EditorTools
                 var id = PlayerSettings.GetApplicationIdentifier(NamedBuildTarget.Android);
                 if (string.IsNullOrEmpty(id) || id.StartsWith("com.DefaultCompany") || id.StartsWith("com.Company"))
                     Apply();
+                // projects set up before the portrait phone layout: let the app turn phones upright
+                else if (!PlayerSettings.allowedAutorotateToPortrait) { Orientation(); AssetDatabase.SaveAssets(); }
             };
         }
 
@@ -34,13 +36,7 @@ namespace ChessCiv.EditorTools
             if (string.IsNullOrEmpty(PlayerSettings.bundleVersion) || PlayerSettings.bundleVersion == "0.1")
                 PlayerSettings.bundleVersion = "1.0.0";
 
-            // Landscape only, either way up.
-            PlayerSettings.defaultInterfaceOrientation = UIOrientation.AutoRotation;
-            PlayerSettings.allowedAutorotateToPortrait = false;
-            PlayerSettings.allowedAutorotateToPortraitUpsideDown = false;
-            PlayerSettings.allowedAutorotateToLandscapeLeft = true;
-            PlayerSettings.allowedAutorotateToLandscapeRight = true;
-            PlayerSettings.statusBarHidden = true;
+            Orientation();
 
             // 64-bit IL2CPP is required by both stores.
             PlayerSettings.SetScriptingBackend(NamedBuildTarget.Android, ScriptingImplementation.IL2CPP);
@@ -58,6 +54,18 @@ namespace ChessCiv.EditorTools
 
             AssetDatabase.SaveAssets();
             Debug.Log("Chess Civilizations: mobile Player Settings applied (bundle id " + BundleId + ").");
+        }
+
+        /// <summary>Phones run upright (the portrait phone layout), tablets and desktops in landscape: the app
+        /// picks at start (Boot.ApplyOrientation), so the build allows both; landscape either way up.</summary>
+        static void Orientation()
+        {
+            PlayerSettings.defaultInterfaceOrientation = UIOrientation.AutoRotation;
+            PlayerSettings.allowedAutorotateToPortrait = true;
+            PlayerSettings.allowedAutorotateToPortraitUpsideDown = false;
+            PlayerSettings.allowedAutorotateToLandscapeLeft = true;
+            PlayerSettings.allowedAutorotateToLandscapeRight = true;
+            PlayerSettings.statusBarHidden = true;
         }
     }
 }

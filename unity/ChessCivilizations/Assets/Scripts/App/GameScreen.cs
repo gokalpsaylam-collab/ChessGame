@@ -417,6 +417,7 @@ namespace ChessCiv.App
         void LayoutTools()
         {
             if (toolRow == null) return;
+            if (Compact) { LayoutUprightTools(); return; }
             float x = -24;
             for (int i = toolRow.Length - 1; i >= 0; i--)
             {
@@ -882,7 +883,7 @@ namespace ChessCiv.App
             }
             hintBtn.interactable = canMove && hintTask == null;
             // Redo only shows while there is a move to bring back (as the web); online it is the draw offer and stays
-            bool showRedo = !Spectating && (Online || Compact || redoBtn.interactable);   // the phone icon row keeps its fixed slots
+            bool showRedo = !Spectating && (Online || redoBtn.interactable);
             if (redoBtn.gameObject.activeSelf != showRedo) { redoBtn.gameObject.SetActive(showRedo); LayoutTools(); }
 
             // claims
@@ -909,6 +910,7 @@ namespace ChessCiv.App
             }
 
             FillMoves(claims);
+            if (Compact) PeekMoves();
             ReviewBar();
 
             // captured + material
@@ -935,13 +937,14 @@ namespace ChessCiv.App
             var h = board.History;
             moves.text = h.Count == 0 ? $"<i><color=#bfa983>{Lang.T("No moves yet")}</color></i>" : "";
             if (h.Count == 0) return;
-            int rows = (h.Count + 1) / 2, slots = Compact ? 20 : claims ? 6 : 8;   // 4 per line: 2 lines on the dock, 5 in the phone sheet
+            int rows = (h.Count + 1) / 2, slots = Compact ? 20 : claims ? 6 : 8;   // 4 per line: 2 lines on the dock; 2 per line, 10 lines in the phone sheet
+            int perLine = Compact ? 2 : 4;
             int shown = timeline.Reviewing ? timeline.ReviewPly : h.Count;   // moves on the board
             int first = timeline.Reviewing ? Mathf.Clamp((Mathf.Max(shown, 1) - 1) / 2 - slots / 2, 0, Mathf.Max(0, rows - slots)) : Mathf.Max(0, rows - slots);
-            float colW = moveGrid.rect.width > 0 ? moveGrid.rect.width / 4 : Compact ? 280 : 167, numW = Compact ? 48 : 38, mw = (colW - numW - 8) / 2;
+            float colW = moveGrid.rect.width > 0 ? moveGrid.rect.width / perLine : Compact ? 270 : 167, numW = Compact ? 56 : 38, mw = (colW - numW - 8) / 2;
             for (int k = 0; k < slots && first + k < rows; k++)
             {
-                int r = first + k, line = k / 4, col = k % 4;
+                int r = first + k, line = k / perLine, col = k % perLine;
                 float x = col * colW, y = -line * MoveGap;
                 var num = Ui.Label(moveGrid, "N" + (r + 1), (r + 1) + ".", Theme.Name, Compact ? L.Small : 18, Theme.Hex("#a08865"), TextAnchor.MiddleLeft);
                 num.rectTransform.At(x, y, numW, MoveCellH, 0, 1);

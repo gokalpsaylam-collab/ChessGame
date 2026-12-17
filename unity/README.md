@@ -21,8 +21,8 @@ Build for Windows/macOS/Linux from *File → Build Profiles*.
 
 ## iOS and Android
 
-The project is prepared for both stores. Phones in landscape get their own layout for the match, the
-main menu, dialogs and notices ([PHONE-LAYOUT.md](PHONE-LAYOUT.md)); tablets use the regular one.
+The project is prepared for both stores. Phones are held upright: every screen has a portrait form in the same
+theme ([PHONE-LAYOUT.md](PHONE-LAYOUT.md)); tablets keep the regular landscape one.
 
 Already in the project:
 
@@ -39,7 +39,7 @@ Already in the project:
   *Chess Civilizations → Apply Mobile Player Settings*:
   - product name;
   - bundle id `com.chesscivilizations.game`, which you must **change it to your own** in `MobileSetup.BundleId`;
-  - landscape left and right only, status bar hidden;
+  - portrait and both landscapes allowed (the game locks phones to portrait and tablets to landscape at run time), status bar hidden;
   - IL2CPP, ARM64 only;
   - Android min API 24 and target "highest installed";
   - iOS 13+;
@@ -74,7 +74,7 @@ Still needed on your side:
 | Folder | Content |
 |---|---|
 | `Assets/Scripts/Core` | Engine-independent C#: rules (`ChessBoard`), AI (`ChessAI`), synthesized sound packs (`SoundSynth`), catalog and profile (`Catalog`), game points and levels (`Balance`), achievements (`Achievements`, `ProgressEngine`), lessons (`Lessons`), puzzles (`Puzzles`, `PuzzleData`), opening names (`Openings`, `OpeningData`), game analysis (`Analysis`), looks and menu themes (`Looks`), FEN/PGN start positions (`PositionInput`), interface language (`Lang`, `Strings`), online client and protocol (`NetClient`, `Online`, `Json`), accounts and game archive (`Accounts`), UCI engine bridge (`UciEngine`) |
-| `Assets/Scripts/App` | Unity layer: `Boot` (camera, canvas, screens, match mode), `BoardView`, `GameScreen` (every mode, online in `GameScreen.Online`, phone form in `GameScreen.Compact`), `Online` (lobby), `AccountScreen` (account, game archive, blocks), `Compact` (phone layout parts), `Motion` (hall dolly, focus ring, showcase motion), `LessonsScreen` (Lessons / Puzzles tabs), the analysis window in `AnalysisWindow` (opened from `GameScreen.Analysis` and the archive replay), menus, profile, settings, `Ui` and `Window` helpers, `Services` (save data, sound) |
+| `Assets/Scripts/App` | Unity layer: `Boot` (camera, canvas, screens, match mode), `BoardView`, `GameScreen` (every mode, online in `GameScreen.Online`, upright phone form in `GameScreen.Compact`; the other screens' upright forms in `*.Upright.cs`), `Online` (lobby), `AccountScreen` (account, game archive, blocks), `Compact` (phone layout parts), `Motion` (hall dolly, focus ring, showcase motion), `LessonsScreen` (Lessons / Puzzles tabs), the analysis window in `AnalysisWindow` (opened from `GameScreen.Analysis` and the archive replay), menus, profile, settings, `Ui` and `Window` helpers, `Services` (save data, sound) |
 | `Assets/Scripts/Editor` | Imports art as sprites (ASTC on mobile), creates the scene, applies the mobile Player Settings |
 | `Assets/Resources/Art` | Pieces (four civilization sets and three starter sets, each with busts and minis), boards, halls and menu-theme paintings, banners, emblems, avatars (PNG/JPG converted from the web assets) |
 | `Assets/Resources/Fonts` | Spectral Regular, Medium, SemiBold – the one typeface of the game, full Turkish + English letters (SIL Open Font License, see `Assets/Licenses`) |
@@ -258,7 +258,7 @@ sent as a bearer token; the server's rules are in [docs/online.md](../docs/onlin
 
 ## Differences from the web game
 
-- Account: the data export is saved to a file in the app's data folder instead of downloaded. On phones the account window is the desktop one, scaled.
+- Account: the data export is saved to a file in the app's data folder instead of downloaded. On phones the account window has its own upright form.
 - Check calls are spoken as on the web: the army that gives check calls "Check!" in its own language (Ottoman
   "Şah!", Japanese "王手！", Roman "Scacco!", Arabic "كش ملك!") with the platform's voice for that language
   (`App/Speech.cs`: Android TextToSpeech, iOS AVSpeechSynthesizer in `Plugins/iOS/CCSpeech.mm`, the browser's
@@ -287,8 +287,8 @@ sent as a bearer token; the server's rules are in [docs/online.md](../docs/onlin
   a double click starts it), then Profile, PLAY and Settings. The boards come from the web server
   (`GET /api/leaderboard`, refreshed every 20 s; the achievement points are reported first with `POST /api/progress`
   when signed in) and show a note while loading, when unreachable or empty. The Ranked tab shows the MMR and record
-  in the well and PLAY becomes Find Match. On phones the menu uses the compact form ([PHONE-LAYOUT.md](PHONE-LAYOUT.md)): no leaderboards (the web hides them
-  below 1100 × 620 too), and the civilization chip opens the four civilizations in one row above it.
+  in the well and PLAY becomes Find Match. On phones the menu uses the upright form ([PHONE-LAYOUT.md](PHONE-LAYOUT.md)): the two leaderboard banners side by
+  side, the dock under them, and the civilization selector in the top bar opens the four civilizations in a list.
   In a WebGL build the exit button shows a notice to close the tab; on iOS it is hidden. The match screen's title
   carries the crown.
 - Wording as on the web: Lessons, Vs computer, Vs players, Ranked and MMR (no "Single", "Tutorial" or "Rating").

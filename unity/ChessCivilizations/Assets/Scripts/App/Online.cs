@@ -112,7 +112,7 @@ namespace ChessCiv.App
 
     public enum LobbyKind { Friend, Queue }
 
-    public class LobbyScreen : ScreenBase
+    public partial class LobbyScreen : ScreenBase
     {
         public static LobbyKind Kind = LobbyKind.Queue;
         /// <summary>Ranked Online: start searching once connected (Find Match on the menu).</summary>
@@ -295,6 +295,7 @@ namespace ChessCiv.App
             if (root == null) return;
             Ui.Clear(root);
             elapsed = expires = null;
+            if (Compact) { PaintUpright(); return; }
             bool friend = Kind == LobbyKind.Friend;
             var f = Win.Build(root, Lang.T("Online"), Lang.T(friend ? "Private room" : "Ranked pairing"), Lang.T(friend ? "Play a Friend" : "Ranked Online"), Exit, 1500);
 

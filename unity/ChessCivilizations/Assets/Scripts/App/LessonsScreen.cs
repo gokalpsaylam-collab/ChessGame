@@ -7,10 +7,11 @@ using UnityEngine;
 
 namespace ChessCiv.App
 {
-    public class LessonsScreen : ScreenBase
+    public partial class LessonsScreen : ScreenBase
     {
         public override void Build()
         {
+            if (Compact) { BuildUpright(); return; }
             bool puzzles = app.TutorialTab == 1;
             var f = Win.Build(root, Lang.T("Learn by playing"), Lang.T("Learn the rules, starting with castling"), Lang.T(puzzles ? "Puzzles" : "Lessons"), () => app.Show(ScreenId.Menu));
             Win.Toggle(f.Aside, new[] { Lang.T("Lessons"), Lang.T("Puzzles") }, app.TutorialTab, i => { if (i != app.TutorialTab) { app.TutorialTab = i; app.Show(ScreenId.Lessons); } }, 190);

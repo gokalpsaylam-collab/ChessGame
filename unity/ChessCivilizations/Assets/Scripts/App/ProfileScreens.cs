@@ -9,7 +9,7 @@ using UnityEngine.UI;
 
 namespace ChessCiv.App
 {
-    public class ProfileScreen : ScreenBase
+    public partial class ProfileScreen : ScreenBase
     {
         enum Mode { Profile, Appearance, Achievements, Army }
         Mode mode = Mode.Profile;
@@ -36,6 +36,7 @@ namespace ChessCiv.App
         void Paint()
         {
             Ui.Clear(root);
+            if (Compact) { PaintUpright(); return; }
             var f = Win.Build(root, Lang.T("Your identity. Your legacy."), "", "", Close, barTitle: Lang.T("Player Profile"));
             Head(f.Head);
             Win.Toggle(f.Aside, new[] { Lang.T("Profile"), Lang.T("Appearance"), Lang.T("Achievements"), Lang.T("Your army") }, (int)mode, i => { if (mode != (Mode)i) armyShown = false; mode = (Mode)i; Paint(); }, 168);
@@ -324,19 +325,20 @@ namespace ChessCiv.App
             }
             else Ui.Cover(clip, "Img", art, Color.white);
             var band = Ui.Image(clip, "Band", new Color(0, 0, 0, 0.62f));
-            band.rectTransform.Place(new Vector2(0, 0), new Vector2(1, 0), new Vector2(0.5f, 0), Vector2.zero, new Vector2(0, 24));
-            var n = Ui.Label(band.transform, "Name", name, Theme.Name, 14, Win.Ivory, TextAnchor.MiddleCenter);
+            int fs = Compact ? L.Min : 14;
+            band.rectTransform.Place(new Vector2(0, 0), new Vector2(1, 0), new Vector2(0.5f, 0), Vector2.zero, new Vector2(0, Compact ? 32 : 24));
+            var n = Ui.Label(band.transform, "Name", name, Theme.Name, fs, Win.Ivory, TextAnchor.MiddleCenter);
             n.rectTransform.Fill(4, 0, 4, 0);
-            n.resizeTextForBestFit = true; n.resizeTextMinSize = 10; n.resizeTextMaxSize = 14;
+            n.resizeTextForBestFit = true; n.resizeTextMinSize = 10; n.resizeTextMaxSize = fs;
             if (!open)
             {
                 var dim = Ui.Image(clip, "Locked", new Color(0.04f, 0.03f, 0.02f, 0.62f));
                 dim.rectTransform.Fill();
                 var lk = Ui.Picture(dim.transform, "Lock", Theme.Icon("lock"));
                 lk.color = Win.GoldHi;
-                lk.rectTransform.At(0, 14, 22, 22);
-                var lv = Ui.Label(dim.transform, "Level", lockText, Theme.BodyBold, 14, Win.GoldHi, TextAnchor.MiddleCenter);
-                lv.rectTransform.At(0, -10, w - 8, 20);
+                lk.rectTransform.At(0, Compact ? 18 : 14, Compact ? 28 : 22, Compact ? 28 : 22);
+                var lv = Ui.Label(dim.transform, "Level", lockText, Theme.BodyBold, fs, Win.GoldHi, TextAnchor.MiddleCenter);
+                lv.rectTransform.At(0, Compact ? -12 : -10, w - 8, Compact ? 26 : 20);
             }
             else if (selected) Win.Check(card.transform, -5, -5, 20);
             var b = card.gameObject.AddComponent<Button>();
@@ -377,11 +379,35 @@ namespace ChessCiv.App
             scroll.onValueChanged.AddListener(v => achScroll = v.y);
         }
 
-        static void AchievementCard(RectTransform parent, Achievement a, Progress p, float x, float y, float w)
+        static void AchievementCard(RectTransform parent, Achievement a, Progress p, float x, float y, float w, float k = 1)
         {
             var st = ProgressEngine.State(p, a);
             var card = Ui.Image(parent, "Ach" + a.Id, st.Complete ? Theme.Hex("#3a2c17", 0.85f) : Theme.Hex("#120d0a", 0.5f));
-            card.rectTransform.At(x, y, w, 94, 0, 1);
+            card.rectTransform.At(x, y, w, 94 * k, 0, 1);
+            if (k != 1)
+            {
+                // the phone card: the same parts, larger type, the description on two lines
+                int Sz(float v) => Mathf.RoundToInt(v * k);
+                var ol = card.gameObject.AddComponent<Outline>();
+                ol.effectColor = st.Complete ? Win.Gold : Win.LineSoft; ol.effectDistance = new Vector2(1, -1);
+                var s2 = Ui.Label(card.transform, "Star", st.Complete ? "★" : "☆", Theme.Name, Sz(30), st.Complete ? Win.GoldHi : Win.Muted, TextAnchor.MiddleCenter);
+                s2.rectTransform.At(10, 0, 48, 48, 0, 0.5f);
+                string tiers2 = a.Tiers.Length > 1 ? $"  <size={Sz(14)}><color=#bfae92>{st.TiersDone}/{a.Tiers.Length}</color></size>" : "";
+                var n2 = Ui.Label(card.transform, "Name", a.Name + tiers2, Theme.Display, L.Min, Win.Ivory, TextAnchor.MiddleLeft);
+                n2.rectTransform.At(66, -12, w - 66 - 130, 30, 0, 1);
+                var d2 = Ui.Label(card.transform, "Desc", a.Desc + (a.OnlineOnly ? "  ·  " + Lang.T("Ranked") : ""), Theme.Name, 16, Win.Muted, TextAnchor.UpperLeft);
+                d2.rectTransform.At(66, -44, w - 66 - 16, 52, 0, 1);
+                d2.horizontalOverflow = HorizontalWrapMode.Wrap; d2.resizeTextForBestFit = true; d2.resizeTextMinSize = 13; d2.resizeTextMaxSize = 16;
+                var p2 = Ui.Label(card.transform, "Pts", st.Complete ? Lang.T("Complete") : $"+{st.NextPoints} {Lang.T("pts")}", Theme.BodyBold, 16, st.Complete ? Win.GoldHi : Win.Text, TextAnchor.MiddleRight);
+                p2.rectTransform.At(-14, -12, 120, 30, 1, 1);
+                var b2 = Ui.Image(card.transform, "Bar", Theme.Hex("#0a0705"), Theme.Rounded);
+                b2.rectTransform.At(66, 16, w - 66 - 130, 6, 0, 0);
+                var f2 = Ui.Image(b2.transform, "Fill", st.Complete ? Win.GoldHi : Win.Gold, Theme.Rounded).rectTransform;
+                f2.Place(Vector2.zero, new Vector2(Mathf.Clamp01(st.Value / (float)Mathf.Max(1, st.Target)), 1), new Vector2(0, 0.5f), Vector2.zero, Vector2.zero);
+                var v2 = Ui.Label(card.transform, "Value", $"{Mathf.Min(st.Value, st.Target)} / {st.Target}", Theme.Name, 16, Win.Muted, TextAnchor.MiddleRight);
+                v2.rectTransform.At(-14, 8, 110, 26, 1, 0);
+                return;
+            }
             var o = card.gameObject.AddComponent<Outline>();
             o.effectColor = st.Complete ? Win.Gold : Win.LineSoft; o.effectDistance = new Vector2(1, -1);
             var star = Ui.Label(card.transform, "Star", st.Complete ? "★" : "☆", Theme.Name, 30, st.Complete ? Win.GoldHi : Win.Muted, TextAnchor.MiddleCenter);
@@ -406,23 +432,24 @@ namespace ChessCiv.App
         RectTransform OptionRow(Transform parent, string name, string label, int unlockLevel, bool selected, float x, float y, float w, UnityEngine.Events.UnityAction pick)
         {
             bool locked = unlockLevel > draft.Level;
+            float h = Compact ? 72 : 56;
             var bg = Ui.Image(parent, name, selected ? Theme.Hex("#5a4220", 0.55f) : Theme.Hex("#1c140f", 0.6f), Theme.Rounded, !locked);
-            bg.rectTransform.At(x, y, w, 56, 0, 1);
+            bg.rectTransform.At(x, y, w, h, 0, 1);
             var o = bg.gameObject.AddComponent<Outline>();
             o.effectColor = selected ? Win.GoldHi : Win.LineSoft; o.effectDistance = new Vector2(1, -1);
-            var l = Ui.Label(bg.transform, "Name", Ui.Spaced(Lang.Upper(label), 1), Theme.Display, 16, locked ? Win.Muted : Win.Ivory, TextAnchor.MiddleLeft);
-            l.rectTransform.At(68, 0, w - 160, 30, 0, 0.5f);
+            var l = Ui.Label(bg.transform, "Name", Ui.Spaced(Lang.Upper(label), 1), Theme.Display, Compact ? L.Min : 16, locked ? Win.Muted : Win.Ivory, TextAnchor.MiddleLeft);
+            l.rectTransform.At(Compact ? 80 : 68, 0, w - 160, 30, 0, 0.5f);
             if (locked)
             {
                 var lk = Ui.Picture(bg.transform, "Lock", Theme.Icon("lock"));
                 lk.color = Win.Muted;
-                lk.rectTransform.At(-56, 0, 18, 18, 1, 0.5f);
-                var lv = Ui.Label(bg.transform, "Level", Lang.F("Lv {0}", unlockLevel), Theme.Display, 12, Win.Muted, TextAnchor.MiddleRight);
-                lv.rectTransform.At(-14, 0, 44, 20, 1, 0.5f);
+                lk.rectTransform.At(Compact ? -70 : -56, 0, 18, 18, 1, 0.5f);
+                var lv = Ui.Label(bg.transform, "Level", Lang.F("Lv {0}", unlockLevel), Theme.Display, Compact ? 16 : 12, Win.Muted, TextAnchor.MiddleRight);
+                lv.rectTransform.At(-14, 0, Compact ? 54 : 44, 24, 1, 0.5f);
             }
             else
             {
-                if (selected) Win.Check(bg.transform, -14, -17, 22);
+                if (selected) Win.Check(bg.transform, -14, -(h - 22) / 2, 22);
                 var b = bg.gameObject.AddComponent<Button>();
                 b.targetGraphic = bg;
                 b.onClick.AddListener(() => { Sfx.Play(SoundName.Select); pick(); });
@@ -631,13 +658,14 @@ namespace ChessCiv.App
         }
     }
 
-    public class SettingsScreen : ScreenBase
+    public partial class SettingsScreen : ScreenBase
     {
         public override void Build() => Paint();
 
         void Paint()
         {
             Ui.Clear(root);
+            if (Compact) { PaintUpright(); return; }
             var s = Store.Settings;
             var f = Win.Build(root, Lang.T("Game settings"), Lang.T("Sound. Motion. Clarity."), Lang.T("Settings"), () => app.Show(ScreenId.Menu), 1500);
             var body = f.Body;

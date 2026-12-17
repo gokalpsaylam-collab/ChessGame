@@ -197,36 +197,6 @@ namespace ChessCiv.App
             return row.rectTransform;
         }
 
-        /// <summary>The phone form's list: the four civilizations in one row of touch-size tiles over the civilization chip
-        /// (a column of four does not fit the short screen).</summary>
-        void CivMenuCompact(Profile p, RectTransform chip)
-        {
-            var layer = Ui.Rect("CivMenuLayer", root);
-            layer.Fill();
-            var catcher = Ui.Image(layer, "Outside", new Color(0, 0, 0, 0.35f), null, true);
-            catcher.rectTransform.Fill();
-            catcher.Bleed();
-            var cb = catcher.gameObject.AddComponent<Button>();
-            cb.transition = Selectable.Transition.None;
-            cb.onClick.AddListener(() => ToggleCivMenu(false));
-            const float Pad = 8, Row = L.Touch, Cell = 236;
-            int n = Catalog.Civs.Length;
-            float w = Pad * 2 + n * Cell + (n - 1) * 6, h = Pad * 2 + Row;
-            var panel = Ui.Image(layer, "List", Theme.Hex("#2c241e"), Theme.Rounded, true);
-            // just above the chip, right-aligned with it
-            var pos = chip.anchoredPosition;
-            panel.rectTransform.At(pos.x, pos.y + chip.sizeDelta.y + 10, w, h, 1, 0);
-            var tex = Win.Tiled(panel.transform, "Texture", Win.PanelTile, new Color(1, 1, 1, 0.35f));
-            tex.rectTransform.Fill(2, 2, 2, 2);
-            var rim = panel.gameObject.AddComponent<Outline>();
-            rim.effectColor = Theme.Hex("#c99a4e", 0.55f); rim.effectDistance = new Vector2(1, -1);
-            for (int i = 0; i < n; i++)
-                CivRow(panel.transform, Catalog.Civs[i], p, 1.6f).At(Pad + i * (Cell + 6), 0, Cell, Row, 0, 0.5f);
-            civMenu = layer;
-            civChevron = null;
-            layer.gameObject.SetActive(false);
-        }
-
         void ToggleCivMenu(bool? open = null)
         {
             if (civMenu == null) return;
@@ -346,7 +316,7 @@ namespace ChessCiv.App
 
         public override void Tick()
         {
-            if (!Compact && cells[0] != null && Time.unscaledTime >= nextBoards) RefreshBoards();
+            if (cells[0] != null && Time.unscaledTime >= nextBoards) RefreshBoards();
         }
 
         /// <summary>A board name as the web shows it: control characters out, spaces folded, at most 18 letters.</summary>
@@ -468,7 +438,7 @@ namespace ChessCiv.App
             Ui.Clear(mainSlot);
             if (rankedTab)
             {
-                RankedRecord(modesBody);
+                if (Compact) RankedRecordUpright(modesBody); else RankedRecord(modesBody);
                 MainPlate(Lang.T("Find Match"), () => { LobbyScreen.Kind = LobbyKind.Queue; LobbyScreen.AutoSearch = true; app.Show(ScreenId.Lobby); });
             }
             else
@@ -481,6 +451,7 @@ namespace ChessCiv.App
         void PaintModes()
         {
             Ui.Clear(modesBody);
+            if (Compact) { PaintModesUpright(); return; }
             var share = new float[Modes.Length];
             for (int i = 0; i < share.Length; i++) share[i] = 1f / share.Length;
             var slots = Columns(modesBody, share, 8);
@@ -514,7 +485,7 @@ namespace ChessCiv.App
             glow.rectTransform.Fill(-14, -14, -14, -14);
             var plate = PlateIn(mainSlot, true, 13);
             Press(plate, act);
-            IconLabel(plate.transform, "play", label, Theme.Display, 32, 0.22f, 18, 22, PlateInk, PlateInk, true);
+            IconLabel(plate.transform, "play", label, Theme.Display, Compact ? 30 : 32, 0.22f, Compact ? 26 : 18, 22, PlateInk, PlateInk, true);
         }
 
         // ───────── ranked record ─────────

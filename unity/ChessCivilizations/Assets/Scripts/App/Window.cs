@@ -71,6 +71,7 @@ namespace ChessCiv.App
         /// <summary>Page shade, app bar, window with head, body and (optionally) a foot bar.</summary>
         public static Frame Build(Transform root, string section, string kicker, string title, UnityAction home, float width = 1680, bool foot = true, string tagline = "One identity. A world of civilizations.", float headH = HeadH, string barTitle = null)
         {
+            if (Boot.ScreenCompact) return BuildUpright(root, kicker, title, home, foot, barTitle);
             tagline = tagline != null ? Lang.T(tagline) : null;
             var page = Ui.Image(root, "Page", Page, null, true);
             page.rectTransform.Fill();
@@ -151,6 +152,139 @@ namespace ChessCiv.App
                 tg.rectTransform.At(0, 26, 900, 30, 0.5f, 0);
             }
             return f;
+        }
+
+        // ───────── upright phone form (unity/PHONE-LAYOUT.md) ─────────
+        // The same window, stacked for a phone held upright (600 canvas units across): app bar (brand · ‹ Menu),
+        // head (gold kicker over the title), body, and a taller foot bar (status above a full-width row of plates).
+        public const float PBarH = 76, PHeadH = 128, PFootH = 168, PPad = 24;
+
+        static Frame BuildUpright(Transform root, string kicker, string title, UnityAction home, bool foot, string barTitle)
+        {
+            var page = Ui.Image(root, "Page", Page, null, true);
+            page.rectTransform.Fill();
+            page.Bleed();
+            var bar = Ui.Image(root, "AppBar", Color.white, Theme.Gradient(true, 0, Theme.Hex("#0b0c10", 0.92f), Theme.Hex("#14151b", 0.86f)));
+            bar.rectTransform.Place(new Vector2(0, 1), new Vector2(1, 1), new Vector2(0.5f, 1), Vector2.zero, new Vector2(0, PBarH));
+            bar.Bleed();
+            var brand = Link(bar.transform, "Brand", Ui.Track("CHESS CIVILIZATIONS", 0.1f), 19, GoldHi, home, true);
+            brand.GetComponent<RectTransform>().At(PPad + 30, 0, 330, 50, 0, 0.5f);
+            var crown = Ui.Picture(brand.transform, "Crown", Theme.Icon("crown"));
+            crown.color = GoldHi;
+            crown.rectTransform.At(-30, 1, 22, 22, 0, 0.5f);
+            if (home != null)
+            {
+                var back = Link(bar.transform, "Home", "‹  " + Ui.Spaced(Lang.Upper(Lang.T("Menu")), 1), L.Small, Text, home, false);
+                back.GetComponent<RectTransform>().At(-PPad, 0, 200, L.Touch, 1, 0.5f);
+                ((Text)back.targetGraphic).alignment = TextAnchor.MiddleRight;
+            }
+
+            var f = new Frame();
+            var win = Ui.Image(root, "Window", WinBg, null, true);
+            f.Window = win.rectTransform;
+            f.Window.Place(Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), new Vector2(0, -PBarH / 2), new Vector2(0, -PBarH));
+            win.Bleed();
+            var tex = Tiled(f.Window, "Texture", PanelTile, new Color(1, 1, 1, 0.55f));
+            tex.rectTransform.Fill();
+            var glow = Ui.Image(f.Window, "Glow", Color.white, Theme.Gradient(true, 0, Theme.Hex("#463a2f", 0.55f), Theme.Hex("#1e1814", 0.2f), new Color(0, 0, 0, 0)));
+            glow.rectTransform.Fill();
+
+            // head: kicker + title (a screen without them uses the head for its own content, e.g. the profile's civilization)
+            float headH = string.IsNullOrEmpty(kicker) && string.IsNullOrEmpty(title) && barTitle == null ? 0 : PHeadH;
+            f.Head = Ui.Rect("Head", f.Window);
+            f.Head.Place(new Vector2(0, 1), new Vector2(1, 1), new Vector2(0.5f, 1), Vector2.zero, new Vector2(0, headH));
+            if (headH > 0)
+            {
+                var headShade = Ui.Image(f.Head, "Shade", Theme.Hex("#463a2f", 0.35f));
+                headShade.rectTransform.Fill();
+                Edge(f.Head, "Rule", Line, 0, 1.5f, false);
+                string k = string.IsNullOrEmpty(kicker) ? "" : kicker, t = string.IsNullOrEmpty(title) ? barTitle ?? "" : title;
+                if (string.IsNullOrEmpty(title) && barTitle != null) k = kicker;
+                var kl = Ui.Label(f.Head, "Kicker", Ui.Spaced(Lang.Upper(k), 1), Theme.BodyBold, L.Min, Gold, TextAnchor.MiddleLeft);
+                kl.rectTransform.Place(new Vector2(0, 1), new Vector2(1, 1), new Vector2(0, 1), new Vector2(PPad, -22), new Vector2(-2 * PPad, 26));
+                var tt = Ui.Label(f.Head, "Title", Ui.Spaced(Lang.Upper(t), 1), Theme.Display, 38, Ivory, TextAnchor.MiddleLeft);
+                tt.rectTransform.Place(new Vector2(0, 1), new Vector2(1, 1), new Vector2(0, 1), new Vector2(PPad, -52), new Vector2(-2 * PPad, 52));
+                var ts = tt.gameObject.AddComponent<Shadow>();
+                ts.effectColor = new Color(0, 0, 0, 0.5f); ts.effectDistance = new Vector2(0, -2);
+            }
+            // the aside: a slot under the title at the right (status words); screens put their tabs in the body
+            f.Aside = Ui.Rect("Aside", f.Head);
+            f.Aside.Place(new Vector2(0, 0), new Vector2(1, 0), new Vector2(0.5f, 0), new Vector2(0, 8), new Vector2(-2 * PPad, 30));
+
+            float footH = foot ? PFootH : 0;
+            if (foot)
+            {
+                f.Foot = Tiled(f.Window, "Foot", StoneTile, Theme.Hex("#8a8290")).rectTransform;
+                f.Foot.Place(new Vector2(0, 0), new Vector2(1, 0), new Vector2(0.5f, 0), Vector2.zero, new Vector2(0, footH));
+                f.Foot.GetComponent<Image>().Bleed();
+                var line = Ui.Image(f.Foot, "GoldEdge", Color.white, Theme.Gradient(false, 0, new Color(0.49f, 0.36f, 0.15f, 0), Theme.Hex("#7c5d26"), Theme.Hex("#d8b46c"), Theme.Hex("#7c5d26"), new Color(0.49f, 0.36f, 0.15f, 0)));
+                line.rectTransform.Place(new Vector2(0, 1), new Vector2(1, 1), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(0, 3));
+                var gem = Ui.Image(f.Foot, "Gem", GoldHi);
+                gem.rectTransform.Place(new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(12, 12));
+                gem.rectTransform.localRotation = Quaternion.Euler(0, 0, 45);
+            }
+            f.Body = Ui.Rect("Body", f.Window);
+            f.Body.Place(Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), new Vector2(0, (footH - headH) / 2), new Vector2(0, -(headH + footH)));
+            return f;
+        }
+
+        /// <summary>The body's height in the upright form (canvas units), known before the layout pass.</summary>
+        public static float BodyHeight(Frame f) => Boot.Canvas.y - PBarH - f.Head.sizeDelta.y - (f.Foot != null ? PFootH : 0);
+
+        /// <summary>The whole body as one vertical scroll (upright form); fill the content from y = 0 down, then call
+        /// <see cref="EndScroll"/> with the lowest y.</summary>
+        public static RectTransform BodyScroll(Frame f, out ScrollRect scroll, float top = 0)
+        {
+            float h = BodyHeight(f) - top;
+            return Scroll(f.Body, "BodyScroll", 0, -top, Boot.PortraitW, h, out scroll);
+        }
+
+        public static void EndScroll(RectTransform content, float y) => content.sizeDelta = new Vector2(content.sizeDelta.x, -y + 32);
+
+        /// <summary>Plates in a row of equal widths (a gold one a little wider), filling <paramref name="w"/> from x.</summary>
+        public static List<Button> PlateRow(Transform parent, float x, float y, float w, float h, int size, params (string label, bool gold, UnityAction act)[] items)
+        {
+            var list = new List<Button>();
+            float weight = 0;
+            foreach (var it in items) weight += it.gold ? 1.35f : 1f;
+            float gap = 10, unit = (w - (items.Length - 1) * gap) / weight, px = x;
+            foreach (var it in items)
+            {
+                float pw = unit * (it.gold ? 1.35f : 1f);
+                var b = Plate(parent, it.label, it.label, it.gold, it.act, size);
+                b.GetComponent<RectTransform>().At(px, y, pw, h, 0, 1);
+                px += pw + gap;
+                list.Add(b);
+            }
+            return list;
+        }
+
+        /// <summary>Spaced gold caption + a hairline under it (upright sections); returns the y below it.</summary>
+        public static float PSection(Transform parent, string text, float y, string note = null)
+        {
+            var k = Ui.Label(parent, "Sec" + text, Ui.Spaced(Lang.Upper(text), 1), Theme.BodyBold, L.Min, Gold, TextAnchor.MiddleLeft);
+            k.rectTransform.At(PPad, y, Boot.PortraitW - 2 * PPad, 28, 0, 1);
+            if (!string.IsNullOrEmpty(note))
+            {
+                var n = Ui.Label(parent, "SecNote" + text, note, Theme.Name, L.Min, GoldHi, TextAnchor.MiddleRight, FontStyle.Italic);
+                n.rectTransform.At(-PPad, y, Boot.PortraitW - 2 * PPad, 28, 1, 1);
+            }
+            var r = Ui.Image(parent, "SecRule" + text, LineSoft);
+            r.rectTransform.At(PPad, y - 32, Boot.PortraitW - 2 * PPad, 1, 0, 1);
+            return y - 44;
+        }
+
+        /// <summary>A wrapped paragraph at (x, y) of width w (upright form); returns the y below it.</summary>
+        public static float Para(Transform parent, string name, string text, float x, float y, float w, int size, Color color, FontStyle style = FontStyle.Normal)
+        {
+            var l = Ui.Label(parent, name, text, Theme.Name, size, color, TextAnchor.UpperLeft, style);
+            l.horizontalOverflow = HorizontalWrapMode.Wrap;
+            l.rectTransform.At(x, y, w, 10, 0, 1);
+            float h = Mathf.Max(size * TextFit.Line, l.preferredHeight + 4);
+            if (h < size * TextFit.Line * 2) h = size * TextFit.Line * 2.05f;   // a one-line box is a paragraph box all the same
+            l.rectTransform.sizeDelta = new Vector2(w, h);
+            float lines = Mathf.Max(1, Mathf.Ceil((l.preferredHeight + 2) / (size * TextFit.Line)));
+            return y - lines * size * TextFit.Line - 6;
         }
 
         /// <summary>Text-only link (app bar).</summary>
@@ -250,6 +384,14 @@ namespace ChessCiv.App
         /// <summary>Status text in the foot bar (bold line + note).</summary>
         public static void Status(Frame f, string title, string note, Color? titleColor = null)
         {
+            if (Boot.ScreenCompact)
+            {
+                var pt = Ui.Label(f.Foot, "StatusTitle", title, Theme.Name, L.Small, titleColor ?? Ivory, TextAnchor.MiddleLeft, FontStyle.Bold);
+                pt.rectTransform.Place(new Vector2(0, 1), new Vector2(1, 1), new Vector2(0, 1), new Vector2(PPad, -14), new Vector2(-2 * PPad, 28));
+                var pn = Ui.Label(f.Foot, "StatusNote", note, Theme.Name, L.Min, Muted, TextAnchor.MiddleLeft);
+                pn.rectTransform.Place(new Vector2(0, 1), new Vector2(1, 1), new Vector2(0, 1), new Vector2(PPad, -42), new Vector2(-2 * PPad, 26));
+                return;
+            }
             var t = Ui.Label(f.Foot, "StatusTitle", title, Theme.Name, 22, titleColor ?? Ivory, TextAnchor.MiddleLeft, FontStyle.Bold);
             t.rectTransform.At(40, 14, 900, 30, 0, 0.5f);
             var n = Ui.Label(f.Foot, "StatusNote", note, Theme.Name, 18, Muted, TextAnchor.MiddleLeft);
@@ -259,6 +401,8 @@ namespace ChessCiv.App
         /// <summary>Foot-bar actions, right-aligned, in the given order (left to right).</summary>
         public static List<Button> Actions(Frame f, params (string label, bool gold, UnityAction act)[] items)
         {
+            if (Boot.ScreenCompact)
+                return PlateRow(f.Foot, PPad, -76, Boot.PortraitW - 2 * PPad, L.Touch, 17, items);
             var list = new List<Button>();
             float x = -36;
             for (int i = items.Length - 1; i >= 0; i--)

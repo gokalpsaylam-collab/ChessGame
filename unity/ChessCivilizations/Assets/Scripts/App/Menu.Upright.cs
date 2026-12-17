@@ -1,0 +1,240 @@
+// Main menu, upright phone form (unity/PHONE-LAYOUT.md), on the portrait canvas:
+//   top bar: pawn mark, PLAY / RANKED tabs; at the right the player's name, the civilization selector and the portrait;
+//   the menu painting behind two cloth banners (the Hall of Champions: Ranked and Achievement);
+//   the stone dock: the modes as plates in two columns (Ranked: the record), the gold PLAY plate, Profile · Settings.
+using ChessCiv.Core;
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace ChessCiv.App
+{
+    public partial class MenuScreen
+    {
+        const float UW = Boot.PortraitW, UBar = 104, UPad = 18, UModeH = 72, UMainH = 92, URowH = 72;
+
+        void BuildUpright(Profile p)
+        {
+            float H = Boot.Canvas.y;
+            int modeRows = (Modes.Length + 1) / 2;
+            float wellH = modeRows * UModeH + (modeRows - 1) * 8 + 16;
+            float dockH = 18 + wellH + 16 + UMainH + 14 + URowH + 16;
+
+            // the two banners between the bar and the dock
+            float hallTop = UBar + 6, hallH = Mathf.Max(220, H - dockH - hallTop - 8);
+            UprightBay(true, hallTop, hallH);
+            UprightBay(false, hallTop, hallH);
+
+            // the dock
+            var dock = Win.Tiled(root, "Dock", Win.StoneTile, Theme.Hex("#8a8290"), true);
+            dock.rectTransform.Place(new Vector2(0, 0), new Vector2(1, 0), new Vector2(0.5f, 0), Vector2.zero, new Vector2(0, dockH));
+            var tint = Ui.Image(dock.transform, "Tint", Color.white, Theme.Gradient(true, 0, new Color(1, 0.94f, 0.82f, 0.05f), new Color(0, 0, 0, 0.25f)));
+            tint.rectTransform.Fill();
+            var gold = Ui.Image(dock.transform, "GoldRule", Color.white, Theme.Gradient(false, 0, new Color(0.49f, 0.36f, 0.15f, 0), Theme.Hex("#7c5d26"), Theme.Hex("#d8b46c"), Theme.Hex("#7c5d26"), new Color(0.49f, 0.36f, 0.15f, 0)));
+            gold.rectTransform.Place(new Vector2(0, 1), new Vector2(1, 1), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(0, 2));
+            dock.Bleed();
+            var gem = Ui.Image(dock.transform, "Gem", Color.white, Diamond);
+            gem.rectTransform.Place(new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(16, 16));
+
+            var well = Win.Well(dock.transform, "Modes");
+            well.rectTransform.Place(new Vector2(0, 1), new Vector2(1, 1), new Vector2(0.5f, 1), new Vector2(0, -18), new Vector2(-2 * UPad, wellH));
+            modesBody = Ui.Rect("Body", well.transform);
+            modesBody.Fill(8, 8, 8, 8);
+            mainSlot = Ui.Rect("Main", dock.transform);
+            mainSlot.Place(new Vector2(0, 1), new Vector2(1, 1), new Vector2(0.5f, 1), new Vector2(0, -18 - wellH - 16), new Vector2(-2 * UPad - 16, UMainH));
+            var row = Ui.Rect("Row", dock.transform);
+            row.Place(new Vector2(0, 0), new Vector2(1, 0), new Vector2(0.5f, 0), new Vector2(0, 16), new Vector2(-2 * UPad, URowH));
+            var cols = Columns(row, HasQuit ? new[] { 0.4f, 0.4f, 0.2f } : new[] { 0.5f, 0.5f }, 12);
+            UprightPlate(cols[0], Lang.T("Profile"), "user", () => app.Show(ScreenId.Profile));
+            UprightPlate(cols[1], Lang.T("Settings"), "settings", () => app.Show(ScreenId.Settings));
+            if (HasQuit) UprightPlate(cols[2], "", "exit", () =>
+            {
+                if (Application.platform == RuntimePlatform.WebGLPlayer) app.Toast(Lang.T("To leave the game, close this browser tab."));
+                else app.Confirm(Lang.T("Quit Chess Civilizations?"), Lang.T("Quit"), Application.Quit);
+            });
+
+            UprightBar(p);   // last: the civilization list opens over the banners
+            PaintTab();
+            RefreshBoards(true);
+        }
+
+        void UprightBar(Profile p)
+        {
+            var bar = Win.Tiled(root, "TopBar", Win.StoneTile, Theme.Hex("#6b6470"));
+            bar.rectTransform.Place(new Vector2(0, 1), new Vector2(1, 1), new Vector2(0.5f, 1), Vector2.zero, new Vector2(0, UBar));
+            bar.raycastTarget = true;
+            var tint = Ui.Image(bar.transform, "Tint", Color.white, Theme.Gradient(true, 0, new Color(0.078f, 0.063f, 0.051f, 0.97f), new Color(0.051f, 0.043f, 0.035f, 0.97f)));
+            tint.rectTransform.Fill();
+            var line = Ui.Image(bar.transform, "GoldRule", Theme.Hex("#c99a4e", 0.45f));
+            line.rectTransform.Place(new Vector2(0, 0), new Vector2(1, 0), new Vector2(0.5f, 0), Vector2.zero, new Vector2(0, 1.5f));
+            bar.Bleed();
+
+            var mark = Ui.Picture(bar.transform, "Mark", Theme.Art("Ui/pawn-mark"));
+            mark.rectTransform.At(UPad, 0, 48, 48, 0, 0.5f);
+            float x = UPad + 56;
+            tabPlay = UprightTab(bar.rectTransform, "TabPlay", Lang.T("Play"), ref x, () => { rankedTab = false; PaintTab(); });
+            tabRanked = UprightTab(bar.rectTransform, "TabRanked", Lang.T("Ranked"), ref x, () => { rankedTab = true; PaintTab(); });
+
+            // the portrait (opens the profile), the name above the civilization selector
+            const float Av = 72;
+            var avatar = Ui.Image(bar.transform, "Avatar", new Color(0, 0, 0, 0.001f), null, true);
+            avatar.rectTransform.At(-UPad, 0, Av, Av, 1, 0.5f);
+            Medallion(avatar.transform, "Ring", Theme.Avatar(p.Civ, p.avatar), Av).Fill();
+            var ab = avatar.gameObject.AddComponent<Button>();
+            ab.targetGraphic = avatar;
+            ab.onClick.AddListener(() => { Sfx.Play(SoundName.Select); app.Show(ScreenId.Profile); });
+            float textR = UPad + Av + 12, textW = UW - textR - x - 4;
+            var name = Ui.Label(bar.transform, "Name", p.DisplayName, Theme.Name, L.Small, WIvory, TextAnchor.MiddleRight, FontStyle.Bold);
+            name.rectTransform.At(-textR, 16, textW, 30, 1, 0.5f);
+            var nb = name.gameObject.AddComponent<Button>();
+            name.raycastTarget = true; nb.targetGraphic = name;
+            nb.onClick.AddListener(() => { Sfx.Play(SoundName.Select); app.Show(ScreenId.Profile); });
+
+            var sel = Ui.Image(bar.transform, "Civilization", new Color(0, 0, 0, 0.001f), null, true);
+            sel.rectTransform.At(-textR + 8, -18, Mathf.Min(textW, 220), 44, 1, 0.5f);
+            var chevron = Ui.Picture(sel.transform, "Chevron", Chevron(false));
+            chevron.color = WGoldHi;
+            chevron.rectTransform.At(-8, 0, 16, 16, 1, 0.5f);
+            var civName = Ui.Label(sel.transform, "Name", Lang.T(Catalog.Get(p.Civ).Name), Theme.Name, L.Min, Theme.Hex("#d9c39a"), TextAnchor.MiddleRight);
+            civName.rectTransform.At(-30, 0, Mathf.Min(textW, 220) - 70, 30, 1, 0.5f);
+            var em = Ui.Picture(sel.transform, "Emblem", Theme.Emblem(p.Civ));
+            em.rectTransform.At(-36 - Mathf.Min(civName.preferredWidth, Mathf.Min(textW, 220) - 70) - 6, 0, 26, 26, 1, 0.5f);
+            var sb = sel.gameObject.AddComponent<Button>();
+            sb.targetGraphic = sel;
+            sb.onClick.AddListener(() => { Sfx.Play(SoundName.Select); ToggleCivMenu(); });
+
+            // the list: the four civilizations, thumb-sized rows under the bar at the right
+            var layer = Ui.Rect("CivMenuLayer", root);
+            layer.Fill();
+            var catcher = Ui.Image(layer, "Outside", new Color(0, 0, 0, 0.35f), null, true);
+            catcher.rectTransform.Fill();
+            catcher.Bleed();
+            var cb = catcher.gameObject.AddComponent<Button>();
+            cb.transition = Selectable.Transition.None;
+            cb.onClick.AddListener(() => ToggleCivMenu(false));
+            const float Pad = 8, Row = L.Touch, W = 340;
+            int n = Catalog.Civs.Length;
+            var panel = Ui.Image(layer, "List", Theme.Hex("#2c241e"), Theme.Rounded, true);
+            panel.rectTransform.At(-UPad, -UBar + 4, W, Pad * 2 + n * Row + (n - 1) * 4, 1, 1);
+            var tex = Win.Tiled(panel.transform, "Texture", Win.PanelTile, new Color(1, 1, 1, 0.35f));
+            tex.rectTransform.Fill(2, 2, 2, 2);
+            var rim = panel.gameObject.AddComponent<Outline>();
+            rim.effectColor = Theme.Hex("#c99a4e", 0.55f); rim.effectDistance = new Vector2(1, -1);
+            for (int i = 0; i < n; i++)
+                CivRow(panel.transform, Catalog.Civs[i], p, 1.5f).At(0, -Pad - i * (Row + 4), W - 2 * Pad, Row, 0.5f, 1);
+            civMenu = layer;
+            civChevron = chevron;
+            layer.gameObject.SetActive(false);
+        }
+
+        Text UprightTab(RectTransform bar, string name, string text, ref float x, UnityEngine.Events.UnityAction act)
+        {
+            var t = Ui.Label(bar, name, Ui.Track(Lang.Upper(text), 0.16f), Theme.Display, L.Min, WMuted, TextAnchor.MiddleCenter);
+            t.horizontalOverflow = HorizontalWrapMode.Overflow;
+            float w = t.preferredWidth + 24;
+            t.rectTransform.At(x, 0, w, L.Touch, 0, 0.5f);
+            x += w + 4;
+            var under = Ui.Image(t.transform, "Underline", Color.white, Theme.Gradient(false, 0, new Color(0.61f, 0.46f, 0.2f, 0), Theme.Hex("#9c7634"), Theme.Hex("#e3c287"), Theme.Hex("#9c7634"), new Color(0.61f, 0.46f, 0.2f, 0)));
+            under.rectTransform.Place(new Vector2(0.1f, 0), new Vector2(0.9f, 0), new Vector2(0.5f, 0), new Vector2(0, 12), new Vector2(0, 3));
+            t.raycastTarget = true;
+            var b = t.gameObject.AddComponent<Button>();
+            b.transition = Selectable.Transition.None;
+            b.onClick.AddListener(() => { Sfx.Play(SoundName.Select); act(); });
+            return t;
+        }
+
+        void UprightPlate(RectTransform slot, string label, string iconName, UnityEngine.Events.UnityAction act)
+        {
+            var plate = PlateIn(slot, false, 13);
+            Press(plate, act);
+            if (label.Length == 0)
+            {
+                var ic = Ui.Picture(plate.transform, "Icon", Theme.Icon(iconName));
+                ic.color = WGold; ic.rectTransform.At(0, 0, 28, 28);
+                return;
+            }
+            IconLabel(plate.transform, iconName, label, Theme.Display, L.Min, 0.16f, 24, 12, PlateText, WGold, false);
+        }
+
+        /// <summary>A cloth banner of the Hall of Champions, half the width, hanging from the top bar.</summary>
+        void UprightBay(bool ranked, float top, float height)
+        {
+            float width = (UW - 3 * 12) / 2;
+            var bay = Ui.Rect(ranked ? "RankedBoard" : "AchievementBoard", root);
+            bay.At(ranked ? 12 : -12, -top, width, height, ranked ? 0 : 1, 1);
+            var cloth = Ui.Picture(bay, "Cloth", Theme.Art(ranked ? "Ui/banner-cloth-ranked" : "Ui/banner-cloth-achievement"));
+            cloth.preserveAspect = false;
+            cloth.rectTransform.Fill();
+            cloth.gameObject.AddComponent<ClothSway>();
+            float u = Mathf.Min(width / 40f, height / 58f);
+            var hall = Ui.Rect("HallArea", bay);
+            hall.Fill(3.2f * u, 2.6f * u, 3.2f * u, 7.6f * u);
+            BuildHall(hall, ranked, width - 6.4f * u, height - 10.2f * u, u);
+        }
+
+        /// <summary>The five modes as plates in two columns (the last one across both); one tap starts a mode.</summary>
+        void PaintModesUpright()
+        {
+            float w = (UW - 2 * UPad - 16 - 8) / 2;
+            for (int i = 0; i < Modes.Length; i++)
+            {
+                var m = Modes[i];
+                int idx = i;
+                bool wide = i == Modes.Length - 1 && Modes.Length % 2 == 1;
+                var slot = Ui.Rect("Mode" + i, modesBody);
+                slot.At((i % 2) * (w + 8), -(i / 2) * (UModeH + 8), wide ? 2 * w + 8 : w, UModeH, 0, 1);
+                bool sel = i == playMode;
+                var plate = PlateIn(slot, sel, 12);
+                IconLabel(plate.transform, m.icon, Lang.T(m.title), Theme.Display, 15, 0.1f, 24, 10, sel ? PlateInk : PlateText, sel ? Theme.Hex("#3a250c") : WGold, sel);
+                var label = plate.transform.Find("Label") as RectTransform;
+                if (label != null)
+                {
+                    // a long name ("Play vs Computer", "Özel Pozisyon") shrinks to the plate rather than running out of it
+                    var t = label.GetComponent<Text>();
+                    float room = (wide ? 2 * w + 8 : w) - 24 - 10 - 24;
+                    if (t.preferredWidth > room) { t.horizontalOverflow = HorizontalWrapMode.Wrap; t.resizeTextForBestFit = true; t.resizeTextMinSize = 12; t.resizeTextMaxSize = 15; label.sizeDelta = new Vector2(room, label.sizeDelta.y); label.anchoredPosition = new Vector2(17, 0); plate.transform.Find("Icon").GetComponent<RectTransform>().anchoredPosition = new Vector2(-room / 2 - 5, 0); }
+                }
+                Press(plate, () =>
+                {
+                    playMode = idx;
+                    OpenMode(idx);
+                });
+            }
+        }
+
+        /// <summary>The ranked record in the dock's well: MMR large, then wins · losses · win rate, then a note.</summary>
+        void RankedRecordUpright(RectTransform body)
+        {
+            var p = Store.Profile;
+            int mmr = 0, wins = 0, losses = 0, draws = 0, games = 0;
+            bool has = false, record = false;
+            if (Net.Rating != null) { var r = Net.Rating; mmr = r.Mmr; games = r.Games; record = r.HasRecord; wins = r.Wins; losses = r.Losses; draws = r.Draws; has = true; }
+            else if (p.progress.hasRating) { var r = p.progress.rating; mmr = r.mmr; games = r.games; record = r.hasRecord; wins = r.wins; losses = r.losses; draws = r.draws; has = true; }
+            bool live = Net.Configured && Net.Rating != null, loading = Net.Configured && Net.Rating == null && !has;
+            const string dash = "–";
+            string note = loading ? Lang.T("Loading your ranked record…")
+                : !live && !has ? Lang.T("The ranked server cannot be reached right now.")
+                : games == 0 ? Lang.T("No ranked games yet – Find Match starts your first rated game.")
+                : !live ? Lang.T("Offline – showing your last known record.") : "";
+            bool showRecord = has && record && games > 0;
+            int played = wins + losses + draws;
+            string rate = played > 0 ? (System.Math.Round(1000.0 * wins / played) / 10).ToString(System.Globalization.CultureInfo.InvariantCulture) + "%" : dash;
+
+            var lab = Ui.Label(body, "RatingLabel", Ui.Track(Lang.Upper(Lang.T("MMR")), 0.18f), Theme.Display, L.Min, Theme.Hex("#e9d9b8"), TextAnchor.MiddleLeft);
+            lab.rectTransform.At(16, -10, 120, 30, 0, 1);
+            var val = Ui.Label(body, "Rating", loading ? "…" : has ? mmr.ToString() : dash, Theme.Name, 44, Amber, TextAnchor.MiddleLeft);
+            val.rectTransform.At(16, -40, 220, 60, 0, 1);
+            Shade(val, 0.5f, 2);
+            string[] heads = { Lang.T("Wins"), Lang.T("Losses"), Lang.T("Win Rate") };
+            string[] vals = { showRecord ? wins.ToString() : loading || !has ? dash : "0", showRecord ? losses.ToString() : loading || !has ? dash : "0", showRecord ? rate : dash };
+            float cx = 220, cw = (UW - 2 * UPad - 16 - cx) / 3;
+            for (int i = 0; i < 3; i++)
+            {
+                var h = Ui.Label(body, "Head" + i, Ui.Track(Lang.Upper(heads[i]), 0.12f), Theme.Display, 15, Theme.Hex("#e3d2b0"), TextAnchor.MiddleCenter);
+                h.rectTransform.At(cx + i * cw, -14, cw, 26, 0, 1);
+                var v = Ui.Label(body, "Value" + i, vals[i], Theme.Display, 30, WIvory, TextAnchor.MiddleCenter);
+                v.rectTransform.At(cx + i * cw, -44, cw, 44, 0, 1);
+            }
+            if (note.Length > 0) Win.Para(body, "Note", note, 16, -112, UW - 2 * UPad - 48, L.Min, Theme.Hex("#f1e2c2"));
+        }
+    }
+}

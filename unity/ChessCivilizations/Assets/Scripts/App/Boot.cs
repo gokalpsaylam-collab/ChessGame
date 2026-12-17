@@ -32,9 +32,9 @@ namespace ChessCiv.App
         /// <summary>The app goes to the background or quits.</summary>
         public virtual void OnPause() { }
         public virtual bool OnEscape() => false;
-        /// <summary>The screen has a phone layout (unity/PHONE-LAYOUT.md); the others keep the regular one.</summary>
-        public virtual bool SupportsCompact => false;
-        /// <summary>This screen was built in the phone layout (its canvas is the compact reference box).</summary>
+        /// <summary>The screen has a phone layout (unity/PHONE-LAYOUT.md): every screen has its upright form.</summary>
+        public virtual bool SupportsCompact => true;
+        /// <summary>This screen was built in the upright phone layout (its canvas is the portrait reference box, Boot.PortraitW wide).</summary>
         public bool Compact;
     }
 
@@ -51,13 +51,18 @@ namespace ChessCiv.App
         public static Vector3 Inset;
         /// <summary>The canvas area the layout is made for: every screen fits in it at the largest scale.</summary>
         public const float RefW = 1920, RefH = 1080;
-        /// <summary>The phone layout's reference box (canvas units), about 0.65 pt per unit on a phone in landscape.</summary>
-        public const float CompactW = 1280, CompactH = 600;
-        /// <summary>The device is a phone-sized screen (safe area under about 500 pt tall), or the setting forces it.</summary>
+        /// <summary>The upright phone layout's width (canvas units): 600 units across the phone, about 0.65 pt per unit
+        /// on a 393 pt wide iPhone. Its height follows the screen (at least PortraitMinH).</summary>
+        public const float PortraitW = 600, PortraitMinH = 1000;
+        /// <summary>The device is a phone (iPhone, or an Android screen under 600 dp across), or the setting forces the
+        /// phone layout: the app runs upright and every screen uses its portrait form.</summary>
         public static bool Compact { get; private set; }
-        /// <summary>The current screen's canvas size (regular or compact reference box).</summary>
-        public static Vector2 Canvas => new Vector2(screenCompact ? CompactW : RefW, screenCompact ? CompactH : RefH);
+        /// <summary>The current screen was built in the phone layout.</summary>
+        public static bool ScreenCompact => screenCompact;
+        /// <summary>The current screen's canvas size (regular box, or the portrait box: PortraitW × the screen's height).</summary>
+        public static Vector2 Canvas => screenCompact ? new Vector2(PortraitW, portraitH) : new Vector2(RefW, RefH);
         static bool screenCompact;
+        static float portraitH = 1300;
         ScreenId currentId;
         UnityEngine.UI.CanvasScaler scaler;
         Rect lastSafe;
@@ -149,6 +154,8 @@ namespace ChessCiv.App
             ModalLayer = Ui.Rect("Modal", CanvasRoot).Fill();
             ToastLayer = Ui.Rect("Toasts", CanvasRoot).Fill();
             gameObject.AddComponent<FocusRing>().Init(this);
+            Compact = DetectCompact();
+            ApplyOrientation();
             Fit();
 
             MatchPlayerCiv = Store.Profile.Civ;
@@ -197,11 +204,18 @@ namespace ChessCiv.App
             lastSafe = sa; lastSize = size;
             if (size.x <= 0 || size.y <= 0) return;
             if (sa.width <= 0 || sa.height <= 0) sa = new Rect(0, 0, size.x, size.y);
-            Compact = DetectCompact(sa.height);
-            // a screen built for the other form is rebuilt once (not a match in progress: it keeps its form)
-            if (current != null && current.SupportsCompact && current.Compact != Compact && !(current is GameScreen)) { Show(currentId); return; }
             screenCompact = current != null && current.Compact;
-            float scale = Mathf.Max(0.01f, Mathf.Min(sa.width / Canvas.x, sa.height / Canvas.y));
+            float scale;
+            if (screenCompact)
+            {
+                // upright phone: the 600-unit width fills the safe area across; the height is what remains. On a wide
+                // window (the setting forced on a desktop) a phone-shaped column stands in the middle.
+                scale = Mathf.Max(0.01f, Mathf.Min(sa.width / PortraitW, sa.height / PortraitMinH));
+                portraitH = sa.height / scale;
+                float colW = PortraitW * scale;
+                if (sa.width > colW + 1) sa = new Rect(sa.x + (sa.width - colW) / 2, sa.y, colW, sa.height);
+            }
+            else scale = Mathf.Max(0.01f, Mathf.Min(sa.width / RefW, sa.height / RefH));
             scaler.scaleFactor = scale;
             var min = new Vector2(sa.xMin / size.x, sa.yMin / size.y);
             var max = new Vector2(sa.xMax / size.x, sa.yMax / size.y);
@@ -213,20 +227,52 @@ namespace ChessCiv.App
             Inset = new Vector3(Mathf.Max(sa.xMin, size.x - sa.xMax), sa.yMin, size.y - sa.yMax) / scale;
         }
 
-        /// <summary>The safe area's height in points: below about 500 pt (a phone in landscape) the phone layout is used.</summary>
-        static bool DetectCompact(float safeHeightPx)
+        /// <summary>Phone or not, decided once per start (and when the setting changes), never by the orientation:
+        /// iPhones and iPods by their model; Android by the screen's short side under 600 dp (tablets are 600 dp and up).</summary>
+        static bool DetectCompact()
         {
             int mode = Store.Settings?.phoneLayout ?? 0;
             if (mode == 1) return true;
             if (mode == 2) return false;
-            float dpi = Screen.dpi;
-            if (dpi <= 0 || !Application.isMobilePlatform) return false;
-            float pt = safeHeightPx / (dpi / (Application.platform == RuntimePlatform.IPhonePlayer ? 163f : 160f));
-            return pt < 500;
+            if (!Application.isMobilePlatform) return false;
+            if (Application.platform == RuntimePlatform.IPhonePlayer)
+            {
+                var model = SystemInfo.deviceModel ?? "";
+                if (model.StartsWith("iPhone") || model.StartsWith("iPod")) return true;
+                if (model.StartsWith("iPad")) return false;
+            }
+            float shortPx = Mathf.Min(Screen.width, Screen.height), dpi = Screen.dpi;
+            if (dpi <= 0) return shortPx < 1300;
+            return shortPx / (dpi / 160f) < 600;
+        }
+
+        /// <summary>Phones are held upright, tablets in landscape (either way up). Only on phones and tablets.</summary>
+        static void ApplyOrientation()
+        {
+            if (!Application.isMobilePlatform) return;
+            if (Compact)
+            {
+                Screen.autorotateToPortrait = true;
+                Screen.autorotateToPortraitUpsideDown = false;
+                Screen.autorotateToLandscapeLeft = Screen.autorotateToLandscapeRight = false;
+                Screen.orientation = ScreenOrientation.Portrait;
+            }
+            else
+            {
+                Screen.autorotateToPortrait = Screen.autorotateToPortraitUpsideDown = false;
+                Screen.autorotateToLandscapeLeft = Screen.autorotateToLandscapeRight = true;
+                Screen.orientation = ScreenOrientation.AutoRotation;
+            }
         }
 
         /// <summary>Re-applies the layout (after the phone-layout setting changed): the current screen is rebuilt.</summary>
-        public void Relayout() { lastSize = Vector2Int.zero; Fit(); Show(currentId); }
+        public void Relayout()
+        {
+            Compact = DetectCompact();
+            ApplyOrientation();
+            lastSize = Vector2Int.zero;
+            Show(currentId);
+        }
 
         // ───────── frame pacing (phones and tablets) ─────────
         static float awakeUntil;
@@ -398,11 +444,11 @@ namespace ChessCiv.App
             // in the game's own type: ivory serif on dark leather in a thin gold frame
             var p = Ui.Panel(ToastLayer, "Toast", Theme.Hex("#241a14", 0.98f));
             float h = message.Length > 80 ? 92 : 60;
-            if (screenCompact) p.rectTransform.At(0, -16, 760, h + 8, 0.5f, 1);   // phones: top centre, larger type
+            if (screenCompact) { h = message.Length > 40 ? 110 : 72; p.rectTransform.At(0, -16, PortraitW - 32, h, 0.5f, 1); }   // phones: top, full width, larger type
             else p.rectTransform.At(0, 40, 760, h, 0.5f, 0);
             var o = p.gameObject.AddComponent<UnityEngine.UI.Outline>();
             o.effectColor = Theme.Hex("#8a6a3c"); o.effectDistance = new Vector2(1, -1);
-            var t = Ui.Label(p.transform, "Text", message, Theme.Name, screenCompact ? 24 : 20, Theme.Hex("#efe1c3"), TextAnchor.MiddleCenter);
+            var t = Ui.Label(p.transform, "Text", message, Theme.Name, screenCompact ? 22 : 20, Theme.Hex("#efe1c3"), TextAnchor.MiddleCenter);
             t.horizontalOverflow = HorizontalWrapMode.Wrap;
             t.rectTransform.Fill(24, 8, 24, 8);
             Destroy(p.gameObject, 2.4f);

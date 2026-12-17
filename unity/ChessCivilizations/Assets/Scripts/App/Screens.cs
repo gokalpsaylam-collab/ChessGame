@@ -39,7 +39,7 @@ namespace ChessCiv.App
         public override void Build()
         {
             var p = Store.Profile;
-            if (Compact) BuildCompact(p);
+            if (Compact) BuildUpright(p);
             else BuildRegular(p);
             // online: refresh the rating; a game still running on the server can be resumed
             if (Net.Configured)
@@ -49,170 +49,18 @@ namespace ChessCiv.App
             }
         }
 
-        void BuildCompact(Profile p)
-        {
-            const float W = Boot.CompactW, Bar = L.Touch;
-            var bar = Ui.Image(root, "TopBar", Color.white, Theme.Gradient(true, 0, Theme.Hex("#0b0c10", 0.92f), Theme.Hex("#14151b", 0.86f)));
-            bar.rectTransform.Place(new Vector2(0, 1), new Vector2(1, 1), new Vector2(0.5f, 1), Vector2.zero, new Vector2(0, Bar));
-            bar.Bleed();
-            var mark = Ui.Picture(bar.transform, "Mark", Theme.Art("Ui/pawn-mark"));
-            mark.preserveAspect = true;
-            mark.rectTransform.At(L.Gutter, 0, 56, 56, 0, 0.5f);
-            Tab(bar.rectTransform, "TabPlay", Lang.T("Play"), 80, true, null);
-            Tab(bar.rectTransform, "TabRanked", Lang.T("Ranked"), 240, false, () => { LobbyScreen.Kind = LobbyKind.Queue; app.Show(ScreenId.Lobby); });
-
-            // player chip (opens the profile), settings, exit
-            float right = -L.Gutter;
-            if (HasQuit)
-            {
-                var quit = Phone.IconButton(bar.transform, "Exit", "exit", Lang.T("Quit"), () =>
-                {
-                    if (Application.platform == RuntimePlatform.WebGLPlayer) app.Toast(Lang.T("To leave the game, close this browser tab."));
-                    else app.Confirm(Lang.T("Quit Chess Civilizations?"), Lang.T("Quit"), Application.Quit);
-                }, 64);
-                quit.GetComponent<RectTransform>().At(right, 0, 64, 64, 1, 0.5f);
-                right -= 76;
-            }
-            var set = Phone.IconButton(bar.transform, "Settings", "settings", Lang.T("Settings"), () => app.Show(ScreenId.Settings), 64);
-            set.GetComponent<RectTransform>().At(right, 0, 64, 64, 1, 0.5f);
-            right -= 80;
-            var chip = Ui.Image(bar.transform, "Player", new Color(0, 0, 0, 0.001f), null, true);
-            chip.rectTransform.At(right, 0, 380, 64, 1, 0.5f);
-            Medallion(chip.transform, "Avatar", Theme.Avatar(p.Civ, p.avatar), 56).At(-4, 0, 56, 56, 1, 0.5f);
-            var pn = Ui.Label(chip.transform, "Name", p.DisplayName, Theme.Name, L.Body, Ivory, TextAnchor.MiddleRight, FontStyle.Bold);
-            pn.rectTransform.At(-72, 12, 300, 30, 1, 0.5f);
-            var lv = Ui.Label(chip.transform, "Level", Lang.F("Level {0}", p.Level), Theme.Name, L.Min, GoldHi, TextAnchor.MiddleRight);
-            lv.rectTransform.At(-72, -16, 300, 24, 1, 0.5f);
-            var cb = chip.gameObject.AddComponent<UnityEngine.UI.Button>();
-            cb.targetGraphic = chip;
-            cb.onClick.AddListener(() => { Sfx.Play(SoundName.Select); app.Show(ScreenId.Profile); });
-
-            // the dock: a row of five large mode cards, PLAY and Profile above them
-            const float DockH = 300;
-            var dock = Ui.Image(root, "Dock", Color.white, Theme.Gradient(true, 0, Theme.Hex("#2a2622", 0.9f), Theme.Hex("#16130f", 0.97f)), true);
-            dock.rectTransform.Place(new Vector2(0, 0), new Vector2(1, 0), new Vector2(0.5f, 0), Vector2.zero, new Vector2(0, DockH));
-            dock.Bleed();
-            var edge = Ui.Image(dock.transform, "Edge", Theme.Hex("#c9a35a", 0.55f));
-            edge.rectTransform.Place(new Vector2(0, 1), new Vector2(1, 1), new Vector2(0.5f, 1), Vector2.zero, new Vector2(0, 2));
-            float gap = 14, cw = (W - 2 * L.Gutter - (Modes.Length - 1) * gap) / Modes.Length, ch = 156;
-            for (int i = 0; i < Modes.Length; i++)
-            {
-                var m = Modes[i];
-                int idx = i;
-                PhoneCard(dock.rectTransform, m.title, m.icon, m.open, i == 0, () => OpenMode(idx)).At(L.Gutter + i * (cw + gap), L.Gutter, cw, ch, 0, 0);
-            }
-            DockButton(dock.rectTransform, Lang.T("Play"), "play", true, () => OpenMode(0)).At(0, L.Gutter + ch + 16, 380, 96, 0.5f, 0);
-            DockButton(dock.rectTransform, Lang.T("Profile"), "user", false, () => app.Show(ScreenId.Profile)).At(L.Gutter, L.Gutter + ch + 22, 300, 84, 0, 0);
-            var civChip = CivChip(dock.rectTransform, p);
-            civChip.At(-L.Gutter, L.Gutter + ch + 30, 320, 72, 1, 0);
-            // the same list of civilizations as the regular menu's selector, sized for a thumb
-            CivMenuCompact(p, civChip);
-        }
-
-        void Tab(RectTransform bar, string name, string text, float x, bool on, UnityEngine.Events.UnityAction act)
-        {
-            var t = Ui.Label(bar, name, Ui.Spaced(Lang.Upper(text), 1), Theme.Display, L.Body, on ? GoldHi : Theme.Hex("#e4d9c3", 0.75f), TextAnchor.MiddleCenter);
-            t.rectTransform.At(x, 0, 150, L.Touch, 0, 0.5f);
-            if (on)
-            {
-                var under = Ui.Image(t.transform, "Underline", Theme.Gold);
-                under.rectTransform.Place(new Vector2(0.15f, 0), new Vector2(0.85f, 0), new Vector2(0.5f, 0), new Vector2(0, 4), new Vector2(0, 3));
-            }
-            if (act == null) return;
-            t.raycastTarget = true;
-            var b = t.gameObject.AddComponent<UnityEngine.UI.Button>();
-            b.targetGraphic = t;
-            Hover(b, Theme.Hex("#e4d9c3", 0.75f), GoldHi);
-            b.onClick.AddListener(() => { Sfx.Play(SoundName.Select); act(); });
-        }
-
-        /// <summary>A phone mode card: a large icon and the title (no subtitle).</summary>
-        RectTransform PhoneCard(RectTransform parent, string title, string iconName, bool open, bool selected, UnityEngine.Events.UnityAction act)
-        {
-            var card = Ui.Image(parent, title, selected ? Theme.Hex("#3a2d17") : Theme.Hex("#221f1b"), Theme.Rounded, true);
-            var line = card.gameObject.AddComponent<UnityEngine.UI.Outline>();
-            line.effectColor = selected ? Theme.Gold : Theme.Hex("#e4d9c3", 0.16f);
-            line.effectDistance = selected ? new Vector2(2, -2) : new Vector2(1, -1);
-            var ink = selected ? GoldHi : open ? Parchment : Theme.Hex("#e4d9c3", 0.45f);
-            var icon = Ui.Picture(card.transform, "Icon", Theme.Icon(open ? iconName : "lock"));
-            icon.color = ink;
-            icon.rectTransform.At(0, -24, 48, 48, 0.5f, 1);
-            var t = Ui.Label(card.transform, "Title", Lang.Upper(Lang.T(title)), Theme.Display, L.Small, ink, TextAnchor.MiddleCenter);
-            t.rectTransform.At(0, 18, 0, 64, 0.5f, 0);
-            t.rectTransform.sizeDelta = new Vector2(-16, 64);
-            t.rectTransform.anchorMin = new Vector2(0, 0); t.rectTransform.anchorMax = new Vector2(1, 0);
-            t.horizontalOverflow = HorizontalWrapMode.Wrap;
-            t.resizeTextForBestFit = true; t.resizeTextMinSize = L.Min; t.resizeTextMaxSize = L.Small;
-            var b = card.gameObject.AddComponent<UnityEngine.UI.Button>();
-            b.targetGraphic = card;
-            b.interactable = open;
-            if (open) b.onClick.AddListener(() => { Sfx.Play(SoundName.Select); act(); });
-            return card.rectTransform;
-        }
-
         public override void Leave() { if (Net.Configured) Net.Client.Welcome -= OnWelcome; }
 
         void OnWelcome(PlayerInfo me, MatchView m, string queued, OnlineRating rating)
         {
             if (root == null) return;
             // the ranked tab shows the server's numbers as soon as they arrive
-            if (rankedTab && !Compact && rating != null) { Net.Rating = rating; PaintTab(); }
+            if (rankedTab && rating != null) { Net.Rating = rating; PaintTab(); }
             if (m == null || !m.Active) return;
             app.Confirm(Lang.T("Your online game is still running."), Lang.T("Return to match"), () => { Net.Live = m; app.Mode = MatchMode.Online; app.Show(ScreenId.Game); });
         }
 
-        // ───────── top bar ─────────
         static bool HasQuit => Application.platform != RuntimePlatform.IPhonePlayer;
-
-        RectTransform DockButton(RectTransform parent, string label, string iconName, bool primary, UnityEngine.Events.UnityAction act)
-        {
-            var plate = Ui.Image(parent, label, Color.white, primary
-                ? Theme.Gradient(true, 10, Theme.Hex("#f0d595"), Theme.Hex("#c9a35a"), Theme.Hex("#9c7a3a"))
-                : Theme.Gradient(true, 10, Theme.Hex("#3a3530"), Theme.Hex("#26221e")), true);
-            var o = plate.gameObject.AddComponent<UnityEngine.UI.Outline>();
-            o.effectColor = primary ? Theme.Hex("#5a4218") : Theme.Hex("#c9a35a", 0.45f);
-            o.effectDistance = new Vector2(1.5f, -1.5f);
-            var ink = primary ? Theme.Hex("#2c1c09") : Theme.Hex("#ebe4d6");
-            var text = Ui.Label(plate.transform, "Label", Ui.Spaced(label.ToUpperInvariant(), 1), Theme.Display, primary ? 38 : 22, ink, TextAnchor.MiddleLeft, primary ? FontStyle.Bold : FontStyle.Normal);
-            text.horizontalOverflow = HorizontalWrapMode.Overflow;
-            float iconSize = primary ? 36 : 28, gap = primary ? 22 : 16;
-            float tw = text.preferredWidth, total = iconSize + gap + tw;
-            var icon = Ui.Picture(plate.transform, "Icon", Theme.Icon(iconName));
-            icon.color = ink;
-            icon.rectTransform.At(-total / 2 + iconSize / 2, 0, iconSize, iconSize);
-            text.rectTransform.At(-total / 2 + iconSize + gap + tw / 2, 0, tw + 8, 60);
-            var b = plate.gameObject.AddComponent<UnityEngine.UI.Button>();
-            b.targetGraphic = plate;
-            var c = b.colors;
-            c.highlightedColor = new Color(1.1f, 1.08f, 1.02f);
-            c.pressedColor = new Color(0.85f, 0.85f, 0.85f);
-            c.colorMultiplier = 1.2f;
-            c.fadeDuration = 0.12f;
-            b.colors = c;
-            b.onClick.AddListener(() => { Sfx.Play(SoundName.Select); act(); });
-            return plate.rectTransform;
-        }
-
-        /// <summary>The active civilization above Settings: emblem, name and a swap icon (opens Appearance).</summary>
-        RectTransform CivChip(RectTransform parent, Profile p)
-        {
-            var chip = Ui.Image(parent, "Civilization", Theme.Hex("#1c1915", 0.95f), Theme.Rounded, true);
-            var o = chip.gameObject.AddComponent<UnityEngine.UI.Outline>();
-            o.effectColor = Theme.Hex("#e4d9c3", 0.2f);
-            o.effectDistance = new Vector2(1, -1);
-            var emblem = Ui.Picture(chip.transform, "Emblem", Theme.Emblem(p.Civ));
-            emblem.preserveAspect = true;
-            emblem.rectTransform.At(12, 0, 36, 36, 0, 0.5f);
-            var n = Ui.Label(chip.transform, "Name", Lang.Upper(Lang.T(Catalog.Get(p.Civ).Name)), Theme.Display, 17, Ivory, TextAnchor.MiddleLeft);
-            n.rectTransform.At(58, 0, 190, 30, 0, 0.5f);
-            var swap = Ui.Picture(chip.transform, "Swap", Theme.Icon("swap"));
-            swap.color = Parchment;
-            swap.rectTransform.At(-14, 0, 22, 22, 1, 0.5f);
-            var b = chip.gameObject.AddComponent<UnityEngine.UI.Button>();
-            b.targetGraphic = chip;
-            b.onClick.AddListener(() => { Sfx.Play(SoundName.Select); ToggleCivMenu(); });
-            return chip.rectTransform;
-        }
 
         // ───────── small parts ─────────
         static RectTransform Medallion(Transform parent, string name, Sprite art, float size)
@@ -244,7 +92,7 @@ namespace ChessCiv.App
     }
 
     /// <summary>First steps: 1 Civilization → 2 Identity, in the window design.</summary>
-    public class OnboardingScreen : ScreenBase
+    public partial class OnboardingScreen : ScreenBase
     {
         // as on the web: a new player picks a name, a civilization (Turkish preselected) and a portrait on
         // one form; the look (board, hall, pieces) is changed later in the profile
@@ -259,6 +107,7 @@ namespace ChessCiv.App
         {
             Ui.Clear(root);
             var f = Win.Build(root, Lang.T("First steps"), Lang.T("Create your profile"), Lang.T("Create your identity"), null, tagline: Lang.T("One identity. A world of civilizations."));
+            if (Compact) { IdentityUpright(f); return; }
             IdentityStep(f);
         }
 
@@ -342,7 +191,7 @@ namespace ChessCiv.App
 
     /// <summary>Prepare for battle: both civilizations, side and difficulty (same device: the clock instead;
     /// custom position: a FEN or PGN start), in the window design.</summary>
-    public class MatchSetupScreen : ScreenBase
+    public partial class MatchSetupScreen : ScreenBase
     {
         string positionError = "";
 
@@ -353,6 +202,7 @@ namespace ChessCiv.App
             Ui.Clear(root);
             bool hotseat = app.Mode == MatchMode.Hotseat, training = app.Mode == MatchMode.Training;
             if (!hotseat && !training) app.Mode = MatchMode.Single;
+            if (Compact) { PaintUpright(hotseat, training); return; }
             var f = Win.Build(root, Lang.T("Battle setup"),
                 Lang.T(training ? "Training ground" : hotseat ? "Local Match" : "Two armies. One board."),
                 Lang.T(training ? "Training Game" : hotseat ? "Two players on one device" : "Prepare for battle"), () => app.Show(ScreenId.Menu));

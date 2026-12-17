@@ -9,7 +9,7 @@ using UnityEngine.UI;
 
 namespace ChessCiv.App
 {
-    /// <summary>Phone layout sizes in compact canvas units (1 unit ≈ 0.65 pt on a phone in landscape).</summary>
+    /// <summary>Phone layout sizes in compact canvas units (the upright canvas is 600 units wide: 1 unit ≈ 0.65 pt on a 393 pt iPhone).</summary>
     public static class L
     {
         /// <summary>Minimum touch target (≈ 47 pt).</summary>

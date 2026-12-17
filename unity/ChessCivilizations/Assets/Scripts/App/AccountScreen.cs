@@ -14,7 +14,7 @@ using UnityEngine.UI;
 
 namespace ChessCiv.App
 {
-    public class AccountScreen : ScreenBase
+    public partial class AccountScreen : ScreenBase
     {
         public enum Tab { Account, Games, Blocked }
         /// <summary>The tab the screen opens on (the lobby's "sign up" button opens Account).</summary>
@@ -115,6 +115,7 @@ namespace ChessCiv.App
         {
             Ui.Clear(root);
             submit = null; plyLabel = null; movesText = null; view = null;
+            if (Compact) { PaintUpright(); return; }
             var f = Win.Build(root, Lang.T("Account"), Lang.T("Online identity"), Lang.T("Account"), () => app.Show(ScreenId.Menu), W);
             int t = (int)tab;
             Win.Toggle(f.Aside, new[] { Lang.T("Account"), Lang.T("Game archive"), Lang.T("Blocked") }, t, i =>

@@ -668,7 +668,7 @@ namespace ChessCiv.App
         /// <summary>Watching: a "live, N s behind" line over the board for the whole game.</summary>
         void BuildWatchStrip()
         {
-            var bg = Ui.Image(Compact ? column : root, "WatchStrip", Theme.Hex("#120e0a", 0.92f), Theme.Rounded);
+            var bg = Ui.Image(root, "WatchStrip", Theme.Hex("#120e0a", 0.92f), Theme.Rounded);
             var rim = bg.gameObject.AddComponent<UnityEngine.UI.Outline>();
             rim.effectColor = Theme.Hex("#d2a650", 0.7f); rim.effectDistance = new Vector2(1, -1);
             var dot = Ui.Image(bg.transform, "Live", Theme.Hex("#e0523c"), Theme.Circle);
@@ -678,7 +678,8 @@ namespace ChessCiv.App
             float w = l.preferredWidth + 60;
             // top right, left of the menu button (where a player's watcher count sits)
             // phone: under the status lines in the side column (spectators get no hint caption there)
-            if (Compact) bg.rectTransform.At(8, -StripH - 84, w, 48, 0, 1);
+            if (Compact) bg.rectTransform.At(0, -42, Mathf.Min(w, PW - 180), 38, 0.5f, 1);   // phone: under the title, in place of the opening
+            if (Compact && openingLabel != null) openingLabel.gameObject.SetActive(false);
             else bg.rectTransform.At(-120, -40, w, 40, 1, 1);
         }
 
