@@ -44,6 +44,10 @@ Already in the project:
   - Android min API 24 and target "highest installed";
   - iOS 13+;
   - the app icon `Assets/Branding/app-icon.png` (1024 × 1024, the gold pawn).
+- **Command-line iOS export** (`Assets/Scripts/Editor/BuildIOS.cs`). `ChessCiv.EditorTools.BuildIOS.Export` creates the
+  scene if needed, applies the mobile Player Settings, sets version 1.0 and writes the Xcode project to the
+  folder given by `-customBuildPath`. The private iOS build repository runs it in GitHub Actions (game-ci, Unity
+  6000.0.40f1) before archiving, signing and uploading to TestFlight on a Mac runner.
 - **Platform rules.** On iOS there is no Exit button (Apple's guidelines). On Android the system Back key on the
   main menu asks to quit. `Assets/Plugins/iOS/PrivacyInfo.xcprivacy` declares no tracking, the data an online account
   keeps (e-mail, phone, user id, games; app functionality only) and the UserDefaults reason CA92.1 (PlayerPrefs
