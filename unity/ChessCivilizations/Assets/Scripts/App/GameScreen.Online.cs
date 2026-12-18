@@ -341,6 +341,16 @@ namespace ChessCiv.App
             if (!OfferedToMe) { drawAsked = false; return; }
             if (drawAsked || over) return;
             drawAsked = true;
+            if (Compact)
+            {
+                var pd = PDialog.Open(app);
+                float py = PDialog.Kicker(pd, OpponentName, -28);
+                py = PDialog.Text(pd, "Message", Lang.T("Your opponent offers a draw."), py - 4, 26, Win.Ivory);
+                py = PDialog.Row(pd, py - 10, (Lang.T("Decline"), false, () => { app.CloseModal(); Command("match.declineDraw"); }),
+                    (Lang.T("Accept"), true, () => { app.CloseModal(); Command("match.acceptDraw"); }));
+                PDialog.Finish(pd, py);
+                return;
+            }
             var d = app.OpenModal(640, 290);
             var k = Ui.Label(d, "Kicker", Ui.Spaced(Lang.Upper(OpponentName), 1), Theme.BodyBold, 15, Win.Gold, TextAnchor.MiddleCenter);
             k.rectTransform.At(0, -34, 500, 24, 0.5f, 1);
@@ -532,8 +542,10 @@ namespace ChessCiv.App
         {
             yield return new WaitForSeconds(0.9f);
             if (root == null) yield break;
+            if (Compact) { OnlineResultUpright(outcome, report); yield break; }
             var d = app.OpenModal(720, 720);
             resultDialog = d;
+            rematchPlate = false;
             var winSide = winner ?? playerSide;
             var winCiv = winSide == playerSide ? playerCiv : aiCiv;
             var glow = Ui.Image(d, "Glow", Theme.Hex(Catalog.Get(winCiv).Primary, 0.5f), Theme.Circle);
@@ -541,14 +553,64 @@ namespace ChessCiv.App
             var king = Ui.Picture(d, "King", Theme.Piece(pieceSet, winSide, PieceType.King));
             king.rectTransform.At(0, -24, 210, 210, 0.5f, 1);
             // watching: the winner by name (nobody here won or lost)
-            string heading = Spectating ? (winner == null ? Lang.T("Draw") : Lang.F("{0} wins", ov.Seat(winner.Value)?.Name ?? Lang.T(winner == Side.White ? "White" : "Black")))
-                : Lang.T(outcome == Outcome.Victory ? "Victory" : outcome == Outcome.Defeat ? "Defeat" : "Draw");
+            string heading = OnlineHeading(outcome);
             var title = Ui.Label(d, "Title", Lang.Upper(heading), Theme.Display, Spectating ? 48 : 60, outcome == Outcome.Victory || (Spectating && winner != null) ? Theme.Gold : Theme.White, TextAnchor.MiddleCenter, FontStyle.Bold);
             title.resizeTextForBestFit = true; title.resizeTextMinSize = 28; title.resizeTextMaxSize = Spectating ? 48 : 60;
             title.rectTransform.At(0, -270, 660, 76, 0.5f, 1);
             var reason = Ui.Label(d, "Reason", Lang.Upper(ReasonText()) + "   ·   " + Lang.F("Total moves: {0}", (ov.Moves.Count + 1) / 2), Theme.BodyBold, 20, Theme.Text, TextAnchor.MiddleCenter);
             reason.rectTransform.At(0, -330, 660, 30, 0.5f, 1);
 
+            var t = Ui.Label(d, "Rewards", string.Join("\n", OnlineResultLines(report)), Theme.Name, 21, Theme.Hex("#e6d6b8"), TextAnchor.UpperCenter);
+            t.rectTransform.At(0, -376, 640, 200, 0.5f, 1);
+            t.horizontalOverflow = HorizontalWrapMode.Wrap;
+            t.lineSpacing = 1.15f;
+
+            rematchBtn = Ui.Button(d, "Rematch", Lang.T("Rematch"), Ui.ButtonKind.Primary, () => Command("match.rematch", null, false));
+            rematchBtn.GetComponent<RectTransform>().At(-150, 110, 270, 60, 0.5f, 0);
+            if (Spectating) { Object.Destroy(rematchBtn.gameObject); rematchBtn = null; }
+            var board = Ui.Button(d, "Board", Lang.T("Return to match"), Ui.ButtonKind.Secondary, app.CloseModal);
+            board.GetComponent<RectTransform>().At(150, 110, 270, 60, 0.5f, 0);
+            var menu = Ui.Button(d, "Menu", Lang.T("Main menu"), Ui.ButtonKind.Ghost, () => app.Show(ScreenId.Menu));
+            menu.GetComponent<RectTransform>().At(CanAnalyse ? -150 : 0, 36, 220, 54, 0.5f, 0);
+            if (CanAnalyse)
+            {
+                var an = Ui.Button(d, "Analyse", Lang.T("Analyse the game"), Ui.ButtonKind.Quiet, OpenAnalysis);
+                an.GetComponent<RectTransform>().At(150, 36, 270, 54, 0.5f, 0);
+            }
+            UpdateRematchButton();
+        }
+
+        /// <summary>Whether <see cref="rematchBtn"/> is a window plate (its label spaced capitals), not a regular button.</summary>
+        bool rematchPlate;
+
+        string OnlineHeading(Outcome outcome) => Spectating
+            ? (winner == null ? Lang.T("Draw") : Lang.F("{0} wins", ov.Seat(winner.Value)?.Name ?? Lang.T(winner == Side.White ? "White" : "Black")))
+            : Lang.T(outcome == Outcome.Victory ? "Victory" : outcome == Outcome.Defeat ? "Defeat" : "Draw");
+
+        /// <summary>The online result window in the upright form (unity/PHONE-LAYOUT.md).</summary>
+        void OnlineResultUpright(Outcome outcome, Report report)
+        {
+            var d = PDialog.Open(app);
+            resultDialog = d;
+            float y = ResultHead(d, OnlineHeading(outcome), outcome == Outcome.Victory || (Spectating && winner != null), (ov.Moves.Count + 1) / 2);
+            y = PDialog.Text(d, "Rewards", string.Join("\n", OnlineResultLines(report)), y - 4, L.Small, Theme.Hex("#e6d6b8"), lineSpacing: 1.15f);
+            y -= 8;
+            if (Spectating) { rematchBtn = null; y = PDialog.Row(d, y, (Lang.T("Return to match"), true, app.CloseModal)); }
+            else
+            {
+                rematchBtn = PDialog.RowButtons(d, y, (Lang.T("Rematch"), true, () => Command("match.rematch", null, false)), (Lang.T("Return to match"), false, app.CloseModal))[0];
+                rematchPlate = true;
+                y -= L.Touch + 12;
+            }
+            y = CanAnalyse
+                ? PDialog.Row(d, y, (Lang.T("Main menu"), false, () => app.Show(ScreenId.Menu)), (Lang.T("Analyse the game"), false, OpenAnalysis))
+                : PDialog.Row(d, y, (Lang.T("Main menu"), false, () => app.Show(ScreenId.Menu)));
+            PDialog.Finish(d, y);
+            UpdateRematchButton();
+        }
+
+        List<string> OnlineResultLines(Report report)
+        {
             var lines = new List<string>();
             if (Spectating) lines.Add(Lang.T("The game you watched is over"));
             else if (!ov.Rated) lines.Add(Lang.T("Private room · unrated"));
@@ -568,24 +630,7 @@ namespace ChessCiv.App
                 foreach (var c in report.Unlocked) lines.Add($"<color=#e2c27e>{Lang.F("Unlocked: civilization {0}", Lang.T(c == CosmeticCategory.Board ? "boards" : c == CosmeticCategory.Hall ? "halls" : "piece sets"))}</color>");
             }
             else if (report != null) lines.Add(Lang.T("Already counted – rewards are given once per game."));
-            var t = Ui.Label(d, "Rewards", string.Join("\n", lines), Theme.Name, 21, Theme.Hex("#e6d6b8"), TextAnchor.UpperCenter);
-            t.rectTransform.At(0, -376, 640, 200, 0.5f, 1);
-            t.horizontalOverflow = HorizontalWrapMode.Wrap;
-            t.lineSpacing = 1.15f;
-
-            rematchBtn = Ui.Button(d, "Rematch", Lang.T("Rematch"), Ui.ButtonKind.Primary, () => Command("match.rematch", null, false));
-            rematchBtn.GetComponent<RectTransform>().At(-150, 110, 270, 60, 0.5f, 0);
-            if (Spectating) { Object.Destroy(rematchBtn.gameObject); rematchBtn = null; }
-            var board = Ui.Button(d, "Board", Lang.T("Return to match"), Ui.ButtonKind.Secondary, app.CloseModal);
-            board.GetComponent<RectTransform>().At(150, 110, 270, 60, 0.5f, 0);
-            var menu = Ui.Button(d, "Menu", Lang.T("Main menu"), Ui.ButtonKind.Ghost, () => app.Show(ScreenId.Menu));
-            menu.GetComponent<RectTransform>().At(CanAnalyse ? -150 : 0, 36, 220, 54, 0.5f, 0);
-            if (CanAnalyse)
-            {
-                var an = Ui.Button(d, "Analyse", Lang.T("Analyse the game"), Ui.ButtonKind.Quiet, OpenAnalysis);
-                an.GetComponent<RectTransform>().At(150, 36, 270, 54, 0.5f, 0);
-            }
-            UpdateRematchButton();
+            return lines;
         }
 
         // ───────── spectators (web: UIManager startWatching / refreshWatchers) ─────────
@@ -687,7 +732,8 @@ namespace ChessCiv.App
         {
             if (rematchBtn == null) return;
             rematchBtn.interactable = !ov.RematchYou && string.IsNullOrEmpty(ov.NextMatchId);
-            rematchBtn.SetLabel(Lang.T(ov.RematchYou ? "Waiting for opponent…" : ov.RematchOpponent ? "Accept rematch" : "Rematch"));
+            string label = Lang.T(ov.RematchYou ? "Waiting for opponent…" : ov.RematchOpponent ? "Accept rematch" : "Rematch");
+            rematchBtn.SetLabel(rematchPlate ? Ui.Spaced(Lang.Upper(label), 1) : label);
         }
     }
 }

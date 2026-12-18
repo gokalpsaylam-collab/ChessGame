@@ -44,7 +44,8 @@ namespace ChessCiv.EditorTools
             PlayerSettings.Android.targetArchitectures = AndroidArchitecture.ARM64;
             PlayerSettings.Android.minSdkVersion = (AndroidSdkVersions)24;          // Android 7.0
             PlayerSettings.Android.targetSdkVersion = AndroidSdkVersions.AndroidApiLevelAuto; // highest installed
-            PlayerSettings.iOS.targetOSVersionString = "13.0";
+            // App Store Connect asks for iOS 15 or later from April 2027 (upload warning 90068)
+            PlayerSettings.iOS.targetOSVersionString = "15.0";
 
             var icon = AssetDatabase.LoadAssetAtPath<Texture2D>(IconPath);
             if (icon != null)

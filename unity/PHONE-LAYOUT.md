@@ -20,6 +20,11 @@ The editor script `Chess Civilizations/Apply Mobile Player Settings` (`Editor/Mo
 and both landscapes in the Player settings; the runtime lock picks the right ones. Projects set up before the
 upright form are fixed automatically when the editor loads.
 
+A phone that starts lying sideways is given up to 1.5 s to turn upright before the first screen is built
+(`Boot.Start`). Whenever the upright canvas height changes later (`Boot.Fit`: rotation, safe area), the current
+screen is built again for the new height, once no dialog is open. The match is the exception: rebuilding
+would reset the game.
+
 ## The upright canvas
 
 - Width **600 units** (`Boot.PortraitW`); the height follows the safe area (at least 1000 units,
@@ -50,18 +55,25 @@ upright form are fixed automatically when the editor loads.
 Helpers for the body: `Win.PSection` (gold spaced caption with a hairline), `Win.Para` (wrapped paragraph that
 returns the y below it), `Win.PlateRow`.
 
-Dialogs (`OpenModal`) scale to the canvas width; toasts run the full width at 22 units.
+Dialogs have their own upright form (`PDialog` in `App/Dialogs.Upright.cs`): 576 wide, not scaled down, one
+column of text built from the top (`Kicker`, `Title`, `Text`) and rows of 72-tall plates (`Row`); `Finish`
+sets the height to the content. Upright forms exist for the confirmation, resume-game, promotion, match
+result, online result (with rematch), lesson / puzzle complete, draw offer and game analysis windows. A
+dialog without one (`OpenModal` alone) is scaled to fit the canvas. Toasts run the full width at 22 units.
+
+No text in the upright files is set below `L.Min`; a one-line label that does not fit its box is shrunk by
+`TextFit` (to 62 % at most).
 
 ## Screen by screen
 
 | Screen | File | Upright form |
 |---|---|---|
-| Main menu | `Menu.Upright.cs` | top bar (pawn mark, PLAY / RANKED tabs, avatar, name, civilization selector), the two cloth banners with the leaderboards, stone dock with the modes, the gold main plate, Profile / Settings |
+| Main menu | `Menu.Upright.cs` | top bar (pawn mark, PLAY / RANKED tabs, avatar, name, civilization selector), the two cloth banners with the leaderboards (an eye mark; a tap opens that board across the full width with larger type, a tap anywhere closes it), stone dock with the modes, the gold main plate, Profile / Settings |
 | Match | `GameScreen.Compact.cs` | top bar, opponent strip, board 576 wide, own strip, status well with a "Moves" peek (opens the move sheet), material bar, tool plates (Undo / Redo / Hint / Flip; online Resign / Draw / Say / Flip; watching Leave / Flip), hint bar and review bar over them |
 | Match setup | `Setup.Upright.cs` | face-off line, your civilization, opponent tiles, side, AI tier and level 1–8, clock, Begin battle in the foot |
 | Onboarding | `Setup.Upright.cs` | name, civilization banners, avatars, preview, Create profile |
 | Profile | `Profile.Upright.cs` | head with the banner, 2 × 2 tab plates, then Profile / Appearance / Achievements / Army in one scroll |
-| Settings | `Settings.Upright.cs` | Audio and Gameplay sections, on/off rows, language, online server, phone layout |
+| Settings | `Settings.Upright.cs` | Audio and Gameplay sections, on/off rows, language, online server, phone layout (with a note on what *Off* does) |
 | Lessons | `Lessons.Upright.cs` | Lessons / Puzzles plates, the daily puzzle card, one card per lesson or puzzle |
 | Lobby | `Lobby.Upright.cs` | connection line, time-control plates, rating, create / join / watch sections, the room seats and invite code |
 | Account | `Account.Upright.cs` | three tab plates, sign up / sign in, account facts, password / contact / delete steps, game archive with replay, report, blocked players |

@@ -63,6 +63,9 @@ namespace ChessCiv.App
         public static Vector2 Canvas => screenCompact ? new Vector2(PortraitW, portraitH) : new Vector2(RefW, RefH);
         static bool screenCompact;
         static float portraitH = 1300;
+        /// <summary>The canvas height the current upright screen was built for; when it changes, the screen is built again.</summary>
+        float builtH;
+        bool rebuildPending;
         ScreenId currentId;
         UnityEngine.UI.CanvasScaler scaler;
         Rect lastSafe;
@@ -166,8 +169,13 @@ namespace ChessCiv.App
         void OnApplicationPause(bool paused) { if (paused) current?.OnPause(); }
         void OnApplicationQuit() => current?.OnPause();
 
-        void Start()
+        System.Collections.IEnumerator Start()
         {
+            // a phone that starts lying sideways turns upright in a moment: wait for it (at most 1.5 s), so the
+            // first screen is built for the upright canvas, not the landscape one
+            float until = Time.realtimeSinceStartup + 1.5f;
+            while (Compact && Application.isMobilePlatform && Screen.width > Screen.height && Time.realtimeSinceStartup < until)
+                yield return null;
             Speech.Warm();   // the voice list loads in the background, ready by the first check
             Show(Store.Profile.onboarded ? ScreenId.Menu : ScreenId.Onboarding);
             if (Store.Profile.onboarded) OfferResume();
@@ -180,6 +188,8 @@ namespace ChessCiv.App
         void Update()
         {
             Fit();
+            // after a height change; an open dialog belongs to the old screen, so it waits until that is closed
+            if (rebuildPending && ModalLayer.childCount == 0 && !Intro.Playing) { rebuildPending = false; Show(currentId); }
             Pace();
             current?.Tick();
             // Esc, and the Android back button (Unity reports it as Escape)
@@ -225,6 +235,14 @@ namespace ChessCiv.App
                 layer.offsetMin = layer.offsetMax = Vector2.zero;
             }
             Inset = new Vector3(Mathf.Max(sa.xMin, size.x - sa.xMax), sa.yMin, size.y - sa.yMax) / scale;
+            // the upright canvas got taller or shorter (the phone turned upright after the start, the safe area
+            // changed): the screen is built again for the new height. Not a match: that would reset the game,
+            // and a match never starts before the first upright screen.
+            if (screenCompact && current != null && Mathf.Abs(portraitH - builtH) > 2)
+            {
+                if (current is GameScreen) builtH = portraitH;
+                else rebuildPending = true;
+            }
         }
 
         /// <summary>Phone or not, decided once per start (and when the setting changes), never by the orientation:
@@ -318,6 +336,8 @@ namespace ChessCiv.App
             current.Compact = Compact && current.SupportsCompact;
             lastSize = Vector2Int.zero;   // the canvas follows the screen's form
             Fit();
+            builtH = portraitH;
+            rebuildPending = false;
             SetBackground(MenuArt, id != ScreenId.Menu && id != ScreenId.Onboarding);
             // the screen stays on during a match (a clock may run); elsewhere the system setting applies
             Screen.sleepTimeout = id == ScreenId.Game ? SleepTimeout.NeverSleep : SleepTimeout.SystemSetting;
@@ -383,6 +403,15 @@ namespace ChessCiv.App
 
         public void Confirm(string message, string yes, System.Action onYes)
         {
+            if (ScreenCompact)
+            {
+                var pd = PDialog.Open(this);
+                float y = PDialog.Kicker(pd, Lang.T("Confirm"), -26);
+                y = PDialog.Text(pd, "Message", message, y - 4, 26, Win.Ivory);
+                y = PDialog.Row(pd, y - 12, (Lang.T("Cancel"), false, CloseModal), (yes, true, () => { CloseModal(); onYes(); }));
+                PDialog.Finish(pd, y);
+                return;
+            }
             var d = OpenModal(640, 290);
             var k = Ui.Label(d, "Kicker", Ui.Spaced(Lang.Upper(Lang.T("Confirm")), 1), Theme.BodyBold, 15, Win.Gold, TextAnchor.MiddleCenter);
             k.rectTransform.At(0, -34, 400, 24, 0.5f, 1);
@@ -405,6 +434,16 @@ namespace ChessCiv.App
                 : Lang.F("{0} vs {1} · against the computer, level {2}", civ(g.playerCiv), civ(g.aiCiv), g.level);
             string sub = Lang.F("Stopped after move {0}", g.FullMoves);
             if (g.clock > 0) sub += " · " + Lang.F("{0} min · +{1} s per move", Clocks[g.clock].minutes, Clocks[g.clock].increment);
+            if (ScreenCompact)
+            {
+                var pd = PDialog.Open(this);
+                float y = PDialog.Kicker(pd, Lang.T("Unfinished game"), -26);
+                y = PDialog.Text(pd, "Message", what, y - 4, 26, Win.Ivory);
+                y = PDialog.Text(pd, "Sub", sub, y, L.Small, Win.Muted);
+                y = PDialog.Row(pd, y - 12, (Lang.T("Let it go"), false, () => { Store.ClearGame(); CloseModal(); }), (Lang.T("Continue"), true, () => { CloseModal(); ResumeGame(g); }));
+                PDialog.Finish(pd, y);
+                return;
+            }
             var d = OpenModal(700, 320);
             var k = Ui.Label(d, "Kicker", Ui.Spaced(Lang.Upper(Lang.T("Unfinished game")), 1), Theme.BodyBold, 15, Win.Gold, TextAnchor.MiddleCenter);
             k.rectTransform.At(0, -34, 500, 24, 0.5f, 1);

@@ -85,13 +85,16 @@ namespace ChessCiv.App
 
         static System.Collections.IEnumerator Progress(Boot app, System.Action<MoveReview> onMoment)
         {
-                        var d = app.OpenModal(720, 300);
+            // the upright phone form: the full canvas width, not scaled down (unity/PHONE-LAYOUT.md)
+            bool c = Boot.ScreenCompact;
+            float dw = c ? PDialog.W : 720, cw = c ? PDialog.Inner : 660;
+            var d = app.OpenModal(dw, 300);
             var title = Ui.Label(d, "Title", Ui.Spaced(Lang.Upper(Lang.T("Game analysis")), 1), Theme.Display, 34, Win.GoldHi, TextAnchor.MiddleCenter);
-            title.rectTransform.At(0, -50, 660, 50, 0.5f, 1);
+            title.rectTransform.At(0, -50, cw, 50, 0.5f, 1);
             var label = Ui.Label(d, "Progress", "", Theme.Name, 22, Win.Ivory, TextAnchor.MiddleCenter);
-            label.rectTransform.At(0, -120, 660, 32, 0.5f, 1);
+            label.rectTransform.At(0, -120, cw, 32, 0.5f, 1);
             var track = Ui.Image(d, "Track", Theme.Hex("#120b08"), Theme.Rounded);
-            track.rectTransform.At(0, -170, 560, 10, 0.5f, 1);
+            track.rectTransform.At(0, -170, c ? cw : 560, 10, 0.5f, 1);
             var fill = Ui.Image(track.transform, "Fill", Win.Gold, Theme.Rounded).rectTransform;
             fill.Place(new Vector2(0, 0), new Vector2(0, 1), new Vector2(0, 0.5f), Vector2.zero, Vector2.zero);
             var t = task;
@@ -132,29 +135,39 @@ namespace ChessCiv.App
         static void Show(Boot app, System.Action<MoveReview> onMoment)
         {
             var moments = Moments();
-            float h = 540 + Mathf.Max(1, moments.Count) * 52;   // the rows, then room for the Close plate
-            var d = app.OpenModal(900, h);
+            // the upright phone form: the full canvas width and larger rows, not scaled down (unity/PHONE-LAYOUT.md)
+            bool c = Boot.ScreenCompact;
+            float dw = c ? PDialog.W : 900, cw = c ? PDialog.Inner : 840;
+            float graphTop = c ? -262 : -220, rowH = c ? 64 : 44, rowStep = c ? 72 : 52, plateH = c ? L.Touch : 56;
+            const float GH = 120;
+            float GW = c ? cw : 800;
+            float headY = graphTop - GH - 32, rowsTop = headY - 32;
+            float h = c ? -rowsTop + Mathf.Max(1, moments.Count) * rowStep + 24 + plateH + 30
+                        : 540 + Mathf.Max(1, moments.Count) * 52;   // the rows, then room for the Close plate
+            var d = app.OpenModal(dw, h);
             var title = Ui.Label(d, "Title", Ui.Spaced(Lang.Upper(Lang.T("Game analysis")), 1), Theme.Display, 34, Win.GoldHi, TextAnchor.MiddleCenter);
-            title.rectTransform.At(0, -44, 840, 46, 0.5f, 1);
-            var sub = Ui.Label(d, "Engine", Lang.T("Kale engine, full strength"), Theme.Name, 18, Win.Muted, TextAnchor.MiddleCenter, FontStyle.Italic);
-            sub.rectTransform.At(0, -82, 840, 24, 0.5f, 1);
+            title.rectTransform.At(0, -44, cw, 46, 0.5f, 1);
+            var sub = Ui.Label(d, "Engine", Lang.T("Kale engine, full strength"), Theme.Name, c ? L.Min : 18, Win.Muted, TextAnchor.MiddleCenter, FontStyle.Italic);
+            sub.rectTransform.At(0, -82, cw, 24, 0.5f, 1);
 
             // accuracy and slips per side
             for (int s = 0; s < 2; s++)
             {
-                float x = s == 0 ? -215 : 215;
-                var who = Ui.Label(d, "Side" + s, Ui.Spaced(Lang.Upper(Lang.T(s == 0 ? "White" : "Black")), 1), Theme.BodyBold, 16, Win.Gold, TextAnchor.MiddleCenter);
-                who.rectTransform.At(x, -120, 400, 22, 0.5f, 1);
+                float colW = c ? cw / 2 - 8 : 400;
+                float x = (s == 0 ? -1 : 1) * (c ? cw / 4 : 215);
+                var who = Ui.Label(d, "Side" + s, Ui.Spaced(Lang.Upper(Lang.T(s == 0 ? "White" : "Black")), 1), Theme.BodyBold, c ? L.Min : 16, Win.Gold, TextAnchor.MiddleCenter);
+                who.rectTransform.At(x, -120, colW, 24, 0.5f, 1);
                 var acc = Ui.Label(d, "Acc" + s, Lang.F("{0}% accuracy", review.Accuracy[s]), Theme.Display, 30, Win.Ivory, TextAnchor.MiddleCenter);
-                acc.rectTransform.At(x, -152, 400, 40, 0.5f, 1);
-                var cnt = Ui.Label(d, "Counts" + s, Lang.F("{0} inaccuracies · {1} mistakes · {2} blunders", review.Counts[s, 0], review.Counts[s, 1], review.Counts[s, 2]), Theme.Name, 17, Win.Text, TextAnchor.MiddleCenter);
-                cnt.rectTransform.At(x, -190, 400, 24, 0.5f, 1);
+                acc.resizeTextForBestFit = true; acc.resizeTextMinSize = 22; acc.resizeTextMaxSize = 30;
+                acc.rectTransform.At(x, -152, colW, 40, 0.5f, 1);
+                var cnt = Ui.Label(d, "Counts" + s, Lang.F("{0} inaccuracies · {1} mistakes · {2} blunders", review.Counts[s, 0], review.Counts[s, 1], review.Counts[s, 2]), Theme.Name, c ? L.Min : 17, Win.Text, c ? TextAnchor.UpperCenter : TextAnchor.MiddleCenter);
+                if (c) cnt.horizontalOverflow = HorizontalWrapMode.Wrap;
+                cnt.rectTransform.At(x, c ? -196 : -190, colW, c ? 56 : 24, 0.5f, 1);
             }
 
             // the winning-chances graph: White above the line, Black below; a dot on each slip
-            const float GW = 800, GH = 120;
             var g = Ui.Image(d, "Graph", Theme.Hex("#120b08", 0.85f), Theme.Rounded);
-            g.rectTransform.At(0, -220 - GH / 2, GW, GH, 0.5f, 1);
+            g.rectTransform.At(0, graphTop - GH / 2, GW, GH, 0.5f, 1);
             var mid = Ui.Image(g.transform, "Mid", Theme.Hex("#967654", 0.5f));
             mid.rectTransform.At(0, 0, GW - 8, 1, 0.5f, 0.5f);
             int n = review.Evals.Length;
@@ -175,24 +188,26 @@ namespace ChessCiv.App
             }
 
             // key moments
-            var head = Ui.Label(d, "MomentsTitle", Ui.Spaced(Lang.Upper(Lang.T("Key moments")), 1), Theme.BodyBold, 16, Win.Gold, TextAnchor.MiddleLeft);
-            head.rectTransform.At(50, -372, 600, 24, 0, 1);
+            float left = (dw - (c ? cw : 800)) / 2;
+            var head = Ui.Label(d, "MomentsTitle", Ui.Spaced(Lang.Upper(Lang.T("Key moments")), 1), Theme.BodyBold, c ? L.Min : 16, Win.Gold, TextAnchor.MiddleLeft);
+            head.rectTransform.At(left, headY, 600, 24, 0, 1);
             if (moments.Count == 0)
             {
                 var clean = Ui.Label(d, "Clean", Lang.T("No mistakes – a clean game."), Theme.Name, 20, Win.Ivory, TextAnchor.MiddleLeft, FontStyle.Italic);
-                clean.rectTransform.At(50, -406, 800, 30, 0, 1);
+                clean.rectTransform.At(left, rowsTop - 2, c ? cw : 800, 30, 0, 1);
             }
             for (int i = 0; i < moments.Count; i++)
             {
                 var m = moments[i];
                 string text = $"{MoveNo(fen0, m)} {m.San}{Glyph(m.Label)}   {LabelName(m.Label)}" + (m.BestSan != null ? "   ·   " + Lang.F("Better: {0}", m.BestSan) : "");
                 var row = Win.Choice(d, "Moment" + i, false, () => { app.CloseModal(); onMoment(m); });
-                row.GetComponent<RectTransform>().At(0, -404 - i * 52, 800, 44, 0.5f, 1);
-                var l = Ui.Label(row.transform, "Text", text, Theme.Name, 19, Win.Ivory, TextAnchor.MiddleLeft);
+                row.GetComponent<RectTransform>().At(0, rowsTop - i * rowStep, c ? cw : 800, rowH, 0.5f, 1);
+                var l = Ui.Label(row.transform, "Text", text, Theme.Name, c ? 20 : 19, Win.Ivory, TextAnchor.MiddleLeft);
+                if (c) { l.resizeTextForBestFit = true; l.resizeTextMinSize = L.Min; l.resizeTextMaxSize = 20; l.horizontalOverflow = HorizontalWrapMode.Wrap; }
                 l.rectTransform.Fill(18, 0, 18, 0);
             }
-            var close = Win.Plate(d, "Close", Lang.T("Close"), true, () => app.CloseModal(), 16);
-            close.GetComponent<RectTransform>().At(0, 40, 220, 56, 0.5f, 0);
+            var close = Win.Plate(d, "Close", Lang.T("Close"), true, () => app.CloseModal(), c ? L.Min : 16);
+            close.GetComponent<RectTransform>().At(0, c ? 30 : 40, c ? 280 : 220, plateH, 0.5f, 0);
         }
     }
 }

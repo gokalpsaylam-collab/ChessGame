@@ -42,7 +42,7 @@ Already in the project:
   - portrait and both landscapes allowed (the game locks phones to portrait and tablets to landscape at run time), status bar hidden;
   - IL2CPP, ARM64 only;
   - Android min API 24 and target "highest installed";
-  - iOS 13+;
+  - iOS 15+ (App Store Connect requires it from April 2027);
   - the app icon `Assets/Branding/app-icon.png` (1024 × 1024, the gold pawn).
 - **Command-line iOS export** (`Assets/Scripts/Editor/BuildIOS.cs`). `ChessCiv.EditorTools.BuildIOS.Export` creates the
   scene if needed, applies the mobile Player Settings, sets version 1.0 and writes the Xcode project to the

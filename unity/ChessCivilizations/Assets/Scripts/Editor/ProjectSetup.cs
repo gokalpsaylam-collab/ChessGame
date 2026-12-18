@@ -14,6 +14,16 @@ namespace ChessCiv.EditorTools
     {
         void OnPreprocessTexture()
         {
+            // the app icon: uncompressed, so the store icons Unity cuts from it keep their full quality
+            if (assetPath == "Assets/Branding/app-icon.png")
+            {
+                var icon = (TextureImporter)assetImporter;
+                icon.textureCompression = TextureImporterCompression.Uncompressed;
+                icon.mipmapEnabled = false;
+                icon.npotScale = TextureImporterNPOTScale.None;
+                icon.maxTextureSize = 1024;
+                return;
+            }
             if (!assetPath.StartsWith("Assets/Resources/Art/")) return;
             var ti = (TextureImporter)assetImporter;
             ti.textureType = TextureImporterType.Sprite;
@@ -42,7 +52,7 @@ namespace ChessCiv.EditorTools
         }
 
         // Bump when the rules above change so Unity reimports the art.
-        public override uint GetVersion() => 2;
+        public override uint GetVersion() => 3;
     }
 
     [InitializeOnLoad]

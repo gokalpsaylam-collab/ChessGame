@@ -38,7 +38,10 @@ namespace ChessCiv.App
             public Text Note, Me;
             public HallAnim Anim;
         }
-        readonly BoardCells[] cells = new BoardCells[2];
+        /// <summary>The ranked board, the achievement board, and (on phones) the enlarged copy of one while it is open.</summary>
+        readonly BoardCells[] cells = new BoardCells[3];
+        /// <summary>The last state painted ("loading", "ready", "offline"), for a board built later (the enlarged one).</summary>
+        string boardState = "loading";
 
         struct CivInk { public Color C1, C2, Ground; }
         static CivInk Ink(string key) => key switch
@@ -58,10 +61,11 @@ namespace ChessCiv.App
             new[] { Theme.Hex("#ffd7b0"), Theme.Hex("#d48a4e"), Theme.Hex("#91542a"), Theme.Hex("#4a2711") },
         };
 
-        /// <summary>Builds the hall in `area` (W × H units); `u` is the web's --u (min(width / 46.8, height / 58) of the board).</summary>
-        void BuildHall(RectTransform area, bool ranked, float W, float H, float u)
+        /// <summary>Builds the hall in `area` (W × H units); `u` is the web's --u (min(width / 46.8, height / 58) of the board).
+        /// `cell` is the cell to fill (default: the ranked or achievement one); `type` scales the fixed-size lines.</summary>
+        void BuildHall(RectTransform area, bool ranked, float W, float H, float u, int cell = -1, float type = 1)
         {
-            var c = cells[ranked ? 0 : 1] = new BoardCells { Ranked = ranked };
+            var c = cells[cell < 0 ? (ranked ? 0 : 1) : cell] = new BoardCells { Ranked = ranked };
             var anim = c.Anim = area.gameObject.AddComponent<HallAnim>();
 
             // sparks drifting up over the cloth (under everything else)
@@ -76,24 +80,24 @@ namespace ChessCiv.App
             }
 
             var body = area;
-            var kicker = Ui.Label(body, "Kicker", Ui.Track(Lang.Upper(Lang.T("Hall of Champions")), 0.3f), Theme.Display, 11, new Color(0.94f, 0.84f, 0.63f, 0.88f), TextAnchor.MiddleCenter);
+            var kicker = Ui.Label(body, "Kicker", Ui.Track(Lang.Upper(Lang.T("Hall of Champions")), 0.3f), Theme.Display, Mathf.RoundToInt(11 * type), new Color(0.94f, 0.84f, 0.63f, 0.88f), TextAnchor.MiddleCenter);
             kicker.horizontalOverflow = HorizontalWrapMode.Overflow;
-            kicker.rectTransform.Place(new Vector2(0, 1), new Vector2(1, 1), new Vector2(0.5f, 1), Vector2.zero, new Vector2(0, 15));
+            kicker.rectTransform.Place(new Vector2(0, 1), new Vector2(1, 1), new Vector2(0.5f, 1), Vector2.zero, new Vector2(0, 15 * type));
             Shade(kicker, 0.9f, 2);
-            var title = Ui.Label(body, "Title", Ui.Track(Lang.Upper(Lang.T(ranked ? "Ranked" : "Achievement")), 0.22f), Theme.Display, 23, BoardGold, TextAnchor.MiddleCenter);
+            var title = Ui.Label(body, "Title", Ui.Track(Lang.Upper(Lang.T(ranked ? "Ranked" : "Achievement")), 0.22f), Theme.Display, Mathf.RoundToInt(23 * type), BoardGold, TextAnchor.MiddleCenter);
             title.horizontalOverflow = HorizontalWrapMode.Overflow;
-            title.rectTransform.Place(new Vector2(0, 1), new Vector2(1, 1), new Vector2(0.5f, 1), new Vector2(0, -14), new Vector2(0, 28));
+            title.rectTransform.Place(new Vector2(0, 1), new Vector2(1, 1), new Vector2(0.5f, 1), new Vector2(0, -14 * type), new Vector2(0, 28 * type));
             Shade(title, 0.9f, 3);
             var glow = title.gameObject.AddComponent<Outline>();
             glow.effectColor = new Color(0.95f, 0.7f, 0.35f, 0.18f); glow.effectDistance = new Vector2(1.5f, -1.5f);
             var rule = Ui.Image(body, "Rule", Color.white, Theme.Gradient(false, 0, new Color(0.87f, 0.71f, 0.44f, 0), new Color(0.87f, 0.71f, 0.44f, 0.85f), new Color(0.87f, 0.71f, 0.44f, 0.85f), new Color(0.87f, 0.71f, 0.44f, 0)));
-            rule.rectTransform.Place(new Vector2(0.21f, 1), new Vector2(0.79f, 1), new Vector2(0.5f, 0.5f), new Vector2(0, -47), new Vector2(0, 1));
+            rule.rectTransform.Place(new Vector2(0.21f, 1), new Vector2(0.79f, 1), new Vector2(0.5f, 0.5f), new Vector2(0, -47 * type), new Vector2(0, 1));
             var dia = Ui.Image(body, "Diamond", Theme.Hex("#ecc67e"), Diamond);
-            dia.rectTransform.At(0, -47, 8, 8, 0.5f, 1);
+            dia.rectTransform.At(0, -47 * type, 8, 8, 0.5f, 1);
             dia.rectTransform.pivot = new Vector2(0.5f, 0.5f);
 
             // the podium: second, first, third from the left (1 : 1.16 : 1), one gold thread under the three
-            const float PodTop = 52;
+            float PodTop = 52 * type;
             float podH = Mathf.Min(15.4f * u, H * 0.46f);
             var podium = Ui.Rect("Podium", body);
             podium.Place(new Vector2(0, 1), new Vector2(1, 1), new Vector2(0.5f, 1), new Vector2(0, -PodTop), new Vector2(0, podH));
@@ -115,15 +119,15 @@ namespace ChessCiv.App
             }
 
             // the status note is stitched straight onto the cloth over the ghost places
-            var note = Ui.Label(body, "Note", "", Theme.Name, 15, new Color(0.93f, 0.87f, 0.73f, 0.92f), TextAnchor.MiddleCenter, FontStyle.Italic);
-            note.rectTransform.Place(new Vector2(0, 1), new Vector2(1, 1), new Vector2(0.5f, 0.5f), new Vector2(0, -listTop - 2.5f * rowH), new Vector2(-24, 44));
+            var note = Ui.Label(body, "Note", "", Theme.Name, Mathf.RoundToInt(15 * type), new Color(0.93f, 0.87f, 0.73f, 0.92f), TextAnchor.MiddleCenter, FontStyle.Italic);
+            note.rectTransform.Place(new Vector2(0, 1), new Vector2(1, 1), new Vector2(0.5f, 0.5f), new Vector2(0, -listTop - 2.5f * rowH), new Vector2(-24, 44 * type));
             Shade(note, 0.95f, 2);
             c.Note = note;
 
             // your own place below the ten ("Your place: 33 of 40 · 1097 MMR"), or how to get onto this board
-            var mine = Ui.Label(body, "Me", "", Theme.Name, 14, Theme.Hex("#ffe3a0"), TextAnchor.MiddleCenter, FontStyle.Bold);
+            var mine = Ui.Label(body, "Me", "", Theme.Name, Mathf.RoundToInt(14 * type), Theme.Hex("#ffe3a0"), TextAnchor.MiddleCenter, FontStyle.Bold);
             mine.rectTransform.Place(new Vector2(0, 1), new Vector2(1, 1), new Vector2(0.5f, 1), new Vector2(0, -listTop - (Boards.Rows - 3) * rowH - 0.25f * u), new Vector2(-12, meH));
-            Fit(mine, 9);
+            Fit(mine, Mathf.RoundToInt(9 * type));
             Shade(mine, 0.9f, 2);
             c.Me = mine;
         }
@@ -306,10 +310,12 @@ namespace ChessCiv.App
         void PaintBoards(string state)
         {
             var me = Store.Profile;
-            for (int k = 0; k < 2; k++)
+            boardState = state;
+            for (int slot = 0; slot < cells.Length; slot++)
             {
-                var c = cells[k];
-                if (c == null) continue;
+                var c = cells[slot];
+                if (c == null || c.Note == null) continue;   // not built, or its window was closed
+                int k = c.Ranked ? 0 : 1;
                 var rows = boards == null ? new List<BoardRow>() : k == 0 ? boards.Ranked : boards.Achievement;
                 string unit = Lang.T(k == 0 ? "MMR" : "Pts");
                 for (int r = 0; r < Boards.Rows; r++)

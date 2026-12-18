@@ -169,6 +169,41 @@ namespace ChessCiv.App
             var hall = Ui.Rect("HallArea", bay);
             hall.Fill(3.2f * u, 2.6f * u, 3.2f * u, 7.6f * u);
             BuildHall(hall, ranked, width - 6.4f * u, height - 10.2f * u, u);
+            // half the width is small to read: a tap opens the board across the whole screen
+            cloth.raycastTarget = true;
+            var tap = bay.gameObject.AddComponent<Button>();
+            tap.targetGraphic = cloth;
+            tap.transition = Selectable.Transition.None;
+            tap.onClick.AddListener(() => { Sfx.Play(SoundName.Select); ZoomBoard(ranked); });
+            var eye = Ui.Picture(bay, "Enlarge", Theme.Icon("eye"));
+            eye.color = new Color(0.94f, 0.84f, 0.63f, 0.8f);
+            eye.raycastTarget = false;
+            eye.rectTransform.At(-3.4f * u - 4, -2.4f * u - 2, 22, 22, 1, 1);
+        }
+
+        /// <summary>One board enlarged over the menu (full width, larger type); a tap anywhere closes it.</summary>
+        void ZoomBoard(bool ranked)
+        {
+            app.CloseModal();
+            var shade = Ui.Image(app.ModalLayer, "Shade", new Color(0.02f, 0.015f, 0.01f, 0.78f), null, true);
+            shade.rectTransform.Fill();
+            var close = shade.gameObject.AddComponent<Button>();
+            close.transition = Selectable.Transition.None;
+            close.onClick.AddListener(app.CloseModal);
+            float width = UW - 24, height = Mathf.Min(Boot.Canvas.y - 140, width * 58f / 40f);
+            var bay = Ui.Rect("ZoomBoard", shade.transform);
+            bay.At(0, 10, width, height);
+            var cloth = Ui.Picture(bay, "Cloth", Theme.Art(ranked ? "Ui/banner-cloth-ranked" : "Ui/banner-cloth-achievement"));
+            cloth.preserveAspect = false;
+            cloth.raycastTarget = false;
+            cloth.rectTransform.Fill();
+            float u = Mathf.Min(width / 40f, height / 58f);
+            var hall = Ui.Rect("HallArea", bay);
+            hall.Fill(3.2f * u, 2.6f * u, 3.2f * u, 7.6f * u);
+            BuildHall(hall, ranked, width - 6.4f * u, height - 10.2f * u, u, 2, 1.45f);
+            var hint = Ui.Label(shade.transform, "Hint", Lang.T("Tap to close"), Theme.Name, L.Min, Win.Muted, TextAnchor.MiddleCenter, FontStyle.Italic);
+            hint.rectTransform.At(0, 24, width, 30, 0.5f, 0);
+            PaintBoards(boardState);
         }
 
         /// <summary>The five modes as plates in two columns (the last one across both); one tap starts a mode.</summary>
@@ -184,7 +219,7 @@ namespace ChessCiv.App
                 slot.At((i % 2) * (w + 8), -(i / 2) * (UModeH + 8), wide ? 2 * w + 8 : w, UModeH, 0, 1);
                 bool sel = i == playMode;
                 var plate = PlateIn(slot, sel, 12);
-                IconLabel(plate.transform, m.icon, Lang.T(m.title), Theme.Display, 15, 0.1f, 24, 10, sel ? PlateInk : PlateText, sel ? Theme.Hex("#3a250c") : WGold, sel);
+                IconLabel(plate.transform, m.icon, Lang.T(m.title), Theme.Display, L.Min, 0.1f, 24, 10, sel ? PlateInk : PlateText, sel ? Theme.Hex("#3a250c") : WGold, sel);
                 var label = plate.transform.Find("Label") as RectTransform;
                 if (label != null)
                 {
@@ -229,7 +264,7 @@ namespace ChessCiv.App
             float cx = 220, cw = (UW - 2 * UPad - 16 - cx) / 3;
             for (int i = 0; i < 3; i++)
             {
-                var h = Ui.Label(body, "Head" + i, Ui.Track(Lang.Upper(heads[i]), 0.12f), Theme.Display, 15, Theme.Hex("#e3d2b0"), TextAnchor.MiddleCenter);
+                var h = Ui.Label(body, "Head" + i, Ui.Track(Lang.Upper(heads[i]), 0.12f), Theme.Display, L.Min, Theme.Hex("#e3d2b0"), TextAnchor.MiddleCenter);
                 h.rectTransform.At(cx + i * cw, -14, cw, 26, 0, 1);
                 var v = Ui.Label(body, "Value" + i, vals[i], Theme.Display, 30, WIvory, TextAnchor.MiddleCenter);
                 v.rectTransform.At(cx + i * cw, -44, cw, 44, 0, 1);

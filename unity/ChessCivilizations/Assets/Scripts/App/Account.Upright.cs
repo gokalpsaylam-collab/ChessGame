@@ -134,8 +134,8 @@ namespace ChessCiv.App
                 UPlate(c, "DelGuest", Lang.T("Delete my guest record on the server"), false, () =>
                     app.Confirm(Lang.T("Delete your guest record (name, games, rating) from the server? This device starts as a new guest."), Lang.T("Delete"), DeleteGuest), y, size: 15);
                 y -= L.Touch + 10;
-                UPlate(c, "Privacy", Lang.T("Privacy policy"), false, () => app.OpenLegal(LegalPage.Privacy), y, Pad, half, 15);
-                UPlate(c, "Terms", Lang.T("Terms of use"), false, () => app.OpenLegal(LegalPage.Terms), y, Pad + half + 10, half, 15);
+                UPlate(c, "Privacy", Lang.T("Privacy policy"), false, () => app.OpenLegal(LegalPage.Privacy), y, Pad, half, L.Min);
+                UPlate(c, "Terms", Lang.T("Terms of use"), false, () => app.OpenLegal(LegalPage.Terms), y, Pad + half + 10, half, L.Min);
                 return y - L.Touch - 10;
             }
             y = Win.PSection(c, Lang.T("Your account"), y);
@@ -166,7 +166,7 @@ namespace ChessCiv.App
             v.rectTransform.At(18, -44, Inner - 36 - (change != null ? 150 : 0), 34, 0, 1);
             if (change != null)
             {
-                var b = Win.Plate(row.transform, "Change", Lang.T(none ? "Add" : "Change"), false, change, 15);
+                var b = Win.Plate(row.transform, "Change", Lang.T(none ? "Add" : "Change"), false, change, L.Min);
                 b.GetComponent<RectTransform>().At(-12, 0, 136, 60, 1, 0.5f);
                 b.interactable = !busy;
             }
@@ -177,7 +177,7 @@ namespace ChessCiv.App
         {
             float half = (Inner - 10) / 2;
             UPlate(c, "Cancel", Lang.T("Cancel"), false, Home, y, Pad, half);
-            UPlate(c, "Save", go, true, act, y, Pad + half + 10, half, 17);
+            UPlate(c, "Save", go, true, act, y, Pad + half + 10, half, L.Min);
             return y - L.Touch - 10;
         }
 
@@ -241,7 +241,7 @@ namespace ChessCiv.App
             for (int i = 0; i < games.Count; i++)
             {
                 var g = games[i];
-                var row = Win.Plate(c, "Game" + i, "", false, () => Open(g), 16);
+                var row = Win.Plate(c, "Game" + i, "", false, () => Open(g), L.Min);
                 row.GetComponent<RectTransform>().At(Pad, y, Inner, 112, 0, 1);
                 row.interactable = !busy;
                 var badge = Ui.Image(row.transform, "Badge", g.Outcome == "win" ? Win.Gold : g.Outcome == "loss" ? Theme.Hex("#7a2a24") : Theme.Hex("#4b433a"), Theme.Rounded);
@@ -355,7 +355,7 @@ namespace ChessCiv.App
                 var n = Ui.Label(row.transform, "Name", p.Name, Theme.Name, L.Body, Win.Ivory, TextAnchor.MiddleLeft, FontStyle.Bold);
                 n.rectTransform.At(80, 0, Inner - 80 - 180, 36, 0, 0.5f);
                 var id = p.Id;
-                var b = Win.Plate(row.transform, "Unblock", Lang.T("Unblock"), false, () => Unblock(id), 15);
+                var b = Win.Plate(row.transform, "Unblock", Lang.T("Unblock"), false, () => Unblock(id), L.Min);
                 b.GetComponent<RectTransform>().At(-12, 0, 160, 62, 1, 0.5f);
                 b.interactable = !busy;
                 y -= 98;

@@ -14,7 +14,7 @@ namespace ChessCiv.App
             var f = Win.Build(root, Lang.T("Learn by playing"), Lang.T("Learn the rules, starting with castling"), Lang.T(puzzles ? "Puzzles" : "Lessons"), () => app.Show(ScreenId.Menu));
             var c = Win.BodyScroll(f, out _);
             float y = -18;
-            Win.PlateRow(c, Pad, y, Inner, 64, 17, (Lang.T("Lessons"), !puzzles, () => { if (puzzles) { app.TutorialTab = 0; app.Show(ScreenId.Lessons); } }),
+            Win.PlateRow(c, Pad, y, Inner, 64, L.Min, (Lang.T("Lessons"), !puzzles, () => { if (puzzles) { app.TutorialTab = 0; app.Show(ScreenId.Lessons); } }),
                 (Lang.T("Puzzles"), puzzles, () => { if (!puzzles) { app.TutorialTab = 1; app.Show(ScreenId.Lessons); } }));
             y -= 80;
             y = Win.Para(c, "Lead", Lang.T(puzzles
@@ -31,20 +31,20 @@ namespace ChessCiv.App
                 var card = Win.Choice(c, "Daily", true, () => StartPuzzle(pz.Id, true));
                 card.GetComponent<RectTransform>().At(Pad, y, Inner, 210, 0, 1);
                 var t = card.transform;
-                var k = Ui.Label(t, "Kicker", Ui.Spaced(Lang.Upper(Lang.T("Puzzle of the day")), 1) + " · " + pz.KindName, Theme.BodyBold, 16, Win.Gold, TextAnchor.MiddleLeft);
+                var k = Ui.Label(t, "Kicker", Ui.Spaced(Lang.Upper(Lang.T("Puzzle of the day")), 1) + " · " + pz.KindName, Theme.BodyBold, L.Min, Win.Gold, TextAnchor.MiddleLeft);
                 k.rectTransform.At(20, -14, Inner - 40, 26, 0, 1);
                 Win.Para(t, "Task", pz.Task, 20, -44, Inner - 40, L.Body, Win.Ivory);
-                var st = Ui.Label(t, "State", Lang.T(solvedToday ? "Solved today – a new one tomorrow." : "A new puzzle every day. Solve it on days in a row for a streak."), Theme.Name, 16, Theme.Hex("#cdbb9c"), TextAnchor.UpperLeft, FontStyle.Italic);
+                var st = Ui.Label(t, "State", Lang.T(solvedToday ? "Solved today – a new one tomorrow." : "A new puzzle every day. Solve it on days in a row for a streak."), Theme.Name, L.Min, Theme.Hex("#cdbb9c"), TextAnchor.UpperLeft, FontStyle.Italic);
                 st.horizontalOverflow = HorizontalWrapMode.Wrap;
-                st.rectTransform.At(20, -110, Inner - 40 - (solvedToday ? 0 : 190), 50, 0, 1);
+                st.rectTransform.At(20, -106, Inner - 40 - (solvedToday ? 0 : 190), 58, 0, 1);
                 if (streak > 0)
                 {
-                    var sl = Ui.Label(t, "Streak", $"<b>{streak}</b>  " + Lang.F("{0}-day streak", streak), Theme.Name, 16, Win.GoldHi, TextAnchor.MiddleLeft);
+                    var sl = Ui.Label(t, "Streak", $"<b>{streak}</b>  " + Lang.F("{0}-day streak", streak), Theme.Name, L.Min, Win.GoldHi, TextAnchor.MiddleLeft);
                     sl.rectTransform.At(20, 18, Inner - 230, 26, 0, 0);
                 }
                 if (!solvedToday)
                 {
-                    var b = Win.Plate(t, "Solve", Lang.T("Solve"), true, () => StartPuzzle(pz.Id, true), 17, "play");
+                    var b = Win.Plate(t, "Solve", Lang.T("Solve"), true, () => StartPuzzle(pz.Id, true), L.Min, "play");
                     b.GetComponent<RectTransform>().At(-16, 16, 180, 64, 1, 0);
                 }
                 y -= 226;
@@ -88,9 +88,9 @@ namespace ChessCiv.App
                 tk.rectTransform.At(84, -54, Inner - 100, 56, 0, 1);
                 tk.horizontalOverflow = HorizontalWrapMode.Wrap;
                 tk.resizeTextForBestFit = true; tk.resizeTextMinSize = 14; tk.resizeTextMaxSize = L.Min;
-                var state = Ui.Label(t, "State", stateText, Theme.BodyBold, 16, finished ? Win.GoldHi : Win.Text, TextAnchor.MiddleLeft);
+                var state = Ui.Label(t, "State", stateText, Theme.BodyBold, L.Min, finished ? Win.GoldHi : Win.Text, TextAnchor.MiddleLeft);
                 state.rectTransform.At(84, 22, 220, 28, 0, 0);
-                var b = Win.Plate(t, "Start", Lang.T(finished ? "Replay" : "Start"), !finished, () => go(), 16, "play");
+                var b = Win.Plate(t, "Start", Lang.T(finished ? "Replay" : "Start"), !finished, () => go(), L.Min, "play");
                 b.GetComponent<RectTransform>().At(-14, 12, 190, 60, 1, 0);
                 y -= ch + 12;
             }

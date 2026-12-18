@@ -74,10 +74,10 @@ namespace ChessCiv.App
             // the tools: stone plates with icon and name
             var t = root;
             takeBackBtn = Spectating ? Win.Plate(t, "LeaveWatch", Lang.T("Leave"), false, LeaveToMenu, 16, "exit")
-                : Online ? Win.Plate(t, "Resign", Lang.T("Resign"), false, Resign, 16, "exit") : Win.Plate(t, "TakeBack", Lang.T("Undo"), false, TakeBack, 16, "undo");
-            redoBtn = Online ? Win.Plate(t, "Draw", Lang.T("Offer draw"), false, DrawButton, 16, "swap") : Win.Plate(t, "Redo", Lang.T("Redo"), false, Redo, 16, "undo");
+                : Online ? Win.Plate(t, "Resign", Lang.T("Resign"), false, Resign, L.Min, "exit") : Win.Plate(t, "TakeBack", Lang.T("Undo"), false, TakeBack, L.Min, "undo");
+            redoBtn = Online ? Win.Plate(t, "Draw", Lang.T("Offer draw"), false, DrawButton, L.Min, "swap") : Win.Plate(t, "Redo", Lang.T("Redo"), false, Redo, L.Min, "undo");
             if (!Online) redoBtn.transform.Find("Icon").localScale = new Vector3(-1, 1, 1);
-            hintBtn = Win.Plate(t, "Hint", Lang.T("Hint"), false, Hint, 16, "bulb");
+            hintBtn = Win.Plate(t, "Hint", Lang.T("Hint"), false, Hint, L.Min, "bulb");
             hintBtn.gameObject.SetActive(!Hotseat && !Online);
             var flip = Win.Plate(t, "Flip", Lang.T("Flip"), false, () => { view.SetBottom(Piece.Other(view.Bottom)); PlaceBanners(); }, 16, "flip");
             var say = Online && !Spectating ? Win.Plate(t, "Phrases", Lang.T("Say"), false, TogglePhrases, 16, "chat") : null;
@@ -110,7 +110,7 @@ namespace ChessCiv.App
             reviewLabel.resizeTextForBestFit = true; reviewLabel.resizeTextMinSize = 14; reviewLabel.resizeTextMaxSize = L.Min;
             reviewNext = Win.Plate(reviewBar, "Next", "›", false, () => ShowPly(timeline.ReviewPly + 1), 26);
             reviewNext.GetComponent<RectTransform>().At(-176, 0, 64, 64, 1, 0.5f);
-            var back = Win.Plate(reviewBar, "ReturnToMatch", Lang.T("Live"), true, ReturnToMatch, 16, "play");
+            var back = Win.Plate(reviewBar, "ReturnToMatch", Lang.T("Live"), true, ReturnToMatch, L.Min, "play");
             back.GetComponent<RectTransform>().At(-6, 0, 160, 64, 1, 0.5f);
             reviewBar.gameObject.SetActive(false);
 
@@ -152,7 +152,7 @@ namespace ChessCiv.App
             mark.rectTransform.At(-Mathf.Min(brand.preferredWidth, PW - 200) / 2 - 16, -14, 24, 24, 0.5f, 1);
             openingLabel = Ui.Label(root, "Opening", "", Theme.Name, L.Min, Theme.Hex("#e6d6b8"), TextAnchor.MiddleCenter, FontStyle.Italic);
             openingLabel.rectTransform.At(0, -46, PW - 200, 28, 0.5f, 1);
-            var menuBtn = Win.Plate(root, "MatchMenu", "", false, ToggleMatchMenu, 16, null);
+            var menuBtn = Win.Plate(root, "MatchMenu", "", false, ToggleMatchMenu, L.Min, null);
             menuBtn.GetComponent<RectTransform>().At(-12, -8, 68, 64, 1, 1);
             var mi = Ui.Picture(menuBtn.transform, "Icon", Theme.Icon("menu"));
             mi.color = Win.GoldHi; mi.rectTransform.At(0, 0, 30, 30);
@@ -211,7 +211,7 @@ namespace ChessCiv.App
                 var title = Catalog.Title(titleId);
                 var ins = Ui.Picture(strip.transform, "Insignia", Theme.Art("Ranks/" + title.Id));
                 ins.rectTransform.At(tx - 2, y3, 28, 28, 0, 0.5f);
-                var rn = Ui.Label(strip.transform, "Rank", Ui.Spaced(Lang.Upper(Lang.T(title.Name)), 1), Theme.BodyBold, 15, Win.GoldHi, TextAnchor.MiddleLeft);
+                var rn = Ui.Label(strip.transform, "Rank", Ui.Spaced(Lang.Upper(Lang.T(title.Name)), 1), Theme.BodyBold, L.Min, Win.GoldHi, TextAnchor.MiddleLeft);
                 rn.rectTransform.At(tx + 30, y3, 150, 24, 0, 0.5f);
                 cx = tx + 30 + Mathf.Min(150, rn.preferredWidth) + 16;
             }

@@ -402,7 +402,7 @@ namespace ChessCiv.App
         public static List<Button> Actions(Frame f, params (string label, bool gold, UnityAction act)[] items)
         {
             if (Boot.ScreenCompact)
-                return PlateRow(f.Foot, PPad, -76, Boot.PortraitW - 2 * PPad, L.Touch, 17, items);
+                return PlateRow(f.Foot, PPad, -76, Boot.PortraitW - 2 * PPad, L.Touch, L.Min, items);
             var list = new List<Button>();
             float x = -36;
             for (int i = items.Length - 1; i >= 0; i--)

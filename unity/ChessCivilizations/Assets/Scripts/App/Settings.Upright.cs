@@ -102,10 +102,17 @@ namespace ChessCiv.App
             for (int i = 0; i < 3; i++)
             {
                 int form = i;
-                var b = Win.Plate(c, "Phone" + i, forms[i], s.phoneLayout == i, () => { s.phoneLayout = form; Store.SaveSettings(); app.Relayout(); }, 16);
-                b.GetComponent<RectTransform>().At(Pad + i * (pw + 10), y, pw, 60, 0, 1);
+                var b = Win.Plate(c, "Phone" + i, forms[i], s.phoneLayout == i, () => { s.phoneLayout = form; Store.SaveSettings(); app.Relayout(); }, L.Min);
+                b.GetComponent<RectTransform>().At(Pad + i * (pw + 10), y, pw, L.Touch, 0, 1);
             }
-            y -= 72;
+            y -= L.Touch + 10;
+            // what "Off" does on a phone, so the change of form is no surprise
+            var offNote = Ui.Label(c, "PhoneOffNote", Lang.T("Off: the phone turns sideways and shows the desktop layout, scaled down."), Theme.Name, L.Small, Win.Muted, TextAnchor.UpperLeft, FontStyle.Italic);
+            offNote.horizontalOverflow = HorizontalWrapMode.Wrap;
+            offNote.rectTransform.At(Pad, y, Inner, 10, 0, 1);
+            float noteH = offNote.preferredHeight + 4;
+            offNote.rectTransform.sizeDelta = new Vector2(Inner, noteH);
+            y -= noteH + 16;
             Win.EndScroll(c, y);
 
             Win.Status(f, Lang.T("Changes are saved instantly"), Lang.T("They apply to every match and every civilization."));

@@ -114,10 +114,10 @@ namespace ChessCiv.App
         float FriendUpright(Win.Frame f, RectTransform c, float y, bool online)
         {
             y = Win.PSection(c, Lang.T("Create room"), y);
-            var cap = Ui.Label(c, "TcLabel", Ui.Spaced(Lang.Upper(Lang.T("Time control")), 1), Theme.BodyBold, 16, Win.Muted, TextAnchor.MiddleLeft);
+            var cap = Ui.Label(c, "TcLabel", Ui.Spaced(Lang.Upper(Lang.T("Time control")), 1), Theme.BodyBold, L.Min, Win.Muted, TextAnchor.MiddleLeft);
             cap.rectTransform.At(Pad, y, Inner, 26, 0, 1);
             y = TcUpright(c, OnlineRules.FriendTcs, y - 32);
-            var sc = Ui.Label(c, "ColorLabel", Ui.Spaced(Lang.Upper(Lang.T("Your side")), 1), Theme.BodyBold, 16, Win.Muted, TextAnchor.MiddleLeft);
+            var sc = Ui.Label(c, "ColorLabel", Ui.Spaced(Lang.Upper(Lang.T("Your side")), 1), Theme.BodyBold, L.Min, Win.Muted, TextAnchor.MiddleLeft);
             sc.rectTransform.At(Pad, y, Inner, 26, 0, 1);
             string[] ids = { "random", "w", "b" }, names = { Lang.T("Random"), Lang.T("White"), Lang.T("Black") };
             float third = (Inner - 20) / 3;
@@ -137,7 +137,7 @@ namespace ChessCiv.App
             var field = Win.Field(c, "Code", code, "ABCD-2345", 12);
             field.GetComponent<RectTransform>().At(Pad, y, Inner - 170, 72, 0, 1);
             field.onValueChanged.AddListener(v => code = v);
-            var join = Win.Plate(c, "Join", Lang.T("Join"), false, Join, 17, "next");
+            var join = Win.Plate(c, "Join", Lang.T("Join"), false, Join, L.Min, "next");
             join.GetComponent<RectTransform>().At(-Pad, y, 160, 72, 1, 1);
             join.interactable = online;
             y = Win.Para(c, "JoinHint", Lang.T("Ask your friend for their 8-character code."), Pad, y - 82, Inner, L.Min, Win.Muted) - 10;
@@ -146,7 +146,7 @@ namespace ChessCiv.App
             var wf = Win.Field(c, "WatchCode", watch, "ABCDE-23456", 14);
             wf.GetComponent<RectTransform>().At(Pad, y, Inner - 170, 72, 0, 1);
             wf.onValueChanged.AddListener(v => watch = v);
-            var wb = Win.Plate(c, "Watch", Lang.T("Watch"), false, Watch, 17, "eye");
+            var wb = Win.Plate(c, "Watch", Lang.T("Watch"), false, Watch, L.Min, "eye");
             wb.GetComponent<RectTransform>().At(-Pad, y, 160, 72, 1, 1);
             wb.interactable = online;
             y -= 90;
@@ -161,7 +161,7 @@ namespace ChessCiv.App
             Note();
             var v = view;
             bool host = v.Role == "creator";
-            var k = Ui.Label(c, "Kicker", Ui.Spaced(Lang.Upper($"{v.TcId} · {Net.TcName(v.TcId)} · {Lang.T(v.Kind == "queue" ? "ranked" : "private room")}"), 1), Theme.BodyBold, 16, Win.Gold, TextAnchor.MiddleLeft);
+            var k = Ui.Label(c, "Kicker", Ui.Spaced(Lang.Upper($"{v.TcId} · {Net.TcName(v.TcId)} · {Lang.T(v.Kind == "queue" ? "ranked" : "private room")}"), 1), Theme.BodyBold, L.Min, Win.Gold, TextAnchor.MiddleLeft);
             k.rectTransform.At(Pad, y, Inner, 26, 0, 1);
             y = Win.Para(c, "Heading", Lang.T(v.Status == "open" ? "Waiting for your friend to join…" : !v.ReadyYou ? (v.Kind == "queue" ? "Opponent found – starting…" : "Press Ready to start.") : "Waiting for the other player…"), Pad, y - 32, Inner, 28, Win.Ivory) - 6;
 

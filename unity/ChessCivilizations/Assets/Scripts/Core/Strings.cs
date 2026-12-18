@@ -547,6 +547,8 @@ namespace ChessCiv.Core
             ["Avatar"] = "Avatar",
             ["Normal"] = "Normal",
             ["Say"] = "Söyle",
+            ["Off: the phone turns sideways and shows the desktop layout, scaled down."] = "Kapalı: telefon yan döner ve masaüstü düzenini küçülterek gösterir.",
+            ["Tap to close"] = "Kapatmak için dokun",
             ["{0} moves"] = "{0} hamle",
             ["{0} of {1} complete · {2} achievement points"] = "{1} başarımın {0} tanesi tamam · {2} başarım puanı",
             ["{0} of {1} lessons complete"] = "{1} dersten {0} tamamlandı",

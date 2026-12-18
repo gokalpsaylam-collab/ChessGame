@@ -142,7 +142,7 @@ namespace ChessCiv.App
             bar.rectTransform.At(104, -92, Inner - 130, 8, 0, 1);
             var fill = Ui.Image(bar.transform, "Fill", Win.GoldHi, Theme.Rounded).rectTransform;
             fill.Place(Vector2.zero, new Vector2(Mathf.Clamp01((pts - start) / (float)Mathf.Max(1, end - start)), 1), new Vector2(0, 0.5f), Vector2.zero, Vector2.zero);
-            var next = Ui.Label(card.transform, "Next", Lang.F("{0} points to level {1}", $"<color=#e6c98d>{end - pts}</color>", Two(draft.Level + 1)), Theme.Name, 16, Win.Muted, TextAnchor.MiddleLeft);
+            var next = Ui.Label(card.transform, "Next", Lang.F("{0} points to level {1}", $"<color=#e6c98d>{end - pts}</color>", Two(draft.Level + 1)), Theme.Name, L.Min, Win.Muted, TextAnchor.MiddleLeft);
             next.rectTransform.At(104, -104, Inner - 120, 24, 0, 1);
             y -= 148;
 
@@ -158,7 +158,7 @@ namespace ChessCiv.App
                 box.rectTransform.At(Pad + (i % 2) * (sw + 10), y - (i / 2) * 106, sw, 96, 0, 1);
                 var v = Ui.Label(box.transform, "Value", stats[i].Item2, Theme.Display, 32, Win.Ivory, TextAnchor.MiddleLeft);
                 v.rectTransform.At(18, 14, sw - 30, 44, 0, 0.5f);
-                var l = Ui.Label(box.transform, "Label", Ui.Spaced(Lang.Upper(Lang.T(stats[i].Item1)), 1), Theme.BodyBold, 15, Win.Muted, TextAnchor.MiddleLeft);
+                var l = Ui.Label(box.transform, "Label", Ui.Spaced(Lang.Upper(Lang.T(stats[i].Item1)), 1), Theme.BodyBold, L.Min, Win.Muted, TextAnchor.MiddleLeft);
                 l.rectTransform.At(18, -24, sw - 24, 24, 0, 0.5f);
             }
             y -= 4 * 106 + 8;
@@ -224,7 +224,7 @@ namespace ChessCiv.App
                 flag.rectTransform.At(16, 0, 44, 70, 0, 0.5f);
                 var nm = Ui.Label(p.transform, "Name", Ui.Spaced(Lang.Upper(Lang.T(cv.Name)), 1), Theme.Display, L.Min, sel ? Win.Ink : Win.Ivory, TextAnchor.MiddleLeft);
                 nm.rectTransform.At(70, 14, half - 110, 28, 0, 0.5f);
-                var tg = Ui.Label(p.transform, "Tag", Lang.T(cv.Tag), Theme.Name, 15, sel ? Theme.Hex("#4a3214") : Theme.Hex("#bfae92"), TextAnchor.MiddleLeft);
+                var tg = Ui.Label(p.transform, "Tag", Lang.T(cv.Tag), Theme.Name, L.Min, sel ? Theme.Hex("#4a3214") : Theme.Hex("#bfae92"), TextAnchor.MiddleLeft);
                 tg.rectTransform.At(70, -14, half - 90, 24, 0, 0.5f);
                 if (sel) { var tick = Ui.Picture(p.transform, "Mark", Theme.Icon("check")); tick.color = Win.Ink; tick.rectTransform.At(-14, 14, 22, 22, 1, 0.5f); }
             }
@@ -248,9 +248,9 @@ namespace ChessCiv.App
             var view = BoardView.Create(holder, 250, look.board, set, Side.White);
             view.SetPosition(new ChessBoard());
             view.SetInteractive(false);
-            var setName = Ui.Label(stage.transform, "SetName", Lang.T(Looks.SetName(set)), Theme.Name, 17, Win.Ivory, TextAnchor.MiddleLeft);
+            var setName = Ui.Label(stage.transform, "SetName", Lang.T(Looks.SetName(set)), Theme.Name, L.Min, Win.Ivory, TextAnchor.MiddleLeft);
             setName.rectTransform.At(16, 10, Inner / 2, 26, 0, 0);
-            var hallName = Ui.Label(stage.transform, "Hall", look.hall == Looks.Classic ? Lang.T("Classic") : Lang.T(Catalog.Hall(look.hall).Name), Theme.Name, 17, Win.GoldHi, TextAnchor.MiddleRight);
+            var hallName = Ui.Label(stage.transform, "Hall", look.hall == Looks.Classic ? Lang.T("Classic") : Lang.T(Catalog.Hall(look.hall).Name), Theme.Name, L.Min, Win.GoldHi, TextAnchor.MiddleRight);
             hallName.rectTransform.At(-16, 10, Inner / 2 - 20, 26, 1, 0);
             y -= stageH + 16;
 
@@ -348,7 +348,7 @@ namespace ChessCiv.App
                 var pic = Ui.Picture(card.transform, "Art", Theme.Piece(draft.Civ, armySide, order[i]));
                 pic.rectTransform.At(0, -14, cw - 20, 190, 0.5f, 1);
                 if (study) { pic.rectTransform.localScale = Vector3.one * 1.06f; if (motion) pic.gameObject.AddComponent<Bob>(); }
-                var r = Ui.Label(card.transform, "Role", Ui.Spaced(Lang.Upper(Lang.T(Catalog.RoleTitles[role])), 1), Theme.BodyBold, 15, Win.Gold, TextAnchor.MiddleCenter);
+                var r = Ui.Label(card.transform, "Role", Ui.Spaced(Lang.Upper(Lang.T(Catalog.RoleTitles[role])), 1), Theme.BodyBold, L.Min, Win.Gold, TextAnchor.MiddleCenter);
                 r.rectTransform.At(0, -214, cw - 12, 24, 0.5f, 1);
                 var n = Ui.Label(card.transform, "Name", Lang.T(def.Characters[role]), Theme.Display, L.Min, Win.Ivory, TextAnchor.UpperCenter);
                 n.rectTransform.At(0, -242, cw - 12, 52, 0.5f, 1);

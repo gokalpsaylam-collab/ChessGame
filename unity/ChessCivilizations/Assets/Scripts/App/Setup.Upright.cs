@@ -77,7 +77,7 @@ namespace ChessCiv.App
                 medal.rectTransform.At(0, -12, 60, 60, 0.5f, 1);
                 var em = Ui.Picture(medal.transform, "Emblem", Theme.Emblem(id));
                 em.rectTransform.Fill(4, 4, 4, 4);
-                var n = Ui.Label(tile.transform, "Name", Lang.T(cv.Name), Theme.Display, 17, Win.Ivory, TextAnchor.MiddleCenter);
+                var n = Ui.Label(tile.transform, "Name", Lang.T(cv.Name), Theme.Display, L.Min, Win.Ivory, TextAnchor.MiddleCenter);
                 n.rectTransform.At(0, 12, tw - 8, 28, 0.5f, 0);
                 if (sel) Win.Check(tile.transform, -6, -6, 24);
             }
@@ -138,7 +138,7 @@ namespace ChessCiv.App
                     b.GetComponent<RectTransform>().At(Pad + i * (third + 10), y, third, 92, 0, 1);
                     var l = Ui.Label(b.transform, "Label", ck.minutes == 0 ? Ui.Spaced(Lang.Upper(Lang.T("No clock")), 1) : $"{ck.minutes}+{ck.increment}", Theme.Display, L.Min, Win.Ivory, TextAnchor.MiddleCenter);
                     l.rectTransform.At(0, 14, third - 12, 30);
-                    var s = Ui.Label(b.transform, "Sub", ck.minutes == 0 ? Lang.T(hotseat ? "Take-backs allowed" : "Untimed") : Lang.F("{0} min · +{1} s", ck.minutes, ck.increment), Theme.Name, 15, Theme.Hex("#cdb994"), TextAnchor.MiddleCenter);
+                    var s = Ui.Label(b.transform, "Sub", ck.minutes == 0 ? Lang.T(hotseat ? "Take-backs allowed" : "Untimed") : Lang.F("{0} min · +{1} s", ck.minutes, ck.increment), Theme.Name, L.Min, Theme.Hex("#cdb994"), TextAnchor.MiddleCenter);
                     s.rectTransform.At(0, -18, third - 12, 26);
                 }
                 y -= 108;
@@ -179,7 +179,7 @@ namespace ChessCiv.App
                 card.GetComponent<RectTransform>().At(Pad + i * (tw + 10), y, tw, 150, 0, 1);
                 var banner = Ui.Picture(card.transform, "Banner", Theme.Banner(id));
                 banner.rectTransform.At(0, -10, 60, 90, 0.5f, 1);
-                var cn = Ui.Label(card.transform, "Name", Lang.T(cc.Name), Theme.Display, 17, Win.Ivory, TextAnchor.MiddleCenter);
+                var cn = Ui.Label(card.transform, "Name", Lang.T(cc.Name), Theme.Display, L.Min, Win.Ivory, TextAnchor.MiddleCenter);
                 cn.rectTransform.At(0, 10, tw - 8, 28, 0.5f, 0);
                 if (on) Win.Check(card.transform, -6, -6, 24);
             }

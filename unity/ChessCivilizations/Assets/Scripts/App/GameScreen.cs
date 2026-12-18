@@ -1154,6 +1154,7 @@ namespace ChessCiv.App
         // ───────── promotion ─────────
         void PromotionDialog(System.Action<PieceType> pick)
         {
+            if (Compact) { PromotionUpright(pick); return; }
             var d = app.OpenModal(720, 330);
             var title = Ui.Label(d, "Title", Lang.T("Promote your pawn"), Theme.Display, 30, Theme.White, TextAnchor.MiddleCenter);
             title.rectTransform.Place(new Vector2(0, 1), new Vector2(1, 1), new Vector2(0.5f, 1), new Vector2(0, -20), new Vector2(0, 44));
@@ -1165,6 +1166,26 @@ namespace ChessCiv.App
                 var card = Ui.Card(d, "Opt" + t, Theme.Piece(pieceSet, board.Turn, t), Lang.T(Catalog.RoleTitles[Catalog.RoleIndex(t)]), civOfSet != null ? Lang.T(Catalog.Get(civOfSet.Value).Characters[Catalog.RoleIndex(t)]) : "", false, () => { app.CloseModal(); pick(t); });
                 card.GetComponent<RectTransform>().At(-246 + i * 164, -30, 150, 220);
             }
+        }
+
+        /// <summary>The promotion choice in the upright form: the four cards two by two, larger.</summary>
+        void PromotionUpright(System.Action<PieceType> pick)
+        {
+            var d = PDialog.Open(app);
+            float y = PDialog.Title(d, Lang.T("Promote your pawn"), -24, 34, Theme.White);
+            var types = new[] { PieceType.Queen, PieceType.Rook, PieceType.Bishop, PieceType.Knight };
+            const float k = 1.25f, cw = 150 * k, ch = 220 * k, gap = 20;
+            var civOfSet = Looks.PieceCiv(pieceSet);
+            for (int i = 0; i < 4; i++)
+            {
+                var t = types[i];
+                var card = Ui.Card(d, "Opt" + t, Theme.Piece(pieceSet, board.Turn, t), Lang.T(Catalog.RoleTitles[Catalog.RoleIndex(t)]), civOfSet != null ? Lang.T(Catalog.Get(civOfSet.Value).Characters[Catalog.RoleIndex(t)]) : "", false, () => { app.CloseModal(); pick(t); });
+                var rt = card.GetComponent<RectTransform>();
+                rt.At((i % 2 == 0 ? -1 : 1) * (cw + gap) / 2, y - 6 - (i / 2) * (ch + gap) - ch / 2, 150, 220, 0.5f, 1);
+                rt.pivot = new Vector2(0.5f, 0.5f);
+                rt.localScale = new Vector3(k, k, 1);
+            }
+            PDialog.Finish(d, y - 6 - 2 * ch - gap - 10);
         }
 
         // ───────── result ─────────
@@ -1258,6 +1279,18 @@ namespace ChessCiv.App
             yield return new WaitForSeconds(Store.Settings.animations ? 0.7f : 0.15f);
             int i = System.Array.IndexOf(Lessons.All, lesson);
             var next = i + 1 < Lessons.All.Length ? Lessons.All[i + 1] : null;
+            if (Compact)
+            {
+                var pd = PDialog.Open(app);
+                float py = PDialog.Kicker(pd, Lang.F("Lesson {0}", i + 1), -26);
+                py = PDialog.Title(pd, Lang.Upper(Lang.T("Lesson complete")), py, 44, Theme.Gold);
+                py = PDialog.Text(pd, "Reason", lesson.Title + " · " + (lessonMistakes > 0 ? Lang.F("{0} wrong moves", lessonMistakes) : Lang.T("no wrong moves")), py, L.Body, Win.Ivory);
+                py = PDialog.Text(pd, "Rewards", string.Join("\n", RewardTexts(report, Mode.Tutorial)), py - 4, L.Small, Theme.Hex("#e6d6b8"), lineSpacing: 1.15f);
+                if (next != null) py = PDialog.Row(pd, py - 8, (Lang.T("Next lesson"), true, () => { app.CloseModal(); app.LessonId = next.Id; app.Show(ScreenId.Game); }));
+                py = PDialog.Row(pd, next != null ? py : py - 8, (Lang.T("Replay"), next == null, () => { app.CloseModal(); app.Show(ScreenId.Game); }), (Lang.T("All lessons"), false, () => { app.TutorialTab = 0; app.Show(ScreenId.Lessons); }));
+                PDialog.Finish(pd, py);
+                yield break;
+            }
             var d = app.OpenModal(720, 600);
             var k = Ui.Label(d, "Kicker", Ui.Spaced(Lang.Upper(Lang.F("Lesson {0}", i + 1)), 1), Theme.BodyBold, 16, Win.Gold, TextAnchor.MiddleCenter);
             k.rectTransform.At(0, -40, 600, 24, 0.5f, 1);
@@ -1300,6 +1333,19 @@ namespace ChessCiv.App
         {
             yield return new WaitForSeconds(Store.Settings.animations ? 0.7f : 0.15f);
             var next = Puzzles.Next(puzzle, Store.SolvedPuzzles().Keys);
+            string streakNote = daily && !report.Duplicate ? Lang.F("Days in a row: {0}", Store.Profile.progress.Count("puzzles.dailyStreak")) : null;
+            if (Compact)
+            {
+                var pd = PDialog.Open(app);
+                float py = PDialog.Kicker(pd, daily ? Lang.T("Puzzle of the day") : Lang.F("Puzzle {0}", Puzzles.IndexOf(puzzle) + 1), -26);
+                py = PDialog.Title(pd, Lang.Upper(Lang.T("Puzzle solved")), py, 44, Theme.Gold);
+                py = PDialog.Text(pd, "Reason", puzzle.KindName + " · " + (lessonMistakes > 0 ? Lang.F("{0} wrong moves", lessonMistakes) : Lang.T("no wrong moves")), py, L.Body, Win.Ivory);
+                py = PDialog.Text(pd, "Rewards", string.Join("\n", RewardTexts(report, Mode.Tutorial, streakNote)), py - 4, L.Small, Theme.Hex("#e6d6b8"), lineSpacing: 1.15f);
+                if (next != null) py = PDialog.Row(pd, py - 8, (Lang.T("Next puzzle"), true, () => { app.CloseModal(); app.PuzzleId = next.Id; app.Show(ScreenId.Game); }));
+                py = PDialog.Row(pd, next != null ? py : py - 8, (Lang.T("Replay"), next == null, () => { app.CloseModal(); app.Show(ScreenId.Game); }), (Lang.T("All puzzles"), false, () => { app.TutorialTab = 1; app.Show(ScreenId.Lessons); }));
+                PDialog.Finish(pd, py);
+                yield break;
+            }
             var d = app.OpenModal(720, 600);
             var k = Ui.Label(d, "Kicker", Ui.Spaced(Lang.Upper(daily ? Lang.T("Puzzle of the day") : Lang.F("Puzzle {0}", Puzzles.IndexOf(puzzle) + 1)), 1), Theme.BodyBold, 16, Win.Gold, TextAnchor.MiddleCenter);
             k.rectTransform.At(0, -40, 600, 24, 0.5f, 1);
@@ -1307,7 +1353,7 @@ namespace ChessCiv.App
             title.rectTransform.At(0, -84, 660, 70, 0.5f, 1);
             var sub = Ui.Label(d, "Reason", puzzle.KindName + " · " + (lessonMistakes > 0 ? Lang.F("{0} wrong moves", lessonMistakes) : Lang.T("no wrong moves")), Theme.Name, 24, Win.Ivory, TextAnchor.MiddleCenter);
             sub.rectTransform.At(0, -160, 660, 34, 0.5f, 1);
-            RewardLines(d, report, -214, Mode.Tutorial, daily && !report.Duplicate ? Lang.F("Days in a row: {0}", Store.Profile.progress.Count("puzzles.dailyStreak")) : null);
+            RewardLines(d, report, -214, Mode.Tutorial, streakNote);
             float x = next != null ? -230 : -115;
             if (next != null)
             {
@@ -1322,6 +1368,14 @@ namespace ChessCiv.App
 
         /// <summary>What a lesson or match earned: game points (by mode), achievement tiers and a level-up, or why nothing.</summary>
         void RewardLines(RectTransform d, Report r, float y, Mode m, string note = null)
+        {
+            var t = Ui.Label(d, "Rewards", string.Join("\n", RewardTexts(r, m, note)), Theme.Name, 21, Theme.Hex("#e6d6b8"), TextAnchor.UpperCenter);
+            t.rectTransform.At(0, y, 640, 200, 0.5f, 1);
+            t.horizontalOverflow = HorizontalWrapMode.Wrap;
+            t.lineSpacing = 1.15f;
+        }
+
+        List<string> RewardTexts(Report r, Mode m, string note = null)
         {
             var lines = new List<string>();
             if (mode == MatchMode.Training) lines.Add(Lang.T("Position games give no rewards."));
@@ -1338,10 +1392,38 @@ namespace ChessCiv.App
                 foreach (var c in r.Unlocked) lines.Add($"<color=#e2c27e>{Lang.F("Unlocked: civilization {0}", Lang.T(c == CosmeticCategory.Board ? "boards" : c == CosmeticCategory.Hall ? "halls" : "piece sets"))}</color>");
                 if (note != null) lines.Add($"<color=#e2c27e>{note}</color>");
             }
-            var t = Ui.Label(d, "Rewards", string.Join("\n", lines), Theme.Name, 21, Theme.Hex("#e6d6b8"), TextAnchor.UpperCenter);
-            t.rectTransform.At(0, y, 640, 200, 0.5f, 1);
-            t.horizontalOverflow = HorizontalWrapMode.Wrap;
-            t.lineSpacing = 1.15f;
+            return lines;
+        }
+
+        /// <summary>The result window in the upright form: the winner's king, the heading, the rewards, then the plates.</summary>
+        void ResultUpright(string outcome, Report report)
+        {
+            var d = PDialog.Open(app);
+            float y = ResultHead(d, Hotseat
+                ? (winner == null ? Lang.T("Draw") : Lang.F("{0} wins", Lang.T(winner == Side.White ? "White" : "Black")))
+                : Lang.T(outcome == "victory" ? "Victory" : outcome == "defeat" ? "Defeat" : "Draw"), outcome == "victory", board.FullmoveNumber);
+            y = PDialog.Text(d, "Rewards", string.Join("\n", RewardTexts(report, Hotseat ? Mode.Vs : Mode.Single)), y - 4, L.Small, Theme.Hex("#e6d6b8"), lineSpacing: 1.15f);
+            bool swap = mode != MatchMode.Training || startFen == ChessBoard.StartFen && startMoves.Count == 0;
+            string other = Lang.T(playerSide == Side.White ? "Black" : "White");
+            y = PDialog.Row(d, y - 8, (Lang.T("Play again"), true, () => { app.CloseModal(); NewGame(); }));
+            if (swap) y = PDialog.Row(d, y, (Lang.F("Rematch as {0}", other), false, () => { app.CloseModal(); app.MatchPlayerSide = Piece.Other(playerSide); app.Show(ScreenId.Game); }));
+            y = CanAnalyse
+                ? PDialog.Row(d, y, (Lang.T("Main menu"), false, () => app.Show(ScreenId.Menu)), (Lang.T("Analyse the game"), false, OpenAnalysis))
+                : PDialog.Row(d, y, (Lang.T("Main menu"), false, () => app.Show(ScreenId.Menu)));
+            PDialog.Finish(d, y);
+        }
+
+        /// <summary>The top of an upright result window: glow and king of the winning side, heading, reason line.</summary>
+        float ResultHead(RectTransform d, string heading, bool gold, int moves)
+        {
+            var winSide = winner ?? playerSide;
+            var winCiv = winSide == playerSide ? playerCiv : aiCiv;
+            var glow = Ui.Image(d, "Glow", Theme.Hex(Catalog.Get(winCiv).Primary, 0.5f), Theme.Circle);
+            glow.rectTransform.At(0, -96, 220, 190, 0.5f, 1);
+            var king = Ui.Picture(d, "King", Theme.Piece(pieceSet, winSide, PieceType.King));
+            king.rectTransform.At(0, -16, 170, 170, 0.5f, 1);
+            float y = PDialog.Title(d, Lang.Upper(heading), -196, 52, gold ? Theme.Gold : Theme.White);
+            return PDialog.Text(d, "Reason", Lang.Upper(ReasonText()) + "   ·   " + Lang.F("Total moves: {0}", moves), y, L.Min, Theme.Text);
         }
 
         static string Roman(int n) => n switch { 1 => "I", 2 => "II", 3 => "III", 4 => "IV", 5 => "V", _ => n.ToString() };
@@ -1349,6 +1431,7 @@ namespace ChessCiv.App
         System.Collections.IEnumerator ShowResultLater(string outcome, Report report)
         {
             yield return new WaitForSeconds(0.9f);
+            if (Compact) { ResultUpright(outcome, report); yield break; }
             var d = app.OpenModal(720, 720);
             var winSide = winner ?? playerSide;
             var winCiv = winSide == playerSide ? playerCiv : aiCiv;
