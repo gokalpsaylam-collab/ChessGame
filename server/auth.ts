@@ -1,8 +1,8 @@
 /**
  * Sign-in identifiers (an e-mail address or a phone number) and passwords.
  *
- * Phase 1 has no verification codes: an account is an e-mail address OR a phone number (each used by
- * one account only) and a password. Only a scrypt hash of the password is kept; the password, the
+ * Phase 1 has no verification codes: an account is an e-mail address AND a phone number (each used by
+ * one account only) and a password; signing in takes either of them. Only a scrypt hash of the password is kept; the password, the
  * address and the number never reach the log or an error report.
  */
 import { randomBytes, scrypt as scryptCb, timingSafeEqual, type ScryptOptions } from 'node:crypto';

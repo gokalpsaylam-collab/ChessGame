@@ -1,9 +1,9 @@
 /**
  * Accounts, the account's cloud save, the match archive, blocking and reporting.
  *
- * Phase 1 (no verification codes): an account is an e-mail address OR a phone number and a password.
- * Each address and each number belongs to one account; an account may add the other one later
- * (one e-mail per phone). Signing up turns the guest the device already plays as into the account, so
+ * Phase 1 (no verification codes): an account is an e-mail address AND a phone number and a password;
+ * signing in takes either of them. Each address and each number belongs to one account. Accounts made
+ * before both were required may add the missing one later. Signing up turns the guest the device already plays as into the account, so
  * its rating, achievements and games stay. Signing in on another device moves that device to the
  * account (and its progress: the cloud save). Changing an address or the password and deleting the
  * account need the password.
@@ -115,11 +115,14 @@ export class Accounts {
 
   // ───────────────────────── sign up / in ─────────────────────────
 
-  /** POST /api/auth/signup {id, password, region?, save?}: this guest becomes an account. */
+  /** POST /api/auth/signup {email, phone, password, region?, save?}: this guest becomes an account. An account
+   *  always has both an e-mail address and a phone number (signing in takes either). */
   async signup(playerId: string, ip: string, body: Record<string, unknown>): Promise<void> {
     if (await this.account(playerId)) throw new AccountError('already_signed_in');
-    const id = parseIdentifier(body.id, region(body));
-    if (!id) throw new AccountError('invalid_id');
+    const email = typeof body.email === 'string' && body.email.includes('@') ? parseIdentifier(body.email, region(body)) : null;
+    if (!email || email.kind !== 'email') throw new AccountError('invalid_email');
+    const phone = typeof body.phone === 'string' && !body.phone.includes('@') ? parseIdentifier(body.phone, region(body)) : null;
+    if (!phone || phone.kind !== 'phone') throw new AccountError('invalid_phone');
     const weak = passwordProblem(body.password);
     if (weak) throw new AccountError(weak);
     if (!(await this.signupIp.take(ip))) throw new AccountError('rate_limited', 429);
@@ -130,11 +133,11 @@ export class Accounts {
         const r = await tx.query<{ account_at: Date | null; deleted_at: Date | null }>('SELECT account_at, deleted_at FROM players WHERE id = $1 FOR UPDATE', [playerId]);
         if (!r.rows[0] || r.rows[0].deleted_at) throw new AccountError('no_session', 401);
         if (r.rows[0].account_at) throw new AccountError('already_signed_in');
-        await tx.query(`UPDATE players SET ${id.kind} = $2, password_hash = $3, account_at = now() WHERE id = $1`, [playerId, id.value, hash]);
+        await tx.query('UPDATE players SET email = $2, phone = $3, password_hash = $4, account_at = now() WHERE id = $1', [playerId, email.value, phone.value, hash]);
         if (save) await this.writeSave(tx, playerId, save);
       }),
     );
-    log('account_created', { code: id.kind });
+    log('account_created');
   }
 
   /** POST /api/auth/login {id, password}: the account's id (the caller moves the device's session to it). */

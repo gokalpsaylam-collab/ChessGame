@@ -32,7 +32,7 @@ namespace ChessCiv.App
         Step step = Step.Home;
         bool signUp = true;
         ContactKind contactKind = ContactKind.Email;
-        string id = "", password = "", newPassword = "", value = "";
+        string id = "", phone = "", password = "", newPassword = "", value = "";
         Button submit;
 
         bool busy;
@@ -206,15 +206,29 @@ namespace ChessCiv.App
             {
                 bool up = signUp;
                 var c = Card(body, "SignIn", 44, -30, lw, BodyH - 60, Lang.T("Sign up or sign in"));
-                Para(c.transform, "Lead", Lang.T(up ? "Write your e-mail address or phone number and choose a password. Your progress and rating move to the account." : "Sign in with the e-mail address or phone number of your account and its password."), 26, -60, lw - 52, 60);
+                Para(c.transform, "Lead", Lang.T(up ? "Write your e-mail address and your phone number and choose a password. Your progress and rating move to the account; you can sign in with either." : "Sign in with the e-mail address or phone number of your account and its password."), 26, -60, lw - 52, 60);
                 for (int i = 0; i < 2; i++)
                 {
                     bool m = i == 0;
                     Plate(c.transform, "Mode" + i, Lang.T(m ? "Sign up" : "Sign in"), up == m, () => { signUp = m; error = null; Paint(); }, 26 + i * ((lw - 52) / 2 + 4), -128, (lw - 52) / 2 - 4, 54);
                 }
-                Win.Caption(c.transform, "CapId", Lang.T("E-mail or phone"), 26, -200, 400);
-                var idField = Field(c.transform, "Id", id, "name@example.com · 0532 123 45 67", 254, InputField.ContentType.EmailAddress, 26, -226, lw - 52, v => id = v);
-                idField.keyboardType = TouchScreenKeyboardType.EmailAddress;
+                if (up)
+                {
+                    // sign-up: the e-mail address and the phone number side by side (both needed)
+                    float half = (lw - 52 - 12) / 2;
+                    Win.Caption(c.transform, "CapId", Lang.T("E-mail"), 26, -200, half);
+                    var emailField = Field(c.transform, "Id", id, "name@example.com", 254, InputField.ContentType.EmailAddress, 26, -226, half, v => id = v);
+                    emailField.keyboardType = TouchScreenKeyboardType.EmailAddress;
+                    Win.Caption(c.transform, "CapPhone", Lang.T("Phone"), 26 + half + 12, -200, half);
+                    var phoneField = Field(c.transform, "Phone", phone, "0532 123 45 67", 32, InputField.ContentType.Standard, 26 + half + 12, -226, half, v => phone = v);
+                    phoneField.keyboardType = TouchScreenKeyboardType.PhonePad;
+                }
+                else
+                {
+                    Win.Caption(c.transform, "CapId", Lang.T("E-mail or phone"), 26, -200, 400);
+                    var idField = Field(c.transform, "Id", id, "name@example.com · 0532 123 45 67", 254, InputField.ContentType.EmailAddress, 26, -226, lw - 52, v => id = v);
+                    idField.keyboardType = TouchScreenKeyboardType.EmailAddress;
+                }
                 float y = -292;
                 if (up) { Para(c.transform, "IdHint", Lang.T("One account per e-mail address and per phone number. Phone: 0532 123 45 67 or +90 532 123 45 67."), 26, y, lw - 52, 44, 17, Win.Muted, FontStyle.Italic); y -= 48; }
                 else y -= 0;
@@ -342,12 +356,14 @@ namespace ChessCiv.App
         {
             if (password.Length < NetClient.MinPassword) { error = Lang.T(signUp ? "Choose a password of at least 8 characters." : "Wrong e-mail/phone or password."); Paint(); return; }
             bool up = signUp;
+            if (up && (!id.Contains("@") || id.Trim().Length < 5)) { error = Lang.T("That is not an e-mail address."); Paint(); return; }
+            if (up && System.Linq.Enumerable.Count(phone, char.IsDigit) < 7) { error = Lang.T("That is not a mobile number. Write it like 0532 123 45 67 or with the country code."); Paint(); return; }
             Busy(true);
-            var r = up ? await net.SignUp(id, password, CloudSync.Current()) : await net.SignIn(id, password);
+            var r = up ? await net.SignUp(id, phone, password, CloudSync.Current()) : await net.SignIn(id, password);
             Busy(false);
             if (root == null) return;
             if (!r.Ok) { password = ""; Fail(r); return; }
-            id = password = "";
+            id = phone = password = "";
             app.Toast(Lang.T(up ? "Your account is ready." : "Signed in. Welcome back!"));
             Paint();
         }

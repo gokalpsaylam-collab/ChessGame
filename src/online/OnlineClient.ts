@@ -336,9 +336,9 @@ export class OnlineClient {
     return this.connect(name, civ, avatar);
   }
 
-  /** This guest becomes an account (`id`: an e-mail address or a phone number); `save`: its progress. */
-  async signUp(id: string, password: string, save: unknown): Promise<ApiResult<{ result: 'account_created' }>> {
-    const r = await this.call<{ result: 'account_created'; account?: unknown }>('POST', '/api/auth/signup', { id, password, save });
+  /** This guest becomes an account (an e-mail address and a phone number, both needed); `save`: its progress. */
+  async signUp(email: string, phone: string, password: string, save: unknown): Promise<ApiResult<{ result: 'account_created' }>> {
+    const r = await this.call<{ result: 'account_created'; account?: unknown }>('POST', '/api/auth/signup', { email, phone, password, save });
     if (r.ok) {
       this.account = validAccount(r.body.account);
       this.emit({ type: 'account', account: this.account });

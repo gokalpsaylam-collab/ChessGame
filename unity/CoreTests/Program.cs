@@ -735,30 +735,34 @@ async System.Threading.Tasks.Task OnlineIntegration(string url)
     Check("integration: resign ends the game for both", res.Ok && res.Match.Finished && res.Match.Result == "1-0" && res.Match.Reason == "resignation" && await Until(() => lastA.Finished));
     Check("integration: a friend game gives no ranked event", OnlineSync.RankedEvent(lastA, new LookCivs()) == null);
 
-    // Ranked needs an account: a guest is refused; signing up (phone or e-mail and a password) keeps the same player
+    // Ranked needs an account: a guest is refused; signing up (e-mail, phone and a password) keeps the same player
     var guestQ = await a.Send("queue.join", F(("tc", "10+0")));
     Check("integration: a guest cannot join the ranked queue", !guestQ.Ok && guestQ.Error == "account_required", guestQ.Error);
     const string Pw = "correct horse 1";
     var stamp = (DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() % 10000000).ToString("D7");
-    async System.Threading.Tasks.Task<bool> SignUp(NetClient who, string id)
+    async System.Threading.Tasks.Task<bool> SignUp(NetClient who, string email, string phone)
     {
         var meBefore = who.Me?.Id;
-        var r = await who.SignUp(id, Pw, null);
+        var r = await who.SignUp(email, phone, Pw, null);
         if (!r.Ok) Console.WriteLine("  sign-up: " + r.Error);
         return r.Ok && who.Account != null && who.Me?.Id == meBefore;
     }
     {
-    var weak = await a.SignUp("0532 " + stamp, "short", null);
+    var weak = await a.SignUp($"x{stamp}@example.com", "0532 " + stamp, "short", null);
     Check("integration: a password under 8 characters is refused", !weak.Ok && weak.Error == "weak_password", weak.Error);
+    var noPhone = await a.SignUp($"x{stamp}@example.com", "", Pw, null);
+    Check("integration: sign-up without a phone number is refused", !noPhone.Ok && noPhone.Error == "invalid_phone", noPhone.Error);
+    var noMail = await a.SignUp("", "0532 " + stamp, Pw, null);
+    Check("integration: sign-up without an e-mail address is refused", !noMail.Ok && noMail.Error == "invalid_email", noMail.Error);
     AccountInfo seen = null;
     a.AccountChanged += (acc, _) => seen = acc;
-    Check("integration: sign-up with a phone number (local form) and a password turns the guest into an account", await SignUp(a, "0532 " + stamp));
-    Check("integration: a phone-only account has no e-mail yet", seen != null && seen.Phone.Contains("•") && seen.Email == null && !seen.Phone.Contains(stamp), seen?.Phone);
+    Check("integration: sign-up with an e-mail address, a phone number (local form) and a password turns the guest into an account", await SignUp(a, $"x{stamp}@example.com", "0532 " + stamp));
+    Check("integration: the account has both, masked", seen != null && seen.Phone != null && seen.Phone.Contains("•") && seen.Email != null && seen.Email.Contains("•") && !seen.Phone.Contains(stamp), seen?.Phone);
     var wrongPw = await a.SetContact(ContactKind.Email, $"a{stamp}@example.com", "not the password");
-    Check("integration: adding an address needs the right password", !wrongPw.Ok && wrongPw.Error == "wrong_password", wrongPw.Error);
+    Check("integration: changing the address needs the right password", !wrongPw.Ok && wrongPw.Error == "wrong_password", wrongPw.Error);
     var addMail = await a.SetContact(ContactKind.Email, $"A{stamp}@Example.com", Pw);
-    Check("integration: the e-mail address is added (masked)", addMail.Ok && a.Account.Email != null && a.Account.Email.Contains("•"), addMail.Error);
-    Check("integration: the second player signs up with an e-mail address", await SignUp(b, $"b{stamp}@example.com"));
+    Check("integration: the e-mail address is changed (masked)", addMail.Ok && a.Account.Email != null && a.Account.Email.Contains("•"), addMail.Error);
+    Check("integration: the second player signs up with an e-mail address and a phone number", await SignUp(b, $"b{stamp}@example.com", "0533 " + stamp));
     var taken = await b.SetContact(ContactKind.Email, $"a{stamp}@example.com", Pw);
     Check("integration: an address of another account is refused", !taken.Ok && taken.Error == "email_taken", taken.Error);
 

@@ -389,7 +389,7 @@ Bu yanıtlar oyunun bugünkü koduna göre. Sunucuya yeni bir hizmet eklerseniz 
 
 **App Store inceleme notu (önerilen metin)**
 ```
-The game works without an account. To test online play and accounts, open Profile → "Account & games" → "Sign up" and use any e-mail address with a password of 8 or more characters (no verification code is sent). "Delete account" is on the same screen.
+The game works without an account. To test online play and accounts, open Profile → "Account & games" → "Sign up" and enter any e-mail address, any mobile number (for example +1 202 555 0123) and a password of 8 or more characters (no verification code is sent; signing in later takes the e-mail address or the number). "Delete account" is on the same screen.
 ```
 İnceleme sırasında sunucunuz açık olmalı.
 

@@ -745,7 +745,7 @@ export const en: Record<string, string> = {
   "account.done.deleted": "Your account was deleted.",
   "account.mode.signup": "Sign up",
   "account.mode.login": "Sign in",
-  "account.signUpLead": "Use your e-mail address or your phone number and choose a password. Your progress and rating move to the account.",
+  "account.signUpLead": "Enter your e-mail address and your phone number and choose a password. Your progress and rating move to the account; you can sign in with either.",
   "account.loginLead": "Sign in with your account's e-mail address or phone number. This device then shows the account's progress.",
   "account.id": "E-mail or phone",
   "account.idHint": "One account per e-mail address and per phone number. Phone: 0532 123 45 67 or +90 532 123 45 67.",
@@ -860,5 +860,5 @@ export const en: Record<string, string> = {
   "account.err.not_found": "Not found.",
   "account.err.too_many_blocks": "You have blocked as many players as possible.",
   "common.cancel": "Cancel",
-  "lobby.err.account_required": "Ranked games need an account. Sign up once with your e-mail or phone; friend games stay open to guests.",
+  "lobby.err.account_required": "Ranked games need an account. Sign up once with your e-mail and phone; friend games stay open to guests.",
 };

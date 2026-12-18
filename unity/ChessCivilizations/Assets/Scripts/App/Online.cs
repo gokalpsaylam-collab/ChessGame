@@ -231,7 +231,7 @@ namespace ChessCiv.App
             if (err == "account_required")
             {
                 // ranked games need an account; friend games stay open to guests
-                phase = Phase.Notice; notice = Lang.T("Ranked games need an account. Sign up once with your phone number; friend games stay open to guests."); noticeAgain = false; noticeAccount = true;
+                phase = Phase.Notice; notice = Lang.T("Ranked games need an account. Sign up once with your e-mail and phone; friend games stay open to guests."); noticeAgain = false; noticeAccount = true;
                 return;
             }
             if (err == "room_full" || err == "invite_invalid" || err == "invite_expired" || err == "room_cancelled" || err == "invalid_field")

@@ -104,17 +104,25 @@ namespace ChessCiv.App
             {
                 bool up = signUp;
                 y = Win.PSection(c, Lang.T("Sign up or sign in"), y);
-                y = Win.Para(c, "Lead", Lang.T(up ? "Write your e-mail address or phone number and choose a password. Your progress and rating move to the account." : "Sign in with the e-mail address or phone number of your account and its password."), Pad, y, Inner, L.Small, Win.Text) - 4;
+                y = Win.Para(c, "Lead", Lang.T(up ? "Write your e-mail address and your phone number and choose a password. Your progress and rating move to the account; you can sign in with either." : "Sign in with the e-mail address or phone number of your account and its password."), Pad, y, Inner, L.Small, Win.Text) - 4;
                 for (int i = 0; i < 2; i++)
                 {
                     bool m = i == 0;
                     UPlate(c, "Mode" + i, Lang.T(m ? "Sign up" : "Sign in"), up == m, () => { signUp = m; error = null; keepScroll = 0; Paint(); }, y, Pad + i * (half + 10), half);
                 }
                 y -= L.Touch + 18;
-                y = UCaption(c, Lang.T("E-mail or phone"), y);
-                var idField = UField(c, "Id", id, "name@example.com", 254, InputField.ContentType.EmailAddress, y, v => id = v);
+                y = UCaption(c, Lang.T(up ? "E-mail" : "E-mail or phone"), y);
+                var idField = UField(c, "Id", id, up ? "name@example.com" : "name@example.com · 0532 123 45 67", 254, InputField.ContentType.EmailAddress, y, v => id = v);
                 idField.keyboardType = TouchScreenKeyboardType.EmailAddress;
                 y -= L.Touch + 8;
+                if (up)
+                {
+                    // sign-up needs the phone number too (signing in takes either)
+                    y = UCaption(c, Lang.T("Phone"), y - 6);
+                    var phoneField = UField(c, "Phone", phone, "0532 123 45 67", 32, InputField.ContentType.Standard, y, v => phone = v);
+                    phoneField.keyboardType = TouchScreenKeyboardType.PhonePad;
+                    y -= L.Touch + 8;
+                }
                 if (up) y = Win.Para(c, "IdHint", Lang.T("One account per e-mail address and per phone number. Phone: 0532 123 45 67 or +90 532 123 45 67."), Pad, y, Inner, L.Min, Win.Muted, FontStyle.Italic);
                 y = UCaption(c, Lang.T("Password"), y - 6);
                 UField(c, "Pw", password, "", 128, InputField.ContentType.Password, y, v => { password = v; if (submit != null) submit.interactable = !busy && password.Length >= NetClient.MinPassword; });

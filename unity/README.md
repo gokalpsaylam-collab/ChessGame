@@ -172,7 +172,7 @@ DATABASE_URL=postgres://… PORT=4192 APP_ORIGINS=app://chess-civilizations npx 
 CC_TEST_SERVER=http://127.0.0.1:4192 dotnet run -c Release
 ```
 
-The test signs up two players with a password (one by phone, then adding an e-mail address; one by e-mail),
+The test signs up two players with a password (each with an e-mail address and a phone number; one then changes its address),
 plays a ranked game, and checks the game archive (list, moves, PGN), report + block, unblock, the data export,
 the account's cloud save, a second device signing in by e-mail (a wrong password first), a password change and
 "sign out everywhere".
@@ -180,8 +180,8 @@ the account's cloud save, a second device signing in by e-mail (a wrong password
 ### Account (`App/AccountScreen.cs`, `Core/Accounts.cs`)
 
 Opened from Profile → "Account & games", or from the lobby when a guest tries a ranked game. It is the web's
-account window: sign up or sign in with an e-mail address or a phone number and a password (8+ characters; no
-codes in this first phase), add or change the other address and change the password (the current password
+account window: sign up with an e-mail address and a phone number (both needed) and a password (8+ characters; no
+codes in this first phase), sign in with either of them, change the address or the number and change the password (the current password
 confirms it), delete the account with the password, sign out (here or everywhere), and save the data export (to
 `Application.persistentDataPath/chess-civilizations-data.json`).
 The account's progress follows it (`App/CloudSync.cs`, `Core/CloudSave.cs`): points, achievements, lessons, solved

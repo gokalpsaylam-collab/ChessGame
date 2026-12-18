@@ -1,5 +1,5 @@
 /**
- * Accounts against a real server + PostgreSQL: sign-up with an e-mail address or a phone number and a
+ * Accounts against a real server + PostgreSQL: sign-up with an e-mail address and a phone number and a
  * password, one account per address / number, sign-in on another device, the password rules and
  * limits, adding / changing addresses, signing out, deleting, the cloud save, the archive, data export,
  * blocking and reporting.
@@ -21,7 +21,11 @@ const client = async (name: string, account = false) => {
   clients.push(c);
   return c;
 };
-const signup = (c: Client, id: string, password = TEST_PASSWORD, extra: Record<string, unknown> = {}) => c.api('POST', '/api/auth/signup', { id, password, ...extra });
+let phoneSeq = 0;
+/** A fresh mobile number for each sign-up that does not name one. */
+const nextPhone = () => `0532 900 ${String(Math.floor(phoneSeq / 100) % 100).padStart(2, '0')} ${String(phoneSeq++ % 100).padStart(2, '0')}`;
+const signup = (c: Client, email: string, password = TEST_PASSWORD, extra: Record<string, unknown> = {}) =>
+  c.api('POST', '/api/auth/signup', { email, phone: nextPhone(), password, ...extra });
 const login = (c: Client, id: string, password = TEST_PASSWORD) => c.api('POST', '/api/auth/login', { id, password });
 
 /** A minimal cloud save (what the clients send). */
@@ -93,38 +97,43 @@ describe('addresses and passwords', () => {
 });
 
 describe('sign-up and sign-in', () => {
-  it('signs a guest up with an e-mail address and a password; the guest keeps its id and becomes the account', async () => {
+  it('signs a guest up with an e-mail address, a phone number and a password; the guest keeps its id and becomes the account', async () => {
     const a = await client('Alice');
     const before = a.welcome.you.id;
-    const r = await signup(a, 'Alice@Example.com');
-    expect(r.body).toMatchObject({ result: 'account_created', account: { email: 'a•••@example.com', phone: null } });
+    const r = await signup(a, 'Alice@Example.com', TEST_PASSWORD, { phone: '0532 000 11 22' });
+    expect(r.body).toMatchObject({ result: 'account_created', account: { email: 'a•••@example.com', phone: '+90 ••• 11 22' } });
     const s = await a.api('GET', '/api/session');
     expect(s.body.player.id).toBe(before);
     expect(s.body.account.email).toBe('a•••@example.com');
     const row = (await db.query('SELECT email, phone, password_hash FROM players WHERE id = $1', [before])).rows[0];
-    expect(row.email).toBe('alice@example.com');
+    expect(row).toMatchObject({ email: 'alice@example.com', phone: '+905320001122' });
     expect(row.password_hash).not.toContain(TEST_PASSWORD);
     expect((await signup(a, 'other@example.com')).body.error).toBe('already_signed_in');
   });
 
-  it('or with a phone number; then one e-mail address may be added (one per account, each address once)', async () => {
+  it('needs both the e-mail address and the phone number; each is used once and may be changed later', async () => {
     const a = await client('A');
-    expect((await signup(a, '0532 000 11 22')).body.account).toMatchObject({ phone: '+90 ••• 11 22', email: null });
+    const up = (c: Client, body: Record<string, unknown>) => c.api('POST', '/api/auth/signup', { password: TEST_PASSWORD, ...body });
+    expect((await up(a, { phone: '0532 000 11 33' })).body.error).toBe('invalid_email');
+    expect((await up(a, { email: 'a@example.com' })).body.error).toBe('invalid_phone');
+    expect((await up(a, { email: 'a@example.com', phone: 'b@example.com' })).body.error).toBe('invalid_phone');
+    expect((await up(a, { email: '0532 000 11 33', phone: '0532 000 11 33' })).body.error).toBe('invalid_email');
+    expect((await up(a, { id: 'a@example.com' })).body.error).toBe('invalid_email');
+    expect((await up(a, { email: 'a@example.com', phone: '0532 000 11 33' })).body.account).toMatchObject({ phone: '+90 ••• 11 33', email: 'a•••@example.com' });
     const add = (c: Client, kind: string, value: string, password = TEST_PASSWORD) => c.api('POST', '/api/account/contact', { kind, value, password });
-    expect((await add(a, 'email', 'a@example.com', 'wrong pass 1')).body.error).toBe('wrong_password');
+    expect((await add(a, 'email', 'a2@example.com', 'wrong pass 1')).body.error).toBe('wrong_password');
     expect((await add(a, 'email', 'not-an-address')).body.error).toBe('invalid_email');
-    expect((await add(a, 'email', 'a@example.com')).body.account).toMatchObject({ phone: '+90 ••• 11 22', email: 'a•••@example.com' });
-    // the account has one e-mail: adding again replaces it
+    // changing the address replaces it
     expect((await add(a, 'email', 'a2@example.com')).body.account.email).toBe('a•••@example.com');
     expect((await db.query('SELECT email FROM players WHERE id = $1', [a.welcome.you.id])).rows[0].email).toBe('a2@example.com');
     expect((await add(a, 'email', 'a2@example.com')).body.error).toBe('same_address');
     // a number or an address in use cannot open or join another account
     const b = await client('B');
-    expect((await signup(b, '+905320001122')).body.error).toBe('phone_taken');
-    expect((await signup(b, 'A2@example.com')).body.error).toBe('email_taken');
-    await signup(b, 'b@example.com');
+    expect((await up(b, { email: 'b@example.com', phone: '+905320001133' })).body.error).toBe('phone_taken');
+    expect((await up(b, { email: 'A2@example.com', phone: '0532 000 11 44' })).body.error).toBe('email_taken');
+    await up(b, { email: 'b@example.com', phone: '0532 000 11 44' });
     expect((await add(b, 'email', 'a2@example.com')).body.error).toBe('email_taken');
-    expect((await add(b, 'phone', '0532 000 11 22')).body.error).toBe('phone_taken');
+    expect((await add(b, 'phone', '0532 000 11 33')).body.error).toBe('phone_taken');
     expect((await add(b, 'phone', 'b@example.com')).body.error).toBe('invalid_phone');
     // a guest has nothing to change
     const g = await client('G');
@@ -136,7 +145,7 @@ describe('sign-up and sign-in', () => {
     expect((await signup(a, 'a@example.com', 'short')).body.error).toBe('weak_password');
     expect((await signup(a, 'a@example.com', '        ')).body.error).toBe('weak_password');
     expect((await signup(a, 'a@example.com', 'x'.repeat(129))).body.error).toBe('weak_password');
-    expect((await signup(a, 'nobody')).body.error).toBe('invalid_id');
+    expect((await signup(a, 'nobody')).body.error).toBe('invalid_email');
     await app.close();
     ({ app, base } = await startApp(db, clock, { signupsPerHour: 2 }));
     const res: number[] = [];

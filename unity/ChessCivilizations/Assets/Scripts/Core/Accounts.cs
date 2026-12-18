@@ -193,11 +193,12 @@ namespace ChessCiv.Core
         /// <summary>The smallest password the server takes.</summary>
         public const int MinPassword = 8;
 
-        /// <summary>Turns this device's guest into an account: `id` is an e-mail address or a mobile number
-        /// ("0532 123 45 67" is read as Turkish, else with the country code). The progress goes up with it.</summary>
-        public async Task<ApiResult> SignUp(string id, string password, Dictionary<string, object> save)
+        /// <summary>Turns this device's guest into an account: an e-mail address and a mobile number, both needed
+        /// ("0532 123 45 67" is read as Turkish, else with the country code). The progress goes up with it.
+        /// Signing in later takes either of them.</summary>
+        public async Task<ApiResult> SignUp(string email, string phone, string password, Dictionary<string, object> save)
         {
-            var body = new Dictionary<string, object> { ["id"] = (id ?? "").Trim(), ["password"] = password ?? "" };
+            var body = new Dictionary<string, object> { ["email"] = (email ?? "").Trim(), ["phone"] = (phone ?? "").Trim(), ["password"] = password ?? "" };
             if (save != null) body["save"] = save;
             var r = await Call(HttpMethod.Post, "/api/auth/signup", body);
             if (r.Ok) SetAccount(AccountInfo.From(Json.Obj(r.Body, "account")), null, force: true);

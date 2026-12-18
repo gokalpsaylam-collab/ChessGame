@@ -9,7 +9,7 @@
  *   GET  /ws            WebSocket; authenticated by the session cookie, Origin-checked
  *
  * Accounts (server/accounts.ts; every call needs the session, changes need the page's own origin):
- *   POST /api/auth/signup      {id, password, region?, save?} → this guest becomes an account (id: e-mail or phone)
+ *   POST /api/auth/signup      {email, phone, password, region?, save?} → this guest becomes an account
  *   POST /api/auth/login       {id, password} → this device signs in to the account (a new session)
  *   POST /api/auth/logout      {all?} → this device (or every device) signed out
  *   POST /api/account/contact  {kind, value, password} → adds or changes the e-mail / phone

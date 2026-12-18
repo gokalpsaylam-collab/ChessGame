@@ -84,12 +84,10 @@ export class Client {
 
   addresses: { phone: string; email: string } | null = null;
 
-  /** Signs this guest up with a phone number and a password, then adds an e-mail address. */
+  /** Signs this guest up with an e-mail address, a phone number and a password. */
   async signUp(addr = testAddresses()): Promise<{ phone: string; email: string }> {
-    const r = await this.api('POST', '/api/auth/signup', { id: addr.phone, password: TEST_PASSWORD });
+    const r = await this.api('POST', '/api/auth/signup', { email: addr.email, phone: addr.phone, password: TEST_PASSWORD });
     if (r.status !== 200 || r.body.result !== 'account_created') throw new Error(`signup: ${r.body?.error}`);
-    const c = await this.api('POST', '/api/account/contact', { kind: 'email', value: addr.email, password: TEST_PASSWORD });
-    if (c.status !== 200) throw new Error(`contact: ${c.body?.error}`);
     this.addresses = addr;
     return addr;
   }

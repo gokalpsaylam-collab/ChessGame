@@ -1,7 +1,7 @@
 /**
  * Account window – three tabs:
  *
- *   Account   a guest signs up (an e-mail address or a phone number, and a password) or signs in; an
+ *   Account   a guest signs up (an e-mail address and a phone number, and a password) or signs in (with either); an
  *             account sees its masked addresses, adds or changes one, changes its password, signs out
  *             here or everywhere, downloads its data or deletes itself (with its password)
  *   Games     the finished online games kept on the server, newest first; one opens on a board to step
@@ -58,6 +58,8 @@ export class AccountView {
   /** A guest's form: sign up or sign in. */
   private mode: 'signup' | 'login' = 'signup';
   private id = '';
+  /** Sign-up: the phone number (the e-mail address is `id`). */
+  private phone = '';
   private password = '';
   private newPassword = '';
   private value = '';
@@ -86,7 +88,7 @@ export class AccountView {
     this.el.addEventListener('keydown', (e) => {
       if (e.key !== 'Enter') return;
       const role = (e.target as HTMLElement).dataset?.role;
-      if (role === 'id' || role === 'pw' || role === 'pw2' || role === 'value') {
+      if (role === 'id' || role === 'phone' || role === 'pw' || role === 'pw2' || role === 'value') {
         e.preventDefault();
         this.el.querySelector<HTMLButtonElement>('[data-primary]:not([disabled])')?.click();
       }
@@ -112,6 +114,7 @@ export class AccountView {
   private onInput(input: HTMLInputElement): void {
     const role = input.dataset?.role;
     if (role === 'id') this.id = input.value;
+    if (role === 'phone') this.phone = input.value;
     if (role === 'pw') this.password = input.value;
     if (role === 'pw2') this.newPassword = input.value;
     if (role === 'value') this.value = input.value;
@@ -126,7 +129,11 @@ export class AccountView {
     if (!primary) return;
     const pwOk = [...this.password].length >= (s.at === 'home' && this.mode === 'signup' ? 8 : 1);
     const ready =
-      s.at === 'home' ? this.id.trim().length >= 5 && pwOk : s.at === 'contact' ? this.value.trim().length >= 5 && pwOk : s.at === 'password' ? pwOk && [...this.newPassword].length >= 8 : pwOk;
+      s.at === 'home'
+        ? this.mode === 'signup'
+          ? this.id.includes('@') && this.id.trim().length >= 5 && this.phone.replace(/\D/g, '').length >= 7 && pwOk
+          : this.id.trim().length >= 5 && pwOk
+        : s.at === 'contact' ? this.value.trim().length >= 5 && pwOk : s.at === 'password' ? pwOk && [...this.newPassword].length >= 8 : pwOk;
     primary.toggleAttribute('disabled', !ready || this.busy || this.deps.client.status === 'unavailable');
   }
 
@@ -269,10 +276,11 @@ export class AccountView {
   }
 
   private async signUp(): Promise<void> {
-    const r = await this.run(this.deps.client.signUp(this.id.trim(), this.password, this.deps.cloudSave()));
+    const r = await this.run(this.deps.client.signUp(this.id.trim(), this.phone.trim(), this.password, this.deps.cloudSave()));
     if (!r.ok) return this.paint('[data-role="pw"]');
     this.home();
     this.id = '';
+    this.phone = '';
     this.deps.toast(t('account.done.account_created'));
     this.paint();
   }
@@ -613,7 +621,12 @@ export class AccountView {
           <h3 class="lb-h">${esc(t('account.signInTitle'))}</h3>
           ${modeToggle}
           <p class="acc-lead">${esc(t(up ? 'account.signUpLead' : 'account.loginLead'))}</p>
-          <label class="lb-field"><span>${esc(t('account.id'))}</span><input data-role="id" class="lb-input" type="text" inputmode="email" autocomplete="username" autocapitalize="off" spellcheck="false" value="${esc(this.id)}" maxlength="254" placeholder="ad@ornek.com · 0532 123 45 67"></label>
+          ${
+            up
+              ? `<label class="lb-field"><span>${esc(t('account.email'))}</span><input data-role="id" class="lb-input" type="email" inputmode="email" autocomplete="email" autocapitalize="off" spellcheck="false" value="${esc(this.id)}" maxlength="254" placeholder="ad@ornek.com"></label>
+          <label class="lb-field"><span>${esc(t('account.phone'))}</span><input data-role="phone" class="lb-input" type="tel" inputmode="tel" autocomplete="tel" value="${esc(this.phone)}" maxlength="32" placeholder="0532 123 45 67"></label>`
+              : `<label class="lb-field"><span>${esc(t('account.id'))}</span><input data-role="id" class="lb-input" type="text" inputmode="email" autocomplete="username" autocapitalize="off" spellcheck="false" value="${esc(this.id)}" maxlength="254" placeholder="ad@ornek.com · 0532 123 45 67"></label>`
+          }
           ${up ? `<p class="lb-hint">${esc(t('account.idHint'))}</p>` : ''}
           ${pwField(t('account.password'), 'pw', this.password, up ? 'new-password' : 'current-password', up ? t('account.passwordHint') : '')}
           ${this.errorHTML()}

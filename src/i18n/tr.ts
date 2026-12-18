@@ -809,7 +809,7 @@ export const tr: Record<string, string> = {
   "account.done.deleted": "Hesabın silindi.",
   "account.mode.signup": "Üye ol",
   "account.mode.login": "Giriş yap",
-  "account.signUpLead": "E-posta adresini ya da telefon numaranı yaz ve bir şifre belirle. İlerlemen ve puanın hesaba taşınır.",
+  "account.signUpLead": "E-posta adresini ve telefon numaranı yaz, bir şifre belirle. İlerlemen ve puanın hesaba taşınır; ikisinden biriyle giriş yapabilirsin.",
   "account.loginLead": "Hesabının e-posta adresi ya da telefon numarasıyla giriş yap. Bu cihazda hesabının ilerlemesi görünür.",
   "account.id": "E-posta veya telefon",
   "account.idHint": "Her e-posta adresi ve her telefon numarasıyla tek hesap açılır. Telefon: 0532 123 45 67 ya da +90 532 123 45 67.",
@@ -923,5 +923,5 @@ export const tr: Record<string, string> = {
   "account.err.not_found": "Bulunamadı.",
   "account.err.too_many_blocks": "Engelleyebileceğin en fazla oyuncu sayısına ulaştın.",
   "common.cancel": "Vazgeç",
-  "lobby.err.account_required": "Dereceli maçlar için hesap gerekir. E-posta ya da telefonla bir kez üye ol; arkadaş maçları misafirlere de açık.",
+  "lobby.err.account_required": "Dereceli maçlar için hesap gerekir. E-posta ve telefonla bir kez üye ol; arkadaş maçları misafirlere de açık.",
 };
