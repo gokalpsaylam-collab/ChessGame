@@ -1,6 +1,7 @@
 // Main menu music (Settings: soundOn, menuMusic, musicVolume). The chosen track loops on the main menu and on the
 // Settings screen (so a new pick is heard at once); on every other screen it fades out and pauses, and picks up
 // where it stopped when the menu comes back. A new track crossfades in. Silent while the opening film plays.
+// A civilization's own tracks play only for its players, from the level that opens them (MenuMusic.Resolve).
 // The clips live in Resources/Music (streamed from disk on phones, see Editor/ProjectSetup.cs MusicImporter).
 using ChessCiv.Core;
 using UnityEngine;
@@ -43,14 +44,17 @@ namespace ChessCiv.App
         {
             if (instance == null) return;
             instance.wanted = id == ScreenId.Menu || id == ScreenId.Settings;
-            if (instance.wanted) instance.Want(Store.Settings.menuMusic);
+            if (instance.wanted) instance.Want(Chosen);
         }
 
         /// <summary>After a settings change (track, volume, sound on/off): the next frames follow it.</summary>
         public static void Refresh()
         {
-            if (instance != null && instance.wanted) instance.Want(Store.Settings.menuMusic);
+            if (instance != null && instance.wanted) instance.Want(Chosen);
         }
+
+        /// <summary>The track that plays: the saved pick while the player's civilization and level allow it, else the default.</summary>
+        static string Chosen => MenuMusic.Resolve(Store.Settings.menuMusic, Store.Profile.Civ, Store.Profile.Level);
 
         float Target => wanted && !Intro.Playing && Store.Settings != null && Store.Settings.soundOn
             ? Mathf.Clamp01(Store.Settings.musicVolume) * Level : 0;
@@ -58,7 +62,6 @@ namespace ChessCiv.App
         void Want(string key)
         {
             if (!Store.Settings.soundOn) return;   // nothing loads while the sound is off
-            key = MenuMusic.Tracks[MenuMusic.Index(key)].Key;
             if (key == currentKey || key == loadingKey) return;
             loadingKey = key;
             loading = Resources.LoadAsync<AudioClip>("Music/" + key);
@@ -71,9 +74,9 @@ namespace ChessCiv.App
                 var clip = loading.asset as AudioClip;
                 string key = loadingKey;
                 loading = null; loadingKey = null;
-                if (clip != null && key == MenuMusic.Tracks[MenuMusic.Index(Store.Settings.menuMusic)].Key) Swap(clip, key);
+                if (clip != null && key == Chosen) Swap(clip, key);
                 else if (clip != null && clip != current.clip) Resources.UnloadAsset(clip);
-                if (wanted && Store.Settings.soundOn) Want(Store.Settings.menuMusic);   // the pick changed while it loaded
+                if (wanted && Store.Settings.soundOn) Want(Chosen);   // the pick changed while it loaded
             }
 
             float dt = Time.unscaledDeltaTime, target = Target;

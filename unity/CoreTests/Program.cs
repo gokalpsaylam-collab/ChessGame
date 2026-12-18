@@ -422,13 +422,27 @@ Check("position: a finished PGN is over", PositionInput.Parse("1. f3 e5 2. g4 Qh
 
 // the Turkish table: no empty entries
 {
-    // menu music: nine tracks, each with a file under Resources/Music; steps wrap; unknown keys fall back
+    // menu music: nine shared tracks and two per civilization; every track has its file; unknown keys fall back
     var keys = MenuMusic.Tracks.Select(t => t.Key).ToArray();
-    Check("menu music: nine distinct tracks, the default first", keys.Length == 9 && keys.Distinct().Count() == 9 && keys[0] == MenuMusic.Default);
+    Check("menu music: 17 distinct tracks, the default first", keys.Length == 17 && keys.Distinct().Count() == 17 && keys[0] == MenuMusic.Default);
+    Check("menu music: nine shared, two per civilization at levels 6 and 12",
+        MenuMusic.Tracks.Count(t => t.Civ == null) == 9
+        && ((Civ[])Enum.GetValues(typeof(Civ))).All(c => MenuMusic.Tracks.Where(t => t.Civ == c).Select(t => t.Level).OrderBy(l => l).SequenceEqual(new[] { 6, 12 })));
     string musicDir = Path.Combine(AppContext.BaseDirectory, "../../../../ChessCivilizations/Assets/Resources/Music");
     Check("menu music: every track has its file", keys.All(k => File.Exists(Path.Combine(musicDir, k + ".ogg")) || File.Exists(Path.Combine(musicDir, k + ".mp3"))));
-    Check("menu music: steps wrap both ways", MenuMusic.Step(keys[8], 1) == keys[0] && MenuMusic.Step(keys[0], -1) == keys[8] && MenuMusic.Step(keys[3], 2) == keys[5]);
+    Check("menu music: the picker shows 11 tracks to each civilization", ((Civ[])Enum.GetValues(typeof(Civ))).All(c => MenuMusic.Shown(c).Length == 11 && MenuMusic.Shown(c).All(i => MenuMusic.Tracks[i].Civ == null || MenuMusic.Tracks[i].Civ == c)));
+    var tShown = MenuMusic.Shown(Civ.Turkish);
+    Check("menu music: steps wrap both ways inside the civilization's list", MenuMusic.Step(tShown[10], 1, Civ.Turkish) == tShown[0] && MenuMusic.Step(tShown[0], -1, Civ.Turkish) == tShown[10] && MenuMusic.Step(tShown[3], 2, Civ.Turkish) == tShown[5]);
     Check("menu music: an unknown key is the first track", MenuMusic.Index("gone") == 0 && MenuMusic.Index(null) == 0);
+    Check("menu music: a civilization's track opens at its level, for that civilization only",
+        MenuMusic.Resolve("turkish-drum-of-the-sky", Civ.Turkish, 5) == MenuMusic.Default
+        && MenuMusic.Resolve("turkish-drum-of-the-sky", Civ.Turkish, 6) == "turkish-drum-of-the-sky"
+        && MenuMusic.Resolve("turkish-winds-of-orkhon", Civ.Turkish, 11) == MenuMusic.Default
+        && MenuMusic.Resolve("turkish-winds-of-orkhon", Civ.Turkish, 12) == "turkish-winds-of-orkhon"
+        && MenuMusic.Resolve("turkish-drum-of-the-sky", Civ.Roman, 30) == MenuMusic.Default
+        && MenuMusic.Resolve("silk-road", Civ.Japanese, 1) == "silk-road"
+        && MenuMusic.Resolve("gone", Civ.Egyptian, 1) == MenuMusic.Default);
+    Check("menu music: a level-up names the tracks it opened", MenuMusic.OpenedBy(Civ.Egyptian, 5, 6).Length == 1 && MenuMusic.OpenedBy(Civ.Egyptian, 4, 13).Length == 2 && MenuMusic.OpenedBy(Civ.Egyptian, 6, 11).Length == 0);
     Check("menu music: Turkish names for the game's own four", MenuMusic.Tracks.Take(4).All(t => Strings.Tr.ContainsKey(t.Name)));
     var st = new Settings();
     bool onByDefault = st.soundOn && st.EffectsVolume == st.sfxVolume;

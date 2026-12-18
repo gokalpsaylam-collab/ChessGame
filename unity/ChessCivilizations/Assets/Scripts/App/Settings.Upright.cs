@@ -27,7 +27,7 @@ namespace ChessCiv.App
             y = Rule(c, y + 4);
 
             // menu music: ‹ the track › (the pick plays at once, on this screen and the main menu)
-            y = Row(c, Lang.T("Menu music"), Lang.T("Plays on the main menu. Your pick starts at once."), y, 0, false);
+            y = Row(c, Lang.T("Menu music"), MusicHint, y, 0, false);
             TrackPicker(c, Pad, y, Inner, L.Touch, L.Min);
             y = Rule(c, y - L.Touch - 14);
 

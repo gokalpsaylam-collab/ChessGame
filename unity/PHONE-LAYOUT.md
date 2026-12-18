@@ -73,7 +73,7 @@ No text in the upright files is set below `L.Min`; a one-line label that does no
 | Match setup | `Setup.Upright.cs` | face-off line, your civilization, opponent tiles, side, AI tier and level 1–8, clock, Begin battle in the foot |
 | Onboarding | `Setup.Upright.cs` | name, civilization banners, avatars, preview, Create profile |
 | Profile | `Profile.Upright.cs` | head with the banner, 2 × 2 tab plates, then Profile / Appearance / Achievements / Army in one scroll |
-| Settings | `Settings.Upright.cs` | Audio (sound on/off, effects and music volume, menu music ‹ track ›) and Gameplay sections, on/off rows, language, online server, phone layout (with a note on what *Off* does) |
+| Settings | `Settings.Upright.cs` | Audio (sound on/off, effects and music volume, menu music ‹ track ›: shared tracks plus the civilization's two, locked until levels 6 and 12) and Gameplay sections, on/off rows, language, online server, phone layout (with a note on what *Off* does) |
 | Lessons | `Lessons.Upright.cs` | Lessons / Puzzles plates, the daily puzzle card, one card per lesson or puzzle |
 | Lobby | `Lobby.Upright.cs` | connection line, time-control plates, rating, create / join / watch sections, the room seats and invite code |
 | Account | `Account.Upright.cs` | three tab plates, sign up / sign in, account facts, password / contact / delete steps, game archive with replay, report, blocked players |

@@ -33,6 +33,9 @@ namespace ChessCiv.Core
         /// <summary>Starter piece sets that ask for a player level; Ivory &amp; Ebony is open from the start.</summary>
         public static readonly Dictionary<string, int> StarterSetLevels = new Dictionary<string, int> { ["cut-stone"] = 3, ["palace-seal"] = 5 };
 
+        /// <summary>Player levels that open a civilization's two menu tracks (MenuMusic), for that civilization only.</summary>
+        public static readonly int[] CivMusicLevels = { 6, 12 };
+
         /// <summary>Civilization cosmetics open with the highest ranked MMR reached (as in the web game).</summary>
         public static int CosmeticMmr(CosmeticCategory c) => c switch { CosmeticCategory.Board => 1060, CosmeticCategory.Hall => 1120, _ => 1200 };
         public static readonly CosmeticCategory[] Categories = { CosmeticCategory.Board, CosmeticCategory.Hall, CosmeticCategory.Pieces };

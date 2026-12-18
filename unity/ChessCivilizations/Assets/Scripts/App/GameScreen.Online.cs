@@ -627,6 +627,7 @@ namespace ChessCiv.App
                 foreach (var l in report.Points) lines.Add(Lang.F(l.Amount == 1 ? "+{0} game point" : "+{0} game points", l.Amount) + $"  <color=#bfae92>· {Lang.T("Vs players")}</color>");
                 foreach (var a in report.Awards) lines.Add($"<color=#e2c27e>★</color> {a.Achievement.Name}{(a.Achievement.Tiers.Length > 1 ? " " + Roman(a.Tier + 1) : "")}  <color=#bfae92>+{a.Points} {Lang.T("achievement points")}</color>");
                 if (report.LevelAfter > report.LevelBefore) lines.Add($"<color=#e2c27e>{Lang.F("Level up! Level {0}", report.LevelAfter)}</color>");
+                foreach (var t in MenuMusic.OpenedBy(Store.Profile.Civ, report.LevelBefore, report.LevelAfter)) lines.Add($"<color=#e2c27e>{Lang.F("New menu music: {0}", Lang.T(t.Name))}</color>");
                 foreach (var c in report.Unlocked) lines.Add($"<color=#e2c27e>{Lang.F("Unlocked: civilization {0}", Lang.T(c == CosmeticCategory.Board ? "boards" : c == CosmeticCategory.Hall ? "halls" : "piece sets"))}</color>");
             }
             else if (report != null) lines.Add(Lang.T("Already counted – rewards are given once per game."));

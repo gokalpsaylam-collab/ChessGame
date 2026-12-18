@@ -1389,6 +1389,7 @@ namespace ChessCiv.App
                     : Lang.T("Too short for game points."));
                 foreach (var a in r.Awards) lines.Add($"<color=#e2c27e>★</color> {a.Achievement.Name}{(a.Achievement.Tiers.Length > 1 ? " " + Roman(a.Tier + 1) : "")}  <color=#bfae92>+{a.Points} {Lang.T("achievement points")}</color>");
                 if (r.LevelAfter > r.LevelBefore) lines.Add($"<color=#e2c27e>{Lang.F("Level up! Level {0}", r.LevelAfter)}</color>");
+                foreach (var t in MenuMusic.OpenedBy(Store.Profile.Civ, r.LevelBefore, r.LevelAfter)) lines.Add($"<color=#e2c27e>{Lang.F("New menu music: {0}", Lang.T(t.Name))}</color>");
                 foreach (var c in r.Unlocked) lines.Add($"<color=#e2c27e>{Lang.F("Unlocked: civilization {0}", Lang.T(c == CosmeticCategory.Board ? "boards" : c == CosmeticCategory.Hall ? "halls" : "piece sets"))}</color>");
                 if (note != null) lines.Add($"<color=#e2c27e>{note}</color>");
             }

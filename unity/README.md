@@ -94,11 +94,18 @@ Settings → Opening film turns it off. It needs the Video module (`com.unity.mo
 
 ### Menu music and the sound switch
 
-`App/Music.cs` plays the main menu's music: nine tracks in `Assets/Resources/Music` (`Core/Catalog.cs`
-`MenuMusic`): Amber, Deep Lake, Sleepy Valley and Stone Arch (made for the game, seamless loops, `.ogg`) and
-Lanternlight, Silent Atlas, Silk Road, Jade Garden and Marble Hall (supplied by the project owner, `.mp3`). The chosen
-track loops on the main menu and on Settings (so a new pick is heard at once), fades out and pauses on every other
-screen and picks up where it stopped; a new pick crossfades. It stays silent while the opening film plays.
+`App/Music.cs` plays the main menu's music (`Core/Catalog.cs` `MenuMusic`, files in `Assets/Resources/Music`):
+- nine shared tracks: Amber, Deep Lake, Sleepy Valley and Stone Arch (made for the game, seamless loops, `.ogg`) and
+  Lanternlight, Silent Atlas, Silk Road, Jade Garden and Marble Hall (supplied by the project owner, `.mp3`);
+- two tracks per civilization (supplied by the project owner, `.mp3`), heard only by that civilization's players and
+  opened at player levels 6 and 12 (`Balance.CivMusicLevels`): Turks – Drum of the Sky, Winds of Orkhon; Romans –
+  The Gilded Kithara, Bronze at Dawn; Egyptians – Lotus on the Nile, Echoes of Hathor; Japanese – Rain on the Koto,
+  The Phoenix Court. The picker shows the player's civilization's two with a lock and their level until they open;
+  the match result names a track a level-up opened. A pick of another civilization (after a change of civilization)
+  plays the default track and comes back with its civilization (`MenuMusic.Resolve`).
+
+The chosen track loops on the main menu and on Settings (so a new pick is heard at once), fades out and pauses on
+every other screen and picks up where it stopped; a new pick crossfades. It stays silent while the opening film plays.
 `Editor/ProjectSetup.cs` `MusicImporter` imports the files as streamed Vorbis (quality 0.6, 44.1 kHz).
 
 Settings → Audio: **Sound** (on/off), effects and music volume, **Menu music** (‹ track ›). The same on/off switch is

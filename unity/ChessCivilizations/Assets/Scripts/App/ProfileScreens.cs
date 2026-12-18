@@ -684,7 +684,7 @@ namespace ChessCiv.App
             VolumeSlider(body, "Music", 44 + 590, y - 22, colW - 600, 8, 26, s.musicVolume, v => { s.musicVolume = v; Music.Refresh(); });
 
             y -= 76;
-            Row(body, Lang.T("Menu music"), Lang.T("Plays on the main menu. Your pick starts at once."), 44, y, colW, colW - 400);
+            Row(body, Lang.T("Menu music"), MusicHint, 44, y, colW, colW - 400);
             TrackPicker(body, 44 + colW - 380, y + 2, 380, 50, 15);
 
             y -= 76;
@@ -789,24 +789,46 @@ namespace ChessCiv.App
             return slider;
         }
 
-        /// <summary>The menu music picker: ‹ arrow, the track's name in a well (and its place, e.g. 3 / 9), › arrow.
-        /// A step saves the pick and the music crossfades to it.</summary>
+        /// <summary>The menu music picker: ‹ arrow, the track's name in a well (and its place, e.g. 3 / 11), › arrow. It
+        /// steps through the shared tracks and the player's civilization's own; a step to an open track saves it and the
+        /// music crossfades to it, a locked one shows a lock and the level that opens it (nothing changes).</summary>
+        /// <summary>The menu music row's hint (names the levels that open the civilization's own tracks).</summary>
+        static string MusicHint => Lang.F("Plays on the main menu. Your civilization's own music opens at levels {0} and {1}.", Balance.CivMusicLevels[0], Balance.CivMusicLevels[1]);
+
         static void TrackPicker(Transform t, float x, float y, float w, float h, int size)
         {
             var well = Win.Well(t, "Track");
             well.rectTransform.At(x + h + 8, y, w - 2 * (h + 8), h, 0, 1);
             var name = Ui.Label(well.transform, "Name", "", Theme.BodyBold, size, Win.Ivory, TextAnchor.MiddleCenter);
-            name.rectTransform.Fill(12, 0, 12, 0);
+            name.rectTransform.Fill(12 + size + 6, 0, 12, 0);
+            var lockIcon = Ui.Picture(well.transform, "Lock", Theme.Icon("lock"));
+            lockIcon.color = Win.Muted;
+            lockIcon.rectTransform.At(12, 0, size, size, 0, 0.5f);
+            var civ = Store.Profile.Civ;
+            int level = Store.Profile.Level;
+            int view = MenuMusic.Index(MenuMusic.Resolve(Store.Settings.menuMusic, civ, level));
             void Show()
             {
-                int i = MenuMusic.Index(Store.Settings.menuMusic);
-                name.text = Ui.Spaced(Lang.Upper(Lang.T(MenuMusic.Tracks[i].Name)), 1) + "   " + (i + 1) + " / " + MenuMusic.Tracks.Length;
+                var tr = MenuMusic.Tracks[view];
+                bool open = MenuMusic.Open(tr, civ, level);
+                var shown = MenuMusic.Shown(civ);
+                string label = Ui.Spaced(Lang.Upper(Lang.T(tr.Name)), 1);
+                name.text = open
+                    ? label + "   " + (System.Array.IndexOf(shown, view) + 1) + " / " + shown.Length
+                    : label + "   " + Lang.F("Level {0}", tr.Level);
+                name.color = open ? Win.Ivory : Win.Muted;
+                lockIcon.enabled = !open;
             }
             void Step(int d)
             {
-                Store.Settings.menuMusic = MenuMusic.Step(Store.Settings.menuMusic, d);
-                Store.SaveSettings();
-                Music.Refresh();
+                view = MenuMusic.Step(view, d, civ);
+                var tr = MenuMusic.Tracks[view];
+                if (MenuMusic.Open(tr, civ, level))
+                {
+                    Store.Settings.menuMusic = tr.Key;
+                    Store.SaveSettings();
+                    Music.Refresh();
+                }
                 Show();
             }
             var prev = Win.Plate(t, "TrackPrev", "‹", false, () => Step(-1), size + 8);

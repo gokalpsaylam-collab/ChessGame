@@ -273,22 +273,40 @@ namespace ChessCiv.Core
 
     /// <summary>Player settings (stored as JSON).</summary>
     [Serializable]
-    /// <summary>The main menu's music: nine tracks the player picks from in Settings (files under Resources/Music).</summary>
+    /// <summary>A menu track: resource key (file name without extension), name, and, for a civilization's own music,
+    /// that civilization and the player level that opens it.</summary>
+    public readonly struct MenuTrack
+    {
+        public readonly string Key, Name;
+        public readonly Civ? Civ;
+        public readonly int Level;
+        public MenuTrack(string key, string name, Civ? civ = null, int level = 0) { Key = key; Name = name; Civ = civ; Level = level; }
+    }
+
+    /// <summary>The main menu's music (files under Resources/Music): nine tracks open to everyone, and two per
+    /// civilization that only its players hear, opened at player levels 6 and 12 (Balance.CivMusicLevels).</summary>
     public static class MenuMusic
     {
-        /// <summary>Resource key (file name without extension) and name. Lang.T gives a Turkish name for the first four;
-        /// the last five keep the titles they came with.</summary>
-        public static readonly (string Key, string Name)[] Tracks =
+        /// <summary>Lang.T gives a Turkish name for the first four; the others keep the titles they came with.</summary>
+        public static readonly MenuTrack[] Tracks =
         {
-            ("amber", "Amber"),
-            ("deep-lake", "Deep Lake"),
-            ("sleepy-valley", "Sleepy Valley"),
-            ("stone-arch", "Stone Arch"),
-            ("lanternlight", "Lanternlight"),
-            ("silent-atlas", "Silent Atlas"),
-            ("silk-road", "Silk Road"),
-            ("jade-garden", "Jade Garden"),
-            ("marble-hall", "Marble Hall"),
+            new MenuTrack("amber", "Amber"),
+            new MenuTrack("deep-lake", "Deep Lake"),
+            new MenuTrack("sleepy-valley", "Sleepy Valley"),
+            new MenuTrack("stone-arch", "Stone Arch"),
+            new MenuTrack("lanternlight", "Lanternlight"),
+            new MenuTrack("silent-atlas", "Silent Atlas"),
+            new MenuTrack("silk-road", "Silk Road"),
+            new MenuTrack("jade-garden", "Jade Garden"),
+            new MenuTrack("marble-hall", "Marble Hall"),
+            new MenuTrack("turkish-drum-of-the-sky", "Drum of the Sky", ChessCiv.Core.Civ.Turkish, Balance.CivMusicLevels[0]),
+            new MenuTrack("turkish-winds-of-orkhon", "Winds of Orkhon", ChessCiv.Core.Civ.Turkish, Balance.CivMusicLevels[1]),
+            new MenuTrack("rome-the-gilded-kithara", "The Gilded Kithara", ChessCiv.Core.Civ.Roman, Balance.CivMusicLevels[0]),
+            new MenuTrack("rome-bronze-at-dawn", "Bronze at Dawn", ChessCiv.Core.Civ.Roman, Balance.CivMusicLevels[1]),
+            new MenuTrack("egypt-lotus-on-the-nile", "Lotus on the Nile", ChessCiv.Core.Civ.Egyptian, Balance.CivMusicLevels[0]),
+            new MenuTrack("egypt-echoes-of-hathor", "Echoes of Hathor", ChessCiv.Core.Civ.Egyptian, Balance.CivMusicLevels[1]),
+            new MenuTrack("japan-rain-on-the-koto", "Rain on the Koto", ChessCiv.Core.Civ.Japanese, Balance.CivMusicLevels[0]),
+            new MenuTrack("japan-the-phoenix-court", "The Phoenix Court", ChessCiv.Core.Civ.Japanese, Balance.CivMusicLevels[1]),
         };
 
         public const string Default = "amber";
@@ -300,11 +318,37 @@ namespace ChessCiv.Core
             return 0;
         }
 
-        /// <summary>The key <paramref name="step"/> places after <paramref name="key"/>, wrapping round the list.</summary>
-        public static string Step(string key, int step)
+        /// <summary>Tracks the picker shows for a civilization: the shared ones and that civilization's own (open or not).</summary>
+        public static int[] Shown(Civ civ)
         {
-            int n = Tracks.Length;
-            return Tracks[((Index(key) + step) % n + n) % n].Key;
+            var list = new System.Collections.Generic.List<int>();
+            for (int i = 0; i < Tracks.Length; i++) if (Tracks[i].Civ == null || Tracks[i].Civ == civ) list.Add(i);
+            return list.ToArray();
+        }
+
+        /// <summary>Can a player of this civilization and level choose the track?</summary>
+        public static bool Open(MenuTrack t, Civ civ, int level) => t.Civ == null || (t.Civ == civ && level >= t.Level);
+
+        /// <summary>What plays: the saved pick while it is open to the player's civilization and level, else the default.
+        /// The pick stays saved, so it comes back with its civilization.</summary>
+        public static string Resolve(string key, Civ civ, int level)
+        {
+            int i = Index(key);
+            return Tracks[i].Key == key && Open(Tracks[i], civ, level) ? key : Default;
+        }
+
+        /// <summary>The civilization's tracks a level-up from <paramref name="before"/> to <paramref name="after"/> opened.</summary>
+        public static MenuTrack[] OpenedBy(Civ civ, int before, int after) =>
+            System.Linq.Enumerable.ToArray(System.Linq.Enumerable.Where(Tracks, t => t.Civ == civ && t.Level > before && t.Level <= after));
+
+        /// <summary>The index <paramref name="step"/> places after <paramref name="index"/> in the civilization's list, wrapping.</summary>
+        public static int Step(int index, int step, Civ civ)
+        {
+            var shown = Shown(civ);
+            int at = System.Array.IndexOf(shown, index);
+            if (at < 0) at = 0;
+            int n = shown.Length;
+            return shown[((at + step) % n + n) % n];
         }
     }
 
