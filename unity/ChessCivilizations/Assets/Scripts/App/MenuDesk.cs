@@ -68,30 +68,56 @@ namespace ChessCiv.App
             tabPlay = DeskTab(bar.rectTransform, "TabPlay", Lang.T("Play"), ref tabX, () => { rankedTab = false; PaintTab(); });
             tabRanked = DeskTab(bar.rectTransform, "TabRanked", Lang.T("Ranked"), ref tabX, () => { rankedTab = true; PaintTab(); });
 
-            // exit at the right edge, a hairline 64 units before it, the nameplate 82 units before the hairline
+            // exit at the right edge, the sound switch beside it, a hairline 64 units before them, the nameplate 82 units before the hairline
             float right = 40;
             if (HasQuit)
             {
-                var quit = Ui.Image(bar.transform, "Exit", new Color(0, 0, 0, 0.001f), null, true);
-                quit.rectTransform.At(-right, 0, 38, 38, 1, 0.5f);
-                var qi = Ui.Picture(quit.transform, "Icon", Theme.Icon("exit"));
-                qi.color = WMuted;
-                qi.rectTransform.At(0, 0, 18, 18);
-                var qb = quit.gameObject.AddComponent<Button>();
-                qb.targetGraphic = qi;
-                Hover(qb, WMuted, WIvory);
+                var qb = BarIcon(bar.rectTransform, "Exit", "exit", right);
                 qb.onClick.AddListener(() =>
                 {
                     Sfx.Play(SoundName.Select);
                     if (Application.platform == RuntimePlatform.WebGLPlayer) app.Toast(Lang.T("To leave the game, close this browser tab."));
                     else app.Confirm(Lang.T("Quit Chess Civilizations?"), Lang.T("Quit"), Application.Quit);
                 });
-                right += 38 + 64;
-                var sep = Ui.Image(bar.transform, "Sep", Color.white, Theme.Gradient(true, 0, new Color(0.79f, 0.6f, 0.31f, 0), new Color(0.79f, 0.6f, 0.31f, 0.6f), new Color(0.79f, 0.6f, 0.31f, 0)));
-                sep.rectTransform.At(-right, 0, 1, 29, 1, 0.5f);
-                right += 1 + 82;
+                right += 38 + 18;
             }
+            var sb = BarIcon(bar.rectTransform, "Sound", SoundIcon, right);
+            var si = (Image)sb.targetGraphic;
+            sb.onClick.AddListener(() => ToggleSound(si));
+            right += 38 + 64;
+            var sep = Ui.Image(bar.transform, "Sep", Color.white, Theme.Gradient(true, 0, new Color(0.79f, 0.6f, 0.31f, 0), new Color(0.79f, 0.6f, 0.31f, 0.6f), new Color(0.79f, 0.6f, 0.31f, 0)));
+            sep.rectTransform.At(-right, 0, 1, 29, 1, 0.5f);
+            right += 1 + 82;
             Nameplate(bar.rectTransform, p, right);
+        }
+
+        /// <summary>A small muted icon button on the top bar, <paramref name="right"/> units from its right edge.</summary>
+        Button BarIcon(RectTransform bar, string name, string icon, float right)
+        {
+            var hit = Ui.Image(bar, name, new Color(0, 0, 0, 0.001f), null, true);
+            hit.rectTransform.At(-right, 0, 38, 38, 1, 0.5f);
+            var ic = Ui.Picture(hit.transform, "Icon", Theme.Icon(icon));
+            ic.color = WMuted;
+            ic.rectTransform.At(0, 0, 18, 18);
+            var b = hit.gameObject.AddComponent<Button>();
+            b.targetGraphic = ic;
+            Hover(b, WMuted, WIvory);
+            return b;
+        }
+
+        /// <summary>The speaker as the sound is now: waves while on, crossed out while off.</summary>
+        static string SoundIcon => Store.Settings.soundOn ? "sound" : "sound-off";
+
+        /// <summary>Sound on/off (music, effects and voices together); saved at once.</summary>
+        void ToggleSound(Image icon)
+        {
+            var s = Store.Settings;
+            s.soundOn = !s.soundOn;
+            Store.SaveSettings();
+            Music.Refresh();
+            icon.sprite = Theme.Icon(SoundIcon);
+            if (s.soundOn) Sfx.Play(SoundName.Select);
+            app.Toast(Lang.T(s.soundOn ? "Sound on" : "Sound off"));
         }
 
         /// <summary>The avatar in a thin gold ring; beside it, on one left edge, the name and the civilization selector.</summary>

@@ -18,23 +18,18 @@ namespace ChessCiv.App
             scroll.verticalNormalizedPosition = 1;
             float y = -18;
 
-            y = Win.PSection(c, Lang.T("Audio"), y, Lang.T("Effects and the voice of your army."));
-            // effects volume: label, then a full-width slider
-            var vl = Ui.Label(c, "LVolume", Ui.Spaced(Lang.Upper(Lang.T("Effects volume")), 1), Theme.BodyBold, L.Min, Win.Ivory, TextAnchor.MiddleLeft);
-            vl.rectTransform.At(Pad, y - 4, Inner, 30, 0, 1);
-            var sliderBg = Ui.Image(c, "Slider", Theme.Hex("#120d0a"), Theme.Rounded, true);
-            sliderBg.rectTransform.At(Pad + 14, y - 58, Inner - 28, 10, 0, 1);
-            var fillArea = Ui.Rect("Fill Area", sliderBg.transform).Fill();
-            var fill = Ui.Image(fillArea, "Fill", Win.GoldHi, Theme.Rounded);
-            fill.rectTransform.Fill();
-            var handleArea = Ui.Rect("Handle Area", sliderBg.transform).Fill();
-            var handle = Ui.Image(handleArea, "Handle", Win.Ivory, Theme.Circle, true);
-            handle.rectTransform.sizeDelta = new Vector2(40, 40);
-            var slider = sliderBg.gameObject.AddComponent<Slider>();
-            slider.fillRect = fill.rectTransform; slider.handleRect = handle.rectTransform; slider.targetGraphic = handle;
-            slider.minValue = 0; slider.maxValue = 1; slider.value = s.sfxVolume;
-            slider.onValueChanged.AddListener(v => { s.sfxVolume = v; Store.SaveSettings(); });
-            y = Rule(c, y - 96);
+            y = Win.PSection(c, Lang.T("Audio"), y, Lang.T("Music, effects and the voice of your army."));
+            // sound on/off: the same switch as the speaker plate on the main menu
+            y = OnOff(c, Lang.T("Sound"), Lang.T("Music, effects and voices. The speaker on the main menu does the same."), y, s.soundOn, v => { s.soundOn = v; Music.Refresh(); });
+            // volumes: label, then a full-width slider
+            y = VolumeRow(c, Lang.T("Effects volume"), y, s.sfxVolume, v => s.sfxVolume = v);
+            y = VolumeRow(c, Lang.T("Music volume"), y, s.musicVolume, v => { s.musicVolume = v; Music.Refresh(); });
+            y = Rule(c, y + 4);
+
+            // menu music: ‹ the track › (the pick plays at once, on this screen and the main menu)
+            y = Row(c, Lang.T("Menu music"), Lang.T("Plays on the main menu. Your pick starts at once."), y, 0, false);
+            TrackPicker(c, Pad, y, Inner, L.Touch, L.Min);
+            y = Rule(c, y - L.Touch - 14);
 
             // piece sounds: three plates, name over its description
             y = Row(c, Lang.T("Piece sounds"), Lang.T("Choose a sound pack – a short preview plays."), y, 0, false);
@@ -133,6 +128,15 @@ namespace ChessCiv.App
             if (hint.Length > 0) yb = Win.Para(c, "H" + label, hint, Pad, y - 36, tw, L.Min, Win.Muted);
             if (!closed) return yb - 6;
             return Rule(c, Mathf.Min(yb, y - 10 - 60) - 12);
+        }
+
+        /// <summary>A volume: its caps label, then a slider across the column (saved as it moves).</summary>
+        static float VolumeRow(Transform c, string label, float y, float value, System.Action<float> set)
+        {
+            var vl = Ui.Label(c, "L" + label, Ui.Spaced(Lang.Upper(label), 1), Theme.BodyBold, L.Min, Win.Ivory, TextAnchor.MiddleLeft);
+            vl.rectTransform.At(Pad, y - 4, Inner, 30, 0, 1);
+            VolumeSlider(c, label, Pad + 14, y - 58, Inner - 28, 10, 40, value, set);
+            return y - 92;
         }
 
         static float Rule(Transform c, float y)

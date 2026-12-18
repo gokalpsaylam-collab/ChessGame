@@ -179,7 +179,7 @@ namespace ChessCiv.App
         public static void Play(SoundName name, SoundPack pack)
         {
             if (instance == null || Store.Settings == null) return;
-            float vol = Store.Settings.sfxVolume;
+            float vol = Store.Settings.EffectsVolume;
             if (vol <= 0) return;
             var variants = instance.Get(pack, name);
             int i = Random.Range(0, variants.Length);

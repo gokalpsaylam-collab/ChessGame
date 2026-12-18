@@ -71,7 +71,7 @@ namespace ChessCiv.App
             player.renderMode = VideoRenderMode.RenderTexture;
             player.targetTexture = texture;
             player.audioOutputMode = VideoAudioOutputMode.Direct;
-            player.SetDirectAudioVolume(0, Store.Settings.sfxVolume);
+            player.SetDirectAudioVolume(0, Store.Settings.EffectsVolume);
             player.loopPointReached += _ => Close();
             player.errorReceived += (_, __) => Finish();
             player.prepareCompleted += p => p.Play();

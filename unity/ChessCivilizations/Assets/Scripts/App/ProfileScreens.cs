@@ -675,33 +675,30 @@ namespace ChessCiv.App
             // the heading's note sits at the right of the audio column, not of the whole window
             var audio = Ui.Rect("Audio", body);
             audio.Place(new Vector2(0, 0), new Vector2(0, 1), new Vector2(0, 0.5f), new Vector2(0, 0), new Vector2(colW + 88, 0));
-            float y = Win.SectionHead(audio, "", Lang.T("Audio"), Lang.T("Effects and the voice of your army."), -26);
-            Row(body, Lang.T("Effects volume"), "", 44, y, colW);
-            var sliderBg = Ui.Image(body, "Slider", Theme.Hex("#120d0a"), Theme.Rounded, true);
-            sliderBg.rectTransform.At(44 + colW - 250, y - 22, 240, 8, 0, 1);
-            var fillArea = Ui.Rect("Fill Area", sliderBg.transform).Fill();
-            var fill = Ui.Image(fillArea, "Fill", Win.GoldHi, Theme.Rounded);
-            fill.rectTransform.Fill();
-            var handleArea = Ui.Rect("Handle Area", sliderBg.transform).Fill();
-            var handle = Ui.Image(handleArea, "Handle", Win.Ivory, Theme.Circle, true);
-            handle.rectTransform.sizeDelta = new Vector2(26, 26);
-            var slider = sliderBg.gameObject.AddComponent<Slider>();
-            slider.fillRect = fill.rectTransform; slider.handleRect = handle.rectTransform; slider.targetGraphic = handle;
-            slider.minValue = 0; slider.maxValue = 1; slider.value = s.sfxVolume;
-            slider.onValueChanged.AddListener(v => { s.sfxVolume = v; Store.SaveSettings(); });
+            float y = Win.SectionHead(audio, "", Lang.T("Audio"), Lang.T("Music, effects and the voice of your army."), -26);
+            // the two volumes share a row: a caption and a slider each
+            Row(body, Lang.T("Volume"), "", 44, y, colW, 190);
+            Win.Caption(body, "CEffects", Lang.T("Effects"), 44 + 200, y - 8, 100);
+            VolumeSlider(body, "Effects", 44 + 300, y - 22, 160, 8, 26, s.sfxVolume, v => s.sfxVolume = v);
+            Win.Caption(body, "CMusic", Lang.T("Music"), 44 + 500, y - 8, 90);
+            VolumeSlider(body, "Music", 44 + 590, y - 22, colW - 600, 8, 26, s.musicVolume, v => { s.musicVolume = v; Music.Refresh(); });
+
+            y -= 76;
+            Row(body, Lang.T("Menu music"), Lang.T("Plays on the main menu. Your pick starts at once."), 44, y, colW, colW - 400);
+            TrackPicker(body, 44 + colW - 380, y + 2, 380, 50, 15);
 
             y -= 76;
             Row(body, Lang.T("Piece sounds"), Lang.T("Choose a sound pack – a short preview plays."), 44, y, colW);
             string[] packs = { "Classic Wood", "Marble", "Soft Felt" };
             string[] desc = { "Heavy wooden pieces, a deep round tok", "Weighted stone pieces, a firm clack", "Felt-based pieces, soft and deep" };
             var well = Win.Well(body, "Packs");
-            well.rectTransform.At(44, y - 64, colW, 3 * 62 + 14, 0, 1);
+            well.rectTransform.At(44, y - 60, colW, 3 * 46 + 12, 0, 1);
             for (int i = 0; i < 3; i++)
             {
                 int idx = i;
                 bool sel = s.soundPack == i;
                 var b = Win.Plate(well.transform, "Pack" + i, "", sel, () => { s.soundPack = idx; Store.SaveSettings(); Sfx.Preview((SoundPack)idx); Paint(); });
-                b.GetComponent<RectTransform>().At(8, -7 - i * 62, colW - 16, 58, 0, 1);
+                b.GetComponent<RectTransform>().At(8, -6 - i * 46, colW - 16, 42, 0, 1);
                 var n = Ui.Label(b.transform, "Name", Ui.Spaced(Lang.Upper(Lang.T(packs[i])), 1), Theme.BodyBold, 15, sel ? Win.Ink : Theme.Hex("#e8dfcf"), TextAnchor.MiddleLeft);
                 n.rectTransform.At(24, 0, 300, 24, 0, 0.5f);
                 var d = Ui.Label(b.transform, "Desc", Lang.T(desc[i]), Theme.Name, 17, sel ? Theme.Hex("#4a3214") : Theme.Hex("#bfae92"), TextAnchor.MiddleLeft);
@@ -709,11 +706,11 @@ namespace ChessCiv.App
                 var play = Ui.Label(b.transform, "Play", "▶", Theme.Name, 18, sel ? Win.Ink : Win.GoldHi, TextAnchor.MiddleCenter);
                 play.rectTransform.At(-30, 0, 24, 24, 1, 0.5f);
             }
-            y -= 64 + 3 * 62 + 14 + 26;
+            y -= 60 + 3 * 46 + 12 + 24;
             Toggle(body, Lang.T("Battle cries"), Lang.T("Each army calls \"Check!\" in its own language"), 44, y, colW, s.battleCries, v => s.battleCries = v);
             if (Net.Supported)
-                Toggle(body, Lang.T("Opponent messages"), Lang.T("Show the quick messages your online opponent sends"), 44, y - 96, colW, s.opponentPhrases, v => s.opponentPhrases = v);
-            Toggle(body, Lang.T("Opening film"), Lang.T("The intro film plays when the game starts (once per launch)"), 44, y - (Net.Supported ? 192 : 96), colW, s.introVideo, v => s.introVideo = v);
+                Toggle(body, Lang.T("Opponent messages"), Lang.T("Show the quick messages your online opponent sends"), 44, y - 84, colW, s.opponentPhrases, v => s.opponentPhrases = v);
+            Toggle(body, Lang.T("Opening film"), Lang.T("The intro film plays when the game starts (once per launch)"), 44, y - (Net.Supported ? 168 : 84), colW, s.introVideo, v => s.introVideo = v);
 
             // gameplay column
             float gx = 44 + colW + 60, gw = 1500 - gx - 44;
@@ -772,6 +769,51 @@ namespace ChessCiv.App
             Win.Status(f, Lang.T("Changes are saved instantly"), Lang.T("They apply to every match and every civilization."));
             Win.Actions(f, (Lang.T("Privacy"), false, () => app.OpenLegal(LegalPage.Privacy)), (Lang.T("Terms"), false, () => app.OpenLegal(LegalPage.Terms)),
                 (Lang.T("Back"), true, () => app.Show(ScreenId.Menu)));
+        }
+
+        /// <summary>A gold-filled slider with an ivory handle; every move is saved.</summary>
+        static Slider VolumeSlider(Transform t, string name, float x, float y, float w, float h, float handleSize, float value, System.Action<float> set)
+        {
+            var bg = Ui.Image(t, "Slider" + name, Theme.Hex("#120d0a"), Theme.Rounded, true);
+            bg.rectTransform.At(x, y, w, h, 0, 1);
+            var fillArea = Ui.Rect("Fill Area", bg.transform).Fill();
+            var fill = Ui.Image(fillArea, "Fill", Win.GoldHi, Theme.Rounded);
+            fill.rectTransform.Fill();
+            var handleArea = Ui.Rect("Handle Area", bg.transform).Fill();
+            var handle = Ui.Image(handleArea, "Handle", Win.Ivory, Theme.Circle, true);
+            handle.rectTransform.sizeDelta = new Vector2(handleSize, handleSize);
+            var slider = bg.gameObject.AddComponent<Slider>();
+            slider.fillRect = fill.rectTransform; slider.handleRect = handle.rectTransform; slider.targetGraphic = handle;
+            slider.minValue = 0; slider.maxValue = 1; slider.value = value;
+            slider.onValueChanged.AddListener(v => { set(v); Store.SaveSettings(); });
+            return slider;
+        }
+
+        /// <summary>The menu music picker: ‹ arrow, the track's name in a well (and its place, e.g. 3 / 9), › arrow.
+        /// A step saves the pick and the music crossfades to it.</summary>
+        static void TrackPicker(Transform t, float x, float y, float w, float h, int size)
+        {
+            var well = Win.Well(t, "Track");
+            well.rectTransform.At(x + h + 8, y, w - 2 * (h + 8), h, 0, 1);
+            var name = Ui.Label(well.transform, "Name", "", Theme.BodyBold, size, Win.Ivory, TextAnchor.MiddleCenter);
+            name.rectTransform.Fill(12, 0, 12, 0);
+            void Show()
+            {
+                int i = MenuMusic.Index(Store.Settings.menuMusic);
+                name.text = Ui.Spaced(Lang.Upper(Lang.T(MenuMusic.Tracks[i].Name)), 1) + "   " + (i + 1) + " / " + MenuMusic.Tracks.Length;
+            }
+            void Step(int d)
+            {
+                Store.Settings.menuMusic = MenuMusic.Step(Store.Settings.menuMusic, d);
+                Store.SaveSettings();
+                Music.Refresh();
+                Show();
+            }
+            var prev = Win.Plate(t, "TrackPrev", "‹", false, () => Step(-1), size + 8);
+            prev.GetComponent<RectTransform>().At(x, y, h, h, 0, 1);
+            var next = Win.Plate(t, "TrackNext", "›", false, () => Step(1), size + 8);
+            next.GetComponent<RectTransform>().At(x + w - h, y, h, h, 0, 1);
+            Show();
         }
 
         /// <summary>A setting's label and hint; <paramref name="textW"/> is the room left of its controls.</summary>

@@ -1104,7 +1104,7 @@ namespace ChessCiv.App
         void CallCheck(Civ civ)
         {
             var v = Voices.Of(civ);
-            Speech.Say(civ, Store.Settings.sfxVolume);
+            Speech.Say(civ, Store.Settings.EffectsVolume);
             var old = boardHolder.Find("CheckCall");
             if (old != null) Object.Destroy(old.gameObject);
             var def = Catalog.Get(civ);

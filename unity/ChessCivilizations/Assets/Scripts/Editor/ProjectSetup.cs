@@ -1,5 +1,6 @@
 // Editor-only setup so the project works right after opening it in Unity Hub:
 //  * every image under Assets/Resources/Art is imported as a Sprite (no mipmaps, full quality);
+//  * the menu music under Assets/Resources/Music is streamed Vorbis;
 //  * the game scene (Assets/Scenes/Main.unity, with the Boot object) is created once and
 //    added to the build settings.
 using System.IO;
@@ -53,6 +54,28 @@ namespace ChessCiv.EditorTools
 
         // Bump when the rules above change so Unity reimports the art.
         public override uint GetVersion() => 3;
+    }
+
+    /// <summary>The menu music (Assets/Resources/Music): stereo Vorbis, streamed from disk so a 3-minute track costs
+    /// a small buffer in memory instead of tens of MB; loaded in the background.</summary>
+    public class MusicImporter : AssetPostprocessor
+    {
+        void OnPreprocessAudio()
+        {
+            if (!assetPath.StartsWith("Assets/Resources/Music/")) return;
+            var ai = (AudioImporter)assetImporter;
+            ai.forceToMono = false;
+            ai.loadInBackground = true;
+            var ss = ai.defaultSampleSettings;
+            ss.loadType = AudioClipLoadType.Streaming;
+            ss.compressionFormat = AudioCompressionFormat.Vorbis;
+            ss.quality = 0.6f;
+            ss.sampleRateSetting = AudioSampleRateSetting.OverrideSampleRate;
+            ss.sampleRateOverride = 44100;
+            ai.defaultSampleSettings = ss;
+        }
+
+        public override uint GetVersion() => 1;
     }
 
     [InitializeOnLoad]

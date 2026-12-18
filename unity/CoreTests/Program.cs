@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using System;
+using System.IO;
 using System.Diagnostics;
 using ChessCiv.Core;
 
@@ -420,6 +421,20 @@ Check("position: a finished PGN is over", PositionInput.Parse("1. f3 e5 2. g4 Qh
 }
 
 // the Turkish table: no empty entries
+{
+    // menu music: nine tracks, each with a file under Resources/Music; steps wrap; unknown keys fall back
+    var keys = MenuMusic.Tracks.Select(t => t.Key).ToArray();
+    Check("menu music: nine distinct tracks, the default first", keys.Length == 9 && keys.Distinct().Count() == 9 && keys[0] == MenuMusic.Default);
+    string musicDir = Path.Combine(AppContext.BaseDirectory, "../../../../ChessCivilizations/Assets/Resources/Music");
+    Check("menu music: every track has its file", keys.All(k => File.Exists(Path.Combine(musicDir, k + ".ogg")) || File.Exists(Path.Combine(musicDir, k + ".mp3"))));
+    Check("menu music: steps wrap both ways", MenuMusic.Step(keys[8], 1) == keys[0] && MenuMusic.Step(keys[0], -1) == keys[8] && MenuMusic.Step(keys[3], 2) == keys[5]);
+    Check("menu music: an unknown key is the first track", MenuMusic.Index("gone") == 0 && MenuMusic.Index(null) == 0);
+    Check("menu music: Turkish names for the game's own four", MenuMusic.Tracks.Take(4).All(t => Strings.Tr.ContainsKey(t.Name)));
+    var st = new Settings();
+    bool onByDefault = st.soundOn && st.EffectsVolume == st.sfxVolume;
+    st.soundOn = false;
+    Check("settings: sound on by default; off silences the effects", onByDefault && st.EffectsVolume == 0);
+}
 Check("Turkish texts are not empty", Strings.Tr.All(kv => kv.Key.Length > 0 && kv.Value.Length > 0));
 Lang.Set("tr"); Check("Turkish upper case keeps the dotted İ", Lang.Upper("civilization") == "CİVİLİZATİON"); Lang.Set("en");
 Check("Turkish texts keep their placeholders", Strings.Tr.All(kv => System.Text.RegularExpressions.Regex.Matches(kv.Key, @"\{\d\}").Count == System.Text.RegularExpressions.Regex.Matches(kv.Value, @"\{\d\}").Count));

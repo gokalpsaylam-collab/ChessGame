@@ -78,7 +78,7 @@ Still needed on your side:
 | Folder | Content |
 |---|---|
 | `Assets/Scripts/Core` | Engine-independent C#: rules (`ChessBoard`), AI (`ChessAI`), synthesized sound packs (`SoundSynth`), catalog and profile (`Catalog`), game points and levels (`Balance`), achievements (`Achievements`, `ProgressEngine`), lessons (`Lessons`), puzzles (`Puzzles`, `PuzzleData`), opening names (`Openings`, `OpeningData`), game analysis (`Analysis`), looks and menu themes (`Looks`), FEN/PGN start positions (`PositionInput`), interface language (`Lang`, `Strings`), online client and protocol (`NetClient`, `Online`, `Json`), accounts and game archive (`Accounts`), UCI engine bridge (`UciEngine`) |
-| `Assets/Scripts/App` | Unity layer: `Boot` (camera, canvas, screens, match mode), `BoardView`, `GameScreen` (every mode, online in `GameScreen.Online`, upright phone form in `GameScreen.Compact`; the other screens' upright forms in `*.Upright.cs`), `Online` (lobby), `AccountScreen` (account, game archive, blocks), `Compact` (phone layout parts), `Motion` (hall dolly, focus ring, showcase motion), `LessonsScreen` (Lessons / Puzzles tabs), the analysis window in `AnalysisWindow` (opened from `GameScreen.Analysis` and the archive replay), menus, profile, settings, `Ui` and `Window` helpers, `Services` (save data, sound) |
+| `Assets/Scripts/App` | Unity layer: `Boot` (camera, canvas, screens, match mode), `BoardView`, `GameScreen` (every mode, online in `GameScreen.Online`, upright phone form in `GameScreen.Compact`; the other screens' upright forms in `*.Upright.cs`), `Online` (lobby), `AccountScreen` (account, game archive, blocks), `Compact` (phone layout parts), `Motion` (hall dolly, focus ring, showcase motion), `LessonsScreen` (Lessons / Puzzles tabs), the analysis window in `AnalysisWindow` (opened from `GameScreen.Analysis` and the archive replay), menus, profile, settings, `Ui` and `Window` helpers, `Services` (save data, sound), `Music` (menu music) |
 | `Assets/Scripts/Editor` | Imports art as sprites (ASTC on mobile), creates the scene, applies the mobile Player Settings |
 | `Assets/Resources/Art` | Pieces (four civilization sets and three starter sets, each with busts and minis), boards, halls and menu-theme paintings, banners, emblems, avatars (PNG/JPG converted from the web assets) |
 | `Assets/Resources/Fonts` | Spectral Regular, Medium, SemiBold – the one typeface of the game, full Turkish + English letters (SIL Open Font License, see `Assets/Licenses`) |
@@ -91,6 +91,20 @@ All UI is built from code at runtime, so there are no prefabs to wire up.
 the whole window with a `VideoPlayer` into a RenderTexture, sound at the effects volume. **Skip**, Esc, Enter or
 Space fade it out, as does the end of the film; a film that fails or has not started after 6 s closes at once.
 Settings → Opening film turns it off. It needs the Video module (`com.unity.modules.video` in `Packages/manifest.json`).
+
+### Menu music and the sound switch
+
+`App/Music.cs` plays the main menu's music: nine tracks in `Assets/Resources/Music` (`Core/Catalog.cs`
+`MenuMusic`): Amber, Deep Lake, Sleepy Valley and Stone Arch (made for the game, seamless loops, `.ogg`) and
+Lanternlight, Silent Atlas, Silk Road, Jade Garden and Marble Hall (supplied by the project owner, `.mp3`). The chosen
+track loops on the main menu and on Settings (so a new pick is heard at once), fades out and pauses on every other
+screen and picks up where it stopped; a new pick crossfades. It stays silent while the opening film plays.
+`Editor/ProjectSetup.cs` `MusicImporter` imports the files as streamed Vorbis (quality 0.6, 44.1 kHz).
+
+Settings → Audio: **Sound** (on/off), effects and music volume, **Menu music** (‹ track ›). The same on/off switch is
+the speaker on the main menu: an icon plate in the phone dock (Profile · Settings · speaker, plus Quit on Android) and
+an icon left of the exit icon on the desktop top bar. Off silences music, effects, check calls and the film's sound
+(`Settings.EffectsVolume`); the choice is saved.
 
 ### Rules and AI
 

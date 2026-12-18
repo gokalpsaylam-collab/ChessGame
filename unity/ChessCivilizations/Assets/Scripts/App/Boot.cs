@@ -120,6 +120,7 @@ namespace ChessCiv.App
             Store.Load();
             Lang.Set(Store.Settings.language);
             Sfx.Init(gameObject);
+            Music.Init(gameObject);
 
             if (Camera.main == null)
             {
@@ -342,6 +343,7 @@ namespace ChessCiv.App
             // the screen stays on during a match (a clock may run); elsewhere the system setting applies
             Screen.sleepTimeout = id == ScreenId.Game ? SleepTimeout.NeverSleep : SleepTimeout.SystemSetting;
             current.Build();
+            Music.Follow(id);
             KeepAwake();
             StartCoroutine(ReleaseArt());
         }

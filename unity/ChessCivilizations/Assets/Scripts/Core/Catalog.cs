@@ -273,9 +273,51 @@ namespace ChessCiv.Core
 
     /// <summary>Player settings (stored as JSON).</summary>
     [Serializable]
+    /// <summary>The main menu's music: nine tracks the player picks from in Settings (files under Resources/Music).</summary>
+    public static class MenuMusic
+    {
+        /// <summary>Resource key (file name without extension) and name. Lang.T gives a Turkish name for the first four;
+        /// the last five keep the titles they came with.</summary>
+        public static readonly (string Key, string Name)[] Tracks =
+        {
+            ("amber", "Amber"),
+            ("deep-lake", "Deep Lake"),
+            ("sleepy-valley", "Sleepy Valley"),
+            ("stone-arch", "Stone Arch"),
+            ("lanternlight", "Lanternlight"),
+            ("silent-atlas", "Silent Atlas"),
+            ("silk-road", "Silk Road"),
+            ("jade-garden", "Jade Garden"),
+            ("marble-hall", "Marble Hall"),
+        };
+
+        public const string Default = "amber";
+
+        /// <summary>The track's place in the list; an unknown key (an old or edited save) falls back to the first.</summary>
+        public static int Index(string key)
+        {
+            for (int i = 0; i < Tracks.Length; i++) if (Tracks[i].Key == key) return i;
+            return 0;
+        }
+
+        /// <summary>The key <paramref name="step"/> places after <paramref name="key"/>, wrapping round the list.</summary>
+        public static string Step(string key, int step)
+        {
+            int n = Tracks.Length;
+            return Tracks[((Index(key) + step) % n + n) % n].Key;
+        }
+    }
+
     public class Settings
     {
+        /// <summary>Sound on/off (the speaker plate on the menu): off silences music, effects and voices.</summary>
+        public bool soundOn = true;
+        /// <summary>Main menu music: a MenuMusic key, and its volume (under the effects).</summary>
+        public string menuMusic = MenuMusic.Default;
+        public float musicVolume = 0.6f;
         public float sfxVolume = 0.7f;
+        /// <summary>The effects volume as heard: 0 while the sound is off.</summary>
+        public float EffectsVolume => soundOn ? sfxVolume : 0;
         public int soundPack;                   // SoundPack
         public bool showLegalMoves = true;
         public bool battleCries = true;

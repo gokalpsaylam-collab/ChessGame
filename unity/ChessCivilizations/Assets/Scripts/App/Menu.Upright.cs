@@ -43,10 +43,13 @@ namespace ChessCiv.App
             mainSlot.Place(new Vector2(0, 1), new Vector2(1, 1), new Vector2(0.5f, 1), new Vector2(0, -18 - wellH - 16), new Vector2(-2 * UPad - 16, UMainH));
             var row = Ui.Rect("Row", dock.transform);
             row.Place(new Vector2(0, 0), new Vector2(1, 0), new Vector2(0.5f, 0), new Vector2(0, 16), new Vector2(-2 * UPad, URowH));
-            var cols = Columns(row, HasQuit ? new[] { 0.4f, 0.4f, 0.2f } : new[] { 0.5f, 0.5f }, 12);
+            // Profile, Settings, the sound switch (an icon plate) and, where an app can quit, the exit plate
+            var cols = Columns(row, HasQuit ? new[] { 0.35f, 0.35f, 0.15f, 0.15f } : new[] { 0.4f, 0.4f, 0.2f }, 12);
             UprightPlate(cols[0], Lang.T("Profile"), "user", () => app.Show(ScreenId.Profile));
             UprightPlate(cols[1], Lang.T("Settings"), "settings", () => app.Show(ScreenId.Settings));
-            if (HasQuit) UprightPlate(cols[2], "", "exit", () =>
+            Image soundIcon = null;
+            soundIcon = UprightPlate(cols[2], "", SoundIcon, () => ToggleSound(soundIcon));
+            if (HasQuit) UprightPlate(cols[3], "", "exit", () =>
             {
                 if (Application.platform == RuntimePlatform.WebGLPlayer) app.Toast(Lang.T("To leave the game, close this browser tab."));
                 else app.Confirm(Lang.T("Quit Chess Civilizations?"), Lang.T("Quit"), Application.Quit);
@@ -142,7 +145,8 @@ namespace ChessCiv.App
             return t;
         }
 
-        void UprightPlate(RectTransform slot, string label, string iconName, UnityEngine.Events.UnityAction act)
+        /// <summary>A dock plate: icon and label, or the icon alone (returned, so it can change).</summary>
+        Image UprightPlate(RectTransform slot, string label, string iconName, UnityEngine.Events.UnityAction act)
         {
             var plate = PlateIn(slot, false, 13);
             Press(plate, act);
@@ -150,9 +154,10 @@ namespace ChessCiv.App
             {
                 var ic = Ui.Picture(plate.transform, "Icon", Theme.Icon(iconName));
                 ic.color = WGold; ic.rectTransform.At(0, 0, 28, 28);
-                return;
+                return ic;
             }
             IconLabel(plate.transform, iconName, label, Theme.Display, L.Min, 0.16f, 24, 12, PlateText, WGold, false);
+            return null;
         }
 
         /// <summary>A cloth banner of the Hall of Champions, half the width, hanging from the top bar.</summary>
