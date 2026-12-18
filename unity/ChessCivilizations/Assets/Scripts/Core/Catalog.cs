@@ -286,8 +286,12 @@ namespace ChessCiv.Core
         public bool opponentPhrases = true;
         /// <summary>Interface language: "en" (default) or "tr".</summary>
         public string language = "en";
+        /// <summary>The game's own server, used until the player sets another address.</summary>
+        public const string DefaultServer = "https://chesscivilization.com";
         /// <summary>Online server address, e.g. https://chess.example.com (empty = no online play).</summary>
-        public string onlineServer = "";
+        public string onlineServer = DefaultServer;
+        /// <summary>The player saved the server field (an empty address then means online play is off on purpose).</summary>
+        public bool serverChosen;
         /// <summary>Phone layout: 0 automatic (small screens), 1 always, 2 never.</summary>
         public int phoneLayout;
     }

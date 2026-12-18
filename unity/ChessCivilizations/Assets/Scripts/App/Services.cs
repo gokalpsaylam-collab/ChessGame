@@ -18,6 +18,8 @@ namespace ChessCiv.App
             Profile = Read<Profile>(ProfileKey) ?? new Profile();
             Profile.Normalize();
             Settings = Read<Settings>(SettingsKey) ?? new Settings();
+            // saved before the app knew its server (the address was empty by default): use the game's server
+            if (!Settings.serverChosen && string.IsNullOrWhiteSpace(Settings.onlineServer)) Settings.onlineServer = Settings.DefaultServer;
         }
 
         static T Read<T>(string key) where T : class

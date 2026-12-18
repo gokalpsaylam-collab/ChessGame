@@ -748,6 +748,7 @@ namespace ChessCiv.App
                 var save = Win.Plate(gameplay, "SaveServer", Lang.T("Save"), true, () =>
                 {
                     s.onlineServer = field.text.Trim();
+                    s.serverChosen = true;
                     Store.SaveSettings();
                     app.Toast(s.onlineServer.Length > 0 ? Lang.T("Online server saved") : Lang.T("Online play is off"));
                     if (Net.Configured) Net.Connect();

@@ -1,0 +1,7 @@
+<!-- Keeps the .NET networking the online play needs (HttpClient, ClientWebSocket) out of IL2CPP's code stripping. -->
+<linker>
+  <assembly fullname="System.Net.Http" preserve="all"/>
+  <assembly fullname="System.Net.WebSockets" preserve="all" ignoreIfMissing="1"/>
+  <assembly fullname="System.Net.WebSockets.Client" preserve="all" ignoreIfMissing="1"/>
+  <assembly fullname="System" preserve="all"/>
+</linker>
