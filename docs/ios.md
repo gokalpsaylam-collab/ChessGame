@@ -49,7 +49,7 @@ VITE_ONLINE_SERVER=https://chess.example.com VITE_PUBLIC_URL=https://chess.examp
 
 | Değişken | Ne işe yarar |
 |---|---|
-| `VITE_ONLINE_SERVER` | Çevrimiçi sunucunun origin'i (HTTPS zorunlu, iOS düz HTTP'ye izin vermez). Boşsa uygulamada çevrimiçi modlar "sunucuya ulaşılamıyor" durumunda kalır, geri kalan her şey çalışır. |
+| `VITE_ONLINE_SERVER` | Çevrimiçi sunucunun origin'i (HTTPS zorunlu). Boş bırakılırsa oyunun kendi sunucusu `https://chesscivilization.com` kullanılır; oyuncular adres girmez. |
 | `VITE_PUBLIC_URL` | Web oyununun adresi. Uygulamadan paylaşılan davet bağlantısı bu adrese gider (`…/#join=KOD`). Boşsa uygulama yalnızca 8 karakterlik kodu gösterir; arkadaş kodu elle girer. |
 
 Sunucuda uygulamanın origin'ine izin verin:

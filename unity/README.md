@@ -260,7 +260,7 @@ sent as a bearer token; the server's rules are in [docs/online.md](../docs/onlin
   generated into `Core/NameFilterData.cs`): Turkish and English swear words, slurs and sexual words, also
   written with look-alike digits, stretched letters or dots between the letters, and staff names (Admin,
   Moderator, Yönetici…). The server applies the same list and shows a flagged name as "Guest".
-- **Server address.** Settings → Online server; by default the game's own server, `https://chesscivilization.com` (`Settings.DefaultServer`). An address saved empty in Settings turns online play off. `Assets/link.xml` keeps HttpClient and ClientWebSocket from being stripped by IL2CPP. The server must allow the app's
+- **Server address.** Always the game's own server, `https://chesscivilization.com` (`Settings.DefaultServer`); it is not a setting, and `Store.Load` replaces any address an older save holds. The web game, the Android/iOS web apps and the desktop game use the same server, so an account carries rating, achievements and progress across all of them. `Assets/link.xml` keeps HttpClient and ClientWebSocket from being stripped by IL2CPP. The server must allow the app's
   origin: start it with `APP_ORIGINS=app://chess-civilizations` (the app sends that `Origin`, a bearer token
   and the `cc.v1` WebSocket subprotocol). A WebGL build can use it only when served from an allowed origin.
   Telemetry and logs carry no session token or invite secret.

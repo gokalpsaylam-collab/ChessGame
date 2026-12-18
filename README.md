@@ -12,7 +12,7 @@ Türk, Japon, Mısır ve Roma medeniyetleri yalnızca görsel farklılık sağla
 
 **Android uygulaması (Capacitor):** aynı web oyunu `android/` klasöründeki Android Studio projesiyle derlenir (`npm run android`). Ayrıntı: `docs/android.md`.
 
-**Web sitesi (GitHub Pages):** sunucusuz bir sürüm `npm run build:pages` ile `dist-pages/` klasörüne üretilir ve `.github/workflows/pages.yml` her push'ta testleri çalıştırıp siteyi yayınlar (`https://gokalpsaylam-collab.github.io/ChessGame/`). Sunucu yokken çevrimiçi bölümler gizlenir; bilgisayara karşı, iki kişilik, bulmaca, dersler, analiz ve koleksiyon çalışır. Bir sunucu kurulunca depo değişkeni `VITE_ONLINE_SERVER` adresi alır ve çevrimiçi bölümler açılır. Ayrıntı: `docs/canliya-gecis.md` §4.
+**Web sitesi (GitHub Pages):** sunucusuz bir sürüm `npm run build:pages` ile `dist-pages/` klasörüne üretilir ve `.github/workflows/pages.yml` her push'ta testleri çalıştırıp siteyi yayınlar (`https://gokalpsaylam-collab.github.io/ChessGame/`). Çevrimiçi bölümler oyunun kendi sunucusunu (`https://chesscivilization.com`) kullanır; başka bir sunucu için depo değişkeni `VITE_ONLINE_SERVER` ayarlanır. Bütün sürümler (web, iOS, Android, masaüstü) aynı sunucuya bağlandığı için hesap puanı, başarımları ve ilerlemeyi her yerde taşır. Ayrıntı: `docs/canliya-gecis.md` §4.
 
 **Windows uygulaması (Electron):** aynı web oyunu bir masaüstü penceresinde çalışır (`npm run desktop`), Windows kurulum dosyası `npm run win:build` ile üretilir. Ayrıntı: `docs/windows.md`.
 

@@ -6,7 +6,9 @@
  *   key-value store (Capacitor Preferences: UserDefaults on iOS, SharedPreferences on Android) and restored from it before the game starts.
  * - Online server: the app is served from capacitor://localhost (iOS) or
  *   https://localhost (Android), so the online service is reached at
- *   the absolute address given at build time in VITE_ONLINE_SERVER (empty = online play unavailable).
+ *   the game's own server (DEFAULT_ONLINE_SERVER), or another address given at build time in VITE_ONLINE_SERVER.
+ *   Players never enter an address: every app, the web copy and the desktop game share the same server, so an
+ *   account (e-mail) carries the rating, achievements and progress across all of them.
  */
 import { Capacitor } from '@capacitor/core';
 import { Preferences } from '@capacitor/preferences';
@@ -28,23 +30,26 @@ export function onAndroidBack(handler: () => void): void {
   void App.addListener('backButton', handler).catch(() => {});
 }
 
-/** Origin of the online service for this build ('' = same origin as the page, as on the web). */
+/** The game's own server: every app and the static web copy use it unless the build names another. */
+export const DEFAULT_ONLINE_SERVER = 'https://chesscivilization.com';
+
+/** Origin of the online service for the apps and the static web copy (the web game beside its server uses its own origin). */
 export function onlineBase(): string {
   const env = (import.meta as { env?: Record<string, string | undefined> }).env ?? {};
-  return (env.VITE_ONLINE_SERVER ?? '').replace(/\/+$/, '');
+  return (env.VITE_ONLINE_SERVER?.trim() || DEFAULT_ONLINE_SERVER).replace(/\/+$/, '');
 }
 
 /** A static copy of the web game (e.g. GitHub Pages, built with VITE_STATIC=1): no game server beside the page.
- *  Online play then uses VITE_ONLINE_SERVER like the apps do, and is switched off when that is empty. */
+ *  Online play then uses the game's server (onlineBase) like the apps do. */
 export function staticSite(): boolean {
   const env = (import.meta as { env?: Record<string, string | undefined> }).env ?? {};
   return env.VITE_STATIC === '1';
 }
 
-/** Address of the web game, used for invite links shared from the app ('' = no link, only the code). */
+/** Address of the web game, used for invite links shared from the app (the game's server serves it). */
 export function publicWebUrl(): string {
   const env = (import.meta as { env?: Record<string, string | undefined> }).env ?? {};
-  return env.VITE_PUBLIC_URL ?? '';
+  return env.VITE_PUBLIC_URL?.trim() || DEFAULT_ONLINE_SERVER + '/';
 }
 
 const ours = (key: string) => key.startsWith('chess-civilizations.') || key.startsWith('cc.');

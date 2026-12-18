@@ -12,7 +12,7 @@ namespace ChessCiv.App
         // five mode cards, PLAY in the centre, Profile on the left and the civilization chip above Settings.
         static readonly Color Ivory = Theme.Hex("#f1e8d6"), Parchment = Theme.Hex("#e4d9c3"), GoldHi = Theme.Hex("#e6c98d");
 
-        // the five modes, in the order of the web menu; playing a friend needs the game server (Settings → Online server)
+        // the five modes, in the order of the web menu; playing a friend needs the game server (built in)
         static readonly (string title, string sub, string icon, bool open)[] Modes =
         {
             ("Play vs Computer", "Challenge the computer", "cpu", true),

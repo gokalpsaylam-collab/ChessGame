@@ -734,36 +734,17 @@ namespace ChessCiv.App
                 b.GetComponent<RectTransform>().At(44 + gw - 250 + i * 130, gy - 194, 120, 50, 0, 1);
             }
 
-            // online server (Play a Friend, Ranked): the game server's address; empty = online play off
-            if (Net.Supported)
-            {
-                Row(gameplay, Lang.T("Online server"), Lang.T("The game server's address, e.g. https://chess.example.com"), 44, gy - 290, gw, gw);
-                var field = Win.Field(gameplay, "Server", s.onlineServer, "https://…", 200);
-                field.GetComponent<RectTransform>().At(44, gy - 352, gw - 150, 56, 0, 1);
-                field.textComponent.fontSize = 20;
-                ((UnityEngine.UI.Text)field.placeholder).fontSize = 20;
-                var save = Win.Plate(gameplay, "SaveServer", Lang.T("Save"), true, () =>
-                {
-                    s.onlineServer = field.text.Trim();
-                    s.serverChosen = true;
-                    Store.SaveSettings();
-                    app.Toast(s.onlineServer.Length > 0 ? Lang.T("Online server saved") : Lang.T("Online play is off"));
-                    if (Net.Configured) Net.Connect();
-                }, 15);
-                save.GetComponent<RectTransform>().At(44 + gw - 136, gy - 355, 136, 50, 0, 1);
-            }
-
             // phone layout: automatic on small screens; can be forced (e.g. to check it on a desktop)
             // the three choices sit on the label's line; the hint runs under them across the column
-            Row(gameplay, Lang.T("Phone layout"), "", 44, gy - 420, gw, gw - 410);
+            Row(gameplay, Lang.T("Phone layout"), "", 44, gy - 290, gw, gw - 410);
             var phoneHint = Ui.Label(gameplay, "HPhone", Lang.T("Larger board, text and buttons for small screens."), Theme.Name, 18, Win.Muted, TextAnchor.MiddleLeft);
-            phoneHint.rectTransform.At(44, gy - 480, gw, 24, 0, 1);
+            phoneHint.rectTransform.At(44, gy - 350, gw, 24, 0, 1);
             string[] forms = { Lang.T("Auto"), Lang.T("On"), Lang.T("Off") };
             for (int i = 0; i < 3; i++)
             {
                 int form = i;
                 var b = Win.Plate(gameplay, "Phone" + i, forms[i], s.phoneLayout == i, () => { s.phoneLayout = form; Store.SaveSettings(); app.Relayout(); }, 15);
-                b.GetComponent<RectTransform>().At(44 + gw - 390 + i * 130, gy - 422, 120, 50, 0, 1);
+                b.GetComponent<RectTransform>().At(44 + gw - 390 + i * 130, gy - 292, 120, 50, 0, 1);
             }
 
             Win.Status(f, Lang.T("Changes are saved instantly"), Lang.T("They apply to every match and every civilization."));

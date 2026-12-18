@@ -2,7 +2,7 @@
 //
 // The game is served from app://chess-civilizations, a secure origin of its own, so saved data
 // (localStorage) has a fixed home and the online server can allow it by name (APP_ORIGINS); the
-// server's address comes with the web build (VITE_ONLINE_SERVER), as in the phone apps.
+// server's address comes with the web build (the game's own server unless VITE_ONLINE_SERVER names another), as in the phone apps.
 // No menu bar; F11 toggles full screen. Links to other sites open in the default browser.
 const { app, BrowserWindow, Menu, net, protocol, shell } = require('electron');
 const fs = require('node:fs');

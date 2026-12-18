@@ -2,7 +2,7 @@
 // Ranked Online), as in the web game (src/ui/LobbyView.ts). The match itself is GameScreen in MatchMode.Online.
 //
 // The server must allow the app's origin: APP_ORIGINS=app://chess-civilizations (unity/README.md).
-// Online play uses the game's server by default (Settings.DefaultServer; Settings → Online server changes it). WebGL builds have no online play:
+// Online play always uses the game's own server (Settings.DefaultServer; not a setting). WebGL builds have no online play:
 // .NET's ClientWebSocket does not exist in the browser (the web game is the browser version).
 using System.Collections.Generic;
 using ChessCiv.Core;

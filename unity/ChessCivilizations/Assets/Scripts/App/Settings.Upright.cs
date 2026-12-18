@@ -71,26 +71,6 @@ namespace ChessCiv.App
                 b.GetComponent<RectTransform>().At(-Pad - (1 - i) * 130, top - 10, 120, 60, 1, 1);
             }
 
-            // online server: the field across the column, Save beside it
-            if (Net.Supported)
-            {
-                y = Row(c, Lang.T("Online server"), Lang.T("The game server's address, e.g. https://chess.example.com"), y, 0, false);
-                var field = Win.Field(c, "Server", s.onlineServer, "https://…", 200);
-                field.GetComponent<RectTransform>().At(Pad, y, Inner - 150, 64, 0, 1);
-                field.textComponent.fontSize = L.Small;
-                ((Text)field.placeholder).fontSize = L.Small;
-                var save = Win.Plate(c, "SaveServer", Lang.T("Save"), true, () =>
-                {
-                    s.onlineServer = field.text.Trim();
-                    s.serverChosen = true;
-                    Store.SaveSettings();
-                    app.Toast(s.onlineServer.Length > 0 ? Lang.T("Online server saved") : Lang.T("Online play is off"));
-                    if (Net.Configured) Net.Connect();
-                }, 16);
-                save.GetComponent<RectTransform>().At(-Pad, y, 136, 64, 1, 1);
-                y = Rule(c, y - 76);
-            }
-
             // phone layout: Auto / On / Off under the text
             y = Row(c, Lang.T("Phone layout"), Lang.T("Larger board, text and buttons for small screens."), y, 0, false);
             string[] forms = { Lang.T("Auto"), Lang.T("On"), Lang.T("Off") };
