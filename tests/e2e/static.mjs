@@ -1,6 +1,6 @@
 // The static web copy (GitHub Pages): `npm run build:pages` first. Serves dist-pages/ under /ChessGame/ the way
-// GitHub Pages does (no game server beside it) and checks that the game works and leaves online play out
-// instead of showing it as unreachable.
+// GitHub Pages does (no game server beside it) and checks that the game works there; online play goes to the
+// game's own server (chesscivilization.com).
 import { createServer } from 'node:http';
 import { readFile, stat } from 'node:fs/promises';
 import { mkdirSync } from 'node:fs';
@@ -10,8 +10,9 @@ import { onboard } from './lib.mjs';
 const { chromium, devices } = createRequire(import.meta.url)('playwright');
 
 const ROOT = 'dist-pages';
-// built with VITE_ONLINE_SERVER (a game server elsewhere): online play is on and the checks below change
-const SERVER = !!process.env.VITE_ONLINE_SERVER;
+// online play always uses the game's own server (VITE_ONLINE_SERVER, else DEFAULT_ONLINE_SERVER), so the static
+// copy offers it too; the checks for a copy without a server stay for a build that sets VITE_ONLINE_SERVER=off
+const SERVER = process.env.VITE_ONLINE_SERVER !== 'off';
 const PREFIX = '/ChessGame/';
 const OUT = 'test-results';
 mkdirSync(OUT, { recursive: true });
@@ -48,7 +49,9 @@ try {
   const errors = [];
   const apiCalls = [];
   page.on('pageerror', (e) => errors.push(String(e)));
-  page.on('console', (m) => m.type() === 'error' && !/Failed to load resource/.test(m.text()) && errors.push(m.text()));
+  // the game's server answers only its listed origins (the real Pages origin, not this local test copy): a refused
+  // cross-origin call is expected here and the game shows the server as unreachable
+  page.on('console', (m) => m.type() === 'error' && !/Failed to load resource|blocked by CORS policy/.test(m.text()) && errors.push(m.text()));
   page.on('request', (r) => /\/(api|ws)(\/|$|\?)/.test(new URL(r.url()).pathname) && apiCalls.push(r.url()));
   await page.addInitScript(() => {
     if (location.protocol === 'about:') return;
@@ -142,7 +145,7 @@ try {
     const board = top('.board-frame');
     return { y: scrollY, vh: innerHeight, boardTop: Math.round(board.top), boardBottom: Math.round(board.bottom) };
   });
-  check('on a phone the menu shows no empty leaderboards', menuBoards === 0, String(menuBoards));
+  if (!SERVER) check('on a phone the menu shows no empty leaderboards', menuBoards === 0, String(menuBoards));
   check('on a phone browser the match opens at its top with the whole board in view', view.y === 0 && view.boardTop >= 0 && view.boardBottom <= view.vh, JSON.stringify(view));
   await phone.close();
 } catch (e) {

@@ -3,10 +3,9 @@
 #
 # One-time setting: Settings → Pages → Build and deployment → Source: "GitHub Actions".
 #
-# GitHub Pages serves files only, so this copy has no game server beside it: online play (friend games,
-# ranked, accounts) is left out of the menus. Once a server runs, set the repository variable
-# VITE_ONLINE_SERVER (Settings → Secrets and variables → Actions → Variables) to its address and add
-# this site's origin (https://<user>.github.io) to the server's APP_ORIGINS: online play then appears.
+# GitHub Pages serves files only: online play (friend games, ranked, accounts) goes to the game's own server
+# (https://chesscivilization.com, or the repository variable VITE_ONLINE_SERVER when set). The server lists this
+# site's origin (https://<user>.github.io) in APP_ORIGINS.
 name: Web site
 
 on:
