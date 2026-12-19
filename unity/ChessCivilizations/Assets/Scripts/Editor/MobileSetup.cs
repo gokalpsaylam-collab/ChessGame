@@ -46,6 +46,8 @@ namespace ChessCiv.EditorTools
             PlayerSettings.Android.targetSdkVersion = AndroidSdkVersions.AndroidApiLevelAuto; // highest installed
             // App Store Connect asks for iOS 15 or later from April 2027 (upload warning 90068)
             PlayerSettings.iOS.targetOSVersionString = "15.0";
+            // "Sign in with Google / Apple" runs in the browser; its last page offers chesscivilizations://signin to come back
+            PlayerSettings.iOS.iOSUrlSchemes = new[] { "chesscivilizations" };
 
             var icon = AssetDatabase.LoadAssetAtPath<Texture2D>(IconPath);
             if (icon != null)

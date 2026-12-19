@@ -1,22 +1,20 @@
 /**
  * Accounts, the account's cloud save, the match archive, blocking and reporting.
  *
- * Phase 1 (no verification codes): an account is an e-mail address AND a phone number and a password;
- * signing in takes either of them. Each address and each number belongs to one account. Accounts made
- * before both were required may add the missing one later. Signing up turns the guest the device already plays as into the account, so
- * its rating, achievements and games stay. Signing in on another device moves that device to the
- * account (and its progress: the cloud save). Changing an address or the password and deleting the
- * account need the password.
+ * An account is a Google or Apple identity (server/oauth.ts): no password, address or phone number of ours.
+ * The first sign-in with an identity turns the guest the device already plays as into the account, so its
+ * rating, achievements and games stay. Signing in with it on another device moves that device to the account
+ * (and its progress: the cloud save). Each identity belongs to one account.
  *
  * Ranked games need an account (MatchService: queue.join). Guests keep friend games and spectating.
- * Passwords, numbers and addresses never reach the log or an error report.
+ * Codes, tokens and addresses never reach the log or an error report.
  */
-import { createHmac, randomInt, timingSafeEqual } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { withTx, type Db, type Tx } from './db';
-import { resetMail, type Mailer } from './mailer';
+import { OAuth, OAuthError, isProvider, randomToken, type Provider } from './oauth';
 import { SharedRateLimiter } from './rateLimit';
 import { log } from './log';
-import { hashPassword, maskEmail, maskPhone, parseIdentifier, passwordProblem, verifyPassword, type IdKind } from './auth';
+import { maskEmail } from './auth';
 import { achievementPoints, mergeCloudSaves, normalizeCloudSave, type CloudSave } from '../src/online/cloudSave';
 import type { MatchService } from './matchService';
 import { shownName } from './validate';
@@ -27,12 +25,9 @@ export const REPORT_REASONS = ['cheating', 'abuse', 'name', 'other'] as const;
 export type ReportReason = (typeof REPORT_REASONS)[number];
 /** The name a deleted account leaves on its old games (clients show their own word for it). */
 export const DELETED_NAME = 'Deleted';
-/** Wrong passwords one address may take in 15 minutes, and one IP address in 10 minutes. */
-export const LOGIN_TRIES_PER_ACCOUNT = 10;
-export const LOGIN_TRIES_PER_IP = 30;
-/** A reset code lives 15 minutes and takes 5 wrong tries; an address gets 3 codes an hour, an IP 10. */
-export const RESET_CODE_MINUTES = 15;
-export const RESET_CODE_TRIES = 5;
+/** A sign-in attempt lives 10 minutes; one IP address may start 30 in 10 minutes. */
+export const OAUTH_MINUTES = 10;
+export const OAUTH_STARTS_PER_IP = 30;
 
 export class AccountError extends Error {
   constructor(
@@ -49,240 +44,166 @@ export interface AccountsOptions {
   service: MatchService;
   secret: string;
   now?: () => number;
-  signupsPerHour?: number;
-  loginsPerIp?: number;
+  /** Sign in with Google / Apple; without it there are no accounts on this server. */
+  oauth?: OAuth;
   /** POSTed {event: 'player_report', reason, open} on each new report, so the operator hears of it at once
    *  (no names, ids, addresses or report text). */
   reportWebhookUrl?: string;
-  /** Sends the password reset e-mail; without it the reset is unavailable (players write to support). */
-  mailer?: Mailer;
 }
 
 export interface AccountInfo {
-  /** Masked: "g•••@gmail.com" / "+90 ••• ••• 45 67" (null when the account has none). */
+  /** How the player signs in. */
+  provider: Provider;
+  /** Masked: "g•••@gmail.com" (null when the provider gave none). */
   email: string | null;
-  phone: string | null;
   since: number;
+}
+
+/** What the callback page tells the player (and the device reads by polling). */
+export interface OAuthOutcome {
+  client: 'web' | 'app';
+  lang: string;
+  error: string | null;
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const tcName = (initial: number, inc: number) => `${initial / 60000}+${inc / 1000}`;
-const region = (b: Record<string, unknown>) => (typeof b.region === 'string' ? b.region.toUpperCase() : undefined);
+const sha = (x: string) => createHash('sha256').update(x).digest();
 
 export class Accounts {
   private readonly now: () => number;
-  private readonly loginId: SharedRateLimiter;
-  private readonly loginIp: SharedRateLimiter;
-  private readonly signupIp: SharedRateLimiter;
+  private readonly startIp: SharedRateLimiter;
   private readonly reportLimit: SharedRateLimiter;
-  private readonly resetIp: SharedRateLimiter;
-  private readonly resetAddress: SharedRateLimiter;
 
   constructor(private o: AccountsOptions) {
     this.now = o.now ?? Date.now;
-    this.loginId = new SharedRateLimiter(o.db, o.secret, 'login_id', LOGIN_TRIES_PER_ACCOUNT, LOGIN_TRIES_PER_ACCOUNT / 900);
-    const ipTries = Math.max(1, o.loginsPerIp ?? LOGIN_TRIES_PER_IP);
-    this.loginIp = new SharedRateLimiter(o.db, o.secret, 'login_ip', ipTries, ipTries / 600);
-    const signups = Math.max(1, o.signupsPerHour ?? 10);
-    this.signupIp = new SharedRateLimiter(o.db, o.secret, 'signup_ip', signups, signups / 3600);
+    this.startIp = new SharedRateLimiter(o.db, o.secret, 'oauth_ip', OAUTH_STARTS_PER_IP, OAUTH_STARTS_PER_IP / 600);
     this.reportLimit = new SharedRateLimiter(o.db, o.secret, 'report', 20, 20 / 86_400);
-    this.resetIp = new SharedRateLimiter(o.db, o.secret, 'reset_ip', 10, 10 / 3600);
-    this.resetAddress = new SharedRateLimiter(o.db, o.secret, 'reset_id', 3, 3 / 3600);
   }
 
-  /** Whether a forgotten password can be reset by e-mail (the server has a mailer). */
-  get canReset(): boolean {
-    return !!this.o.mailer;
+  /** Which sign-in buttons the clients show. */
+  providers(): Record<Provider, boolean> {
+    return this.o.oauth?.providers() ?? { google: false, apple: false };
   }
 
   // ───────────────────────── who ─────────────────────────
 
   async account(playerId: string, q: Db | Tx = this.o.db) {
-    const r = await q.query<{ phone: string | null; email: string | null; account_at: Date | null; password_hash: string | null }>(
-      'SELECT phone, email, account_at, password_hash FROM players WHERE id = $1',
+    const r = await q.query<{ account_at: Date; provider: Provider; email: string | null }>(
+      `SELECT p.account_at, i.provider, i.email FROM players p JOIN oauth_identities i ON i.player_id = p.id
+        WHERE p.id = $1 AND p.account_at IS NOT NULL ORDER BY i.created_at LIMIT 1`,
       [playerId],
     );
     const x = r.rows[0];
-    if (!x?.account_at || !x.password_hash) return null;
-    return { phone: x.phone, email: x.email, since: x.account_at.getTime(), passwordHash: x.password_hash };
+    return x ? { provider: x.provider, email: x.email, since: x.account_at.getTime() } : null;
   }
 
-  /** What /api/session shows: the masked addresses, never the full ones. */
+  /** What /api/session shows: the masked address, never the full one. */
   async publicAccount(playerId: string): Promise<AccountInfo | null> {
     const a = await this.account(playerId);
-    return a ? { email: a.email ? maskEmail(a.email) : null, phone: a.phone ? maskPhone(a.phone) : null, since: a.since } : null;
+    return a ? { provider: a.provider, email: a.email ? maskEmail(a.email) : null, since: a.since } : null;
   }
 
-  private async needPassword(playerId: string, pw: unknown) {
-    const acc = await this.account(playerId);
-    if (!acc) throw new AccountError('account_required', 403);
-    if (!(await this.loginId.take(`player:${playerId}`))) throw new AccountError('rate_limited', 429);
-    if (!(await verifyPassword(pw, acc.passwordHash))) throw new AccountError('wrong_password', 403);
-    return acc;
+  // ───────────────────────── sign in with Google / Apple ─────────────────────────
+
+  /** POST /api/auth/oauth/start {provider, client, lang}: the provider's page to open, and the attempt's id the
+   *  device polls with. */
+  async startOAuth(playerId: string, ip: string, body: Record<string, unknown>): Promise<{ id: string; url: string }> {
+    const oauth = this.o.oauth;
+    const provider = body.provider;
+    if (!oauth || !isProvider(provider) || !oauth.has(provider)) throw new AccountError('provider_unavailable', 503);
+    if (await this.account(playerId)) throw new AccountError('already_signed_in');
+    if (!(await this.startIp.take(ip))) throw new AccountError('rate_limited', 429);
+    const client = body.client === 'app' ? 'app' : 'web';
+    const lang = body.lang === 'tr' ? 'tr' : 'en';
+    const id = randomUUID();
+    const state = randomToken();
+    const nonce = randomToken(16);
+    const verifier = randomToken(48);
+    await this.o.db.query('DELETE FROM oauth_states WHERE expires_ms < $1', [this.now() - 3_600_000]);
+    await this.o.db.query(
+      `INSERT INTO oauth_states (id, state_hash, provider, player_id, client, lang, nonce, verifier, expires_ms)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+      [id, sha(state), provider, playerId, client, lang, nonce, verifier, this.now() + OAUTH_MINUTES * 60_000],
+    );
+    log('oauth_started', { code: provider });
+    return { id, url: oauth.authUrl(provider, state, nonce, verifier) };
   }
 
-  /** A unique index refused the address: someone else took it meanwhile. */
-  private async unique<T>(fn: () => Promise<T>): Promise<T> {
+  /** The provider's callback (/auth/:provider/callback): finds the attempt by its state, proves the identity, and
+   *  records which player it signs in to. Never throws for the player's mistakes: the page says what happened. */
+  async finishOAuth(provider: Provider, params: { state?: string; code?: string; error?: string }): Promise<OAuthOutcome | null> {
+    if (!params.state || params.state.length > 200) return null;
+    const r = await this.o.db.query<{ id: string; provider: string; player_id: string; client: 'web' | 'app'; lang: string; nonce: string; verifier: string; expires_ms: string; done: boolean }>(
+      'SELECT id, provider, player_id, client, lang, nonce, verifier, expires_ms, done FROM oauth_states WHERE state_hash = $1',
+      [sha(params.state)],
+    );
+    const st = r.rows[0];
+    if (!st || st.provider !== provider) return null;
+    const out = (error: string | null): OAuthOutcome => ({ client: st.client, lang: st.lang, error });
+    const fail = async (error: string) => {
+      await this.o.db.query('UPDATE oauth_states SET done = true, error = $2 WHERE id = $1', [st.id, error]);
+      log('oauth_failed', { code: error });
+      return out(error);
+    };
+    if (st.done) return out('used');
+    if (Number(st.expires_ms) < this.now()) return fail('expired');
+    if (params.error || !params.code) return fail('cancelled');
+    let claims;
     try {
-      return await fn();
+      claims = await this.o.oauth!.exchange(provider, params.code, st.verifier, st.nonce);
     } catch (e) {
-      const err = e as { code?: string; constraint?: string };
-      if (err.code === '23505') throw new AccountError(err.constraint === 'players_email_key' ? 'email_taken' : 'phone_taken', 409);
+      return fail(e instanceof OAuthError ? 'provider_refused' : 'provider_unreachable');
+    }
+    try {
+      const result = await withTx(this.o.db, async (tx) => {
+        const known = await tx.query<{ player_id: string; banned: boolean; deleted: boolean }>(
+          `SELECT i.player_id, p.banned_at IS NOT NULL AS banned, p.deleted_at IS NOT NULL AS deleted
+             FROM oauth_identities i JOIN players p ON p.id = i.player_id WHERE i.provider = $1 AND i.subject = $2 FOR UPDATE OF i`,
+          [provider, claims.sub],
+        );
+        const k = known.rows[0];
+        if (k && !k.deleted) {
+          if (k.banned) throw new AccountError('banned', 403);
+          if (claims.email) await tx.query('UPDATE oauth_identities SET email = $3 WHERE provider = $1 AND subject = $2', [provider, claims.sub, claims.email]);
+          return { player: k.player_id, created: false };
+        }
+        if (k) await tx.query('DELETE FROM oauth_identities WHERE provider = $1 AND subject = $2', [provider, claims.sub]);
+        // a new identity: the guest that started the attempt becomes the account
+        const g = await tx.query<{ deleted_at: Date | null; banned_at: Date | null }>('SELECT deleted_at, banned_at FROM players WHERE id = $1 FOR UPDATE', [st.player_id]);
+        if (!g.rows[0] || g.rows[0].deleted_at) throw new AccountError('no_session', 401);
+        if (g.rows[0].banned_at) throw new AccountError('banned', 403);
+        if (await this.account(st.player_id, tx)) throw new AccountError('already_signed_in');
+        await tx.query('INSERT INTO oauth_identities (provider, subject, player_id, email) VALUES ($1, $2, $3, $4)', [provider, claims.sub, st.player_id, claims.email]);
+        await tx.query('UPDATE players SET account_at = now() WHERE id = $1', [st.player_id]);
+        return { player: st.player_id, created: true };
+      });
+      await this.o.db.query('UPDATE oauth_states SET done = true, result_player = $2, created = $3 WHERE id = $1', [st.id, result.player, result.created]);
+      log(result.created ? 'account_created' : 'oauth_signed_in', { code: provider });
+      return out(null);
+    } catch (e) {
+      if (e instanceof AccountError) return fail(e.code);
       throw e;
     }
   }
 
-  // ───────────────────────── sign up / in ─────────────────────────
-
-  /** POST /api/auth/signup {email, phone, password, region?, save?}: this guest becomes an account. An account
-   *  always has both an e-mail address and a phone number (signing in takes either). */
-  async signup(playerId: string, ip: string, body: Record<string, unknown>): Promise<void> {
-    if (await this.account(playerId)) throw new AccountError('already_signed_in');
-    const email = typeof body.email === 'string' && body.email.includes('@') ? parseIdentifier(body.email, region(body)) : null;
-    if (!email || email.kind !== 'email') throw new AccountError('invalid_email');
-    const phone = typeof body.phone === 'string' && !body.phone.includes('@') ? parseIdentifier(body.phone, region(body)) : null;
-    if (!phone || phone.kind !== 'phone') throw new AccountError('invalid_phone');
-    const weak = passwordProblem(body.password);
-    if (weak) throw new AccountError(weak);
-    if (!(await this.signupIp.take(ip))) throw new AccountError('rate_limited', 429);
-    const hash = await hashPassword(body.password as string);
-    const save = body.save === undefined ? null : normalizeCloudSave(body.save);
-    await this.unique(() =>
-      withTx(this.o.db, async (tx) => {
-        const r = await tx.query<{ account_at: Date | null; deleted_at: Date | null }>('SELECT account_at, deleted_at FROM players WHERE id = $1 FOR UPDATE', [playerId]);
-        if (!r.rows[0] || r.rows[0].deleted_at) throw new AccountError('no_session', 401);
-        if (r.rows[0].account_at) throw new AccountError('already_signed_in');
-        await tx.query('UPDATE players SET email = $2, phone = $3, password_hash = $4, account_at = now() WHERE id = $1', [playerId, email.value, phone.value, hash]);
-        if (save) await this.writeSave(tx, playerId, save);
-      }),
+  /** POST /api/auth/oauth/poll {id}: how the device's attempt went. 'done' is read once (the row goes). */
+  async pollOAuth(playerId: string, id: unknown): Promise<{ status: 'pending' } | { status: 'error'; error: string } | { status: 'done'; player: string; created: boolean }> {
+    if (typeof id !== 'string' || !UUID.test(id)) throw new AccountError('not_found', 404);
+    const r = await this.o.db.query<{ done: boolean; error: string | null; result_player: string | null; created: boolean; expires_ms: string }>(
+      'SELECT done, error, result_player, created, expires_ms FROM oauth_states WHERE id = $1 AND player_id = $2',
+      [id, playerId],
     );
-    log('account_created');
+    const st = r.rows[0];
+    if (!st) throw new AccountError('not_found', 404);
+    if (!st.done) return Number(st.expires_ms) < this.now() ? { status: 'error', error: 'expired' } : { status: 'pending' };
+    await this.o.db.query('DELETE FROM oauth_states WHERE id = $1', [id]);
+    if (st.error || !st.result_player) return { status: 'error', error: st.error ?? 'generic' };
+    return { status: 'done', player: st.result_player, created: st.created };
   }
 
-  /** POST /api/auth/login {id, password}: the account's id (the caller moves the device's session to it). */
-  async login(ip: string, body: Record<string, unknown>): Promise<string> {
-    const id = parseIdentifier(body.id, region(body));
-    if (!(await this.loginIp.take(ip))) throw new AccountError('rate_limited', 429);
-    if (id && !(await this.loginId.take(`${id.kind}:${id.value}`))) throw new AccountError('rate_limited', 429);
-    const r = id
-      ? await this.o.db.query<{ id: string; password_hash: string | null; banned: boolean }>(`SELECT id, password_hash, banned_at IS NOT NULL AS banned FROM players WHERE ${id.kind} = $1 AND deleted_at IS NULL`, [id.value])
-      : null;
-    const acc = r?.rows[0];
-    // the same answer (and the same time) for an unknown address and a wrong password
-    const ok = await verifyPassword(body.password, acc?.password_hash);
-    if (!acc || !ok) {
-      log('sign_in_failed');
-      throw new AccountError('bad_credentials', 401);
-    }
-    // only after the right password: a banned account is not revealed to someone guessing
-    if (acc.banned) throw new AccountError('banned', 403);
-    log('signed_in', { code: id!.kind });
-    return acc.id;
-  }
-
-  // ───────────────────────── forgotten password ─────────────────────────
-
-  private codeHash(playerId: string, code: string): Buffer {
-    return createHmac('sha256', this.o.secret).update(`reset:${playerId}:${code}`).digest();
-  }
-
-  /** POST /api/auth/reset {email, lang?}: mails a 6-digit code when the address belongs to an account. The
-   *  answer is the same whether it does or not, so the form does not reveal who has an account. */
-  async requestReset(ip: string, body: Record<string, unknown>): Promise<void> {
-    if (!this.o.mailer) throw new AccountError('reset_unavailable', 503);
-    const id = typeof body.email === 'string' && body.email.includes('@') ? parseIdentifier(body.email) : null;
-    if (!id || id.kind !== 'email') throw new AccountError('invalid_email');
-    if (!(await this.resetIp.take(ip))) throw new AccountError('rate_limited', 429);
-    if (!(await this.resetAddress.take(`email:${id.value}`))) throw new AccountError('rate_limited', 429);
-    await this.o.db.query('DELETE FROM password_resets WHERE expires_at < now()');
-    const r = await this.o.db.query<{ id: string }>('SELECT id FROM players WHERE email = $1 AND account_at IS NOT NULL AND deleted_at IS NULL', [id.value]);
-    const playerId = r.rows[0]?.id;
-    if (!playerId) {
-      log('reset_requested', { code: 'none' });
-      return;
-    }
-    const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
-    await this.o.db.query(
-      `INSERT INTO password_resets (player_id, code_hash, expires_at) VALUES ($1, $2, now() + make_interval(mins => $3))
-       ON CONFLICT (player_id) DO UPDATE SET code_hash = EXCLUDED.code_hash, expires_at = EXCLUDED.expires_at, attempts = 0, created_at = now()`,
-      [playerId, this.codeHash(playerId, code), RESET_CODE_MINUTES],
-    );
-    try {
-      await this.o.mailer({ to: id.value, ...resetMail(body.lang === 'tr' ? 'tr' : 'en', code, RESET_CODE_MINUTES) });
-      log('reset_requested', { code: 'sent' });
-    } catch {
-      // the same answer as for any address; the operator sees the failure in the log
-      log('reset_mail_failed');
-    }
-  }
-
-  /** POST /api/auth/reset/confirm {email, code, password}: sets the new password and signs every device
-   *  out. The caller then signs in with the new password. */
-  async confirmReset(ip: string, body: Record<string, unknown>): Promise<string> {
-    if (!this.o.mailer) throw new AccountError('reset_unavailable', 503);
-    const id = typeof body.email === 'string' && body.email.includes('@') ? parseIdentifier(body.email) : null;
-    if (!id || id.kind !== 'email') throw new AccountError('invalid_email');
-    const code = typeof body.code === 'string' ? body.code.replace(/\s+/g, '') : '';
-    if (!/^\d{6}$/.test(code)) throw new AccountError('bad_code');
-    const weak = passwordProblem(body.password);
-    if (weak) throw new AccountError(weak);
-    if (!(await this.loginIp.take(ip))) throw new AccountError('rate_limited', 429);
-    const hash = await hashPassword(body.password as string);
-    const playerId = await withTx(this.o.db, async (tx) => {
-      const r = await tx.query<{ id: string; code_hash: Buffer; attempts: number; live: boolean }>(
-        `SELECT p.id, r.code_hash, r.attempts, r.expires_at > now() AS live
-           FROM players p JOIN password_resets r ON r.player_id = p.id
-          WHERE p.email = $1 AND p.account_at IS NOT NULL AND p.deleted_at IS NULL FOR UPDATE OF r`,
-        [id.value],
-      );
-      const x = r.rows[0];
-      if (!x || !x.live || x.attempts >= RESET_CODE_TRIES) {
-        if (x) await tx.query('DELETE FROM password_resets WHERE player_id = $1', [x.id]);
-        return null;
-      }
-      const want = this.codeHash(x.id, code);
-      if (!timingSafeEqual(want, x.code_hash)) {
-        await tx.query('UPDATE password_resets SET attempts = attempts + 1 WHERE player_id = $1', [x.id]);
-        return null;
-      }
-      await tx.query('UPDATE players SET password_hash = $2 WHERE id = $1', [x.id, hash]);
-      await tx.query('DELETE FROM password_resets WHERE player_id = $1', [x.id]);
-      await tx.query('DELETE FROM sessions WHERE player_id = $1', [x.id]);
-      return x.id;
-    });
-    if (!playerId) {
-      log('reset_failed');
-      throw new AccountError('bad_code');
-    }
-    this.o.service.endSessions(playerId);
-    log('password_reset');
-    return playerId;
-  }
-
-  /** POST /api/account/contact {kind, value, password}: adds or changes the e-mail or the phone. */
-  async setContact(playerId: string, body: Record<string, unknown>): Promise<void> {
-    const kind: IdKind | null = body.kind === 'email' || body.kind === 'phone' ? body.kind : null;
-    if (!kind) throw new AccountError('bad_kind');
-    const id = parseIdentifier(kind === 'phone' && typeof body.value === 'string' && body.value.includes('@') ? '' : body.value, region(body));
-    if (!id || id.kind !== kind) throw new AccountError(kind === 'email' ? 'invalid_email' : 'invalid_phone');
-    const acc = await this.needPassword(playerId, body.password);
-    if (acc[kind] === id.value) throw new AccountError('same_address');
-    await this.unique(() => this.o.db.query(`UPDATE players SET ${kind} = $2 WHERE id = $1`, [playerId, id.value]));
-    log('account_changed', { code: kind });
-  }
-
-  /** POST /api/account/password {password, newPassword}: other devices are signed out. */
-  async setPassword(playerId: string, body: Record<string, unknown>): Promise<void> {
-    await this.needPassword(playerId, body.password);
-    const weak = passwordProblem(body.newPassword);
-    if (weak) throw new AccountError(weak);
-    await this.o.db.query('UPDATE players SET password_hash = $2 WHERE id = $1', [playerId, await hashPassword(body.newPassword as string)]);
-    log('password_changed');
-  }
-
-  /** POST /api/account/delete {password}: an account needs its password, a guest only its session. */
-  async deleteAccount(playerId: string, body: Record<string, unknown>): Promise<void> {
-    if (await this.account(playerId)) await this.needPassword(playerId, body.password);
+  /** POST /api/account/delete: the session alone (an account and a guest alike). */
+  async deleteAccount(playerId: string): Promise<void> {
     await this.deletePlayer(playerId);
   }
 
@@ -298,7 +219,7 @@ export class Accounts {
       .catch(() => undefined);
   }
 
-  /** Deletes the player: personal data goes (name, addresses, password, save, sessions, blocks); old games
+  /** Deletes the player: personal data goes (name, Google/Apple link, old addresses, save, sessions, blocks); old games
    *  stay for the opponents' archives under the name "Deleted"; the boards no longer list them. */
   async deletePlayer(playerId: string): Promise<void> {
     await withTx(this.o.db, async (tx) => {
@@ -310,7 +231,8 @@ export class Accounts {
       );
       await tx.query('DELETE FROM sessions WHERE player_id = $1', [playerId]);
       await tx.query('DELETE FROM blocks WHERE player_id = $1', [playerId]);
-      await tx.query('DELETE FROM password_resets WHERE player_id = $1', [playerId]);
+      await tx.query('DELETE FROM oauth_identities WHERE player_id = $1', [playerId]);
+      await tx.query('DELETE FROM oauth_states WHERE player_id = $1', [playerId]);
     });
     await this.o.service.forget(playerId);
     this.o.service.endSessions(playerId);
@@ -436,7 +358,7 @@ export class Accounts {
         createdAt: p.created_at.toISOString(),
         rating: { mmr: p.mmr, peak: p.peak_mmr, games: p.rated_games },
         achievementPoints: p.ach_points,
-        account: acc ? { phone: acc.phone, email: acc.email, since: new Date(acc.since).toISOString() } : null,
+        account: acc ? { provider: acc.provider, email: acc.email, since: new Date(acc.since).toISOString() } : null,
       },
       devicesSignedIn: sessions.rows[0].n,
       games,

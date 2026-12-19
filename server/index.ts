@@ -15,9 +15,10 @@
  *   METRICS_TOKEN    bearer token for /metrics (without it /metrics answers loopback only)
  *   ERROR_WEBHOOK_URL / SENTRY_DSN / RELEASE   error reports without personal data (server/report.ts)
  *   REPORT_WEBHOOK_URL   optional: each new player report is announced here (reason and open count only)
- *   SMTP_USER, SMTP_PASS optional: a Gmail address and its app password, for password reset codes (server/mailer.ts;
- *                        SMTP_HOST, SMTP_PORT, MAIL_FROM change the defaults). Without them players write to support.
- *   SIGNUPS_PER_HOUR / LOGINS_PER_IP   sign-ups per IP an hour (10), sign-in tries per IP in 10 minutes (30)
+ *   PUBLIC_URL       the site (https://chesscivilization.com): the providers return to <PUBLIC_URL>/auth/<provider>/callback
+ *   GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET            Sign in with Google (server/oauth.ts)
+ *   APPLE_CLIENT_ID, APPLE_TEAM_ID, APPLE_KEY_ID, APPLE_PRIVATE_KEY_FILE   Sign in with Apple
+ *                    Without PUBLIC_URL and one provider there are no accounts (guests only).
  *
  * Several processes may share one DATABASE_URL (behind a load balancer); see docs/online.md → Birden fazla süreç.
  */
@@ -26,7 +27,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createPool, migrate } from './db';
 import { createApp } from './app';
-import { smtpMailer } from './mailer';
+import { oauthFromEnv } from './oauth';
 import { log } from './log';
 import { configureReporter, report } from './report';
 
@@ -79,10 +80,8 @@ const app = createApp({
   trustProxy: env.TRUST_PROXY === '1',
   staticDir: existsSync(dist) ? dist : null,
   metricsToken: env.METRICS_TOKEN || undefined,
-  ...(env.SIGNUPS_PER_HOUR ? { signupsPerHour: Math.max(1, Number(env.SIGNUPS_PER_HOUR) || 10) } : {}),
-  ...(env.LOGINS_PER_IP ? { loginsPerIp: Math.max(1, Number(env.LOGINS_PER_IP) || 30) } : {}),
   reportWebhookUrl: env.REPORT_WEBHOOK_URL || undefined,
-  mailer: smtpMailer(env),
+  oauth: oauthFromEnv(env),
   ...(env.ARCHIVE_DAYS ? { archiveDays: Math.max(30, Number(env.ARCHIVE_DAYS) || 365) } : {}),
 });
 configureReporter({ webhookUrl: env.ERROR_WEBHOOK_URL, sentryDsn: env.SENTRY_DSN, release: env.RELEASE, node: app.service.nodeId });

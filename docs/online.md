@@ -48,20 +48,18 @@ yük dengeleyici ──▶ süreç 1 ─┐
 - WebSocket yükseltmesi çerezle doğrulanır. `Origin` başlığı kontrol edilir (`ALLOWED_ORIGINS`, verilmediyse aynı host).
 - Oturum tarayıcı yenilense de kalır.
 
-### Hesaplar (e-posta ya da telefon + şifre)
+### Hesaplar (Google ya da Apple ile giriş)
 
-Misafir olarak arkadaş maçı, izleme ve çevrimdışı modlar açıktır. **Sıralı kuyruk hesap ister** (`account_required`). Birinci aşamada doğrulama kodu yoktur: hesap bir e-posta adresi **ya da** cep telefonu numarası ve bir şifreyle açılır.
+Misafir olarak arkadaş maçı, izleme ve çevrimdışı modlar açıktır. **Sıralı kuyruk hesap ister** (`account_required`). Oyunun kendi şifresi, ayrı e-postası ya da telefonu yoktur: hesap bir **Google** ya da **Apple** kimliğidir (`server/oauth.ts`, `server/accounts.ts`, tablo `oauth_identities`). Kurulum: `docs/canliya-gecis.md` → "Google ve Apple ile giriş".
 
-- **Kayıt:** e-posta adresi ya da telefon numarası ve en az 8 karakterlik şifre (en çok 128). İçinde `@` olan girdi e-posta, olmayan telefon sayılır. `0532 123 45 67` gibi "+" olmadan yazılan numara Türkiye numarası okunur; başka ülke için `+49 …` gibi ülke koduyla yazılır. Kayıt, cihazdaki misafir oyuncuyu hesaba çevirir: MMR, maçlar ve ilerleme kalır.
-- **Kural:** her e-posta adresiyle ve her telefon numarasıyla yalnızca **bir hesap** açılır (kısmi benzersiz dizinler `players_phone_key`, `players_email_key`). Diğer adres sonradan eklenebilir (en çok bir telefon, bir e-posta). Numaralar `libphonenumber-js` ile E.164 biçimine çevrilir, yalnızca cep numarası kabul edilir. E-posta küçük harfe çevrilir.
-- **Giriş:** hesabın e-postası ya da telefonu ve şifresi. Bilinmeyen adres ile yanlış şifre aynı yanıtı verir (`bad_credentials`), böylece bir adresin kayıtlı olup olmadığı anlaşılmaz. Giriş, cihaza hesabın yeni bir oturumunu verir; cihazın misafir oyuncusu silinir.
-- **Kaba kuvvete karşı:** tanımlayıcı başına 15 dakikada 10 deneme, hesap başına aynı sınır (şifre gerektiren bütün işlemler), IP başına 15 dakikada 30 giriş (`LOGINS_PER_IP`) ve saatte 10 kayıt (`SIGNUPS_PER_HOUR`). Sınırlar bütün süreçlerde ortaktır (`rate_buckets`).
-- **Şifre saklama:** scrypt (N=2¹⁵, r=8, p=1, 32 bayt, rastgele tuz). Karşılaştırma sabit sürelidir; bilinmeyen adreste de bir scrypt çalışır, yanıt süresi adresin varlığını ele vermez.
-- **Değiştirme ve silme:** adres ekleme/değiştirme ve şifre değiştirme mevcut şifreyi ister. Şifre değişince hesabın diğer cihazlardaki oturumları silinir. Hesap silme şifreyi ister. Silinen hesabın adı `Deleted`, adresleri, şifresi ve kayıtlı ilerlemesi boşaltılır, oturumları silinir, sıralamalardan çıkar; geçmiş maçlar rakibin arşivinde "Silinmiş oyuncu" olarak kalır.
-- **Şifremi unuttum:** `SMTP_USER` + `SMTP_PASS` (Gmail adresi ve uygulama şifresi, `server/mailer.ts`) ayarlıysa oyuncu giriş ekranında "Şifremi unuttum"a basar; `POST /api/auth/reset` hesabın e-posta adresine 6 haneli kod gönderir (15 dk, 5 deneme, adres başına saatte 3, IP başına saatte 10; kod HMAC özeti olarak `password_resets` tablosunda), `POST /api/auth/reset/confirm` kodla yeni şifreyi koyar ve bütün oturumları kapatır. `GET /api/auth/reset` istemciye özelliğin açık olup olmadığını söyler. Kayıtlı olmayan adres için de aynı yanıt döner. SMTP yoksa ya da hesap yalnızca telefonla açılmışsa destek süreci kullanılır: destek, kimliği doğruladıktan sonra sunucuda `npm run admin -- reset-password <e-posta veya telefon>` çalıştırır (12 karakterlik geçici şifre, bütün oturumlar kapanır).
+- **Akış (sunucu yürütür, yetkilendirme kodu):** istemci `POST /api/auth/oauth/start {provider, client: 'web'|'app', lang}` ile `{id, url}` alır ve `url`'yi açar (web: küçük bir pencere; Capacitor, Electron ve Unity: sistem tarayıcısı). Sağlayıcı oyuncuyu `<PUBLIC_URL>/auth/google/callback` (GET) ya da `<PUBLIC_URL>/auth/apple/callback` (form POST) adresine döndürür; sunucu kodu sağlayıcının token ucunda takas eder ve kısa bir sayfa gösterir (web'de kendini kapatır, uygulamada `chesscivilizations://signin` bağlantısı verir). İstemci bu arada `POST /api/auth/oauth/poll {id}` ile sorar.
+- **Güvenlik:** her denemenin `state` değeri rastgele ve tek kullanımlıktır (veritabanında yalnızca SHA-256 özeti), 10 dakika geçerlidir ve onu başlatan oturuma bağlıdır; sonucu yalnızca o oturum alabilir. Google'da PKCE (S256) ve `nonce`, Apple'da `nonce` ve ES256 ile imzalı istemci sırrı (`.p8` anahtarı) kullanılır. Kimlik jetonu TLS üzerinden doğrudan sağlayıcıdan gelir; `iss`, `aud`, `exp` ve `nonce` denetlenir. E-posta yalnızca sağlayıcı doğrulanmış dediğinde saklanır (Apple'ın "e-postamı gizle" adresi de olabilir). IP başına 15 dakikada en çok 30 deneme başlatılır.
+- **Sonuç:** yeni bir kimlik bu cihazın misafirini hesaba çevirir (`account_created`; MMR, maçlar ve ilerleme kalır, istemci ilerlemeyi hemen gönderir). Bilinen bir kimlik cihazı o hesaba taşır (`signed_in`: yeni oturum, uygulamaya `token`; cihazın misafir oyuncusu silinir). Cihazda sürmekte olan çevrimiçi maç varsa taşıma reddedilir (`finish_match_first`). Yasaklı hesaba giriş `banned` döner.
+- **Eski şifreli hesaplar:** 012 göçü onları silmez; `account_at` boşaltılır, böylece hâlâ oturumu açık cihazlarda misafir gibi sürerler. O cihazdan Google ya da Apple ile giriş yapılınca aynı oyuncu hesaba dönüşür.
+- **Silme:** hesap silme oturumla yapılır (istemci önce sorar). Silinen hesabın adı `Deleted`, kimliği, e-postası ve kayıtlı ilerlemesi silinir, oturumları kapanır, sıralamalardan çıkar; geçmiş maçlar rakibin arşivinde "Silinmiş oyuncu" olarak kalır. Aynı Google/Apple hesabıyla sonra yeniden giriş yapılırsa yeni bir hesap açılır.
 - **Oturumlar:** "bu cihazdan çık" ya da "tüm cihazlardan çık" (diğer cihazların soketi `session_end` ile kapanır, uygulama misafir olarak sürer).
-- **Veri:** `GET /api/account/export` oyuncunun bütün verisini JSON olarak verir (kendi tam adresleri ve kayıtlı ilerlemesi dahil). Ekranlarda adresler maskelidir (`+90 ••• 45 67`, `a•••@alan.com`) ve başka oyunculara hiç gösterilmez.
-- **Gizlilik:** şifre, telefon numarası ve e-posta adresi günlüğe, telemetriye ve hata bildirimine yazılmaz. Bu bir testle doğrulanır.
+- **Veri:** `GET /api/account/export` oyuncunun bütün verisini JSON olarak verir (giriş yöntemi, kendi tam e-posta adresi ve kayıtlı ilerlemesi dahil). Ekranlarda adres maskelidir (`a•••@alan.com`) ve başka oyunculara hiç gösterilmez.
+- **Gizlilik:** e-posta adresi, sağlayıcı kimliği, `state`, kod ve jetonlar günlüğe, telemetriye ve hata bildirimine yazılmaz (günlükte yalnızca `oauth_started`, `oauth_failed` gibi olay adı ve sağlayıcı ya da hata kodu). Bu bir testle doğrulanır.
 
 ### Hesaba bağlı ilerleme (bulut kaydı)
 
@@ -80,12 +78,12 @@ Uçlar (hepsi oturum ister; web'de yazma istekleri aynı origin'den gelmelidir):
 
 | Uç | İş |
 |---|---|
-| `POST /api/auth/signup` | `{id, password, save?}` → `{result: 'account_created', account}` |
-| `POST /api/auth/login` | `{id, password}` → `{result: 'signed_in', player, account}` (yeni oturum; uygulamaya `token`) |
+| `GET /api/auth/providers` | `{google, apple}`: hangi düğmeler gösterilir |
+| `POST /api/auth/oauth/start` | `{provider, client, lang}` → `{id, url}` |
+| `POST /api/auth/oauth/poll` | `{id}` → `{result: 'pending'}` \| `{result: 'account_created', account}` \| `{result: 'signed_in', player, account}` (yeni oturum; uygulamaya `token`) |
+| `GET /auth/google/callback`, `POST /auth/apple/callback` | sağlayıcının dönüşü (oturum gerekmez; kısa bir sayfa) |
 | `POST /api/auth/logout` | `{all?: true}` |
-| `POST /api/account/contact` | `{kind: email\|phone, value, password}` → `{result: 'changed', account}` |
-| `POST /api/account/password` | `{password, newPassword}` (diğer cihazların oturumları kapanır) |
-| `POST /api/account/delete` | `{password}` (misafir kaydı şifresiz silinir) |
+| `POST /api/account/delete` | hesap ya da misafir kaydı silinir |
 | `GET /api/account/save` | `{save, savedAt}` (kayıt yoksa `save: null`) |
 | `POST /api/account/save` | `{save, replace?}` → birleşmiş `{save, savedAt}` |
 | `GET /api/account/export` | JSON dökümü |
@@ -93,7 +91,7 @@ Uçlar (hepsi oturum ister; web'de yazma istekleri aynı origin'den gelmelidir):
 | `GET/POST /api/blocks`, `DELETE /api/blocks/:id` | engellenenler |
 | `POST /api/reports` | `{matchId, playerId, reason: cheating\|abuse\|name\|other, block?}` |
 
-Hata kodları: `invalid_id`, `invalid_email`, `invalid_phone`, `weak_password`, `email_taken`, `phone_taken`, `bad_credentials` (401), `wrong_password`, `same_address`, `already_signed_in`, `finish_match_first`, `rate_limited` (429), `bad_save`.
+Hata kodları: `provider_unavailable` (503), `cancelled`, `provider_refused`, `provider_unreachable`, `expired`, `used`, `banned` (403), `already_signed_in`, `finish_match_first` (409), `rate_limited` (429), `bad_save`.
 
 ### Maç arşivi
 
@@ -431,8 +429,9 @@ DATABASE_URL=postgres://chess:chess-dev@localhost:5432/chess_dev npm run server
 | `ABANDON_MS` | `45000` | Bağlantısı kopan rakibe karşı maçın talep edilebilmesi için beklenen süre (5000–600000 ms). |
 | `LAG_MAX_MS` | `1000` | Bir hamlede verilebilecek en çok gecikme telafisi (0–5000 ms; 0 = kapalı). |
 | `LAG_BUDGET_MS` | `10000` | Bir oyuncuya maç boyunca verilebilecek toplam telafi (0–60000 ms). |
-| `SIGNUPS_PER_HOUR` | `10` | IP başına saatte en çok hesap açma |
-| `LOGINS_PER_IP` | `30` | IP başına 15 dakikada en çok giriş denemesi |
+| `PUBLIC_URL` | — | Sitenin adresi (`https://chesscivilization.com`). Sağlayıcılar `<PUBLIC_URL>/auth/<sağlayıcı>/callback` adresine döner. Bu ve en az bir sağlayıcı yoksa hesap yoktur (yalnızca misafir). |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | — | Google ile giriş (Web application istemcisi). |
+| `APPLE_CLIENT_ID`, `APPLE_TEAM_ID`, `APPLE_KEY_ID`, `APPLE_PRIVATE_KEY_FILE` | — | Apple ile giriş: Services ID, ekip ve anahtar kimliği, `.p8` dosyasının yolu (yalnızca oyun kullanıcısı okuyabilmeli). |
 | `ARCHIVE_DAYS` | `365` | Biten maçların hamleleri kaç gün saklanır (en az 30) |
 | `ONLINE_SERVER` | `http://127.0.0.1:8787` | Vite geliştirme vekilinin hedefi |
 
@@ -512,12 +511,12 @@ NODE_ENV=production COOKIE_SECURE=1 TRUST_PROXY=1 ALLOWED_ORIGINS=https://chess.
 - işletim (`ops.test.ts`): yedek alınır, şema silinir, 10 dk kesinti canlandırılır, yedek boş veritabanına yüklenir, aynı çerezlerle bağlanılır ve maç saatleri durmuş olarak sürer; dolu veritabanına geri yükleme reddedilir; hata bildirimi webhook'a ve Sentry'ye gider ve ad, çerez, davet/izleme kodu, hata mesajı ya da IP içermez; `/health` ve `/metrics` (yerel bağlantı, vekil başlığıyla 404, jetonla erişim)
 - yeniden başlatma: bütün süreçler kapalıyken saatin durması; başka bir süreç ayaktayken süresi biten maçın bitirilmesi
 - adalet: gecikme telafisi (bütçe ve hamle sınırı, ölçülen gidiş-dönüşle sınır, soket üzerinde gerçek ölçüm; `rtt.test.ts`: ortanca, sahte ve tekrarlanan ping yanıtları), telafiyle kurtarılan geç hamle ve bayrak payı, ölü pozisyona giren hamlenin beraberlikle bitmesi, kopan rakibe karşı galibiyet ve beraberlik talebi, `claim_too_early` ve `opponent_online`, mat edemeyen tarafın talebinin beraberlik olması
-- hesaplar (`accounts.test.ts`): telefon ve e-posta kodları, bir telefona tek hesap / tek e-posta, bilinmeyen e-postaya kod gönderilmemesi, telefonla girişte bildirim e-postası, iki kodla telefon/e-posta değişikliği ve hesap silme, sıralı maçta hesap şartı, arşivin yalnızca iki oyuncuya açık olması ve süre sonunda temizlenmesi, engelleme ve bildirme, dışa aktarma, kod deneme ve gönderim sınırları, günlükte telefon/e-posta/kod olmaması
+- hesaplar (`accounts.test.ts`, sahte sağlayıcıyla): yeni Google kimliğinin misafiri hesaba çevirmesi, bilinen kimliğin cihazı taşıması, Apple'ın form POST dönüşü ve uygulama jetonu, iptal, sağlayıcı reddi, yabancı `nonce`, bilinmeyen/başka sağlayıcıya ait/başka cihazın `state` değeri, süre aşımı, deneme sınırı, maç sürerken taşımanın reddi, eski şifreli hesapların misafire dönmesi, sıralı maçta hesap şartı, arşivin yalnızca iki oyuncuya açık olması ve süre sonunda temizlenmesi, engelleme ve bildirme, dışa aktarma, günlükte e-posta/kimlik/kod olmaması
 - izleyiciler: gecikmeli ve maskeli görünüm, salt okunur komutlar, izleyici sayısı, geçersiz/kendi/bitmiş maç kodları, 50 izleyici sınırı, kapatma ve yeniden açma kuralları, bağlantı kopunca çıkış, rövanşa geçiş, günlükte izleme kodu olmaması
 
 `npm run test:e2e:online` şunları kapsar:
 
-- hesap: misafire sıralı maç uyarısı, telefon + e-posta koduyla kayıt, maskeli adresler
+- hesap: misafire sıralı maç uyarısı, Google (açılır pencere) ve Apple (form POST) ile giriş (sağlayıcı sayfaları Playwright ile taklit edilir, sunucu `tests/e2e/server.mts`), maskeli adres, ilerlemenin hesaba geçmesi, iptal edilen giriş, ikinci cihazda aynı hesap
 - davet akışı
 - yenileme
 - sunucunun yeniden başlatılması

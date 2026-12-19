@@ -72,7 +72,7 @@ Düz HTTP'ye izin verilmez (`allowMixedContent: false`); sunucu HTTPS olmalıdı
 
 1. Android Studio → **Build → Generate Signed App Bundle / APK → Android App Bundle**. Yeni bir yükleme anahtarı (keystore) oluşturun. **Anahtar dosyasını ve şifresini güvenli bir yerde yedekleyin**; depoya koymayın.
 2. Çıkan `app-release.aab` dosyasını Play Console → uygulamanız → **Test → Dahili test** kanalına yükleyin; birkaç telefonda deneyin.
-3. Play Console'da doldurun: mağaza girişi (kısa ve uzun açıklama, en az 2 telefon ekran görüntüsü, 512 × 512 ikon, 1024 × 500 öne çıkan görsel), **gizlilik politikası adresi**, **Veri güvenliği** formu (hesap açılırsa e-posta/telefon toplanır, şifrelenerek iletilir, kullanıcı silebilir), içerik derecelendirmesi anketi, hedef kitle.
+3. Play Console'da doldurun: mağaza girişi (kısa ve uzun açıklama, en az 2 telefon ekran görüntüsü, 512 × 512 ikon, 1024 × 500 öne çıkan görsel), **gizlilik politikası adresi**, **Veri güvenliği** formu (Google ile giriş yapılırsa e-posta adresi ve hesap kimliği toplanır, şifrelenerek iletilir, kullanıcı silebilir; telefon numarası toplanmaz), içerik derecelendirmesi anketi, hedef kitle.
 4. Kişisel geliştirici hesaplarında Google, üretime çıkmadan önce **en az 12 test kullanıcısıyla 14 gün kapalı test** ister. Bunu planınıza ekleyin (şirket hesabında bu şart yoktur).
 5. Üretim kanalına gönderin; inceleme genellikle birkaç gün sürer.
 

@@ -1,12 +1,12 @@
 // Accounts, the game archive, blocks and reports over the server's HTTP API
 // (web: the "accounts, archive, blocks" part of src/online/OnlineClient.ts; server: server/accounts.ts).
 //
-// An account is an e-mail address or a mobile number and a password (8 characters or more). There are
-// no codes in this first phase: a forgotten password is reset by support. The other address can be
-// added later. Signing up turns this device's guest into the account, so its rating, games and
-// progress stay. Signing in gives this device a new token for the account (the guest's goes), the
-// socket reconnects as it, and the account's progress comes down (CloudSync).
-// Passwords, phone numbers and e-mail addresses are never written to a log by this code.
+// An account is a Google or an Apple identity: no password or address of the game's own. Signing in opens
+// the provider's page in the system browser (StartSignIn), and the game asks the server how it went
+// (PollSignIn) until the player is back. A new identity turns this device's guest into the account, so its
+// rating, games and progress stay; a known one gives this device a new token for that account (the
+// guest's goes), the socket reconnects as it, and the account's progress comes down (CloudSync).
+// E-mail addresses and tokens are never written to a log by this code.
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -16,17 +16,21 @@ using System.Threading.Tasks;
 
 namespace ChessCiv.Core
 {
-    /// <summary>The signed-in account: its addresses masked by the server ("+90 ••• 45 67", "a•••@mail.com"); null = not added.</summary>
+    /// <summary>The signed-in account: how it signs in ("google" or "apple"), its e-mail address masked by the
+    /// server ("a•••@mail.com"; null = the provider did not share it) and since when it exists.</summary>
     public class AccountInfo
     {
-        public string Phone, Email;
+        public string Provider, Email;
         public long Since;
-        public static AccountInfo From(Dictionary<string, object> o) =>
-            o == null || (Json.Str(o, "phone") == null && Json.Str(o, "email") == null) ? null
-            : new AccountInfo { Phone = Json.Str(o, "phone"), Email = Json.Str(o, "email"), Since = Json.Long(o, "since") };
+        public static AccountInfo From(Dictionary<string, object> o)
+        {
+            var p = Json.Str(o, "provider");
+            return p != "google" && p != "apple" ? null : new AccountInfo { Provider = p, Email = Json.Str(o, "email"), Since = Json.Long(o, "since") };
+        }
     }
 
-    public enum ContactKind { Phone, Email }
+    /// <summary>A sign-in under way: its id to poll with and the provider's page to open.</summary>
+    public class SignInStart { public string Id, Url; }
 
     /// <summary>An account call's answer: ok with the server's body, or its error code.</summary>
     public class ApiResult
@@ -190,75 +194,57 @@ namespace ChessCiv.Core
             catch { return false; }
         }
 
-        /// <summary>The smallest password the server takes.</summary>
-        public const int MinPassword = 8;
-
-        /// <summary>Turns this device's guest into an account: an e-mail address and a mobile number, both needed
-        /// ("0532 123 45 67" is read as Turkish, else with the country code). The progress goes up with it.
-        /// Signing in later takes either of them.</summary>
-        public async Task<ApiResult> SignUp(string email, string phone, string password, Dictionary<string, object> save)
+        /// <summary>Which sign-in buttons this server offers (google, apple).</summary>
+        public async Task<(bool google, bool apple)> Providers()
         {
-            var body = new Dictionary<string, object> { ["email"] = (email ?? "").Trim(), ["phone"] = (phone ?? "").Trim(), ["password"] = password ?? "" };
-            if (save != null) body["save"] = save;
-            var r = await Call(HttpMethod.Post, "/api/auth/signup", body);
-            if (r.Ok) SetAccount(AccountInfo.From(Json.Obj(r.Body, "account")), null, force: true);
-            return r;
+            var r = await Call(HttpMethod.Get, "/api/auth/providers");
+            return r.Ok ? (Json.Bool(r.Body, "google"), Json.Bool(r.Body, "apple")) : (false, false);
         }
 
-        /// <summary>Signs this device in to an account. AccountChanged then carries the account's name.</summary>
-        public async Task<ApiResult> SignIn(string id, string password)
+        /// <summary>Starts signing in with "google" or "apple": open the page (Application.OpenURL), then PollSignIn.</summary>
+        public async Task<(ApiResult result, SignInStart start)> StartSignIn(string provider, string lang)
         {
-            var r = await Call(HttpMethod.Post, "/api/auth/login", new Dictionary<string, object> { ["id"] = (id ?? "").Trim(), ["password"] = password ?? "" });
-            if (!r.Ok) return r;
+            var r = await Call(HttpMethod.Post, "/api/auth/oauth/start", new Dictionary<string, object>
+            {
+                ["provider"] = provider, ["client"] = "app", ["lang"] = lang == "tr" ? "tr" : "en",
+            });
+            if (!r.Ok) return (r, null);
+            var id = Json.Str(r.Body, "id");
+            var url = Json.Str(r.Body, "url");
+            return id == null || url == null || !url.StartsWith("https://") ? (ApiResult.Fail("generic"), null) : (r, new SignInStart { Id = id, Url = url });
+        }
+
+        /// <summary>How the sign-in stands: "pending", "account_created" (this guest became the account) or "signed_in"
+        /// (this device moved to an existing account: new token, AccountChanged with its name, the socket reconnects).</summary>
+        public async Task<(ApiResult result, string state)> PollSignIn(string id)
+        {
+            var r = await Call(HttpMethod.Post, "/api/auth/oauth/poll", new Dictionary<string, object> { ["id"] = id });
+            if (!r.Ok) return (r, null);
+            var result = Json.Str(r.Body, "result");
+            if (result == "account_created")
+            {
+                SetAccount(AccountInfo.From(Json.Obj(r.Body, "account")), null, force: true);
+                return (r, result);
+            }
+            if (result != "signed_in") return (r, "pending");
             var token = Json.Str(r.Body, "token");
             if (!string.IsNullOrEmpty(token)) saveToken?.Invoke(token);
             var player = PlayerInfo.From(Json.Obj(r.Body, "player"));
-            if (player != null) { Me = player; name = player.Name; }
             noSession = false; reportedPoints = null;
-            SetAccount(AccountInfo.From(Json.Obj(r.Body, "account")), player?.Name ?? name ?? "", force: true);
-            Reconnect();
-            return r;
-        }
-
-        /// <summary>Whether the server mails password reset codes (otherwise players write to support).</summary>
-        public async Task<bool> ResetAvailable()
-        {
-            var r = await Call(HttpMethod.Get, "/api/auth/reset");
-            return r.Ok && Json.Bool(r.Body, "available");
-        }
-
-        /// <summary>Asks for a 6-digit reset code by e-mail. The answer is the same whether or not the address has an account.</summary>
-        public Task<ApiResult> RequestReset(string email, string lang) =>
-            Call(HttpMethod.Post, "/api/auth/reset", new Dictionary<string, object> { ["email"] = (email ?? "").Trim(), ["lang"] = lang == "tr" ? "tr" : "en" });
-
-        /// <summary>A new password with the mailed code; every device of the account is signed out (sign in again after).</summary>
-        public Task<ApiResult> ConfirmReset(string email, string code, string password) =>
-            Call(HttpMethod.Post, "/api/auth/reset/confirm", new Dictionary<string, object>
+            if (player != null)
             {
-                ["email"] = (email ?? "").Trim(), ["code"] = (code ?? "").Replace(" ", ""), ["password"] = password ?? "",
-            });
-
-        /// <summary>Adds or changes the account's phone number or e-mail address (the password confirms it).</summary>
-        public async Task<ApiResult> SetContact(ContactKind kind, string value, string password)
-        {
-            var r = await Call(HttpMethod.Post, "/api/account/contact", new Dictionary<string, object>
-            {
-                ["kind"] = kind == ContactKind.Phone ? "phone" : "email", ["value"] = (value ?? "").Trim(), ["password"] = password ?? "",
-            });
-            if (r.Ok) SetAccount(AccountInfo.From(Json.Obj(r.Body, "account")), null, force: true);
-            return r;
+                Me = player; name = player.Name;
+                SetAccount(AccountInfo.From(Json.Obj(r.Body, "account")), player.Name, force: true);
+                Reconnect();
+            }
+            else SetAccount(AccountInfo.From(Json.Obj(r.Body, "account")), null, force: true);
+            return (r, result);
         }
 
-        /// <summary>A new password; the account's other devices have to sign in again.</summary>
-        public Task<ApiResult> SetPassword(string password, string newPassword) =>
-            Call(HttpMethod.Post, "/api/account/password", new Dictionary<string, object> { ["password"] = password ?? "", ["newPassword"] = newPassword ?? "" });
-
-        /// <summary>Deletes the account (with its password) or this device's guest record (no password).</summary>
-        public async Task<ApiResult> DeleteAccount(string password = null)
+        /// <summary>Deletes the account or this device's guest record (the session is enough; the screen asks first).</summary>
+        public async Task<ApiResult> DeleteAccount()
         {
-            var body = new Dictionary<string, object>();
-            if (password != null) body["password"] = password;
-            var r = await Call(HttpMethod.Post, "/api/account/delete", body);
+            var r = await Call(HttpMethod.Post, "/api/account/delete", new Dictionary<string, object>());
             if (r.Ok) ForgetSession();
             return r;
         }
@@ -335,7 +321,7 @@ namespace ChessCiv.Core
 
         void SetAccount(AccountInfo a, string newName, bool force = false)
         {
-            bool same = a == null ? Account == null : Account != null && Account.Phone == a.Phone && Account.Email == a.Email && Account.Since == a.Since;
+            bool same = a == null ? Account == null : Account != null && Account.Provider == a.Provider && Account.Email == a.Email && Account.Since == a.Since;
             Account = a;
             if (!same || force) AccountChanged?.Invoke(a, newName);
         }

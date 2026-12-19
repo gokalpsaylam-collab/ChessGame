@@ -60,9 +60,9 @@ namespace ChessCiv.App
             var was = signedIn;
             signedIn = account;
             if (account && signedInNow) await LoadAccount();
-            else if (account && was == null) await SendNow();     // app start, already signed in
+            else if (account && was != true) await SendNow();     // app start already signed in, or this guest just became the account
             else if (!account && was == true) RestoreGuest();
-            // signed up just now (the save went with it) or a guest as before: nothing to do
+            // a guest as before: nothing to do
         }
 
         /// <summary>Signed in on this device: the guest's progress aside, the account's in.</summary>

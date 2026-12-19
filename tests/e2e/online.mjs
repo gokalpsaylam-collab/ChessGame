@@ -16,18 +16,17 @@ const URL = `http://localhost:${PORT}/`;
 const OUT = 'test-results';
 const DB = process.env.TEST_DATABASE_URL ?? 'postgres://chess:chess-dev@localhost:5432/chess_test';
 mkdirSync(OUT, { recursive: true });
-// sign-up codes land here instead of going out by SMS or e-mail
 
 // fresh database
 const admin = new pg.Client({ connectionString: DB });
 await admin.connect();
-await admin.query('DROP TABLE IF EXISTS match_commands, matches, players, schema_migrations, server_nodes, player_sockets, player_away, match_queue, spectators, rate_buckets, sessions, auth_codes, blocks, reports, password_resets CASCADE');
+await admin.query('DROP TABLE IF EXISTS match_commands, matches, players, schema_migrations, server_nodes, player_sockets, player_away, match_queue, spectators, rate_buckets, sessions, auth_codes, blocks, reports, password_resets, oauth_identities, oauth_states CASCADE');
 await admin.end();
 
 let server = null;
 const logs = [];
 async function startServer() {
-  server = spawn(process.execPath, ['node_modules/tsx/dist/cli.mjs', 'server/index.ts'], {
+  server = spawn(process.execPath, ['node_modules/tsx/dist/cli.mjs', 'tests/e2e/server.mts'], {
     env: { ...process.env, DATABASE_URL: DB, PORT: String(PORT), HOST: '127.0.0.1', STATIC_DIR: 'dist', SPECTATE_DELAY_MS: '1500', ABANDON_MS: '5000', ALLOWED_ORIGINS: `http://localhost:${PORT}` },
     stdio: 'pipe',
   });
@@ -60,6 +59,8 @@ const errors = [];
 async function player(name, civ) {
   const ctx = await browser.newContext({ viewport: { width: 1366, height: 860 }, acceptDownloads: true });
   await ctx.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: URL });
+  // Google's and Apple's sign-in pages: answered here, as if the player chose their account (see server.mts)
+  await ctx.route(/^https:\/\/(accounts\.google\.com|appleid\.apple\.com)\//, (route) => signInPage(route, name));
   const page = await ctx.newPage();
   page.on('pageerror', (e) => errors.push(`${name}: ${e}`));
   page.on('console', (m) => m.type() === 'error' && !/Failed to load resource|WebSocket connection/.test(m.text()) && errors.push(`${name}: ${m.text()}`));
@@ -82,14 +83,26 @@ const mode = async (p, m) => {
     await p.page.click('.mm-band [data-act="play"]');
   }
 };
-const PASSWORD = 'satranç-1234';
-/** Signs up on the account screen (already open): an e-mail address or a phone number, and a password. */
-async function signUp(p, id) {
-  await p.page.waitForSelector('.screen-account [data-role="id"]');
-  await p.page.fill('[data-role="id"]', id);
-  await p.page.fill('[data-role="pw"]', PASSWORD);
-  await p.page.click('[data-act="signup"]');
-  await p.page.waitForSelector('.acc-facts');
+/** Which provider account each browser "chooses" on the provider's page; `cancel` turns the page down. */
+const chooses = {};
+const identityOf = (name) => ({ sub: `e2e-${name.toLowerCase()}`, email: `${name.toLowerCase()}@example.com` });
+function signInPage(route, name) {
+  const u = new globalThis.URL(route.request().url());
+  const back = u.searchParams.get('redirect_uri');
+  const state = u.searchParams.get('state');
+  const who = chooses[name] ?? identityOf(name);
+  const code = Buffer.from(JSON.stringify({ ...who, nonce: u.searchParams.get('nonce') })).toString('base64url');
+  const answer = who.cancel ? { state, error: 'access_denied' } : { state, code };
+  if (u.hostname === 'accounts.google.com') return route.fulfill({ status: 302, headers: { location: `${back}?${new URLSearchParams(answer)}` } });
+  // Apple answers with a form POST to the callback
+  const fields = Object.entries(answer).map(([k, v]) => `<input type="hidden" name="${k}" value="${v}">`).join('');
+  return route.fulfill({ contentType: 'text/html', body: `<form method="post" action="${back}">${fields}</form><script>document.forms[0].submit()</script>` });
+}
+/** Signs in on the account screen (already open) with Google or Apple; a new identity makes this guest the account. */
+async function signUp(p, provider = 'google') {
+  await p.page.waitForSelector(`.screen-account .sso-${provider}`);
+  await p.page.click(`.sso-${provider}`);
+  await p.page.waitForSelector('.acc-facts', { timeout: 15000 });
 }
 const prof = (p) => p.page.evaluate(() => JSON.parse(localStorage.getItem('chess-civilizations.profile.v1')));
 const square = (p, sq) => p.page.click(`.square[data-square="${sq}"]`);
@@ -314,31 +327,37 @@ try {
   const fa = (await prof(A)).progress;
   check('friend games are unrated and give no rewards (no MMR, no VS points)', (fa.rating?.games ?? 0) === 0 && fa.points.vs === 0, JSON.stringify({ rating: fa.rating, vs: fa.points.vs }));
 
-  // ── Ranked needs an account: a guest is sent to sign up (phone, then e-mail) ──
+  // ── Ranked needs an account: a guest is sent to sign in (Google, then Apple) ──
   await mode(A, 'online');
   await A.page.waitForSelector('.lb-actions [data-act="account"]', { timeout: 10000 });
   check('a guest\'s ranked search asks for an account', /account/i.test(await A.page.locator('.screen-lobby').textContent()));
   await A.page.click('.lb-actions [data-act="account"]');
   await A.page.waitForSelector('.screen-account .legal-consent');
   const consent = await A.page.evaluate(() => [...document.querySelectorAll('.screen-account .legal-consent a')].map((a) => a.getAttribute('href')));
-  check('the sign-up form links the terms and the privacy policy', consent.length === 2 && consent.some((h) => /legal\/(terms|kosullar)\.html$/.test(h)) && consent.some((h) => /legal\/(privacy|gizlilik)\.html$/.test(h)), consent.join(' '));
+  await A.page.waitForSelector('.screen-account .sso-google');
+  check('the sign-in card offers Google and Apple', (await A.page.locator('.sso-google').count()) === 1 && (await A.page.locator('.sso-apple').count()) === 1);
+  check('the sign-in card links the terms and the privacy policy', consent.length === 2 && consent.some((h) => /legal\/(terms|kosullar)\.html$/.test(h)) && consent.some((h) => /legal\/(privacy|gizlilik)\.html$/.test(h)), consent.join(' '));
   await A.page.waitForTimeout(700);
   await A.page.screenshot({ path: `${OUT}/online-signup.png` });
-  await signUp(A, 'Alice@Example.com');
-  check('sign-up with an e-mail address and a password shows the masked address (no phone yet)', /a•••@example\.com/.test(await A.page.locator('.acc-facts').textContent()) && /Not added/.test(await A.page.locator('.acc-facts').textContent()));
+  await signUp(A, 'google');
+  const facts = await A.page.locator('.acc-facts').textContent();
+  check('signing in with Google (popup) makes the account: provider and masked address on the card', /Google/.test(facts) && /a•••@example\.com/.test(facts), facts.replace(/\s+/g, ' '));
+  await A.page.waitForTimeout(1500);
+  check('the sign-in popup closed itself', A.ctx.pages().length === 1, String(A.ctx.pages().length));
   await A.page.screenshot({ path: `${OUT}/online-account.png` });
-  check('the server log has no e-mail address or password', !logs.join('').includes('alice@') && !logs.join('').includes(PASSWORD));
+  check('the server log has no e-mail address or provider identity', !logs.join('').includes('alice@') && !logs.join('').includes('e2e-alice'));
   await A.page.waitForTimeout(500);
   const q = new pg.Client({ connectionString: DB });
   await q.connect();
-  const stored = (await q.query("SELECT cloud_save FROM players WHERE email = 'alice@example.com'")).rows[0]?.cloud_save;
+  const stored = (await q.query("SELECT p.cloud_save FROM players p JOIN oauth_identities o ON o.player_id = p.id WHERE o.email = 'alice@example.com'")).rows[0]?.cloud_save;
   await q.end();
-  check('the sign-up carried the guest\'s progress to the account (cloud save)', stored?.profile?.username === 'Alice' && stored?.v === 1, JSON.stringify(stored?.profile ?? null).slice(0, 120));
+  check('the new account carried the guest\'s progress to the account (cloud save)', stored?.profile?.username === 'Alice' && stored?.v === 1, JSON.stringify(stored?.profile ?? null).slice(0, 120));
   await B.page.goto(URL + '#');
   await B.page.waitForSelector('.screen-menu');
   await B.page.click('.mm-profile');
   await B.page.click('[data-act="account"]');
-  await signUp(B, '0532 000 33 44');
+  await signUp(B, 'apple');
+  check('signing in with Apple (form POST callback) makes the account', /Apple/.test(await B.page.locator('.acc-facts').textContent()));
 
   // ── Ranked online: search, cancel, pairing ──
   await mode(A, 'online');
@@ -447,21 +466,20 @@ try {
   check('claiming ends the game as a win: "The opponent left the game"', /Victory/.test(ab) && /opponent left the game/.test(ab), ab.replace(/\s+/g, ' ').slice(0, 160));
   await A.page.click('.modal [data-act="menu"]');
 
-  // ── The account's progress on another device: sign in with the password, sign out again ──
+  // ── The account's progress on another device: sign in with the same Google account, sign out again ──
   const aPoints = (await prof(A)).progress.points;
   const D = await player('Dora', 'japanese');
   await D.page.click('.mm-profile');
   await D.page.click('[data-act="account"]');
-  await D.page.waitForSelector('[data-mode="login"]');
-  await D.page.click('[data-mode="login"]');
-  await D.page.fill('[data-role="id"]', 'alice@example.com');
-  await D.page.fill('[data-role="pw"]', 'wrong password');
-  await D.page.click('[data-act="login"]');
-  await D.page.waitForSelector('.acc-error');
-  check('a wrong password is refused', /Wrong e-mail \/ phone or password/.test(await D.page.locator('.acc-error').textContent()));
-  await D.page.fill('[data-role="pw"]', PASSWORD);
-  await D.page.click('[data-act="login"]');
-  await D.page.waitForSelector('.acc-facts');
+  chooses.Dora = { cancel: true };
+  await D.page.waitForSelector('.sso-google');
+  await D.page.click('.sso-google');
+  await D.page.waitForSelector('.sso-wait');
+  await D.page.waitForSelector('.sso-google', { timeout: 15000 });
+  check('cancelling on the provider\'s page leaves the guest as it was', (await D.page.locator('.acc-facts').count()) === 0 && (await prof(D)).username === 'Dora');
+  chooses.Dora = identityOf('Alice');
+  await D.page.click('.sso-google');
+  await D.page.waitForSelector('.acc-facts', { timeout: 15000 });
   await D.page.waitForFunction(() => JSON.parse(localStorage.getItem('chess-civilizations.profile.v1')).username === 'Alice', null, { timeout: 10000 });
   const dp = await prof(D);
   check('signing in on another device brings the account\'s progress, name and rating', dp.username === 'Alice' && dp.civ === (await prof(A)).civ && dp.progress.points.vs === aPoints.vs && dp.progress.rating?.mmr === (await prof(A)).progress.rating?.mmr, JSON.stringify({ name: dp.username, vs: dp.progress.points.vs, mmr: dp.progress.rating?.mmr }));

@@ -1,15 +1,16 @@
 /**
  * Account window – three tabs:
  *
- *   Account   a guest signs up (an e-mail address and a phone number, and a password) or signs in (with either); an
- *             account sees its masked addresses, adds or changes one, changes its password, signs out
- *             here or everywhere, downloads its data or deletes itself (with its password)
+ *   Account   a guest signs in with Google or Apple (the provider's own page, in a popup or the system browser; no
+ *             password of ours): a new identity turns the guest into the account, a known one moves this device
+ *             to it. An account sees how it signs in and its masked address, signs out here or everywhere,
+ *             downloads its data or deletes itself
  *   Games     the finished online games kept on the server, newest first; one opens on a board to step
  *             through, analyse, download as PGN, and to block or report the opponent
  *   Blocked   the players this one blocked (they never meet in the queue, rooms or as spectators)
  *
- * The account's progress travels with it (src/online/cloudSync.ts); a sign-up takes this device's
- * progress along (`cloudSave`).
+ * The account's progress travels with it (src/online/cloudSync.ts); a new account takes this device's
+ * progress along.
  */
 import { t, getLanguage } from '../i18n/i18n';
 import { h, esc, icon } from './kit';
@@ -19,7 +20,8 @@ import { boardLook } from '../profile/boardLook';
 import type { PieceStyle } from '../board/pieceArt';
 import { ChessEngine, type Square } from '../core/ChessEngine';
 import { AnalysisPanel } from './AnalysisView';
-import type { AccountInfo, ApiResult, ArchivedGame, OnlineClient } from '../online/OnlineClient';
+import type { AccountInfo, ApiResult, ArchivedGame, OnlineClient, SignInProvider } from '../online/OnlineClient';
+import { isNative } from '../platform/native';
 import { legalLinks, signUpConsent } from './legal';
 
 export type AccountTab = 'account' | 'games' | 'blocked';
@@ -37,39 +39,29 @@ export interface AccountDeps {
   openModal(content: HTMLElement, onBackdrop?: () => void, cls?: string): void;
   closeModal(): void;
   menu(): void;
-  /** This device's progress, as a sign-up carries it to the new account. */
-  cloudSave(): unknown;
   /** A finished online game to open straight on its report step (the result window's "Report or block"). */
   reportMatch?: string;
 }
 
-type Step =
-  | { at: 'home' }
-  | { at: 'contact'; kind: 'email' | 'phone' }
-  | { at: 'password' }
-  | { at: 'delete' };
-
 type GamesView = { at: 'list' } | { at: 'game'; game: ArchivedGame; ply: number } | { at: 'report'; game: ArchivedGame; ply: number };
 
 const REPORT_REASONS = ['cheating', 'abuse', 'name', 'other'] as const;
+/** How long a sign-in attempt is waited for, and how often it is asked about. */
+const SIGN_IN_WAIT_MS = 10 * 60_000;
+const POLL_MS = 1500;
+
+/** The providers' marks, as their sign-in button guidelines ask (Google's four-colour G, Apple's logo). */
+const GOOGLE_MARK = `<svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>`;
+const APPLE_MARK = `<svg viewBox="0 0 384 512" aria-hidden="true"><path fill="currentColor" d="M318.7 268.7c-.2-36.7 16.4-64.4 50-84.8-18.8-26.9-47.2-41.7-84.7-44.6-35.5-2.8-74.3 20.7-88.5 20.7-15 0-49.4-19.7-76.4-19.7C63.3 141.2 4 184.8 4 273.5q0 39.3 14.4 81.2c12.8 36.7 59 126.7 107.2 125.2 25.2-.6 43-17.9 75.8-17.9 31.8 0 48.3 17.9 76.4 17.9 48.6-.7 90.4-82.5 102.6-119.3-65.2-30.7-61.7-90-61.7-91.9zm-56.6-164.2c27.3-32.4 24.8-61.9 24-72.5-24.1 1.4-52 16.4-67.9 34.9-17.5 19.8-27.8 44.3-25.6 71.9 26.1 2 49.9-11.4 69.5-34.3z"/></svg>`;
+const MARK: Record<SignInProvider, string> = { google: GOOGLE_MARK, apple: APPLE_MARK };
 
 export class AccountView {
   private el!: HTMLElement;
   private tab: AccountTab;
-  private step: Step = { at: 'home' };
-  /** A guest's form: sign up or sign in. */
-  private mode: 'signup' | 'login' | 'reset' = 'signup';
-  /** Forgotten password: ask for a code by e-mail, then type it with the new password. */
-  private resetStage: 'ask' | 'code' = 'ask';
-  /** Whether the server mails reset codes (null until asked). */
-  private resetOk: boolean | null = null;
-  private code = '';
-  private id = '';
-  /** Sign-up: the phone number (the e-mail address is `id`). */
-  private phone = '';
-  private password = '';
-  private newPassword = '';
-  private value = '';
+  /** The sign-in buttons the server offers (null until asked). */
+  private providers: Record<SignInProvider, boolean> | null = null;
+  /** A sign-in under way on the provider's page. */
+  private pending: { provider: SignInProvider; id: string; popup: Window | null; until: number; timer: number } | null = null;
   private error = '';
   private busy = false;
   private games: ArchivedGame[] = [];
@@ -92,14 +84,6 @@ export class AccountView {
     this.el.addEventListener('click', (e) => void this.onClick(e));
     this.el.addEventListener('input', (e) => this.onInput(e.target as HTMLInputElement));
     this.el.addEventListener('change', (e) => this.onInput(e.target as HTMLInputElement));
-    this.el.addEventListener('keydown', (e) => {
-      if (e.key !== 'Enter') return;
-      const role = (e.target as HTMLElement).dataset?.role;
-      if (role === 'id' || role === 'phone' || role === 'pw' || role === 'pw2' || role === 'value' || role === 'code') {
-        e.preventDefault();
-        this.el.querySelector<HTMLButtonElement>('[data-primary]:not([disabled])')?.click();
-      }
-    });
     this.el.addEventListener('keydown', (e) => {
       if (this.gamesView.at !== 'game' || this.tab !== 'games') return;
       if (e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === 'Home' || e.key === 'End') this.stepKey(e);
@@ -124,40 +108,15 @@ export class AccountView {
 
   dispose(): void {
     this.off?.();
+    this.stopWaiting();
   }
 
   // ───────────────────────── input ─────────────────────────
 
   private onInput(input: HTMLInputElement): void {
     const role = input.dataset?.role;
-    if (role === 'id') this.id = input.value;
-    if (role === 'phone') this.phone = input.value;
-    if (role === 'pw') this.password = input.value;
-    if (role === 'pw2') this.newPassword = input.value;
-    if (role === 'code') this.code = input.value;
-    if (role === 'value') this.value = input.value;
     if (role === 'reason') this.reportReason = input.value as (typeof REPORT_REASONS)[number];
     if (role === 'report-block') this.reportBlock = input.checked;
-    this.refreshButtons();
-  }
-
-  private refreshButtons(): void {
-    const s = this.step;
-    const primary = this.el.querySelector<HTMLButtonElement>('[data-primary]');
-    if (!primary) return;
-    const pwOk = [...this.password].length >= (s.at === 'home' && this.mode === 'signup' ? 8 : 1);
-    const email = this.id.includes('@') && this.id.trim().length >= 5;
-    const ready =
-      s.at === 'home' && this.mode === 'reset'
-        ? this.resetStage === 'ask'
-          ? email
-          : email && this.code.replace(/\s/g, '').length === 6 && [...this.newPassword].length >= 8
-        : s.at === 'home'
-        ? this.mode === 'signup'
-          ? this.id.includes('@') && this.id.trim().length >= 5 && this.phone.replace(/\D/g, '').length >= 7 && pwOk
-          : this.id.trim().length >= 5 && pwOk
-        : s.at === 'contact' ? this.value.trim().length >= 5 && pwOk : s.at === 'password' ? pwOk && [...this.newPassword].length >= 8 : pwOk;
-    primary.toggleAttribute('disabled', !ready || this.busy || this.deps.client.status === 'unavailable');
   }
 
   private stepKey(e: KeyboardEvent): void {
@@ -176,13 +135,6 @@ export class AccountView {
     const target = e.target as HTMLElement;
     const tab = target.closest<HTMLElement>('[data-tab]')?.dataset.tab as AccountTab | undefined;
     if (tab) return this.openTab(tab);
-    const mode = target.closest<HTMLElement>('[data-mode]')?.dataset.mode as 'signup' | 'login' | undefined;
-    if (mode) {
-      this.mode = mode;
-      this.error = '';
-      if (mode === 'login') void this.checkReset();
-      return this.paint(`[data-mode="${mode}"]`);
-    }
     const plyEl = target.closest<HTMLElement>('[data-ply]');
     if (plyEl) return this.showPly(Number(plyEl.dataset.ply));
     const gameEl = target.closest<HTMLElement>('[data-game]');
@@ -193,50 +145,14 @@ export class AccountView {
       case 'close':
       case 'back':
         return this.deps.menu();
-      case 'signup':
-        return this.signUp();
-      case 'login':
-        return this.signIn();
-      case 'forgot':
-        this.mode = 'reset';
-        this.resetStage = 'ask';
-        this.error = '';
-        if (!this.id.includes('@')) this.id = '';
-        return this.paint('[data-role="id"]');
-      case 'reset-send':
-      case 'reset-again':
-        return this.sendResetCode();
-      case 'reset-confirm':
-        return this.confirmReset();
-      case 'reset-back':
-        this.mode = 'login';
-        this.resetStage = 'ask';
-        this.code = '';
-        this.newPassword = '';
-        this.error = '';
-        return this.paint('[data-role="id"]');
-      case 'save-contact':
-        return this.saveContact();
-      case 'save-password':
-        return this.savePassword();
-      case 'delete-now':
-        return this.deleteNow();
-      case 'restart':
-        this.home();
+      case 'sign-in':
+        return this.signInWith(el!.dataset.provider as SignInProvider);
+      case 'sign-in-cancel':
+        this.stopWaiting();
         return this.paint();
-      case 'contact-phone':
-      case 'contact-email':
-        this.home();
-        this.step = { at: 'contact', kind: act === 'contact-phone' ? 'phone' : 'email' };
-        return this.paint('[data-role="value"]');
-      case 'password':
-        this.home();
-        this.step = { at: 'password' };
-        return this.paint('[data-role="pw"]');
       case 'delete':
-        this.home();
-        this.step = { at: 'delete' };
-        return this.paint('[data-role="pw"]');
+        if (!(await this.deps.confirm(t('account.deleteConfirm')))) return;
+        return this.result(await this.deps.client.deleteAccount(), () => this.deps.toast(t('account.done.deleted')));
       case 'delete-guest':
         if (!(await this.deps.confirm(t('account.deleteGuestConfirm')))) return;
         return this.result(await this.deps.client.deleteAccount(), () => this.deps.toast(t('account.deleted')));
@@ -278,6 +194,10 @@ export class AccountView {
     this.tab = tab;
     this.error = '';
     this.paint();
+    if (tab === 'account' && !this.providers?.google && !this.providers?.apple && !this.deps.client.account) {
+      this.providers = await this.deps.client.providers();
+      this.paint();
+    }
     if (tab === 'games' && !this.gamesLoaded) await this.loadGames(false);
     if (tab === 'blocked') await this.loadBlocked();
   }
@@ -302,12 +222,7 @@ export class AccountView {
     return text === key ? t('account.err.generic') : text;
   }
 
-  /** Back to the account's own page; typed passwords are forgotten. */
   private home(): void {
-    this.step = { at: 'home' };
-    this.password = '';
-    this.newPassword = '';
-    this.value = '';
     this.error = '';
   }
 
@@ -319,85 +234,61 @@ export class AccountView {
     this.paint();
   }
 
-  private async signUp(): Promise<void> {
-    const r = await this.run(this.deps.client.signUp(this.id.trim(), this.phone.trim(), this.password, this.deps.cloudSave()));
-    if (!r.ok) return this.paint('[data-role="pw"]');
-    this.home();
-    this.id = '';
-    this.phone = '';
-    this.deps.toast(t('account.done.account_created'));
-    this.paint();
-  }
-
-  private async signIn(): Promise<void> {
-    const r = await this.run(this.deps.client.signIn(this.id.trim(), this.password));
-    if (!r.ok) {
-      this.password = '';
-      return this.paint('[data-role="pw"]');
+  /** Opens the provider's page (a popup on the web, the system browser in the apps) and waits for its answer. */
+  private async signInWith(provider: SignInProvider): Promise<void> {
+    if (this.busy || this.pending) return;
+    const app = isNative();
+    // the popup opens on the click itself (browsers block one opened later), then goes to the provider
+    const popup = app ? null : window.open('', 'cc-signin', 'popup,width=480,height=680');
+    if (!app && !popup) {
+      this.error = t('account.err.popup_blocked');
+      return this.paint();
     }
-    this.home();
-    this.id = '';
-    this.deps.toast(t('account.done.signed_in'));
-    // a new player on this device: its games and blocks are someone else's now
-    this.gamesLoaded = false;
-    this.games = [];
-    this.blocked = null;
+    const r = await this.run(this.deps.client.startSignIn(provider, app ? 'app' : 'web', getLanguage() === 'tr' ? 'tr' : 'en'));
+    if (!r.ok) {
+      popup?.close();
+      return;
+    }
+    if (popup) popup.location.href = r.body.url;
+    else window.open(r.body.url, '_blank');
+    this.pending = { provider, id: r.body.id, popup, until: Date.now() + SIGN_IN_WAIT_MS, timer: 0 };
     this.paint();
+    this.pending.timer = window.setTimeout(() => void this.poll(), POLL_MS);
   }
 
-  /** Asks the server once whether it mails reset codes (the sign-in form offers the link then). */
-  private async checkReset(): Promise<void> {
-    if (this.resetOk !== null) return;
-    this.resetOk = await this.deps.client.resetAvailable().catch(() => false);
-    this.paint();
+  private async poll(closedOnce = false): Promise<void> {
+    const p = this.pending;
+    if (!p) return;
+    const r = await this.deps.client.pollSignIn(p.id);
+    if (this.pending !== p) return;
+    if (!r.ok) {
+      this.stopWaiting();
+      if (r.error !== 'cancelled') this.error = this.errorText(r.error);
+      return this.paint();
+    }
+    if (r.body.result !== 'pending') {
+      this.stopWaiting();
+      this.error = '';
+      this.deps.toast(t(r.body.result === 'account_created' ? 'account.done.account_created' : 'account.done.signed_in'));
+      // a new player on this device: its games and blocks are someone else's now
+      this.gamesLoaded = false;
+      this.games = [];
+      this.blocked = null;
+      return this.paint();
+    }
+    // the popup was closed before the provider answered: one more look, then stop waiting
+    const closed = !!p.popup && p.popup.closed;
+    if ((closed && closedOnce) || Date.now() > p.until) {
+      this.stopWaiting();
+      return this.paint();
+    }
+    p.timer = window.setTimeout(() => void this.poll(closed), closed ? 1200 : POLL_MS);
   }
 
-  private async sendResetCode(): Promise<void> {
-    const r = await this.run(this.deps.client.requestReset(this.id.trim(), getLanguage() === 'tr' ? 'tr' : 'en'));
-    if (!r.ok) return this.paint('[data-role="id"]');
-    this.resetStage = 'code';
-    this.code = '';
-    this.paint('[data-role="code"]');
-  }
-
-  private async confirmReset(): Promise<void> {
-    const email = this.id.trim();
-    const pw = this.newPassword;
-    const r = await this.run(this.deps.client.confirmReset(email, this.code.replace(/\s/g, ''), pw));
-    if (!r.ok) return this.paint('[data-role="code"]');
-    // the new password signs this device in at once
-    this.password = pw;
-    this.code = '';
-    this.newPassword = '';
-    this.resetStage = 'ask';
-    this.mode = 'login';
-    const s = await this.run(this.deps.client.signIn(email, pw));
-    this.password = '';
-    if (!s.ok) return this.paint('[data-role="pw"]');
-    this.home();
-    this.id = '';
-    this.deps.toast(t('account.done.password_reset'));
-    this.gamesLoaded = false;
-    this.games = [];
-    this.blocked = null;
-    this.paint();
-  }
-
-  private async saveContact(): Promise<void> {
-    const s = this.step;
-    if (s.at !== 'contact') return;
-    const r = await this.run(this.deps.client.setContact(s.kind, this.value.trim(), this.password));
-    this.result(r, () => this.deps.toast(t('account.done.changed')));
-  }
-
-  private async savePassword(): Promise<void> {
-    const r = await this.run(this.deps.client.setPassword(this.password, this.newPassword));
-    this.result(r, () => this.deps.toast(t('account.done.password')));
-  }
-
-  private async deleteNow(): Promise<void> {
-    const r = await this.run(this.deps.client.deleteAccount(this.password));
-    this.result(r, () => this.deps.toast(t('account.done.deleted')));
+  private stopWaiting(): void {
+    if (!this.pending) return;
+    clearTimeout(this.pending.timer);
+    this.pending = null;
   }
 
   private async exportData(): Promise<void> {
@@ -618,7 +509,6 @@ export class AccountView {
     this.mountBoard();
     const sel = focus || keepSel;
     if (sel) this.el.querySelector<HTMLElement>(sel)?.focus({ preventScroll: true });
-    this.refreshButtons();
   }
 
   private errorHTML(): string {
@@ -626,67 +516,24 @@ export class AccountView {
   }
 
   private accountHTML(acc: AccountInfo | null): string {
-    const s = this.step;
     const dis = this.busy || this.deps.client.status === 'unavailable' ? 'disabled' : '';
-    const pwField = (label: string, role: 'pw' | 'pw2', value: string, auto: string, hint = '') =>
-      `<label class="lb-field"><span>${esc(label)}</span><input data-role="${role}" class="lb-input" type="password" autocomplete="${auto}" value="${esc(value)}" maxlength="128"></label>${hint ? `<p class="lb-hint">${esc(hint)}</p>` : ''}`;
-    const actions = (primary: string, cancel = true) => `<div class="lb-actions">${primary}${cancel ? plate(t('common.cancel'), { act: 'restart', icon: 'close' }) : ''}</div>`;
-
-    if (s.at === 'contact') {
-      const phone = s.kind === 'phone';
-      const has = acc && (phone ? acc.phone : acc.email);
-      return `<div class="lb-card acc-card w-well">
-          <h3 class="lb-h">${esc(t(has ? (phone ? 'account.changePhone' : 'account.changeEmail') : phone ? 'account.addPhone' : 'account.addEmail'))}</h3>
-          <p class="acc-lead">${esc(t(phone ? 'account.changePhoneLead' : 'account.changeEmailLead'))}</p>
-          <label class="lb-field"><span>${esc(t(phone ? 'account.newPhone' : 'account.newEmail'))}</span>${
-            phone
-              ? `<input data-role="value" class="lb-input" type="tel" inputmode="tel" autocomplete="tel" value="${esc(this.value)}" maxlength="24" placeholder="0532 123 45 67">`
-              : `<input data-role="value" class="lb-input" type="email" inputmode="email" autocomplete="email" autocapitalize="off" spellcheck="false" value="${esc(this.value)}" maxlength="254" placeholder="ad@ornek.com">`
-          }</label>
-          ${pwField(t('account.password'), 'pw', this.password, 'current-password')}
-          ${this.errorHTML()}
-          ${actions(plate(t('account.saveChange'), { act: 'save-contact', gold: true, icon: 'check', attrs: `data-primary ${dis}` }))}
-        </div>`;
-    }
-    if (s.at === 'password') {
-      return `<div class="lb-card acc-card w-well">
-          <h3 class="lb-h">${esc(t('account.changePassword'))}</h3>
-          <p class="acc-lead">${esc(t('account.passwordLead'))}</p>
-          ${pwField(t('account.currentPassword'), 'pw', this.password, 'current-password')}
-          ${pwField(t('account.newPassword'), 'pw2', this.newPassword, 'new-password', t('account.passwordHint'))}
-          ${this.errorHTML()}
-          ${actions(plate(t('account.saveChange'), { act: 'save-password', gold: true, icon: 'check', attrs: `data-primary ${dis}` }))}
-        </div>`;
-    }
-    if (s.at === 'delete') {
-      return `<div class="lb-card acc-card acc-danger w-well">
-          <h3 class="lb-h">${esc(t('account.deleteTitle'))}</h3>
-          <ul class="acc-list">${['account.deleteWhat1', 'account.deleteWhat2', 'account.deleteWhat3', 'account.deleteWhat4'].map((k) => `<li>${esc(t(k))}</li>`).join('')}</ul>
-          <p class="acc-lead">${esc(t('account.deleteLead'))}</p>
-          ${pwField(t('account.password'), 'pw', this.password, 'current-password')}
-          ${this.errorHTML()}
-          ${actions(plate(t('account.delete'), { act: 'delete-now', cls: 'danger', icon: 'shield', attrs: `data-primary ${dis}` }))}
-        </div>`;
-    }
     if (acc) {
       const since = new Date(acc.since).toLocaleDateString(getLanguage() === 'tr' ? 'tr-TR' : 'en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
-      const fact = (label: string, value: string | null, act: string) =>
-        `<div><dt>${esc(label)}</dt><dd class="${value ? '' : 'acc-none'}">${esc(value ?? t('account.none'))}</dd><dd>${plate(t(value ? 'account.change' : 'account.add'), { act, cls: 'sm', attrs: dis })}</dd></div>`;
+      const via = `<span class="acc-via acc-via-${acc.provider}">${MARK[acc.provider]}<span>${acc.provider === 'google' ? 'Google' : 'Apple'}</span></span>`;
       return `<div class="acc-grid">
           <div class="lb-card acc-card w-well">
             <h3 class="lb-h">${icon('shield')}<span>${esc(t('account.yours'))}</span></h3>
             <dl class="acc-facts">
-              ${fact(t('account.email'), acc.email, 'contact-email')}
-              ${fact(t('account.phone'), acc.phone, 'contact-phone')}
+              <div><dt>${esc(t('account.via'))}</dt><dd>${via}</dd></div>
+              <div><dt>${esc(t('account.email'))}</dt><dd class="${acc.email ? '' : 'acc-none'}">${esc(acc.email ?? t('account.none'))}</dd></div>
               <div><dt>${esc(t('account.since'))}</dt><dd>${esc(since)}</dd></div>
             </dl>
-            <p class="lb-hint">${esc(t('account.syncNote'))} ${esc(t('account.ownNote'))}</p>
+            <p class="lb-hint">${esc(t('account.syncNote'))} ${esc(t('account.providerNote'))}</p>
           </div>
           <div class="lb-card acc-card w-well">
             <h3 class="lb-h">${esc(t('account.devices'))}</h3>
             ${this.errorHTML()}
             <div class="lb-actions acc-col">
-              ${plate(t('account.changePassword'), { act: 'password', icon: 'shield', attrs: dis })}
               ${plate(t('account.logout'), { act: 'logout', icon: 'exit', attrs: dis })}
               ${plate(t('account.logoutAll'), { act: 'logout-all', icon: 'exit', attrs: dis })}
               ${plate(t('account.export'), { act: 'export', icon: 'history', attrs: dis })}
@@ -695,28 +542,27 @@ export class AccountView {
           </div>
         </div>`;
     }
-    // a guest: sign up or sign in
-    if (this.mode === 'reset') return this.resetHTML(dis);
-    const up = this.mode === 'signup';
-    const modeToggle = `<div class="segmented lb-seg" role="tablist" aria-label="${esc(t('account.signInTitle'))}">
-        ${(['signup', 'login'] as const).map((m) => `<button class="seg-opt ${this.mode === m ? 'selected' : ''}" role="tab" data-mode="${m}" aria-selected="${this.mode === m}"><span class="seg-title">${esc(t(`account.mode.${m}`))}</span></button>`).join('')}
-      </div>`;
+    // a guest: sign in with Google or Apple
+    const p = this.pending;
+    const offered = (['google', 'apple'] as const).filter((x) => this.providers?.[x]);
+    const buttons = p
+      ? `<div class="sso-wait" role="status"><span class="sso-spin" aria-hidden="true"></span><p>${esc(t(p.popup ? 'account.waitPopup' : 'account.waitBrowser').replace('{provider}', p.provider === 'google' ? 'Google' : 'Apple'))}</p>
+          <button class="w-link" data-act="sign-in-cancel">${icon('close')}<span>${esc(t('common.cancel'))}</span></button></div>`
+      : this.providers === null
+        ? `<p class="lb-hint">${esc(t('account.loading'))}</p>`
+        : offered.length
+          ? `<div class="sso">${offered
+              .map((x) => `<button class="sso-btn sso-${x}" data-act="sign-in" data-provider="${x}" ${dis}>${MARK[x]}<span>${esc(t(`account.continueWith.${x}`))}</span></button>`)
+              .join('')}</div>`
+          : `<p class="acc-error" role="alert">${icon('shield')}<span>${esc(t('account.err.accounts_unavailable'))}</span></p>`;
     return `<div class="acc-grid">
         <div class="lb-card acc-card w-well">
           <h3 class="lb-h">${esc(t('account.signInTitle'))}</h3>
-          ${modeToggle}
-          <p class="acc-lead">${esc(t(up ? 'account.signUpLead' : 'account.loginLead'))}</p>
-          ${
-            up
-              ? `<label class="lb-field"><span>${esc(t('account.email'))}</span><input data-role="id" class="lb-input" type="email" inputmode="email" autocomplete="email" autocapitalize="off" spellcheck="false" value="${esc(this.id)}" maxlength="254" placeholder="ad@ornek.com"></label>
-          <label class="lb-field"><span>${esc(t('account.phone'))}</span><input data-role="phone" class="lb-input" type="tel" inputmode="tel" autocomplete="tel" value="${esc(this.phone)}" maxlength="32" placeholder="0532 123 45 67"></label>`
-              : `<label class="lb-field"><span>${esc(t('account.id'))}</span><input data-role="id" class="lb-input" type="text" inputmode="email" autocomplete="username" autocapitalize="off" spellcheck="false" value="${esc(this.id)}" maxlength="254" placeholder="ad@ornek.com · 0532 123 45 67"></label>`
-          }
-          ${up ? `<p class="lb-hint">${esc(t('account.idHint'))}</p>` : ''}
-          ${pwField(t('account.password'), 'pw', this.password, up ? 'new-password' : 'current-password', up ? t('account.passwordHint') : '')}
+          <p class="acc-lead">${esc(t('account.ssoLead'))}</p>
+          ${buttons}
           ${this.errorHTML()}
-          <div class="lb-actions${up ? ' acc-consent-row' : ''}">${up ? signUpConsent() : ''}${plate(t(up ? 'account.signUp' : 'account.signIn'), { act: up ? 'signup' : 'login', gold: true, icon: 'next', attrs: `data-primary ${dis}` })}</div>
-          ${up ? '' : this.resetOk ? `<button class="w-link acc-forgot" data-act="forgot">${icon('lock')}<span>${esc(t('account.forgotLink'))}</span></button><p class="lb-hint">${esc(t('account.signInNote'))}</p>` : `<p class="lb-hint">${esc(t('account.signInNote'))} ${esc(t('account.forgot'))}</p>`}
+          ${signUpConsent()}
+          <p class="lb-hint">${esc(t('account.ssoNote'))}</p>
         </div>
         <div class="lb-card acc-card w-well">
           <h3 class="lb-h">${esc(t('account.whyTitle'))}</h3>
@@ -724,34 +570,6 @@ export class AccountView {
           <div class="lb-actions acc-col">${plate(t('account.export'), { act: 'export', icon: 'history', attrs: dis })}</div>
           <button class="w-link-danger" data-act="delete-guest" ${dis}>${icon('close')}<span>${esc(t('account.deleteGuest'))}</span></button>
           ${legalLinks()}
-        </div>
-      </div>`;
-  }
-
-  /** Forgotten password: the e-mail address, then the mailed code and the new password. */
-  private resetHTML(dis: string): string {
-    const sent = this.resetStage === 'code';
-    const back = `<button class="w-link" data-act="reset-back">${icon('back')}<span>${esc(t('account.resetBack'))}</span></button>`;
-    return `<div class="acc-grid acc-grid-one">
-        <div class="lb-card acc-card w-well acc-reset">
-          <h3 class="lb-h">${esc(t('account.resetTitle'))}</h3>
-          <ol class="acc-steps" aria-hidden="true"><li class="${sent ? 'done' : 'on'}">1</li><li class="${sent ? 'on' : ''}">2</li></ol>
-          ${
-            sent
-              ? `<p class="acc-lead">${esc(t('account.resetSentLead')).replace('{email}', `<b>${esc(this.id.trim())}</b>`)}</p>
-          <label class="lb-field"><span>${esc(t('account.resetCode'))}</span><input data-role="code" class="lb-input acc-code" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]*" value="${esc(this.code)}" maxlength="7" placeholder="123456"></label>
-          <label class="lb-field"><span>${esc(t('account.newPassword'))}</span><input data-role="pw2" class="lb-input" type="password" autocomplete="new-password" value="${esc(this.newPassword)}" maxlength="128"></label>
-          <p class="lb-hint">${esc(t('account.passwordHint'))}</p>
-          ${this.errorHTML()}
-          <div class="lb-actions">${plate(t('account.resetConfirm'), { act: 'reset-confirm', gold: true, icon: 'next', attrs: `data-primary ${dis}` })}</div>
-          <div class="acc-reset-links"><button class="w-link" data-act="reset-again" ${dis}>${icon('restart')}<span>${esc(t('account.resetAgain'))}</span></button>${back}</div>`
-              : `<p class="acc-lead">${esc(t('account.resetLead'))}</p>
-          <label class="lb-field"><span>${esc(t('account.email'))}</span><input data-role="id" class="lb-input" type="email" inputmode="email" autocomplete="email" autocapitalize="off" spellcheck="false" value="${esc(this.id)}" maxlength="254" placeholder="ad@ornek.com"></label>
-          ${this.errorHTML()}
-          <div class="lb-actions">${plate(t('account.resetSend'), { act: 'reset-send', gold: true, icon: 'next', attrs: `data-primary ${dis}` })}</div>
-          <div class="acc-reset-links">${back}</div>
-          <p class="lb-hint">${esc(t('account.resetPhoneNote'))}</p>`
-          }
         </div>
       </div>`;
   }

@@ -50,7 +50,7 @@ Already in the project:
   6000.0.40f1) before archiving, signing and uploading to TestFlight on a Mac runner.
 - **Platform rules.** On iOS there is no Exit button (Apple's guidelines). On Android the system Back key on the
   main menu asks to quit. `Assets/Plugins/iOS/PrivacyInfo.xcprivacy` declares no tracking, the data an online account
-  keeps (e-mail, phone, user id, games; app functionality only) and the UserDefaults reason CA92.1 (PlayerPrefs
+  keeps (e-mail from Google or Apple, user id, games; app functionality only) and the UserDefaults reason CA92.1 (PlayerPrefs
   holds the save). Settings and the account screen link the privacy policy, the terms and the support page (`Core/Legal.cs`: set
   `SiteUrl` to the public web address; until then the online server's address is used).
 
@@ -168,22 +168,27 @@ choices against the web game's bench, mate finding, time limit, cancelling). Wit
 the players' count, closing it sends the spectator away) and a ranked game against it:
 
 ```
-DATABASE_URL=postgres://… PORT=4192 APP_ORIGINS=app://chess-civilizations npx tsx server/index.ts
+DATABASE_URL=postgres://… PORT=4192 APP_ORIGINS=app://chess-civilizations npx tsx tests/e2e/server.mts
 CC_TEST_SERVER=http://127.0.0.1:4192 dotnet run -c Release
 ```
 
-The test signs up two players with a password (each with an e-mail address and a phone number; one then changes its address),
-plays a ranked game, and checks the game archive (list, moves, PGN), report + block, unblock, the data export,
-the account's cloud save, a second device signing in by e-mail (a wrong password first), a password change and
+`tests/e2e/server.mts` is the real server with a stand-in for Google's and Apple's token endpoints: the test plays
+the provider's page itself (a code that carries the identity). It signs one player in with Google (after a cancelled
+try) and one with Apple, plays a ranked game, and checks the game archive (list, moves, PGN), report + block,
+unblock, the data export, the account's cloud save, a second device signing in with the same Google account and
 "sign out everywhere".
 
 ### Account (`App/AccountScreen.cs`, `Core/Accounts.cs`)
 
 Opened from Profile → "Account & games", or from the lobby when a guest tries a ranked game. It is the web's
-account window: sign up with an e-mail address and a phone number (both needed) and a password (8+ characters; no
-codes at sign-up), sign in with either of them, "Forgot your password?" (an e-mail code from the server when it has SMTP set, then a new password), change the address or the number and change the password (the current password
-confirms it), delete the account with the password, sign out (here or everywhere), and save the data export (to
-`Application.persistentDataPath/chess-civilizations-data.json`). A finished online game's result window has "Report or block": it opens that game in the archive on its
+account window: "Continue with Google" (white) and "Continue with Apple" (black), only those the server offers
+(`/api/auth/providers`). The button opens the provider's page in the system browser (`Application.OpenURL`); the
+screen asks the server every 2 s (`NetClient.PollSignIn`) until the player is back, at once when the sign-in page's
+`chesscivilizations://signin` link brings the app forward (`Application.deepLinkActivated`; the iOS URL scheme is set
+by `MobileSetup`). A new identity makes this guest the account (its progress goes up); a known one moves the device to
+that account. There is no password of the game's own. Signed in, the window shows how the account signs in, its
+masked e-mail address and since when; sign out (here or everywhere), delete the account (after a question) and save
+the data export (to `Application.persistentDataPath/chess-civilizations-data.json`). A finished online game's result window has "Report or block": it opens that game in the archive on its
 report step (`AccountScreen.ReportMatch`). A player the operator banned (`npm run admin -- ban`) sees "Online play is
 closed for this player" in the lobby; `NetClient.Banned` stops the reconnect loop.
 The account's progress follows it (`App/CloudSync.cs`, `Core/CloudSave.cs`): points, achievements, lessons, solved

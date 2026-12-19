@@ -44,16 +44,15 @@ Yavaş ağın kendisi otomatik olarak sınanıyor: `npm run test:e2e:network` ik
 
 ## 2a. Hesaplar ve hesaba bağlı ilerleme
 
-- [ ] B cihazı (telefon) misafir olarak sıralı kuyruğa girmeye çalışır → "hesap gerekir"; **Üye ol** ile numarasını (`0532 …`) ve 8+ karakterlik şifresini yazar, hesap açılır; MMR, geçmiş maçlar ve ilerleme korunmuş.
-- [ ] Aynı numarayla ikinci hesap açılamaz (`phone_taken`); başka bir hesabın e-postasını eklemek `email_taken` ile reddedilir.
-- [ ] B hesabına e-posta ekler (şifreyle); aynı hesaba **başka bir cihazdan** e-postayla giriş yapar: ad, medeniyet, puanlar, başarımlar, dersler ve MMR gelir. Çıkış yapınca o cihazın misafir ilerlemesi geri gelir.
+- [ ] `https://<site>/api/auth/providers` → `{"google":true,"apple":true}`.
+- [ ] B cihazı (telefon) misafir olarak sıralı kuyruğa girmeye çalışır → "hesap gerekir"; **Google ile devam et** → tarayıcıda hesabını seçer → oyuna döner, hesap açılır; MMR, geçmiş maçlar ve ilerleme korunmuş.
+- [ ] Aynı şey **Apple ile devam et** ile (iPhone'da ve web'de); Apple'da "E-postamı gizle" seçilince kartta gizli adres görünür.
+- [ ] Aynı Google hesabıyla **başka bir cihazdan** giriş: ad, medeniyet, puanlar, başarımlar, dersler ve MMR gelir. Çıkış yapınca o cihazın misafir ilerlemesi geri gelir.
 - [ ] Web'de kazanılan bir başarım birkaç saniye sonra Unity/uygulamada da görünür (ve tersi).
-- [ ] 10 yanlış şifreden sonra giriş 15 dakika `rate_limited` döner.
-- [ ] Şifre değişince diğer cihaz çıkış yapmış olur; "Tüm cihazlardan çık" diğer cihazı misafire düşürür.
-- [ ] Şifremi unuttum: sunucuda `SMTP_USER`/`SMTP_PASS` ayarlı; oyunda Giriş yap → Şifremi unuttum ile kod geliyor (spam klasörü dahil), kodla şifre değişiyor.
-- [ ] Destek akışı (yalnızca telefonlu hesaplar): `npm run admin -- reset-password <adres>` geçici şifre verir, oyuncu girip şifresini değiştirir.
-- [ ] Hesap silme şifreyle yapılır; rakibin arşivinde maç "Silinmiş oyuncu" olarak kalır.
-- [ ] Sunucu günlüklerinde telefon, e-posta ya da şifre yok (`grep -E "@|\+90|password"` boş).
+- [ ] Sağlayıcı sayfasında **İptal**: oyunda hata yok, misafir olarak sürer. Web'de açılır pencere engellenirse anlaşılır bir uyarı çıkar.
+- [ ] "Tüm cihazlardan çık" diğer cihazı misafire düşürür.
+- [ ] Hesap silme bir onay sorusuyla yapılır; rakibin arşivinde maç "Silinmiş oyuncu" olarak kalır.
+- [ ] Sunucu günlüklerinde e-posta, sağlayıcı kimliği ya da kod yok (`journalctl -u chess-civ | grep -E "@|state=|code="` boş).
 
 ## 3. Bir sürecin çökmesi (maç sürerken)
 
@@ -83,4 +82,4 @@ Yavaş ağın kendisi otomatik olarak sınanıyor: `npm run test:e2e:network` ik
 - [x] `public/legal/` sayfalarındaki tüm `[…]` alanları dolduruldu (`grep -n 'class="fill"' public/legal/*.html` boş döner) ve `.fill` işaretleri kaldırıldı; tarih güncel.
 - [ ] Mobil derlemede `VITE_PUBLIC_URL`, Unity'de `Core/Legal.cs` → `SiteUrl` yayındaki adres; Ayarlar → Gizlilik politikası bağlantısı tarayıcıda doğru sayfayı açıyor.
 - [ ] Mağaza girişlerindeki gizlilik politikası adresi `…/legal/gizlilik.html` (İngilizce mağaza metni için `…/legal/privacy.html`).
-- [ ] Gizlilik: sunucu günlüklerinde (`journalctl`, kapsayıcı günlükleri) oturum belirteci, çerez, davet/izleme kodu, ad, hızlı mesaj, IP, telefon numarası, e-posta adresi ya da doğrulama kodu yok.
+- [ ] Gizlilik: sunucu günlüklerinde (`journalctl`, kapsayıcı günlükleri) oturum belirteci, çerez, davet/izleme kodu, ad, hızlı mesaj, IP, e-posta adresi, sağlayıcı kimliği ya da giriş kodu yok.

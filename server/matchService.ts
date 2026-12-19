@@ -778,7 +778,7 @@ export class MatchService {
       case 'queue.join':
         return this.idempotent(playerId, cmd.requestId, null, async (tx) => {
           if (await this.liveMatchOf(playerId, tx)) throw new CommandError('already_in_match');
-          // ranked games need an account (one per phone number): no fresh guests to farm a rating
+          // ranked games need an account (a Google or Apple identity): no fresh guests to farm a rating
           const acc = await tx.query('SELECT 1 FROM players WHERE id = $1 AND account_at IS NOT NULL', [playerId]);
           if (!acc.rowCount) throw new CommandError('account_required');
           const ins = await tx.query('INSERT INTO match_queue (player_id, tc, since_ms) VALUES ($1, $2, $3) ON CONFLICT (player_id) DO NOTHING', [playerId, cmd.tc, this.now()]);

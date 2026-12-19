@@ -367,8 +367,8 @@ Bu yanıtlar oyunun bugünkü koduna göre. Sunucuya yeni bir hizmet eklerseniz 
 - Beklenen sonuç: PEGI 3 / ESRB Herkes / App Store 4+. Gizlilik politikanızdaki yaş sınırıyla (önerim 13) uyumlu olsun diye Play'de hedef kitleyi **13 yaş ve üstü** seçin. 13 altını seçerseniz Google'ın "Aileler" kuralları devreye girer.
 
 **Google Play → Veri güvenliği**
-- Veri toplanıyor mu: evet. Hepsi **isteğe bağlı** (hesap açan oyuncu için).
-  - Kişisel bilgiler → E-posta adresi; Telefon numarası. Amaç: hesap yönetimi.
+- Veri toplanıyor mu: evet. Hepsi **isteğe bağlı** (Google ya da Apple ile giriş yapan oyuncu için).
+  - Kişisel bilgiler → E-posta adresi (Google'ın ya da Apple'ın paylaştığı). Amaç: hesap yönetimi.
   - Kişisel bilgiler → Kullanıcı kimlikleri (hesap kimliği). Amaç: uygulama işlevselliği, hesap yönetimi.
   - Uygulama etkinliği → Diğer kullanıcı içeriği / uygulama içi etkinlik (maçlar, puanlar, ilerleme). Amaç: uygulama işlevselliği.
 - Üçüncü taraflarla paylaşılıyor mu: hayır.
@@ -378,7 +378,7 @@ Bu yanıtlar oyunun bugünkü koduna göre. Sunucuya yeni bir hizmet eklerseniz 
 
 **App Store → App Privacy**
 - İzleme (Tracking): **Hayır.**
-- Contact Info → Email Address, Phone Number: kullanıcıya bağlı (Linked), amaç App Functionality.
+- Contact Info → Email Address: kullanıcıya bağlı (Linked), amaç App Functionality. (Telefon numarası artık toplanmıyor; formda işaretliyse kaldırın.)
 - Identifiers → User ID: kullanıcıya bağlı, amaç App Functionality.
 - User Content → Gameplay Content (ya da Other User Content): kullanıcıya bağlı, amaç App Functionality.
 - Crash/Diagnostics: uygulamada yok. Sentry yalnızca sunucuda ve kişisel veri içermiyor.
@@ -394,7 +394,7 @@ Bu yanıtlar oyunun bugünkü koduna göre. Sunucuya yeni bir hizmet eklerseniz 
 
 **App Store inceleme notu (önerilen metin)**
 ```
-The game works without an account. To test online play and accounts, open Profile → "Account & games" → "Sign up" and enter any e-mail address, any mobile number (for example +1 202 555 0123) and a password of 8 or more characters (no verification code is sent; signing in later takes the e-mail address or the number). "Delete account" is on the same screen. Players can only send preset phrases, not free text; names pass a word filter. After an online game the result window has "Report or block" (also in Account → Game archive → a game); reports are reviewed within 24 hours and the operator can rename or ban a player. There is no paid content.
+The game works without an account. To test online play and accounts, open Profile → "Account & games" → "Continue with Apple" (or "Continue with Google") and sign in with any Apple ID or Google account; the game has no password of its own. "Delete account" is on the same screen (it asks once, then deletes the account and its data on the server). Players can only send preset phrases, not free text; names pass a word filter. After an online game the result window has "Report or block" (also in Account → Game archive → a game); reports are reviewed within 24 hours and the operator can rename or ban a player. There is no paid content.
 ```
 İnceleme sırasında sunucunuz açık olmalı.
 

@@ -28,7 +28,7 @@ Kısaca yol haritası:
 
 **Açmanız gereken hesaplar** (hepsi şirket ya da şahıs adına açılabilir; şirket hesabı Google'ın kapalı test şartını kaldırır ve mağazada geliştirici adı olarak şirket görünür):
 
-- [x] Bir **destek e-posta adresi**: `chesscivilizations@gmail.com`. Mağazalar ister; şifre sıfırlama talepleri buraya gelir.
+- [x] Bir **destek e-posta adresi**: `chesscivilizations@gmail.com`. Mağazalar ister; Google'ın giriş ekranında da destek adresi olarak görünür.
 - [ ] **GitHub** (depo zaten orada). Windows ve Android paketleri GitHub Actions ile otomatik üretilir.
 - [ ] **Google Play Console**: https://play.google.com/console (25 $, kimlik doğrulaması birkaç gün sürebilir).
 - [ ] **Apple Developer Program**: https://developer.apple.com/programs (99 $/yıl; şirket için D-U-N-S numarası gerekir, birkaç gün sürer).
@@ -122,9 +122,14 @@ APP_ORIGINS=capacitor://localhost,https://localhost,app://chess-civilizations
 STATIC_DIR=/srv/chess/app/dist
 # isteğe bağlı: her yeni şikâyette bu adrese kısa bir bildirim gider (ad, adres ya da kimlik içermez)
 # REPORT_WEBHOOK_URL=https://...
-# isteğe bağlı ama önerilir: "Şifremi unuttum" kodlarını gönderen Gmail adresi ve onun UYGULAMA şifresi (aşağıya bakın)
-# SMTP_USER=chesscivilizations@gmail.com
-# SMTP_PASS=GMAIL_UYGULAMA_SIFRESI
+# hesaplar: Google ile giriş ve Apple ile giriş (aşağıdaki "Google ve Apple ile giriş" bölümü)
+PUBLIC_URL=https://chess.example.com
+GOOGLE_CLIENT_ID=GOOGLE_ISTEMCI_KIMLIGI
+GOOGLE_CLIENT_SECRET=GOOGLE_ISTEMCI_GIZLI_ANAHTARI
+APPLE_CLIENT_ID=APPLE_SERVICES_ID
+APPLE_TEAM_ID=APPLE_TEAM_ID
+APPLE_KEY_ID=APPLE_KEY_ID
+APPLE_PRIVATE_KEY_FILE=/etc/chess-apple.p8
 ```
 
 ```bash
@@ -184,7 +189,7 @@ Caddy, Let's Encrypt sertifikasını kendisi alır ve yeniler.
 
 ## 4. Web oyununu yayına alma
 
-Sunucu `dist/` klasörünü de sunar; ayrıca bir şey gerekmez. `https://chess.example.com` açıldığında oyun gelir, oyuncular üye olup çevrimiçi oynayabilir. Oyun ayrıca PWA'dır: telefonda "Ana ekrana ekle" ile uygulama gibi kurulabilir.
+Sunucu `dist/` klasörünü de sunar; ayrıca bir şey gerekmez. `https://chess.example.com` açıldığında oyun gelir, oyuncular Google ya da Apple ile giriş yapıp çevrimiçi oynayabilir. Oyun ayrıca PWA'dır: telefonda "Ana ekrana ekle" ile uygulama gibi kurulabilir.
 
 **Güncelleme** (yeni bir sürüm yayınlamak):
 
@@ -222,7 +227,7 @@ Yedekleri sunucu dışına da kopyalayın (Hetzner Storage Box, Backblaze B2 ya 
 Mağazalar bir **gizlilik politikası adresi** ister. Türkiye'de **KVKK** gereği oyunculara bir aydınlatma metni sunulmalıdır.
 
 Oyunun topladığı veriler (politikaya yazılacaklar):
-- Hesap açılırsa: e-posta adresi ve/veya telefon numarası, şifrenin geri döndürülemez özeti (scrypt).
+- Giriş yapılırsa: Google'ın ya da Apple'ın verdiği hesap kimliği (değişmeyen bir numara) ve paylaşılan e-posta adresi. Şifre ve telefon numarası **toplanmaz**; şifreyi Google ya da Apple yönetir.
 - Oyun verisi: kullanıcı adı, medeniyet, maçlar (hamleler, sonuç, MMR), ilerleme ve başarımlar.
 - Oturum belirteci (yalnızca özeti saklanır). IP adresi saklanmaz; yalnızca hız sınırı için geçici ve tek yönlü özeti kullanılır.
 - Reklam, izleme ya da üçüncü taraf analitiği **yoktur**.
@@ -245,49 +250,53 @@ Yayından önce sizin doldurmanız gerekenler (sayfalarda sarı işaretli `[…]
 
 Bunları doldurduktan sonra metni bir hukukçuya göstermeniz önerilir: taslak, oyunun gerçekte tuttuğu verilere göre yazıldı ama hukuki görüş değildir. Mobil uygulamalarda bağlantılar `VITE_PUBLIC_URL` adresine (Unity'de `Core/Legal.cs` → `SiteUrl`) gider; bu adres boşsa uygulamanın içindeki kopya açılır (Unity'de çevrimiçi sunucu adresi kullanılır).
 
-### Şifremi unuttum: e-postayla kod (Gmail, ücretsiz)
+### Google ve Apple ile giriş (ücretsiz)
 
-Oyuncu giriş ekranında **Şifremi unuttum**'a basar, hesabındaki e-posta adresini yazar. Sunucu bu adrese 6 haneli bir kod gönderir (15 dakika geçerli, en çok 5 deneme; aynı adrese saatte en çok 3 kod). Oyuncu kodu ve yeni şifresini yazar, şifre değişir, bütün cihazlardaki oturumlar kapanır ve bu cihaz yeni şifreyle giriş yapar. Kayıtlı olmayan bir adres için de aynı yanıt verilir; böylece kimin hesabı olduğu anlaşılmaz. Kodlar ve adresler sunucu günlüğüne yazılmaz.
+Oyuncular ayrı bir e-posta, telefon ya da şifreyle hesap açmaz: Hesap ekranında **Google ile devam et** ya da **Apple ile devam et** düğmesine basar, sağlayıcının kendi sayfasında (web'de küçük bir pencere, uygulamalarda tarayıcı) cihazındaki hesabı seçer ve oyuna döner. İlk girişte o cihazdaki misafir ilerlemesi hesaba geçer; başka bir cihazda aynı hesapla giriş yapınca aynı ilerleme gelir. Şifre değiştirme ve hesap kurtarma Google'ın ya da Apple'ın kendi işidir; oyunda "şifremi unuttum" yoktur.
 
-Kurulum (bir kez):
+Sunucu yalnızca sağlayıcının verdiği değişmeyen hesap numarasını ve paylaşılan e-posta adresini tutar. Ayarlanmış sağlayıcının düğmesi görünür; hiçbiri ayarlı değilse oyun yalnızca misafirlerle çalışır. Eski şifreli hesaplar (bu sürümden önce açılanlar) silinmez; girişleri kapanır ve hâlâ açık olan cihazlarda misafir gibi devam eder. O cihazdan Google ya da Apple ile giriş yapılırsa ilerleme o hesaba geçer.
 
-1. `chesscivilizations@gmail.com` hesabında **2 adımlı doğrulamayı** açın (Google hesabı → Güvenlik).
-2. Google hesabı → Güvenlik → **Uygulama şifreleri** sayfasında "Chess Civilizations sunucu" adıyla bir uygulama şifresi oluşturun. 16 harflik bu şifre yalnızca e-posta göndermek içindir; hesabın asıl şifresi değildir. Kimseyle paylaşmayın, sohbete ya da depoya yapıştırmayın.
-3. Sunucuda `/etc/chess.env` dosyasına iki satır ekleyin (`nano /etc/chess.env`):
+Aşağıdaki anahtarları sohbete ya da depoya **yapıştırmayın**; yalnızca sunucudaki `/etc/chess.env` dosyasına yazın.
 
-   ```
-   SMTP_USER=chesscivilizations@gmail.com
-   SMTP_PASS=buraya-uygulama-sifresi
-   ```
+**Google (bir kez, ücretsiz):**
 
-4. Sunucuyu yeniden başlatın:
+1. https://console.cloud.google.com → yeni proje: "Chess Civilizations".
+2. **Google Auth Platform** (eski adı "OAuth consent screen") → Başlayın: uygulama adı "Chess Civilizations", destek e-postası `chesscivilizations@gmail.com`, kitle **External**, iletişim adresi aynı. **Branding** sayfasında ana sayfa `https://chesscivilization.com`, gizlilik politikası `https://chesscivilization.com/legal/privacy.html`, koşullar `https://chesscivilization.com/legal/terms.html`, yetkili alan adı `chesscivilization.com`.
+3. **Audience** → **Publish app** (durum "In production" olmalı; "Testing" durumunda yalnızca eklediğiniz test kullanıcıları girebilir). Oyun yalnızca `openid` ve `email` ister; bunlar için Google incelemesi gerekmez.
+4. **Clients** → **Create client** → tür **Web application**, ad "Chess Civilizations sunucu". **Authorized redirect URIs**: `https://chesscivilization.com/auth/google/callback`. Oluşturun; çıkan **Client ID** ve **Client secret** değerlerini sunucuda `GOOGLE_CLIENT_ID` ve `GOOGLE_CLIENT_SECRET` satırlarına yazın.
 
-   ```bash
-   systemctl restart chess-civ
-   ```
+**Apple (bir kez; Apple Developer üyeliği yeterli):**
 
-5. Deneme: oyunda Profil → Hesap → Giriş yap → **Şifremi unuttum**. Bağlantı görünmüyorsa SMTP satırları okunmamıştır (dosya yolu ya da yeniden başlatma). Kod gelmezse `journalctl -u chess-civ -n 50` içinde `reset_mail_failed` satırına bakın; çoğu zaman uygulama şifresi yanlış yazılmıştır.
-
-İsteğe bağlı: `MAIL_FROM` (gönderen adı, öntanımlı "Chess Civilizations <SMTP_USER>"), `SMTP_HOST`/`SMTP_PORT` (Gmail dışında bir sağlayıcı için). Gmail ücretsiz hesapta günde yaklaşık 500 e-posta gönderir; bu oyunun ihtiyacından çok fazladır.
-
-SMTP ayarlı değilse "Şifremi unuttum" bağlantısı görünmez ve oyunda eski not ("destek ekibine yaz") kalır. **Yalnızca telefonla kaydolmuş** oyuncular (e-posta adresi olmayan eski hesaplar) için destek süreci hâlâ geçerlidir:
-
-1. Oyuncu, **hesabındaki telefondan** ya da adresten destek adresine yazar.
-2. Siz eşleşmeyi kontrol edersiniz:
+1. https://developer.apple.com/account → Certificates, IDs & Profiles → **Identifiers** → uygulamanın App ID'si (paket kimliği) → **Sign In with Apple** kutusunu işaretleyip kaydedin.
+2. Identifiers → **+** → **Services IDs** → açıklama "Chess Civilizations web girişi", kimlik örneğin `com.chesscivilizations.signin` (paket kimliğinden farklı olmalı) → kaydedin. Sonra bu Services ID'yi açın, **Sign In with Apple** → **Configure**: Primary App ID = uygulamanınki, **Domains**: `chesscivilization.com`, **Return URLs**: `https://chesscivilization.com/auth/apple/callback` → kaydedin. Bu kimlik `APPLE_CLIENT_ID` olur.
+3. **Keys** → **+** → ad "Chess Civilizations giriş", **Sign In with Apple** → Configure → Primary App ID → kaydedin → **Download**. `.p8` dosyası yalnızca bir kez indirilebilir; güvenli bir yerde saklayın. Sayfadaki **Key ID** `APPLE_KEY_ID` olur. **Team ID** sağ üstte (ya da Membership sayfasında) yazar: `APPLE_TEAM_ID`.
+4. `.p8` dosyasını sunucuya kopyalayın (Windows PowerShell'de, dosyanın bulunduğu klasörde; dosya adını kendi dosyanızınkiyle değiştirin):
 
    ```bash
-   cd /srv/chess/app && sudo -u chess env $(cat /etc/chess.env | xargs) npm run admin -- find oyuncu@ornek.com
+   scp AuthKey_XXXXXXXXXX.p8 root@chesscivilization.com:/etc/chess-apple.p8
    ```
 
-3. Geçici şifre verirsiniz (oyuncunun bütün oturumları kapanır):
+   Sonra sunucuda yalnızca oyun kullanıcısı okuyabilsin:
 
    ```bash
-   cd /srv/chess/app && sudo -u chess env $(cat /etc/chess.env | xargs) npm run admin -- reset-password oyuncu@ornek.com
+   chown chess:chess /etc/chess-apple.p8 && chmod 600 /etc/chess-apple.p8
    ```
 
-4. Geçici şifreyi **aynı adrese ya da numaraya** yanıt olarak gönderirsiniz; oyuncu giriş yapıp **Şifreyi değiştir** ile kendi şifresini belirler.
+**Sunucuda:** `/etc/chess.env` dosyasına `PUBLIC_URL=https://chesscivilization.com` ve yukarıdaki altı satırı ekleyin (şablon 5. bölümde), sunucuyu yeniden başlatın:
 
-Başkasının hesabını ele geçirmek isteyen biri farklı bir adresten yazabilir. Bu yüzden yanıtı yalnızca hesabın kendi adresine gönderin.
+```bash
+systemctl restart chess-civ
+```
+
+Deneme: `https://chesscivilization.com/api/auth/providers` adresi `{"google":true,"apple":true}` göstermelidir. `false` görünen sağlayıcının satırları okunmamıştır (yazım, dosya yolu ya da yeniden başlatma). Oyunda Profil → Hesap → **Google ile devam et**. Giriş sayfası "redirect_uri_mismatch" derse Google'daki dönüş adresi yukarıdakiyle birebir aynı değildir. Hata günlüğü: `journalctl -u chess-civ -n 50` (`oauth_failed` satırları yalnızca hata kodunu içerir; adres ya da kimlik yazılmaz).
+
+Uygulamalarda (iOS/Android/Windows) giriş sayfası tarayıcıda açılır; bittiğinde sayfadaki **Chess Civilizations'ı aç** bağlantısı uygulamayı öne getirir (iOS'ta `chesscivilizations://` adresi). Oyun her iki saniyede bir sunucuya sorar; bağlantıya basılmasa da oyuna dönülünce giriş tamamlanmış olur.
+
+**Destek:** Oyuncu hesabına giremiyorsa Google'ın ya da Apple'ın hesap kurtarma sayfasına yönlendirin; oyunun tutacağı bir şifre yoktur. Bir oyuncunun hesabını bulmak için (oyuncu kendi adresinden yazdıysa):
+
+```bash
+cd /srv/chess/app && sudo -u chess env $(cat /etc/chess.env | xargs) npm run admin -- find oyuncu@ornek.com
+```
 
 ### Moderasyon: şikâyetler (App Store kuralı 1.2)
 
@@ -330,7 +339,7 @@ Ayrıntılı adımlar: [`docs/ios.md`](ios.md). Bir **Mac** gerekir (kendi Mac'i
 1. Mac'te depoyu indirip: `VITE_ONLINE_SERVER=https://chess.example.com VITE_PUBLIC_URL=https://chess.example.com/ npm run ios`.
 2. Xcode'da Team seçin, paket kimliğini ayarlayın, gerçek bir iPhone'da deneyin.
 3. **Product → Archive → Distribute** ile App Store Connect'e yükleyin; önce **TestFlight** ile deneyin.
-4. App Store Connect: ekran görüntüleri (6,9" iPhone ve 13" iPad), açıklama, gizlilik politikası, "App Privacy" (e-posta/telefon: hesap için, izleme yok), yaş derecelendirmesi.
+4. App Store Connect: ekran görüntüleri (6,9" iPhone ve 13" iPad), açıklama, gizlilik politikası, "App Privacy" (e-posta adresi ve kullanıcı kimliği: hesap için, izleme yok), yaş derecelendirmesi.
 5. **Lisans:** Oyun artık Stockfish içermez (kendi motorumuz Kale), proje MIT lisanslı; App Store engeli yok (`docs/ios.md` → "Lisans").
 
 ## 9. Windows
@@ -348,7 +357,7 @@ Ayrıntılı adımlar: [`docs/windows.md`](windows.md). Özetle:
 - [ ] Web, Android ve (varsa) iOS ile aynı hesaba girildiğinde ilerleme ve MMR aynı.
 - [ ] Yedek alındı ve bir kez geri yüklenip denendi.
 - [ ] Uptime izleme ve Sentry açık.
-- [ ] Destek adresi çalışıyor; şifre sıfırlama bir kez denendi.
+- [ ] Destek adresi çalışıyor; Google ve Apple ile giriş web'de ve bir telefonda bir kez denendi.
 
 Sonrası için:
 - **Sürüm numaraları:** her mağaza yüklemesinde Android `versionCode` ve iOS Build numarası bir artar. `package.json` → `version` Windows sürümüdür.
@@ -356,8 +365,7 @@ Sonrası için:
 
 ## 2. aşama (sonra)
 
-- **Doğrulama kodları:** "şifremi unuttum" kodu artık Gmail ile e-postayla gönderiliyor (yukarıdaki "Şifremi unuttum" bölümü). Kayıtta adres doğrulama ve SMS (Twilio) henüz yok; eski altyapı git geçmişinde duruyor (commit `b88de1f`). Türkiye'ye SMS için İYS/BTK kaydı ve alfanümerik gönderici adı gerekir.
-- **Apple ile giriş / Google ile giriş:** isteğe bağlı. Google ile giriş eklenirse Apple, iOS'ta "Apple ile giriş"i de şart koşar.
+- **Yerel giriş penceresi:** iOS'ta Apple ile giriş şimdilik tarayıcı sayfasıyla yapılıyor. App Store incelemesi yerel pencereyi (AuthenticationServices) isterse Unity tarafına eklenir; sunucu tarafı aynı kalır.
 - **Ölçek:** binlerce eşzamanlı oyuncuda ikinci bir süreç ve yönetilen PostgreSQL (`docs/online.md` → "Birden fazla süreç").
 
 ## Kim ne yapar?

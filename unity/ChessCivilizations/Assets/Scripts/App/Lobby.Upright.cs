@@ -41,7 +41,7 @@ namespace ChessCiv.App
                     Win.Status(f, Lang.T(friend ? "Play a Friend" : "Ranked Online"), "");
                     if (noticeAccount)
                         Win.Actions(f, (Lang.T("Back to the lobby"), false, () => { phase = Phase.Choose; noticeAccount = false; Paint(); }),
-                            (Lang.T("Sign up or sign in"), true, () => { AccountScreen.OpenTab = AccountScreen.Tab.Account; AccountScreen.BackTo = ScreenId.Lobby; app.Show(ScreenId.Account); }));
+                            (Lang.T("Sign in"), true, () => { AccountScreen.OpenTab = AccountScreen.Tab.Account; AccountScreen.BackTo = ScreenId.Lobby; app.Show(ScreenId.Account); }));
                     else Win.Actions(f, noticeAgain
                         ? (Lang.T("Search again"), true, (UnityEngine.Events.UnityAction)(() => { phase = Phase.Choose; Search(); }))
                         : (Lang.T("Back to the lobby"), true, () => { phase = Phase.Choose; Paint(); }));

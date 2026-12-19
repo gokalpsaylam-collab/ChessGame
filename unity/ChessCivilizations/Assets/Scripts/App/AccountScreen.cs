@@ -1,11 +1,11 @@
 // Account window (web: src/ui/AccountView.ts) – three tabs:
-//  • Account: sign up / sign in with an e-mail address or a phone number and a password, the masked
-//    addresses (adding or changing one with the password), changing the password, sign out here /
-//    everywhere, data export, deleting the account (with the password) or the guest record;
+//  • Account: sign in with Google or Apple (the provider's page in the system browser; the screen asks the
+//    server every 2 s until the player is back), how the account signs in and its masked e-mail address,
+//    sign out here / everywhere, data export, deleting the account or the guest record (after a question);
 //  • Game archive: finished online games, newest first; one opens on a board with step buttons, the game analysis (and the
 //    arrow keys), PGN to the clipboard, block and report;
 //  • Blocked: the blocked players, with Unblock.
-// The addresses and passwords typed here are only sent to the server, never logged or saved.
+// Nothing typed here: the provider handles the password. E-mail addresses are never logged.
 using System.Collections.Generic;
 using System.Text;
 using ChessCiv.Core;
@@ -24,22 +24,19 @@ namespace ChessCiv.App
         /// <summary>A finished online game to open straight on its report step (the result window's "Report or block").</summary>
         public static string ReportMatch;
 
-        enum Step { Home, Contact, Password, Delete, Reset }
         enum GamesAt { List, Game, Report }
 
         const float W = 1500, BodyH = 698;
         static readonly string[] Reasons = { "cheating", "abuse", "name", "other" };
 
         Tab tab;
-        Step step = Step.Home;
-        bool signUp = true;
-        ContactKind contactKind = ContactKind.Email;
-        string id = "", phone = "", password = "", newPassword = "", value = "";
-        // forgotten password: the mailed code; resetSent: the code step; resetOk: the server mails codes (null: not asked yet)
-        string code = "";
-        bool resetSent;
-        bool? resetOk;
-        Button submit;
+        /// <summary>The sign-in buttons this server offers (null: not asked yet).</summary>
+        (bool google, bool apple)? providers;
+        /// <summary>A sign-in under way on the provider's page, asked about every 2 s until it ends (10 minutes at most).</summary>
+        SignInStart pending;
+        string pendingProvider;
+        float pendingUntil, nextPoll;
+        bool polling;
 
         bool busy;
         string error;
@@ -70,7 +67,10 @@ namespace ChessCiv.App
                 net.AccountChanged += OnAccount;
                 net.StatusChanged += OnStatus;
                 Net.Connect();
+                LoadProviders();
             }
+            // back from the browser by the sign-in page's link: ask at once
+            Application.deepLinkActivated += OnDeepLink;
             Paint();
             if (ReportMatch != null && net != null)
             {
@@ -86,6 +86,8 @@ namespace ChessCiv.App
 
         public override void Leave()
         {
+            pending = null;
+            Application.deepLinkActivated -= OnDeepLink;
             if (net == null) return;
             net.AccountChanged -= OnAccount;
             net.StatusChanged -= OnStatus;
@@ -94,7 +96,7 @@ namespace ChessCiv.App
         public override bool OnEscape()
         {
             if (tab == Tab.Games && gamesAt != GamesAt.List) { gamesAt = gamesAt == GamesAt.Report ? GamesAt.Game : GamesAt.List; Paint(); if (gamesAt == GamesAt.List && !gamesLoaded) Load(); return true; }
-            if (tab == Tab.Account && step != Step.Home) { Home(); return true; }
+            if (tab == Tab.Account && pending != null) { pending = null; Paint(); return true; }
             app.Show(BackTo);
             return true;
         }
@@ -111,10 +113,13 @@ namespace ChessCiv.App
             Paint();
         }
 
+        void OnDeepLink(string url) { if (pending != null) nextPoll = 0; }
+
         void OnStatus(NetStatus s) { if (!busy) Paint(); }
 
         public override void Tick()
         {
+            if (pending != null && !polling && Time.realtimeSinceStartup >= nextPoll) Poll();
             if (tab == Tab.Games && gamesAt == GamesAt.Game && positions != null)
             {
                 if (Input.GetKeyDown(KeyCode.LeftArrow)) Show(ply - 1);
@@ -129,7 +134,7 @@ namespace ChessCiv.App
         void Paint()
         {
             Ui.Clear(root);
-            submit = null; plyLabel = null; movesText = null; view = null;
+            plyLabel = null; movesText = null; view = null;
             if (Compact) { PaintUpright(); return; }
             var f = Win.Build(root, Lang.T("Account"), Lang.T("Online identity"), Lang.T("Account"), () => app.Show(ScreenId.Menu), W);
             int t = (int)tab;
@@ -143,7 +148,7 @@ namespace ChessCiv.App
 
             var acc = net?.Account;
             if (acc != null) Win.Status(f, Lang.T("Signed in"), Store.Profile.DisplayName);
-            else Win.Status(f, Lang.T("Playing as a guest"), Lang.T("Sign up to keep your rating on every device"));
+            else Win.Status(f, Lang.T("Playing as a guest"), Lang.T("Sign in with Google or Apple to keep your progress and rating on every device"));
             Win.Actions(f, (Lang.T("Back"), false, () => app.Show(BackTo)));
 
             if (!Net.Configured)
@@ -188,19 +193,6 @@ namespace ChessCiv.App
             Para(parent, "Error", error, x, y, w, 52, 19, Theme.Danger, FontStyle.Bold);
         }
 
-        InputField Field(Transform parent, string name, string value, string placeholder, int limit, InputField.ContentType type, float x, float y, float w, System.Action<string> set)
-        {
-            var field = Win.Field(parent, name, value, placeholder, limit);
-            field.contentType = type;
-            if (type == InputField.ContentType.IntegerNumber) field.keyboardType = TouchScreenKeyboardType.NumberPad;
-            field.GetComponent<RectTransform>().At(x, y, w, 60, 0, 1);
-            field.textComponent.fontSize = 24;
-            ((Text)field.placeholder).fontSize = 22;
-            field.onValueChanged.AddListener(v => set(v));
-            field.onEndEdit.AddListener(_ => { if (Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter)) Submit(); });
-            return field;
-        }
-
         Button Plate(Transform parent, string name, string label, bool gold, UnityEngine.Events.UnityAction act, float x, float y, float w, float h = 54, int size = 16)
         {
             var b = Win.Plate(parent, name, label, gold, act, size);
@@ -211,53 +203,33 @@ namespace ChessCiv.App
 
         // ───────────────────────── account tab ─────────────────────────
 
+        const string SsoLead = "Use the Google or Apple account on your device. No new password, no separate e-mail or phone: your progress and rating move to it.";
+        const string SsoNote = "Already signed in on another device? Choose the same account here and that progress comes to this device.";
+        const string Consent = "By continuing you accept the terms of use and confirm you have read the privacy policy.";
+
         void AccountTab(RectTransform body, AccountInfo acc)
         {
-            if (step == Step.Contact) { ContactStep(body); return; }
-            if (step == Step.Password) { PasswordStep(body); return; }
-            if (step == Step.Delete) { DeleteStep(body); return; }
-            if (step == Step.Reset) { ResetStep(body); return; }
             float lw = 800, rx = 44 + lw + 30, rw = W - rx - 44;
             if (acc == null)
             {
-                bool up = signUp;
-                var c = Card(body, "SignIn", 44, -30, lw, BodyH - 60, Lang.T("Sign up or sign in"));
-                Para(c.transform, "Lead", Lang.T(up ? "Write your e-mail address and your phone number and choose a password. Your progress and rating move to the account; you can sign in with either." : "Sign in with the e-mail address or phone number of your account and its password."), 26, -60, lw - 52, 60);
-                for (int i = 0; i < 2; i++)
+                var c = Card(body, "SignIn", 44, -30, lw, BodyH - 60, Lang.T("Sign in"));
+                Para(c.transform, "Lead", Lang.T(SsoLead), 26, -64, lw - 52, 66);
+                float y = -150;
+                if (pending != null)
                 {
-                    bool m = i == 0;
-                    Plate(c.transform, "Mode" + i, Lang.T(m ? "Sign up" : "Sign in"), up == m, () => { signUp = m; error = null; Paint(); if (!m) CheckReset(); }, 26 + i * ((lw - 52) / 2 + 4), -128, (lw - 52) / 2 - 4, 54);
-                }
-                if (up)
-                {
-                    // sign-up: the e-mail address and the phone number side by side (both needed)
-                    float half = (lw - 52 - 12) / 2;
-                    Win.Caption(c.transform, "CapId", Lang.T("E-mail"), 26, -200, half);
-                    var emailField = Field(c.transform, "Id", id, "name@example.com", 254, InputField.ContentType.EmailAddress, 26, -226, half, v => id = v);
-                    emailField.keyboardType = TouchScreenKeyboardType.EmailAddress;
-                    Win.Caption(c.transform, "CapPhone", Lang.T("Phone"), 26 + half + 12, -200, half);
-                    var phoneField = Field(c.transform, "Phone", phone, "0532 123 45 67", 32, InputField.ContentType.Standard, 26 + half + 12, -226, half, v => phone = v);
-                    phoneField.keyboardType = TouchScreenKeyboardType.PhonePad;
+                    WaitBox(c.transform, 26, y, lw - 52, 150, 20);
+                    y -= 168;
                 }
                 else
                 {
-                    Win.Caption(c.transform, "CapId", Lang.T("E-mail or phone"), 26, -200, 400);
-                    var idField = Field(c.transform, "Id", id, "name@example.com · 0532 123 45 67", 254, InputField.ContentType.EmailAddress, 26, -226, lw - 52, v => id = v);
-                    idField.keyboardType = TouchScreenKeyboardType.EmailAddress;
+                    var offered = Offered();
+                    if (providers == null) { Para(c.transform, "Loading", Lang.T("Loading…"), 26, y, lw - 52, 40, 20, Win.Muted); y -= 50; }
+                    else if (offered.Count == 0) { Para(c.transform, "Off", Lang.T("Signing in is not available on this server right now."), 26, y, lw - 52, 60, 19, Theme.Danger, FontStyle.Bold); y -= 66; }
+                    foreach (var p in offered) { SsoButton(c.transform, p, 26, y, lw - 52, 64, 21); y -= 80; }
                 }
-                float y = -292;
-                if (up) { Para(c.transform, "IdHint", Lang.T("One account per e-mail address and per phone number. Phone: 0532 123 45 67 or +90 532 123 45 67."), 26, y, lw - 52, 44, 17, Win.Muted, FontStyle.Italic); y -= 48; }
-                else y -= 0;
-                Win.Caption(c.transform, "CapPw", Lang.T("Password"), 26, y, 400);
-                var pwField = Field(c.transform, "Pw", password, "", 128, InputField.ContentType.Password, 26, y - 26, lw - 52, v => { password = v; if (submit != null) submit.interactable = !busy && password.Length >= NetClient.MinPassword; });
-                y -= 92;
-                if (up) Para(c.transform, "PwHint", Lang.T("At least 8 characters."), 26, y, lw - 52, 30, 17, Win.Muted, FontStyle.Italic);
-                else Para(c.transform, "Note", Lang.T("Signing in puts this device's guest progress aside; it comes back when you sign out.") + (resetOk == true ? "" : " " + Lang.T("Forgot your password? Write to support from your account's e-mail address or phone.")), 26, y, lw - 52, 66, 17, Win.Muted, FontStyle.Italic);
-                if (!up && resetOk == true) Plate(c.transform, "Forgot", Lang.T("Forgot your password?"), false, OpenReset, 26, -562, 300, 54, 15);
-                ErrorLine(c.transform, 26, up ? y - 38 : y - 70, lw - 300);
-                if (up) Para(c.transform, "Consent", Lang.T("By creating an account you accept the terms of use and confirm you have read the privacy policy."), 26, -556, lw - 52 - 290, 66, 16, Win.Muted, FontStyle.Italic);
-                submit = Plate(c.transform, "Submit", Lang.T(up ? "Create account" : "Sign in"), true, () => Submit(), lw - 26 - 260, -560, 260, 58, 17);
-                submit.interactable = !busy && password.Length >= NetClient.MinPassword;
+                ErrorLine(c.transform, 26, y - 4, lw - 52);
+                Para(c.transform, "Consent", Lang.T(Consent), 26, -470, lw - 52, 50, 16, Win.Muted, FontStyle.Italic);
+                Para(c.transform, "Note", Lang.T(SsoNote), 26, -530, lw - 52, 60, 17, Win.Muted, FontStyle.Italic);
 
                 var why = Card(body, "Why", rx, -30, rw, BodyH - 60, Lang.T("Why an account?"));
                 string[] lines = { "Ranked games and the ranked board", "Your progress, rating and game archive on every device", "Block or report players", "Offline modes need no account" };
@@ -272,244 +244,161 @@ namespace ChessCiv.App
                 return;
             }
             var mine = Card(body, "Yours", 44, -30, lw, BodyH - 60, Lang.T("Your account"));
-            Fact(mine.transform, 0, Lang.T("E-mail"), acc.Email, () => OpenContact(ContactKind.Email), lw);
-            Fact(mine.transform, 1, Lang.T("Phone"), acc.Phone, () => OpenContact(ContactKind.Phone), lw);
-            var since = acc.Since > 0 ? System.DateTimeOffset.FromUnixTimeMilliseconds(acc.Since).LocalDateTime.ToString("d MMMM yyyy", Lang.Tr ? new System.Globalization.CultureInfo("tr-TR") : System.Globalization.CultureInfo.InvariantCulture) : "";
-            Fact(mine.transform, 2, Lang.T("Member since"), since, null, lw);
-            Para(mine.transform, "Own", Lang.T("Your progress is saved to your account and comes with you to every device.") + " " + Lang.T("Only you see these addresses, and only partly. They are never shown to other players."), 26, -330, lw - 52, 84, 18, Win.Muted, FontStyle.Italic);
+            Fact(mine.transform, 0, Lang.T("Signed in with"), ProviderName(acc.Provider), lw, Theme.Art("Ui/brand-" + acc.Provider));
+            Fact(mine.transform, 1, Lang.T("E-mail"), acc.Email, lw);
+            Fact(mine.transform, 2, Lang.T("Member since"), SinceText(acc), lw);
+            Para(mine.transform, "Own", Lang.T("Your progress is saved to your account and comes with you to every device.") + " " + Lang.T("Your password and sign-in security are managed by your Google or Apple account."), 26, -330, lw - 52, 84, 18, Win.Muted, FontStyle.Italic);
             ErrorLine(mine.transform, 26, -424, lw - 52);
 
             var dev = Card(body, "Devices", rx, -30, rw, BodyH - 60, Lang.T("Devices and data"));
-            Plate(dev.transform, "Password", Lang.T("Change password"), false, () => { step = Step.Password; password = newPassword = ""; error = null; Paint(); }, 26, -70, rw - 52);
-            Plate(dev.transform, "Logout", Lang.T("Sign out on this device"), false, () => app.Confirm(Lang.T("Sign out on this device? Your progress stays with the account; this device goes back to its guest."), Lang.T("Sign out"), () => Logout(false)), 26, -136, rw - 52);
-            Plate(dev.transform, "LogoutAll", Lang.T("Sign out everywhere"), false, () => app.Confirm(Lang.T("Sign out on every device, this one included?"), Lang.T("Sign out"), () => Logout(true)), 26, -202, rw - 52);
-            Plate(dev.transform, "Export", Lang.T("Download my data"), false, Export, 26, -268, rw - 52);
-            Plate(dev.transform, "Delete", Lang.T("Delete account"), false, () => { step = Step.Delete; password = ""; error = null; Paint(); }, 26, -360, rw - 52, 50, 14);
+            Plate(dev.transform, "Logout", Lang.T("Sign out on this device"), false, () => app.Confirm(Lang.T(LogoutQuestion), Lang.T("Sign out"), () => Logout(false)), 26, -70, rw - 52);
+            Plate(dev.transform, "LogoutAll", Lang.T("Sign out everywhere"), false, () => app.Confirm(Lang.T("Sign out on every device, this one included?"), Lang.T("Sign out"), () => Logout(true)), 26, -136, rw - 52);
+            Plate(dev.transform, "Export", Lang.T("Download my data"), false, Export, 26, -202, rw - 52);
+            Plate(dev.transform, "Delete", Lang.T("Delete account"), false, AskDelete, 26, -294, rw - 52, 50, 14);
         }
 
-        void OpenContact(ContactKind kind)
+        const string LogoutQuestion = "Sign out on this device? The account's progress leaves this device; sign in again with the same Google or Apple account to get it back.";
+
+        void AskDelete() => app.Confirm(Lang.T("Delete your account? Your progress, rating and sessions are erased and you leave the boards. Past games stay in your opponents' archives as \"Deleted player\". This cannot be undone."), Lang.T("Delete"), DeleteNow);
+
+        static string ProviderName(string p) => p == "apple" ? "Apple" : "Google";
+
+        static string SinceText(AccountInfo acc) => acc.Since > 0
+            ? System.DateTimeOffset.FromUnixTimeMilliseconds(acc.Since).LocalDateTime.ToString("d MMMM yyyy", Lang.Tr ? new System.Globalization.CultureInfo("tr-TR") : System.Globalization.CultureInfo.InvariantCulture)
+            : "";
+
+        List<string> Offered()
         {
-            step = Step.Contact; contactKind = kind; value = kind == ContactKind.Phone ? "" : ""; password = ""; error = null;
-            Paint();
+            var list = new List<string>();
+            if (providers?.google == true) list.Add("google");
+            if (providers?.apple == true) list.Add("apple");
+            return list;
         }
 
-        void Fact(Transform parent, int i, string label, string value, UnityEngine.Events.UnityAction change, float w)
+        void Fact(Transform parent, int i, string label, string value, float w, Sprite mark = null)
         {
             float y = -70 - i * 80;
             var row = Ui.Image(parent, "Fact" + i, Theme.Hex("#0a0705", 0.35f), Theme.Rounded);
             row.rectTransform.At(26, y, w - 52, 66, 0, 1);
             var l = Ui.Label(row.transform, "L", Ui.Spaced(Lang.Upper(label), 1), Theme.BodyBold, 14, Win.Muted, TextAnchor.MiddleLeft);
             l.rectTransform.At(20, 0, 170, 30, 0, 0.5f);
+            float vx = 200;
+            if (mark != null) { Mark(row.transform, mark, vx, 0, 30, 0.5f); vx += 42; }
             bool none = value == null;
-            var v = Ui.Label(row.transform, "V", none ? Lang.T("Not added") : value, Theme.Name, 22, none ? Win.Muted : Win.Ivory, TextAnchor.MiddleLeft, none ? FontStyle.Italic : FontStyle.Bold);
-            v.rectTransform.At(200, 0, w - 52 - 200 - 170, 30, 0, 0.5f);
-            if (change == null) return;
-            var b = Win.Plate(row.transform, "Change", Lang.T(none ? "Add" : "Change"), false, change, 14);
-            b.GetComponent<RectTransform>().At(-12, 0, 140, 46, 1, 0.5f);
+            var v = Ui.Label(row.transform, "V", none ? Lang.T("Not shared") : value, Theme.Name, 22, none ? Win.Muted : Win.Ivory, TextAnchor.MiddleLeft, none ? FontStyle.Italic : FontStyle.Bold);
+            v.rectTransform.At(vx, 0, w - 52 - vx - 20, 30, 0, 0.5f);
         }
 
-        void ContactStep(RectTransform body)
+        /// <summary>The provider's mark (Google's G on a white disc, Apple's logo in white).</summary>
+        void Mark(Transform parent, Sprite mark, float x, float y, float d, float ay)
         {
-            float w = 900, x = (W - w) / 2;
-            bool phone = contactKind == ContactKind.Phone;
-            bool has = (phone ? net?.Account?.Phone : net?.Account?.Email) != null;
-            var c = Card(body, "Contact", x, -30, w, BodyH - 60, Lang.T(phone ? (has ? "Change phone number" : "Add a phone number") : (has ? "Change e-mail address" : "Add an e-mail address")));
-            Para(c.transform, "Lead", Lang.T(phone ? "You can sign in with this number too. One account per number." : "You can sign in with this address too. One account per address.") + " " + Lang.T("Your password confirms the change."), 26, -64, w - 52, 60);
-            Win.Caption(c.transform, "Cap", Lang.T(phone ? "New phone number" : "New e-mail address"), 26, -140, 400);
-            var field = phone
-                ? Field(c.transform, "Value", value, "0532 123 45 67", 24, InputField.ContentType.Standard, 26, -168, w - 52, v => value = v)
-                : Field(c.transform, "Value", value, "name@example.com", 254, InputField.ContentType.EmailAddress, 26, -168, w - 52, v => value = v);
-            field.keyboardType = phone ? TouchScreenKeyboardType.PhonePad : TouchScreenKeyboardType.EmailAddress;
-            Win.Caption(c.transform, "CapPw", Lang.T("Current password"), 26, -244, 400);
-            Field(c.transform, "Pw", password, "", 128, InputField.ContentType.Password, 26, -272, w - 52, v => password = v);
-            ErrorLine(c.transform, 26, -344, w - 52);
-            Plate(c.transform, "Save", Lang.T("Save"), true, () => Submit(), w - 26 - 240, -410, 240, 58, 17);
-            Plate(c.transform, "Cancel", Lang.T("Cancel"), false, Home, w - 26 - 240 - 16 - 200, -412, 200, 54);
+            var disc = Ui.Image(parent, "Mark", mark == Theme.Art("Ui/brand-google") ? Color.white : new Color(0, 0, 0, 0), Theme.Rounded);
+            disc.rectTransform.At(x, y, d, d, 0, ay);
+            var img = Ui.Image(disc.transform, "Logo", Color.white, mark);
+            img.preserveAspect = true;
+            img.rectTransform.Fill(d * 0.12f, d * 0.12f, d * 0.12f, d * 0.12f);
         }
 
-        void PasswordStep(RectTransform body)
+        /// <summary>"Continue with Google" (white) or "Continue with Apple" (black): the providers' own button colours.</summary>
+        Button SsoButton(Transform parent, string provider, float x, float y, float w, float h, int size)
         {
-            float w = 900, x = (W - w) / 2;
-            var c = Card(body, "Password", x, -30, w, BodyH - 60, Lang.T("Change password"));
-            Para(c.transform, "Lead", Lang.T("Your other devices will have to sign in again with the new password."), 26, -64, w - 52, 60);
-            Win.Caption(c.transform, "CapPw", Lang.T("Current password"), 26, -130, 400);
-            Field(c.transform, "Pw", password, "", 128, InputField.ContentType.Password, 26, -158, w - 52, v => password = v);
-            Win.Caption(c.transform, "CapNew", Lang.T("New password"), 26, -234, 400);
-            Field(c.transform, "New", newPassword, "", 128, InputField.ContentType.Password, 26, -262, w - 52, v => newPassword = v);
-            Para(c.transform, "Hint", Lang.T("At least 8 characters."), 26, -328, w - 52, 30, 17, Win.Muted, FontStyle.Italic);
-            ErrorLine(c.transform, 26, -366, w - 52);
-            Plate(c.transform, "Save", Lang.T("Save"), true, () => Submit(), w - 26 - 240, -430, 240, 58, 17);
-            Plate(c.transform, "Cancel", Lang.T("Cancel"), false, Home, w - 26 - 240 - 16 - 200, -432, 200, 54);
+            bool g = provider == "google";
+            var img = Ui.Image(parent, "Sso-" + provider, g ? Color.white : Color.black, Theme.Rounded, true);
+            img.rectTransform.At(x, y, w, h, 0, 1);
+            var o = img.gameObject.AddComponent<Outline>();
+            o.effectColor = g ? Theme.Hex("#dadce0") : new Color(1, 1, 1, 0.55f);
+            o.effectDistance = new Vector2(1, -1);
+            var b = img.gameObject.AddComponent<Button>();
+            var cb = b.colors;
+            cb.normalColor = Color.white; cb.highlightedColor = new Color(0.93f, 0.93f, 0.93f, 1); cb.pressedColor = new Color(0.82f, 0.82f, 0.82f, 1);
+            cb.selectedColor = Color.white; cb.disabledColor = new Color(1, 1, 1, 0.5f); cb.fadeDuration = 0.08f;
+            b.colors = cb;
+            b.targetGraphic = img;
+            b.onClick.AddListener(() => { Sfx.Play(SoundName.Select); SignIn(provider); });
+            b.interactable = !busy;
+            var label = Ui.Label(img.transform, "Label", Lang.T(g ? "Continue with Google" : "Continue with Apple"), Theme.BodyBold, size, g ? Theme.Hex("#1f1f1f") : Color.white, TextAnchor.MiddleCenter);
+            label.rectTransform.Fill(0, 0, 0, 0);
+            // the mark just left of the centred label
+            float icon = h * 0.42f, half = Mathf.Min(label.preferredWidth, w - 3 * icon) / 2;
+            var mark = Ui.Image(img.transform, "Mark", Color.white, Theme.Art("Ui/brand-" + provider));
+            mark.preserveAspect = true;
+            mark.rectTransform.At(w / 2 - half - icon - 14, 0, icon, icon, 0, 0.5f);
+            return b;
         }
 
-        void DeleteStep(RectTransform body)
+        /// <summary>While the provider's page is open: what to do, and Cancel.</summary>
+        void WaitBox(Transform parent, float x, float y, float w, float h, int size)
         {
-            float w = 900, x = (W - w) / 2;
-            var c = Card(body, "Delete", x, -30, w, BodyH - 60, Lang.T("Delete the account"));
-            string[] what = { "Your addresses, password, saved progress and sessions are erased.", "You leave the boards; your rating is gone.", "Past games stay in your opponents' archives as \"Deleted player\".", "The number and the address can open a new account later." };
-            for (int i = 0; i < what.Length; i++) Para(c.transform, "W" + i, "•  " + Lang.T(what[i]), 26, -66 - i * 38, w - 52, 36);
-            Win.Caption(c.transform, "CapPw", Lang.T("Your password, to confirm"), 26, -232, 400);
-            Field(c.transform, "Pw", password, "", 128, InputField.ContentType.Password, 26, -260, w - 52, v => password = v);
-            ErrorLine(c.transform, 26, -332, w - 52);
-            Plate(c.transform, "Delete", Lang.T("Delete account"), true, () => app.Confirm(Lang.T("Delete the account for good? This cannot be undone."), Lang.T("Delete"), DeleteNow), w - 26 - 260, -400, 260, 58, 17);
-            Plate(c.transform, "Cancel", Lang.T("Cancel"), false, Home, w - 26 - 260 - 16 - 200, -402, 200, 54);
+            var box = Ui.Image(parent, "Wait", Theme.Hex("#0a0705", 0.45f), Theme.Rounded);
+            box.rectTransform.At(x, y, w, h, 0, 1);
+            var t = Ui.Label(box.transform, "Text", Lang.F("Finish signing in on the {0} page in your browser, then come back here.", ProviderName(pendingProvider)), Theme.Name, size, Win.Ivory, TextAnchor.MiddleCenter);
+            t.horizontalOverflow = HorizontalWrapMode.Wrap;
+            t.rectTransform.At(0, -14, w - 40, h - 80, 0.5f, 1);
+            var b = Win.Plate(box.transform, "Cancel", Lang.T("Cancel"), false, () => { pending = null; Paint(); }, 15);
+            b.GetComponent<RectTransform>().At(0, 14, 220, 50, 0.5f, 0);
         }
-
-        /// <summary>Forgotten password: the e-mail address, then the mailed 6-digit code with the new password.</summary>
-        void ResetStep(RectTransform body)
-        {
-            float w = 900, x = (W - w) / 2;
-            var c = Card(body, "Reset", x, -30, w, BodyH - 60, Lang.T("Reset your password"));
-            StepDots(c.transform, w - 26 - 70, -20);
-            if (!resetSent)
-            {
-                Para(c.transform, "Lead", Lang.T("Type your account's e-mail address. We will send a 6-digit code to it."), 26, -64, w - 52, 60);
-                Win.Caption(c.transform, "CapId", Lang.T("E-mail"), 26, -140, 400);
-                var f = Field(c.transform, "Id", id, "name@example.com", 254, InputField.ContentType.EmailAddress, 26, -168, w - 52, v => id = v);
-                f.keyboardType = TouchScreenKeyboardType.EmailAddress;
-                Para(c.transform, "Phone", Lang.T("Signed up with a phone number only? Write to support from that phone."), 26, -240, w - 52, 30, 17, Win.Muted, FontStyle.Italic);
-                ErrorLine(c.transform, 26, -280, w - 52);
-                Plate(c.transform, "Send", Lang.T("Send code"), true, () => Submit(), w - 26 - 260, -410, 260, 58, 17);
-                Plate(c.transform, "Back", Lang.T("Back to sign in"), false, Home, w - 26 - 260 - 16 - 240, -412, 240, 54);
-                return;
-            }
-            Para(c.transform, "Lead", Lang.F("If {0} belongs to an account, the code is on its way. It works for 15 minutes; check your spam folder too.", id.Trim()), 26, -64, w - 52, 60);
-            float half = (w - 52 - 16) / 2;
-            Win.Caption(c.transform, "CapCode", Lang.T("Code"), 26, -140, half);
-            var cf = Field(c.transform, "Code", code, "123456", 7, InputField.ContentType.IntegerNumber, 26, -168, half, v => code = v);
-            cf.textComponent.fontSize = 30;
-            cf.textComponent.alignment = TextAnchor.MiddleCenter;
-            ((Text)cf.placeholder).alignment = TextAnchor.MiddleCenter;
-            Win.Caption(c.transform, "CapNew", Lang.T("New password"), 26 + half + 16, -140, half);
-            Field(c.transform, "New", newPassword, "", 128, InputField.ContentType.Password, 26 + half + 16, -168, half, v => newPassword = v);
-            Para(c.transform, "Hint", Lang.T("At least 8 characters."), 26, -238, w - 52, 30, 17, Win.Muted, FontStyle.Italic);
-            ErrorLine(c.transform, 26, -276, w - 52);
-            Plate(c.transform, "Again", Lang.T("Send a new code"), false, SendResetCode, 26, -412, 240, 54);
-            Plate(c.transform, "Back", Lang.T("Back to sign in"), false, Home, 26 + 240 + 16, -412, 220, 54);
-            Plate(c.transform, "Confirm", Lang.T("Change password"), true, () => Submit(), w - 26 - 260, -410, 260, 58, 17);
-        }
-
-        /// <summary>The two-step marker (1, 2) at the top right of the reset card: the current step in gold.</summary>
-        void StepDots(Transform parent, float x, float y, float d = 30)
-        {
-            for (int i = 0; i < 2; i++)
-            {
-                bool on = resetSent ? i == 1 : i == 0;
-                var dot = Ui.Image(parent, "Dot" + i, on ? Theme.Hex("#d9b56a") : Theme.Hex("#0a0705", 0.45f), Theme.Rounded);
-                dot.rectTransform.At(x + i * (d + 10), y, d, d, 0, 1);
-                var n = Ui.Label(dot.transform, "N", (i + 1).ToString(), Theme.BodyBold, (int)(d * 0.5f), on ? Theme.Hex("#1b1206") : Win.Muted, TextAnchor.MiddleCenter);
-                n.rectTransform.At(0, 0, d, d, 0.5f, 0.5f);
-            }
-        }
-
-        void OpenReset()
-        {
-            step = Step.Reset; resetSent = false; code = newPassword = password = ""; error = null;
-            if (!id.Contains("@")) id = "";
-            Paint();
-        }
-
-        /// <summary>Asks the server once whether it mails reset codes; the sign-in form offers "Forgot your password?" then.</summary>
-        async void CheckReset()
-        {
-            if (resetOk != null || net == null) return;
-            resetOk = await net.ResetAvailable();
-            if (root != null && resetOk == true && step == Step.Home && !signUp) Paint();
-        }
-
-        async void SendResetCode()
-        {
-            if (busy || net == null) return;
-            if (!id.Contains("@") || id.Trim().Length < 5) { error = Lang.T("That is not an e-mail address."); Paint(); return; }
-            Busy(true);
-            var r = await net.RequestReset(id, Lang.Tr ? "tr" : "en");
-            Busy(false);
-            if (root == null) return;
-            if (!r.Ok) { Fail(r); return; }
-            resetSent = true; code = "";
-            Paint();
-        }
-
-        async void ConfirmReset()
-        {
-            var digits = (code ?? "").Replace(" ", "");
-            if (digits.Length != 6) { error = Lang.T("The code is wrong or has expired. Ask for a new code."); Paint(); return; }
-            if (newPassword.Length < NetClient.MinPassword) { error = Lang.T("Choose a password of at least 8 characters."); Paint(); return; }
-            Busy(true);
-            var r = await net.ConfirmReset(id, digits, newPassword);
-            if (r.Ok) r = await net.SignIn(id, newPassword);  // the new password signs this device in at once
-            Busy(false);
-            if (root == null) return;
-            if (!r.Ok) { Fail(r); return; }
-            id = code = newPassword = password = ""; resetSent = false; step = Step.Home;
-            app.Toast(Lang.T("Password changed. Other devices were signed out."));
-            Paint();
-        }
-
-        void Home() { step = Step.Home; error = null; password = newPassword = value = code = ""; resetSent = false; Paint(); }
 
         // ───────────────────────── account actions ─────────────────────────
 
-        void Submit()
+        async void LoadProviders()
         {
-            if (busy || net == null) return;
-            switch (step)
-            {
-                case Step.Home: if (net.Account == null) Enter(); break;
-                case Step.Contact: SaveContact(); break;
-                case Step.Password: SavePassword(); break;
-                case Step.Reset: if (resetSent) ConfirmReset(); else SendResetCode(); break;
-            }
+            if (net == null) return;
+            var p = await net.Providers();
+            if (root == null) return;
+            providers = p;
+            if (tab == Tab.Account && net.Account == null) Paint();
         }
 
-        /// <summary>Signs up or signs in with what the form holds.</summary>
-        async void Enter()
+        /// <summary>Opens the provider's page in the system browser; Tick then asks the server how it went.</summary>
+        async void SignIn(string provider)
         {
-            if (password.Length < NetClient.MinPassword) { error = Lang.T(signUp ? "Choose a password of at least 8 characters." : "Wrong e-mail/phone or password."); Paint(); return; }
-            bool up = signUp;
-            if (up && (!id.Contains("@") || id.Trim().Length < 5)) { error = Lang.T("That is not an e-mail address."); Paint(); return; }
-            if (up && System.Linq.Enumerable.Count(phone, char.IsDigit) < 7) { error = Lang.T("That is not a mobile number. Write it like 0532 123 45 67 or with the country code."); Paint(); return; }
+            if (busy || net == null || pending != null) return;
             Busy(true);
-            var r = up ? await net.SignUp(id, phone, password, CloudSync.Current()) : await net.SignIn(id, password);
+            var (r, start) = await net.StartSignIn(provider, Lang.Tr ? "tr" : "en");
             Busy(false);
             if (root == null) return;
-            if (!r.Ok) { password = ""; Fail(r); return; }
-            id = phone = password = "";
-            app.Toast(Lang.T(up ? "Your account is ready." : "Signed in. Welcome back!"));
+            if (!r.Ok || start == null) { Fail(r.Ok ? ApiResult.Fail("generic") : r); return; }
+            pending = start; pendingProvider = provider;
+            pendingUntil = Time.realtimeSinceStartup + 600; nextPoll = Time.realtimeSinceStartup + 2;
+            Application.OpenURL(start.Url);
             Paint();
         }
 
-        async void SaveContact()
+        async void Poll()
         {
-            Busy(true);
-            var r = await net.SetContact(contactKind, value, password);
-            Busy(false);
-            if (root == null) return;
-            if (!r.Ok) { Fail(r); return; }
-            app.Toast(Lang.T("Saved."));
-            Home();
-        }
-
-        async void SavePassword()
-        {
-            Busy(true);
-            var r = await net.SetPassword(password, newPassword);
-            Busy(false);
-            if (root == null) return;
-            if (!r.Ok) { Fail(r); return; }
-            app.Toast(Lang.T("Your password was changed. Other devices have to sign in again."));
-            Home();
+            var p = pending;
+            polling = true;
+            var (r, state) = await net.PollSignIn(p.Id);
+            polling = false;
+            nextPoll = Time.realtimeSinceStartup + 2;
+            if (pending != p) return;
+            if (!r.Ok)
+            {
+                if (r.Error == "network" || r.Error == "server") return;   // asked again in 2 s
+                pending = null;
+                if (r.Error != "cancelled") error = ErrorText(r);
+                if (root != null) Paint();
+                return;
+            }
+            if (state == "pending")
+            {
+                if (Time.realtimeSinceStartup > pendingUntil) { pending = null; if (root != null) Paint(); }
+                return;
+            }
+            pending = null; error = null;
+            app.Toast(Lang.T(state == "account_created" ? "Your account is ready." : "Signed in. Welcome back!"));
+            if (root != null) Paint();
         }
 
         async void DeleteNow()
         {
             Busy(true);
-            var r = await net.DeleteAccount(password);
+            var r = await net.DeleteAccount();
             Busy(false);
             if (root == null) return;
             if (!r.Ok) { Fail(r); return; }
             app.Toast(Lang.T("Your account was deleted."));
-            Home();
+            Paint();
         }
 
         async void Logout(bool everywhere)
@@ -528,7 +417,7 @@ namespace ChessCiv.App
         {
             if (net == null) return;
             Busy(true);
-            var r = await net.DeleteAccount(null);
+            var r = await net.DeleteAccount();
             Busy(false);
             if (root == null) return;
             if (!r.Ok) { Fail(r); return; }
@@ -574,21 +463,14 @@ namespace ChessCiv.App
             {
                 "network" or "no_server" => "The server cannot be reached. Check your connection.",
                 "no_session" => "The connection to the server is not ready yet. Try again in a moment.",
-                "invalid_id" => "Write an e-mail address or a mobile number.",
-                "invalid_phone" => "That is not a mobile number. Write it like 0532 123 45 67 or with the country code.",
-                "invalid_email" => "That is not an e-mail address.",
-                "weak_password" => "Choose a password of at least 8 characters.",
-                "bad_credentials" => "Wrong e-mail/phone or password.",
-                "wrong_password" => "That is not your current password.",
                 "rate_limited" => "Too many attempts. Wait a few minutes and try again.",
-                "accounts_unavailable" => "Accounts are not available on this server.",
-                "email_taken" => "This e-mail address belongs to another account.",
-                "phone_taken" => "This number belongs to another account.",
+                "accounts_unavailable" or "provider_unavailable" => "Signing in is not available on this server right now.",
                 "banned" => "Online play is closed for this account after reports were reviewed. Write to support if you think this is a mistake.",
-                "same_address" => "That is already your address.",
                 "already_signed_in" => "You are already signed in.",
-                "bad_code" => "The code is wrong or has expired. Ask for a new code.",
-                "reset_unavailable" => "Password reset by e-mail is not available right now. Write to support.",
+                "provider_refused" => "The sign-in could not be confirmed. Please try again.",
+                "provider_unreachable" => "The sign-in service cannot be reached right now. Try again in a moment.",
+                "expired" => "The sign-in took too long. Please start again.",
+                "used" => "This sign-in was already used. Please start again.",
                 "finish_match_first" => "Finish (or leave) your current online game first.",
                 "account_required" => "This needs an account.",
                 "not_found" => "Not found.",

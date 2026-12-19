@@ -231,7 +231,7 @@ namespace ChessCiv.App
             if (err == "account_required")
             {
                 // ranked games need an account; friend games stay open to guests
-                phase = Phase.Notice; notice = Lang.T("Ranked games need an account. Sign up once with your e-mail and phone; friend games stay open to guests."); noticeAgain = false; noticeAccount = true;
+                phase = Phase.Notice; notice = Lang.T("Ranked games need an account. Sign in once with Google or Apple; friend games stay open to guests."); noticeAgain = false; noticeAccount = true;
                 return;
             }
             if (err == "room_full" || err == "invite_invalid" || err == "invite_expired" || err == "room_cancelled" || err == "invalid_field")
@@ -324,7 +324,7 @@ namespace ChessCiv.App
                     Win.Status(f, Lang.T(friend ? "Play a Friend" : "Ranked Online"), "");
                     if (noticeAccount)
                         Win.Actions(f, (Lang.T("Back to the lobby"), false, () => { phase = Phase.Choose; noticeAccount = false; Paint(); }),
-                            (Lang.T("Sign up or sign in"), true, () => { AccountScreen.OpenTab = AccountScreen.Tab.Account; AccountScreen.BackTo = ScreenId.Lobby; app.Show(ScreenId.Account); }));
+                            (Lang.T("Sign in"), true, () => { AccountScreen.OpenTab = AccountScreen.Tab.Account; AccountScreen.BackTo = ScreenId.Lobby; app.Show(ScreenId.Account); }));
                     else Win.Actions(f, noticeAgain
                         ? (Lang.T("Search again"), true, (UnityEngine.Events.UnityAction)(() => { phase = Phase.Choose; Search(); }))
                         : (Lang.T("Back to the lobby"), true, () => { phase = Phase.Choose; Paint(); }));

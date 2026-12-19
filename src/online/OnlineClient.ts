@@ -65,13 +65,19 @@ export interface MatchView {
   abandon?: { claimAt: number };
 }
 
-/** The signed-in account, as the server shows it to its owner (masked addresses). */
+export type SignInProvider = 'google' | 'apple';
+
+/** The signed-in account, as the server shows it to its owner (masked address). */
 export interface AccountInfo {
-  /** Masked ("+90 ••• 45 67" / "a•••@example.com"); null when the account has none. */
-  phone: string | null;
+  /** Google or Apple: how the player signs in. */
+  provider: SignInProvider;
+  /** Masked ("a•••@gmail.com"); null when the provider gave none. */
   email: string | null;
   since: number;
 }
+
+/** How a sign-in attempt stands (POST /api/auth/oauth/poll). */
+export type OAuthPoll = { result: 'pending' } | { result: 'account_created' } | { result: 'signed_in' };
 
 /** One finished game in the player's archive. */
 export interface ArchivedGame {
@@ -350,21 +356,30 @@ export class OnlineClient {
     return this.connect(name, civ, avatar);
   }
 
-  /** This guest becomes an account (an e-mail address and a phone number, both needed); `save`: its progress. */
-  async signUp(email: string, phone: string, password: string, save: unknown): Promise<ApiResult<{ result: 'account_created' }>> {
-    const r = await this.call<{ result: 'account_created'; account?: unknown }>('POST', '/api/auth/signup', { email, phone, password, save });
-    if (r.ok) {
-      this.account = validAccount(r.body.account);
-      this.emit({ type: 'account', account: this.account });
-    }
-    return r;
+  /** Which sign-in buttons this server offers. */
+  async providers(): Promise<Record<SignInProvider, boolean>> {
+    const r = await this.call<{ google?: unknown; apple?: unknown }>('GET', '/api/auth/providers');
+    return { google: r.ok && r.body.google === true, apple: r.ok && r.body.apple === true };
   }
 
-  /** Signs this device in to an account (its socket reconnects as it). */
-  async signIn(id: string, password: string): Promise<ApiResult<{ result: 'signed_in' }>> {
-    const r = await this.call<{ result: 'signed_in'; token?: string; player?: PlayerInfo; account?: unknown }>('POST', '/api/auth/login', { id, password });
+  /** Starts signing in with Google or Apple: the provider's page to open, and the id to poll with.
+   *  `client`: 'web' = a popup that closes itself, 'app' = the system browser (it offers the way back). */
+  startSignIn(provider: SignInProvider, client: 'web' | 'app', lang: 'tr' | 'en'): Promise<ApiResult<{ id: string; url: string }>> {
+    return this.call<{ id: string; url: string }>('POST', '/api/auth/oauth/start', { provider, client, lang });
+  }
+
+  /** How the attempt stands. Done: this guest became the account (account_created), or this device moved to an
+   *  existing account (signed_in: a new session, the socket reconnects as it). */
+  async pollSignIn(id: string): Promise<ApiResult<OAuthPoll>> {
+    const r = await this.call<{ result: string; token?: string; player?: PlayerInfo; account?: unknown }>('POST', '/api/auth/oauth/poll', { id });
     if (!r.ok) return r;
     const b = r.body;
+    if (b.result === 'account_created') {
+      this.account = validAccount(b.account);
+      this.emit({ type: 'account', account: this.account });
+      return { ok: true, body: { result: 'account_created' } };
+    }
+    if (b.result !== 'signed_in') return { ok: true, body: { result: 'pending' } };
     if (this.tokenAuth && typeof b.token === 'string') this.token = b.token;
     this.account = validAccount(b.account);
     // another player now: their board entry gets this device's points too
@@ -373,45 +388,15 @@ export class OnlineClient {
     if (b.player) {
       this.me = b.player;
       this.profile = { ...this.profile, name: b.player.name };
-    }
-    this.emit({ type: 'account', account: this.account, name: b.player?.name });
-    this.reconnect();
-    return r;
+      this.emit({ type: 'account', account: this.account, name: b.player.name });
+      this.reconnect();
+    } else this.emit({ type: 'account', account: this.account });
+    return { ok: true, body: { result: 'signed_in' } };
   }
 
-  /** Whether the server can mail a password reset code (otherwise players write to support). */
-  async resetAvailable(): Promise<boolean> {
-    const r = await this.call<{ available?: unknown }>('GET', '/api/auth/reset');
-    return r.ok && r.body.available === true;
-  }
-
-  /** Asks for a 6-digit reset code by e-mail (the answer does not say whether the address has an account). */
-  requestReset(email: string, lang: 'tr' | 'en'): Promise<ApiResult<{ result: 'code_sent' }>> {
-    return this.call<{ result: 'code_sent' }>('POST', '/api/auth/reset', { email, lang });
-  }
-
-  /** Sets a new password with the mailed code; every device is signed out (the caller signs in again). */
-  confirmReset(email: string, code: string, password: string): Promise<ApiResult<{ result: 'password_reset' }>> {
-    return this.call<{ result: 'password_reset' }>('POST', '/api/auth/reset/confirm', { email, code, password });
-  }
-
-  /** Adds or changes the account's e-mail address or phone number. */
-  async setContact(kind: 'email' | 'phone', value: string, password: string): Promise<ApiResult> {
-    const r = await this.call<{ account?: unknown }>('POST', '/api/account/contact', { kind, value, password });
-    if (r.ok) {
-      this.account = validAccount(r.body.account);
-      this.emit({ type: 'account', account: this.account });
-    }
-    return r;
-  }
-
-  setPassword(password: string, newPassword: string): Promise<ApiResult> {
-    return this.call('POST', '/api/account/password', { password, newPassword });
-  }
-
-  /** Deletes the account (its password) or the guest (no password). */
-  async deleteAccount(password?: string): Promise<ApiResult> {
-    const r = await this.call('POST', '/api/account/delete', password === undefined ? {} : { password });
+  /** Deletes the account or the guest (the session is enough; the window asks first). */
+  async deleteAccount(): Promise<ApiResult> {
+    const r = await this.call('POST', '/api/account/delete', {});
     if (r.ok) this.forgetSession();
     return r;
   }
@@ -582,8 +567,8 @@ export class OnlineClient {
 
 function validAccount(v: unknown): AccountInfo | null {
   const a = v as Partial<AccountInfo> | null;
-  const str = (x: unknown) => (typeof x === 'string' ? x : null);
-  return a && Number.isFinite(a.since) && (str(a.phone) || str(a.email)) ? { phone: str(a.phone), email: str(a.email), since: a.since! } : null;
+  if (!a || !Number.isFinite(a.since) || (a.provider !== 'google' && a.provider !== 'apple')) return null;
+  return { provider: a.provider, email: typeof a.email === 'string' ? a.email : null, since: a.since! };
 }
 
 /** Shared instance (one connection per tab). */

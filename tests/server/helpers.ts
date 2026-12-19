@@ -3,20 +3,35 @@ import WebSocket from 'ws';
 import { createPool, migrate, type Db } from '../../server/db';
 import { createApp, type App } from '../../server/app';
 import { setQuiet } from '../../server/log';
+import { OAuthError } from '../../server/oauth';
+import { generateKeyPairSync } from 'node:crypto';
 
-export const TEST_PASSWORD = 'correct horse 1';
-let accountSeq = 0;
-/** A fresh valid Turkish mobile number and e-mail address for a test account. */
-export function testAddresses(): { phone: string; email: string } {
-  const n = accountSeq++ + Math.floor(Math.random() * 1000) * 1000;
-  return { phone: `+90532${String(1_000_000 + (n % 8_999_999)).padStart(7, '0')}`, email: `player${n}.${Date.now().toString(36)}@example.com` };
+let identitySeq = 0;
+/** A fresh provider identity for a test account (the provider's "sub" and the e-mail it reports). */
+export function testIdentity(): { sub: string; email: string } {
+  const n = identitySeq++;
+  return { sub: `sub-${n}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`, email: `player${n}.${Date.now().toString(36)}@example.com` };
 }
+
+/** The tests' stand-in for Google's and Apple's token endpoints: the "code" carries the claims as JSON. */
+export const fakeCode = (claims: { sub: string; email?: string | null; nonce?: string }) => Buffer.from(JSON.stringify(claims)).toString('base64url');
+const APPLE_TEST_KEY = generateKeyPairSync('ec', { namedCurve: 'P-256' }).privateKey.export({ type: 'pkcs8', format: 'pem' }) as string;
+export const TEST_OAUTH = {
+  publicUrl: 'https://chess.test',
+  google: { clientId: 'test-google', clientSecret: 'test-secret' },
+  apple: { clientId: 'test.apple', teamId: 'TEAM', keyId: 'KEY', privateKey: APPLE_TEST_KEY },
+  exchange: async (_p: string, code: string) => {
+    const c = JSON.parse(Buffer.from(code, 'base64url').toString('utf8'));
+    if (c.refuse) throw new OAuthError('token_refused');
+    return { sub: c.sub, email: c.email ?? null, nonce: c.nonce };
+  },
+};
 
 export const TEST_DB = process.env.TEST_DATABASE_URL ?? 'postgres://chess:chess-dev@localhost:5432/chess_test';
 
 export async function freshDb(): Promise<Db> {
   const db = createPool(TEST_DB);
-  await db.query('DROP TABLE IF EXISTS match_commands, matches, players, schema_migrations, server_nodes, player_sockets, player_away, match_queue, spectators, rate_buckets, sessions, auth_codes, blocks, reports, password_resets CASCADE');
+  await db.query('DROP TABLE IF EXISTS match_commands, matches, players, schema_migrations, server_nodes, player_sockets, player_away, match_queue, spectators, rate_buckets, sessions, auth_codes, blocks, reports, password_resets, oauth_identities, oauth_states CASCADE');
   await migrate(db);
   return db;
 }
@@ -32,7 +47,7 @@ export class FakeClock {
 /** Lag compensation sees a 900 ms round trip unless a test passes its own (fixedRttMs: undefined = measured). */
 export async function startApp(db: Db, clock?: FakeClock, extra: Record<string, unknown> = {}): Promise<{ app: App; base: string; port: number }> {
   setQuiet(true);
-  const app = createApp({ db, inviteSecret: 'test-secret-0123456789', now: clock?.now, readyTimeoutMs: 60_000, spectateDelayMs: 150, sweepMs: 0, signupsPerHour: 10_000, loginsPerIp: 10_000, fixedRttMs: 900, ...extra });
+  const app = createApp({ db, inviteSecret: 'test-secret-0123456789', now: clock?.now, readyTimeoutMs: 60_000, spectateDelayMs: 150, sweepMs: 0, oauth: TEST_OAUTH, fixedRttMs: 900, ...extra });
   const port = await app.listen(0);
   return { app, base: `http://127.0.0.1:${port}`, port };
 }
@@ -82,14 +97,37 @@ export class Client {
     return { status: res.status, body: text ? JSON.parse(text) : null, setCookie };
   }
 
-  addresses: { phone: string; email: string } | null = null;
+  identity: { sub: string; email: string } | null = null;
 
-  /** Signs this guest up with an e-mail address, a phone number and a password. */
-  async signUp(addr = testAddresses()): Promise<{ phone: string; email: string }> {
-    const r = await this.api('POST', '/api/auth/signup', { email: addr.email, phone: addr.phone, password: TEST_PASSWORD });
-    if (r.status !== 200 || r.body.result !== 'account_created') throw new Error(`signup: ${r.body?.error}`);
-    this.addresses = addr;
-    return addr;
+  /** Signs this guest in with a provider identity: the start call, the provider's return, the poll.
+   *  A new identity turns the guest into the account; a known one moves this device to its account. */
+  async oauth(id: { sub: string; email?: string | null }, provider: 'google' | 'apple' = 'google', opts: { client?: 'web' | 'app'; refuse?: boolean; cancel?: boolean } = {}): Promise<{ status: number; body: any; page: string }> {
+    const start = await this.api('POST', '/api/auth/oauth/start', { provider, client: opts.client ?? 'web', lang: 'en' });
+    if (start.status !== 200) return { ...start, page: '' };
+    const q = new URL(start.body.url).searchParams;
+    const params = new URLSearchParams({ state: q.get('state')! });
+    if (opts.cancel) params.set('error', 'access_denied');
+    else params.set('code', fakeCode({ ...id, nonce: q.get('nonce')!, ...(opts.refuse ? { refuse: true } : {}) } as never));
+    const page = await this.callback(provider, params);
+    const poll = await this.api('POST', '/api/auth/oauth/poll', { id: start.body.id });
+    return { ...poll, page };
+  }
+
+  /** The provider sends the browser back: Google with a GET, Apple with a form POST (no cookie either way). */
+  async callback(provider: 'google' | 'apple', params: URLSearchParams): Promise<string> {
+    const url = `${this.base}/auth/${provider}/callback`;
+    const res = provider === 'google'
+      ? await fetch(`${url}?${params}`)
+      : await fetch(url, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: params.toString() });
+    return res.text();
+  }
+
+  /** Signs this guest up with a fresh Google identity (it becomes the account). */
+  async signUp(id = testIdentity()): Promise<{ sub: string; email: string }> {
+    const r = await this.oauth(id);
+    if (r.status !== 200 || r.body.result !== 'account_created') throw new Error(`signup: ${r.body?.error ?? r.body?.result}`);
+    this.identity = id;
+    return id;
   }
   async session(): Promise<any> {
     const res = await fetch(`${this.base}/api/session`, {

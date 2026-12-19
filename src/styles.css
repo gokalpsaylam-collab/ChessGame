@@ -2278,10 +2278,6 @@ body:not([data-screen="menu"]):not([data-screen="game"]) { background-color: var
 @media (max-width: 560px) { .legal-links { grid-template-columns: 1fr; padding: 0 8px; } .legal-links .legal-link { height: 46px; font-size: 12px; letter-spacing: 0.12em; } }
 .legal-consent .legal-link { color: var(--w-muted); text-decoration: underline; text-underline-offset: 3px; }
 .legal-consent .legal-link:hover, .legal-consent .legal-link:focus-visible { color: var(--gold-300); }
-.acc-consent-row { align-items: center; flex-wrap: nowrap; }
-.acc-consent-row .plate { flex: 0 0 auto; }
-.acc-consent-row .legal-consent { flex: 1 1 auto; min-width: 0; margin: 0; font-size: 13px; line-height: 1.35; }
-@media (max-width: 560px) { .acc-consent-row { flex-wrap: wrap; } }
 .legal-consent .legal-link { font: inherit; letter-spacing: 0; text-transform: none; }
 .lb-field { display: flex; flex-direction: column; gap: 8px; font: 600 11px/1 var(--f-display); letter-spacing: 0.16em; text-transform: uppercase; color: var(--w-muted); }
 .lb-input { width: 100%; padding: 12px 14px; border-radius: 6px; border: 1px solid #5a4733; background: rgba(16, 12, 10, 0.75); color: var(--w-ivory);
@@ -2324,18 +2320,24 @@ body:not([data-screen="menu"]):not([data-screen="game"]) { background-color: var
 .acc-card .lb-h { display: flex; align-items: center; gap: 8px; }
 .acc-card .lb-h .icon { width: 16px; height: 16px; color: var(--w-gold); }
 .acc-lead { margin: 0; font: 400 17px/1.4 var(--f-name); color: var(--w-text); }
-/* forgotten password: one centred card with a two-step marker */
-.acc-grid-one { grid-template-columns: minmax(0, 520px); justify-content: center; }
-.acc-reset { display: flex; flex-direction: column; gap: 14px; }
-.acc-steps { display: flex; gap: 8px; margin: 0; padding: 0; list-style: none; }
-.acc-steps li { width: 26px; height: 26px; display: grid; place-items: center; border-radius: 50%; font: 700 13px/1 var(--f-display);
-  color: var(--w-muted); background: rgba(0, 0, 0, 0.28); box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.6), inset 0 -1px 0 rgba(255, 255, 255, 0.06); }
-.acc-steps li.on { color: #1b1206; background: linear-gradient(#f1d79a, #c79a4a); box-shadow: 0 0 0 2px rgba(230, 201, 138, 0.25); }
-.acc-steps li.done { color: #e6c98a; box-shadow: inset 0 0 0 1px rgba(230, 201, 138, 0.55); }
-.acc-code { font: 700 24px/1 var(--f-display); letter-spacing: 0.4em; text-align: center; }
-.acc-reset-links { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px; }
-.acc-reset .w-link, .acc-forgot { display: inline-flex; align-items: center; gap: 6px; }
-.acc-reset .w-link .icon, .acc-forgot .icon { width: 14px; height: 14px; }
+/* sign in with Google / Apple: the providers' own button colours (white G, black Apple), full width, pill shaped */
+.sso { display: flex; flex-direction: column; gap: 12px; margin-top: 6px; }
+.sso-btn { display: flex; align-items: center; justify-content: center; gap: 12px; height: 52px; width: 100%; border-radius: 26px; cursor: pointer;
+  font: 600 17px/1 -apple-system, "Segoe UI", Roboto, Arial, sans-serif; letter-spacing: 0.01em; transition: transform 0.12s, box-shadow 0.12s; }
+.sso-btn svg { width: 22px; height: 22px; flex: none; }
+.sso-google { background: #fff; color: #1f1f1f; border: 1px solid #dadce0; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35); }
+.sso-apple { background: #000; color: #fff; border: 1px solid rgba(255, 255, 255, 0.55); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35); }
+.sso-btn:hover:not([disabled]), .sso-btn:focus-visible { transform: translateY(-1px); outline: none; box-shadow: 0 0 0 2px rgba(230, 201, 138, 0.55), 0 4px 12px rgba(0, 0, 0, 0.4); }
+.sso-btn[disabled] { opacity: 0.55; cursor: default; }
+.sso-wait { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 14px 12px; border-radius: 8px; border: 1px solid var(--w-line); background: rgba(20, 15, 12, 0.55); text-align: center; }
+.sso-wait p { margin: 0; font: 500 16px/1.35 var(--f-name); color: var(--w-ivory); }
+.sso-wait .w-link { align-self: center; display: inline-flex; align-items: center; gap: 6px; }
+.sso-wait .w-link .icon { width: 14px; height: 14px; }
+.sso-spin { width: 26px; height: 26px; border-radius: 50%; border: 3px solid rgba(201, 154, 78, 0.25); border-top-color: var(--w-gold-hi); animation: lb-spin 1s linear infinite; }
+@media (prefers-reduced-motion: reduce) { .sso-spin { animation-duration: 3s; } }
+.acc-via { display: inline-flex; align-items: center; gap: 8px; }
+.acc-via svg { width: 22px; height: 22px; flex: none; }
+.acc-via-google svg { background: #fff; border-radius: 50%; padding: 3px; }
 .acc-error { margin: 0; display: flex; align-items: flex-start; gap: 8px; padding: 10px 12px; border-radius: 6px; border: 1px solid rgba(240, 160, 143, 0.45); background: rgba(90, 30, 24, 0.35);
   font: 500 15px/1.35 var(--f-name); color: #f6c2b6; }
 .acc-error .icon { width: 16px; height: 16px; flex: none; margin-top: 1px; color: #f0a08f; }

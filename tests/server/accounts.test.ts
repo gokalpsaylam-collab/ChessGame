@@ -1,14 +1,14 @@
 /**
- * Accounts against a real server + PostgreSQL: sign-up with an e-mail address and a phone number and a
- * password, one account per address / number, sign-in on another device, the password rules and
- * limits, adding / changing addresses, signing out, deleting, the cloud save, the archive, data export,
- * blocking and reporting.
+ * Accounts against a real server + PostgreSQL: Sign in with Google / Apple (a stand-in for the providers' token
+ * endpoints), one account per identity, signing in on another device, signing out, deleting, the cloud save, the
+ * archive, data export, blocking and reporting.
  */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { freshDb, startApp, Client, FakeClock, startInviteMatch, play, TEST_PASSWORD, TEST_DB } from './helpers';
+import { freshDb, startApp, Client, FakeClock, startInviteMatch, play, testIdentity, fakeCode, TEST_DB } from './helpers';
 import { execFile } from 'node:child_process';
 import { createServer } from 'node:http';
-import { normalizeEmail, normalizePhone, maskPhone, maskEmail, parseIdentifier, hashPassword, verifyPassword } from '../../server/auth';
+import { maskEmail } from '../../server/auth';
+import { decodeJwt } from '../../server/oauth';
 import { mergeCloudSaves, normalizeCloudSave } from '../../src/online/cloudSave';
 import type { Db } from '../../server/db';
 import type { App } from '../../server/app';
@@ -23,13 +23,6 @@ const client = async (name: string, account = false) => {
   clients.push(c);
   return c;
 };
-let phoneSeq = 0;
-/** A fresh mobile number for each sign-up that does not name one. */
-const nextPhone = () => `0532 900 ${String(Math.floor(phoneSeq / 100) % 100).padStart(2, '0')} ${String(phoneSeq++ % 100).padStart(2, '0')}`;
-const signup = (c: Client, email: string, password = TEST_PASSWORD, extra: Record<string, unknown> = {}) =>
-  c.api('POST', '/api/auth/signup', { email, phone: nextPhone(), password, ...extra });
-const login = (c: Client, id: string, password = TEST_PASSWORD) => c.api('POST', '/api/auth/login', { id, password });
-
 /** A minimal cloud save (what the clients send). */
 function save(over: { updatedAt?: number; username?: string; single?: number; awards?: { achievementId: string; tier: number; points: number; at: string }[]; counters?: Record<string, number>; solved?: Record<string, boolean>; processed?: string[] } = {}) {
   return {
@@ -69,146 +62,137 @@ async function finishedGame(a: Client, b: Client) {
   return g;
 }
 
-describe('addresses and passwords', () => {
-  it('normalises phone numbers and e-mail addresses, tells them apart, and masks them', () => {
-    expect(normalizePhone('+90 532 123 45 67')).toEqual({ e164: '+905321234567', country: 'TR' });
-    expect(normalizePhone('+1 (415) 555-2671')?.e164).toBe('+14155552671');
-    expect(normalizePhone('0532 123 45 67')?.e164).toBe('+905321234567'); // read as Turkish without "+"
-    expect(normalizePhone('(415) 555-2671', 'US')?.e164).toBe('+14155552671');
-    expect(normalizePhone('+90 212 123 45 67')).toBeNull(); // a landline
-    expect(normalizePhone('+90 532')).toBeNull();
-    expect(normalizeEmail('  Ali.Veli@Example.COM ')).toBe('ali.veli@example.com');
-    expect(normalizeEmail('a..b@example.com')).toBeNull();
-    expect(parseIdentifier('Ali@Example.com')).toEqual({ kind: 'email', value: 'ali@example.com' });
-    expect(parseIdentifier('0532 123 45 67')).toEqual({ kind: 'phone', value: '+905321234567' });
-    expect(parseIdentifier('ali')).toBeNull();
-    expect(maskPhone('+905321234567')).toBe('+90 ••• 45 67');
-    expect(maskEmail('ali@example.com')).toBe('a•••@example.com');
-  });
-
-  it('keeps only a salted scrypt hash and checks it', async () => {
-    const h = await hashPassword('şifre-1234');
-    expect(h).toMatch(/^scrypt\$32768\$8\$1\$[A-Za-z0-9_-]+\$[A-Za-z0-9_-]+$/);
-    expect(h).not.toContain('şifre');
-    expect(await hashPassword('şifre-1234')).not.toBe(h); // a new salt each time
-    expect(await verifyPassword('şifre-1234', h)).toBe(true);
-    expect(await verifyPassword('şifre-1235', h)).toBe(false);
-    expect(await verifyPassword('şifre-1234', null)).toBe(false);
-    expect(await verifyPassword(undefined, h)).toBe(false);
-  });
-});
-
-describe('sign-up and sign-in', () => {
-  it('signs a guest up with an e-mail address, a phone number and a password; the guest keeps its id and becomes the account', async () => {
-    const a = await client('Alice');
-    const before = a.welcome.you.id;
-    const r = await signup(a, 'Alice@Example.com', TEST_PASSWORD, { phone: '0532 000 11 22' });
-    expect(r.body).toMatchObject({ result: 'account_created', account: { email: 'a•••@example.com', phone: '+90 ••• 11 22' } });
-    const s = await a.api('GET', '/api/session');
-    expect(s.body.player.id).toBe(before);
-    expect(s.body.account.email).toBe('a•••@example.com');
-    const row = (await db.query('SELECT email, phone, password_hash FROM players WHERE id = $1', [before])).rows[0];
-    expect(row).toMatchObject({ email: 'alice@example.com', phone: '+905320001122' });
-    expect(row.password_hash).not.toContain(TEST_PASSWORD);
-    expect((await signup(a, 'other@example.com')).body.error).toBe('already_signed_in');
-  });
-
-  it('needs both the e-mail address and the phone number; each is used once and may be changed later', async () => {
-    const a = await client('A');
-    const up = (c: Client, body: Record<string, unknown>) => c.api('POST', '/api/auth/signup', { password: TEST_PASSWORD, ...body });
-    expect((await up(a, { phone: '0532 000 11 33' })).body.error).toBe('invalid_email');
-    expect((await up(a, { email: 'a@example.com' })).body.error).toBe('invalid_phone');
-    expect((await up(a, { email: 'a@example.com', phone: 'b@example.com' })).body.error).toBe('invalid_phone');
-    expect((await up(a, { email: '0532 000 11 33', phone: '0532 000 11 33' })).body.error).toBe('invalid_email');
-    expect((await up(a, { id: 'a@example.com' })).body.error).toBe('invalid_email');
-    expect((await up(a, { email: 'a@example.com', phone: '0532 000 11 33' })).body.account).toMatchObject({ phone: '+90 ••• 11 33', email: 'a•••@example.com' });
-    const add = (c: Client, kind: string, value: string, password = TEST_PASSWORD) => c.api('POST', '/api/account/contact', { kind, value, password });
-    expect((await add(a, 'email', 'a2@example.com', 'wrong pass 1')).body.error).toBe('wrong_password');
-    expect((await add(a, 'email', 'not-an-address')).body.error).toBe('invalid_email');
-    // changing the address replaces it
-    expect((await add(a, 'email', 'a2@example.com')).body.account.email).toBe('a•••@example.com');
-    expect((await db.query('SELECT email FROM players WHERE id = $1', [a.welcome.you.id])).rows[0].email).toBe('a2@example.com');
-    expect((await add(a, 'email', 'a2@example.com')).body.error).toBe('same_address');
-    // a number or an address in use cannot open or join another account
-    const b = await client('B');
-    expect((await up(b, { email: 'b@example.com', phone: '+905320001133' })).body.error).toBe('phone_taken');
-    expect((await up(b, { email: 'A2@example.com', phone: '0532 000 11 44' })).body.error).toBe('email_taken');
-    await up(b, { email: 'b@example.com', phone: '0532 000 11 44' });
-    expect((await add(b, 'email', 'a2@example.com')).body.error).toBe('email_taken');
-    expect((await add(b, 'phone', '0532 000 11 33')).body.error).toBe('phone_taken');
-    expect((await add(b, 'phone', 'b@example.com')).body.error).toBe('invalid_phone');
-    // a guest has nothing to change
+describe('sign in with Google / Apple', () => {
+  it('lists the providers that are set up; none without settings', async () => {
     const g = await client('G');
-    expect((await add(g, 'email', 'g@example.com')).status).toBe(403);
-  });
-
-  it('refuses a weak password or a bad address; at most ten sign-ups an hour from one IP', async () => {
-    const a = await client('A');
-    expect((await signup(a, 'a@example.com', 'short')).body.error).toBe('weak_password');
-    expect((await signup(a, 'a@example.com', '        ')).body.error).toBe('weak_password');
-    expect((await signup(a, 'a@example.com', 'x'.repeat(129))).body.error).toBe('weak_password');
-    expect((await signup(a, 'nobody')).body.error).toBe('invalid_email');
+    expect((await g.api('GET', '/api/auth/providers')).body).toEqual({ google: true, apple: true });
     await app.close();
-    ({ app, base } = await startApp(db, clock, { signupsPerHour: 2 }));
-    const res: number[] = [];
-    for (let i = 0; i < 3; i++) res.push((await signup(await client(`S${i}`), `s${i}@example.com`)).status);
-    expect(res).toEqual([200, 200, 429]);
+    ({ app, base } = await startApp(db, clock, { oauth: undefined }));
+    const h = await client('H');
+    expect((await h.api('GET', '/api/auth/providers')).body).toEqual({ google: false, apple: false });
+    expect((await h.api('POST', '/api/auth/oauth/start', { provider: 'google' })).body.error).toBe('provider_unavailable');
   });
 
-  it('signs in on another device with the address or the number; a wrong password and an unknown address get the same answer', async () => {
-    const a = await client('Alice', true);
-    const b = await client('Device2');
-    const guest = b.welcome.you.id;
-    expect((await login(b, a.addresses!.email, 'wrong password')).body.error).toBe('bad_credentials');
-    expect((await login(b, 'nobody@example.com')).body.error).toBe('bad_credentials');
-    expect((await login(b, 'garbage')).body.error).toBe('bad_credentials');
-    const r = await login(b, a.addresses!.email.toUpperCase());
-    expect(r.body).toMatchObject({ result: 'signed_in', player: { id: a.welcome.you.id } });
-    expect(r.setCookie).toMatch(/^cc_session=/);
-    // the device's guest (no games) is gone
-    expect((await db.query('SELECT 1 FROM players WHERE id = $1', [guest])).rowCount).toBe(0);
-    // by phone too, written locally
-    const c = await client('Device3');
-    const local = '0' + a.addresses!.phone.slice(3);
-    expect((await login(c, local)).body.player.id).toBe(a.welcome.you.id);
-    expect((await login(c, a.addresses!.email)).body.error).toBe('already_signed_in');
+  it('a new identity turns the guest into the account: same id, rating and games stay', async () => {
+    const a = await client('Ada');
+    const start = await a.api('POST', '/api/auth/oauth/start', { provider: 'google', client: 'web', lang: 'tr' });
+    const url = new URL(start.body.url);
+    expect(url.origin + url.pathname).toBe('https://accounts.google.com/o/oauth2/v2/auth');
+    expect(url.searchParams.get('redirect_uri')).toBe('https://chess.test/auth/google/callback');
+    expect(url.searchParams.get('code_challenge_method')).toBe('S256');
+    expect(url.searchParams.get('scope')).toBe('openid email');
+    // before the provider answers the device keeps waiting
+    expect((await a.api('POST', '/api/auth/oauth/poll', { id: start.body.id })).body).toEqual({ result: 'pending' });
+    const id = testIdentity();
+    const page = await a.callback('google', new URLSearchParams({ state: url.searchParams.get('state')!, code: fakeCode({ ...id, nonce: url.searchParams.get('nonce')! }) }));
+    expect(page).toContain('Giriş yapıldı');
+    expect(page).toContain('window.close()'); // a popup closes itself
+    const done = await a.api('POST', '/api/auth/oauth/poll', { id: start.body.id });
+    expect(done.body).toMatchObject({ result: 'account_created', account: { provider: 'google', email: maskEmail(id.email) } });
+    expect((await a.api('GET', '/api/session')).body.player.id).toBe(a.welcome.you.id);
+    // read once
+    expect((await a.api('POST', '/api/auth/oauth/poll', { id: start.body.id })).status).toBe(404);
+    // the same state cannot be used again
+    expect(await a.callback('google', new URLSearchParams({ state: url.searchParams.get('state')!, code: fakeCode({ ...id, nonce: url.searchParams.get('nonce')! }) }))).toContain('did not work');
+    // a signed-in device has nothing to start
+    expect((await a.api('POST', '/api/auth/oauth/start', { provider: 'apple' })).body.error).toBe('already_signed_in');
   });
 
-  it('ten wrong passwords lock the address for a while (other addresses still work)', async () => {
+  it('a known identity moves another device to its account (a new session, the guest goes)', async () => {
     const a = await client('A', true);
-    const x = await client('X');
-    for (let i = 0; i < 10; i++) expect((await login(x, a.addresses!.email, `wrong pass ${i}`)).status).toBe(401);
-    expect((await login(x, a.addresses!.email)).status).toBe(429);
-    const b = await client('B', true);
-    expect((await login(x, b.addresses!.email)).body.result).toBe('signed_in');
+    const d = await client('Device');
+    const guestId = d.welcome.you.id;
+    const r = await d.oauth(a.identity!);
+    expect(r.body).toMatchObject({ result: 'signed_in', player: { id: a.welcome.you.id }, account: { provider: 'google' } });
+    expect((await d.api('GET', '/api/session')).body.player.id).toBe(a.welcome.you.id);
+    expect((await db.query('SELECT 1 FROM players WHERE id = $1', [guestId])).rowCount).toBe(0);
+    // the same person with Apple is a different identity: a separate account
+    const e = await client('E');
+    expect((await e.oauth({ sub: a.identity!.sub, email: null }, 'apple')).body.result).toBe('account_created');
   });
 
-  it('cannot sign in while playing as the guest', async () => {
+  it('Apple returns with a form POST; the app gets its way back and its new token in the body', async () => {
+    await app.close();
+    const APP = 'capacitor://localhost';
+    ({ app, base } = await startApp(db, clock, { appOrigins: [APP] }));
+    const owner = await client('Owner');
+    const id = testIdentity();
+    expect((await owner.oauth(id, 'apple')).body.result).toBe('account_created');
+    const s = (await (await fetch(`${base}/api/session`, { method: 'POST', headers: { origin: APP, 'content-type': 'application/json' }, body: '{"name":"Phone","civ":"roman"}' })).json()) as any;
+    const call = (path: string, body: unknown) =>
+      fetch(`${base}${path}`, { method: 'POST', headers: { origin: APP, 'content-type': 'application/json', authorization: `Bearer ${s.token}` }, body: JSON.stringify(body) });
+    const start = (await (await call('/api/auth/oauth/start', { provider: 'apple', client: 'app', lang: 'en' })).json()) as any;
+    const url = new URL(start.url);
+    expect(url.origin + url.pathname).toBe('https://appleid.apple.com/auth/authorize');
+    expect(url.searchParams.get('response_mode')).toBe('form_post');
+    const page = await owner.callback('apple', new URLSearchParams({ state: url.searchParams.get('state')!, code: fakeCode({ ...id, nonce: url.searchParams.get('nonce')! }) }));
+    expect(page).toContain('chesscivilizations://signin');
+    const res = await call('/api/auth/oauth/poll', { id: start.id });
+    expect(res.headers.get('set-cookie')).toBeNull();
+    expect(res.headers.get('access-control-allow-origin')).toBe(APP);
+    const body = (await res.json()) as any;
+    expect(body.result).toBe('signed_in');
+    expect(body.token).toMatch(/^[A-Za-z0-9_-]{40,}$/);
+    expect((await fetch(`${base}/api/session`, { headers: { origin: APP, authorization: `Bearer ${s.token}` } })).status).toBe(401);
+    const me = (await (await fetch(`${base}/api/session`, { headers: { origin: APP, authorization: `Bearer ${body.token}` } })).json()) as any;
+    expect(me.player.id).toBe(owner.welcome.you.id);
+  });
+
+  it('a cancelled, refused, replayed, foreign or expired attempt signs nobody in', async () => {
+    const a = await client('A');
+    expect((await a.oauth(testIdentity(), 'google', { cancel: true })).body.error).toBe('cancelled');
+    expect((await a.oauth(testIdentity(), 'google', { refuse: true })).body.error).toBe('provider_refused');
+    // a nonce that is not this attempt's
+    const start = await a.api('POST', '/api/auth/oauth/start', { provider: 'google' });
+    const state = new URL(start.body.url).searchParams.get('state')!;
+    await a.callback('google', new URLSearchParams({ state, code: fakeCode({ ...testIdentity(), nonce: 'someone-elses' }) }));
+    expect((await a.api('POST', '/api/auth/oauth/poll', { id: start.body.id })).body.error).toBe('provider_refused');
+    // an unknown state, or the wrong provider's callback
+    expect(await a.callback('google', new URLSearchParams({ state: 'nope', code: 'x' }))).toContain('did not work');
+    const s2 = await a.api('POST', '/api/auth/oauth/start', { provider: 'google' });
+    const st2 = new URL(s2.body.url).searchParams;
+    expect(await a.callback('apple', new URLSearchParams({ state: st2.get('state')!, code: fakeCode({ ...testIdentity(), nonce: st2.get('nonce')! }) }))).toContain('did not work');
+    // another device cannot read this one's attempt
+    const b = await client('B');
+    expect((await b.api('POST', '/api/auth/oauth/poll', { id: s2.body.id })).status).toBe(404);
+    // ten minutes later the attempt is gone
+    clock.advance(11 * 60_000);
+    expect((await a.api('POST', '/api/auth/oauth/poll', { id: s2.body.id })).body.error).toBe('expired');
+    expect((await db.query('SELECT account_at FROM players WHERE id = $1', [a.welcome.you.id])).rows[0].account_at).toBeNull();
+  });
+
+  it('limits how often one IP starts; an unknown provider is refused', async () => {
+    const a = await client('A');
+    expect((await a.api('POST', '/api/auth/oauth/start', { provider: 'facebook' })).body.error).toBe('provider_unavailable');
+    let last = 0;
+    for (let i = 0; i < 31; i++) last = (await a.api('POST', '/api/auth/oauth/start', { provider: 'google' })).status;
+    expect(last).toBe(429);
+  });
+
+  it('cannot move to an account while playing as the guest', async () => {
     const a = await client('A', true);
     const b = await client('B');
     const c = await client('C');
     await startInviteMatch(b, c);
-    expect((await login(b, a.addresses!.email)).body.error).toBe('finish_match_first');
+    expect((await b.oauth(a.identity!)).body.error).toBe('finish_match_first');
   });
 
-  it('the app gets its new token in the body (no cookie)', async () => {
-    await app.close();
-    const APP = 'capacitor://localhost';
-    ({ app, base } = await startApp(db, clock, { appOrigins: [APP] }));
-    const a = await client('Web', true);
-    const s = (await (await fetch(`${base}/api/session`, { method: 'POST', headers: { origin: APP, 'content-type': 'application/json' }, body: '{"name":"Phone","civ":"roman"}' })).json()) as any;
-    const res = await fetch(`${base}/api/auth/login`, {
-      method: 'POST',
-      headers: { origin: APP, 'content-type': 'application/json', authorization: `Bearer ${s.token}` },
-      body: JSON.stringify({ id: a.addresses!.phone, password: TEST_PASSWORD }),
-    });
-    expect(res.headers.get('set-cookie')).toBeNull();
-    expect(res.headers.get('access-control-allow-origin')).toBe(APP);
-    const body = (await res.json()) as any;
-    expect(body.token).toMatch(/^[A-Za-z0-9_-]{40,}$/);
-    expect((await fetch(`${base}/api/session`, { headers: { origin: APP, authorization: `Bearer ${s.token}` } })).status).toBe(401);
-    const me = (await (await fetch(`${base}/api/session`, { headers: { origin: APP, authorization: `Bearer ${body.token}` } })).json()) as any;
-    expect(me.player.id).toBe(a.welcome.you.id);
+  it('old e-mail/password accounts are guests now: their sign-in is gone, a provider turns them back into an account', async () => {
+    const a = await client('Old');
+    await db.query("UPDATE players SET email = 'old@example.com', password_hash = 'x', account_at = now() WHERE id = $1", [a.welcome.you.id]);
+    await db.query("DELETE FROM schema_migrations WHERE name = '012_oauth.sql'");
+    const { migrate } = await import('../../server/db');
+    await migrate(db);
+    expect((await a.api('GET', '/api/session')).body.account).toBeNull();
+    expect((await a.api('POST', '/api/auth/login', { id: 'old@example.com', password: 'x' })).status).toBe(404);
+    expect((await a.oauth(testIdentity())).body.result).toBe('account_created');
+    expect((await a.api('GET', '/api/session')).body.player.id).toBe(a.welcome.you.id);
+  });
+
+  it('decodes an ID token payload', () => {
+    const t = ['h', Buffer.from(JSON.stringify({ sub: '1', aud: 'x' })).toString('base64url'), 's'].join('.');
+    expect(decodeJwt(t)).toEqual({ sub: '1', aud: 'x' });
+    expect(() => decodeJwt('nope')).toThrow();
   });
 
   it('rating and games stay with the account on every device', async () => {
@@ -224,7 +208,6 @@ describe('sign-up and sign-in', () => {
     const st = await b.send({ type: 'match.ready', matchId: id, version: pb.version + 1 });
     const white = st.match.you === 'w' ? b : a;
     const black = white === a ? b : a;
-    // a game with moves (a game without any is cancelled, unrated); then white resigns
     let v = (await play(white, id, 'e2e4', st.match.version)).match.version;
     v = (await play(black, id, 'e7e5', v)).match.version;
     const loser = white;
@@ -234,7 +217,7 @@ describe('sign-up and sign-in', () => {
     const mmr = (await db.query('SELECT mmr FROM players WHERE id = $1', [winner.welcome.you.id])).rows[0].mmr;
     expect(mmr).toBeGreaterThan(1000);
     const d = await client('NewDevice');
-    await login(d, winner.addresses!.email);
+    await d.oauth(winner.identity!);
     const s = await d.api('GET', '/api/session');
     expect(s.body.player.id).toBe(winner.welcome.you.id);
     expect((await d.api('GET', '/api/matches')).body.matches).toHaveLength(1);
@@ -269,9 +252,10 @@ describe('cloud save', () => {
     const g = await client('Guest');
     expect((await g.api('GET', '/api/account/save')).status).toBe(403);
     expect((await g.api('POST', '/api/account/save', { save: save() })).status).toBe(403);
-    // sign-up carries the guest's progress up
-    const r = await signup(g, 'g@example.com', TEST_PASSWORD, { save: save({ single: 40, awards: [{ achievementId: 'first-win', tier: 1, points: 15, at: '2026-01-01' }] }) });
-    expect(r.status).toBe(200);
+    // the new account's first save carries the guest's progress up
+    const id = await g.signUp();
+    expect((await g.api('GET', '/api/account/save')).body.save).toBeNull();
+    expect((await g.api('POST', '/api/account/save', { save: save({ single: 40, awards: [{ achievementId: 'first-win', tier: 1, points: 15, at: '2026-01-01' }] }) })).status).toBe(200);
     expect((await g.api('GET', '/api/account/save')).body.save.progress.points.single).toBe(40);
     // the achievement board follows the save
     expect((await db.query('SELECT ach_points FROM players WHERE id = $1', [g.welcome.you.id])).rows[0].ach_points).toBe(15);
@@ -282,7 +266,7 @@ describe('cloud save', () => {
     expect(put.body.save.progress.awards).toHaveLength(1);
     // another device signs in and reads it
     const d = await client('Phone');
-    await login(d, 'g@example.com');
+    await d.oauth(id);
     const got = await d.api('GET', '/api/account/save');
     expect(got.body.save.profile.username).toBe('Renamed');
     expect(got.body.savedAt).toBeGreaterThan(0);
@@ -294,25 +278,11 @@ describe('cloud save', () => {
   });
 });
 
-describe('password, signing out, deleting', () => {
-  it('changes the password with the old one; other devices are signed out', async () => {
-    const a = await client('A', true);
-    const other = await client('Other');
-    await login(other, a.addresses!.email);
-    expect((await a.api('POST', '/api/account/password', { password: 'wrong pass 1', newPassword: 'new password 1' })).body.error).toBe('wrong_password');
-    expect((await a.api('POST', '/api/account/password', { password: TEST_PASSWORD, newPassword: 'short' })).body.error).toBe('weak_password');
-    expect((await a.api('POST', '/api/account/password', { password: TEST_PASSWORD, newPassword: 'new password 1' })).body.result).toBe('changed');
-    expect((await a.api('GET', '/api/session')).status).toBe(200);
-    expect((await other.api('GET', '/api/session')).status).toBe(401);
-    const d = await client('D');
-    expect((await login(d, a.addresses!.email)).status).toBe(401);
-    expect((await login(d, a.addresses!.email, 'new password 1')).body.result).toBe('signed_in');
-  });
-
+describe('signing out, deleting', () => {
   it('signs out this device, or every device (their sockets close)', async () => {
     const a = await client('A', true);
     const other = await client('Other');
-    await login(other, a.addresses!.email);
+    await other.oauth(a.identity!);
     await other.close();
     await other.connect();
     const cookieA = a.cookie;
@@ -328,24 +298,24 @@ describe('password, signing out, deleting', () => {
     expect((await fetch(`${base}/api/session`, { headers: { cookie: cookieOther } })).status).toBe(401);
   });
 
-  it('deletes an account with its password; old games stay for the opponent as "Deleted"; the address is free again', async () => {
+  it('deletes an account with its session; old games stay for the opponent as "Deleted"; the identity is free again', async () => {
     const a = await client('Silinecek', true);
     const b = await client('B', true);
     const g = await startInviteMatch(a, b);
-    expect((await a.api('POST', '/api/account/delete', { password: 'wrong pass 1' })).body.error).toBe('wrong_password');
-    expect((await a.api('POST', '/api/account/delete', { password: TEST_PASSWORD })).body.error).toBe('finish_match_first');
+    expect((await a.api('POST', '/api/account/delete', {})).body.error).toBe('finish_match_first');
     await a.send({ type: 'match.resign', matchId: g.id, version: g.a.version });
     await b.state(g.id, (m) => m.status === 'finished');
-    const res = await a.api('POST', '/api/account/delete', { password: TEST_PASSWORD });
+    const res = await a.api('POST', '/api/account/delete', {});
     expect(res.body.result).toBe('deleted');
     expect(res.setCookie).toMatch(/Max-Age=0/);
     expect((await a.api('GET', '/api/session')).status).toBe(401);
-    const row = (await db.query('SELECT name, phone, email, avatar, password_hash, cloud_save, deleted_at FROM players WHERE id = $1', [a.welcome.you.id])).rows[0];
-    expect(row).toMatchObject({ name: 'Deleted', phone: null, email: null, avatar: null, password_hash: null, cloud_save: null });
+    const row = (await db.query('SELECT name, avatar, cloud_save, deleted_at FROM players WHERE id = $1', [a.welcome.you.id])).rows[0];
+    expect(row).toMatchObject({ name: 'Deleted', avatar: null, cloud_save: null });
+    expect((await db.query('SELECT 1 FROM oauth_identities WHERE player_id = $1', [a.welcome.you.id])).rowCount).toBe(0);
     expect(row.deleted_at).not.toBeNull();
     expect((await b.api('GET', '/api/matches')).body.matches[0].opponent).toMatchObject({ name: 'Deleted', deleted: true });
     const c = await client('C');
-    expect((await signup(c, a.addresses!.email)).body.result).toBe('account_created');
+    expect((await c.oauth(a.identity!)).body.result).toBe('account_created');
   });
 
   it('a guest deletes itself with its session alone', async () => {
@@ -398,7 +368,7 @@ describe('archive and data export', () => {
     await finishedGame(a, b);
     const r = await a.api('GET', '/api/account/export');
     expect(r.status).toBe(200);
-    expect(r.body.player).toMatchObject({ name: 'Veri', account: { phone: a.addresses!.phone, email: a.addresses!.email } });
+    expect(r.body.player).toMatchObject({ name: 'Veri', account: { provider: 'google', email: a.identity!.email } });
     expect(r.body.games[0].moves).toHaveLength(2);
     expect(r.body.devicesSignedIn).toBe(1);
     expect(r.body.progress).toBeNull();
@@ -515,7 +485,7 @@ describe('moderation (operator tools)', () => {
     expect(list).toContain('"Cheater"');
     expect(list).toContain('cheating');
     expect(list).toContain(g.id);
-    expect(list).not.toContain(b.addresses!.email);
+    expect(list).not.toContain(b.identity!.email);
     expect(await admin('game', g.id)).toContain('1. e2e4 e7e5');
 
     const closed = new Promise<number>((r) => b.ws.once('close', (code) => r(code)));
@@ -526,10 +496,9 @@ describe('moderation (operator tools)', () => {
     expect((await b.api('POST', '/api/session', { name: 'New', civ: 'roman' })).status).toBe(403);
     await expect(b.connect()).rejects.toThrow('HTTP 403');
     expect((await b.api('GET', '/api/matches')).body.error).toBe('banned');
-    // signing in to it from another device: refused after the right password only
+    // signing in to it from another device: refused
     const other = await client('Other');
-    expect((await login(other, b.addresses!.email, 'wrong password 1')).body.error).toBe('bad_credentials');
-    expect((await login(other, b.addresses!.email)).body.error).toBe('banned');
+    expect((await other.oauth(b.identity!)).body.error).toBe('banned');
     // not on the leaderboards; the report is handled
     expect((await admin('reports')).trim()).toBe('no open reports');
     // the export and deleting the account still work
@@ -570,7 +539,7 @@ describe('moderation (operator tools)', () => {
 });
 
 describe('privacy of accounts', () => {
-  it('never logs a phone number, an e-mail address or a password', async () => {
+  it('never logs an e-mail address, a code, a state or a token', async () => {
     const lines: string[] = [];
     const orig = console.log;
     const { setQuiet } = await import('../../server/log');
@@ -579,98 +548,17 @@ describe('privacy of accounts', () => {
     try {
       const a = await client('A', true);
       const b = await client('B');
-      await login(b, a.addresses!.email, 'a wrong password');
-      await login(b, a.addresses!.phone);
+      await b.oauth(a.identity!);
+      await b.oauth(testIdentity(), 'apple', { refuse: true });
       const text = lines.join('\n');
       expect(lines.length).toBeGreaterThan(2);
-      expect(text).not.toContain(a.addresses!.phone.slice(3));
-      expect(text).not.toContain(a.addresses!.email);
-      expect(text).not.toContain(TEST_PASSWORD);
-      expect(text).not.toContain('a wrong password');
+      expect(text).not.toContain(a.identity!.email);
+      expect(text).not.toContain(a.identity!.sub);
+      expect(text).not.toContain('nonce');
       for (const l of lines) expect(Object.keys(JSON.parse(l)).every((k) => ['t', 'event', 'matchId', 'code', 'n'].includes(k))).toBe(true);
     } finally {
       console.log = orig;
       setQuiet(true);
     }
-  });
-});
-
-describe('forgotten password (e-mail code)', () => {
-  const sent: { to: string; subject: string; text: string }[] = [];
-  const codeOf = (i = sent.length - 1) => /(\d{6})/.exec(sent[i].subject)![1];
-  beforeEach(async () => {
-    sent.length = 0;
-    await app.close();
-    ({ app, base } = await startApp(db, clock, { mailer: async (m: { to: string; subject: string; text: string }) => void sent.push(m) }));
-  });
-
-  it('mails a code to the account, sets the new password with it and signs every device out', async () => {
-    const a = await client('Ada');
-    expect((await signup(a, 'ada@example.com')).status).toBe(200);
-    const other = await client('Phone');
-    expect((await login(other, 'ada@example.com')).status).toBe(200);
-
-    const guest = await client('Guest');
-    expect((await guest.api('GET', '/api/auth/reset')).body).toEqual({ available: true });
-    const asked = await guest.api('POST', '/api/auth/reset', { email: ' Ada@Example.com ', lang: 'tr' });
-    expect(asked.status).toBe(200);
-    expect(sent).toHaveLength(1);
-    expect(sent[0].to).toBe('ada@example.com');
-    expect(sent[0].text).toContain('15 dakika');
-    const code = codeOf();
-
-    // a wrong code counts; a weak password is refused before the code is looked at
-    expect((await guest.api('POST', '/api/auth/reset/confirm', { email: 'ada@example.com', code: code === '000000' ? '111111' : '000000', password: 'yeni-sifre-123' })).body.error).toBe('bad_code');
-    expect((await guest.api('POST', '/api/auth/reset/confirm', { email: 'ada@example.com', code, password: 'short' })).status).toBe(400);
-    const ok = await guest.api('POST', '/api/auth/reset/confirm', { email: 'ada@example.com', code: code.slice(0, 3) + ' ' + code.slice(3), password: 'yeni-sifre-123' });
-    expect(ok.body).toEqual({ result: 'password_reset' });
-
-    // the old password no longer works, the new one does; the code is used up; the old sessions are gone
-    expect((await login(guest, 'ada@example.com')).body.error).toBe('bad_credentials');
-    expect((await guest.api('POST', '/api/auth/reset/confirm', { email: 'ada@example.com', code, password: 'baska-sifre-123' })).body.error).toBe('bad_code');
-    expect((await a.api('GET', '/api/session')).status).toBe(401);
-    expect((await other.api('GET', '/api/session')).status).toBe(401);
-    expect((await login(guest, 'ada@example.com', 'yeni-sifre-123')).status).toBe(200);
-    const rows = await db.query('SELECT count(*)::int AS n FROM password_resets');
-    expect(rows.rows[0].n).toBe(0);
-  });
-
-  it('answers the same for an unknown address, sends nothing, and stops a code after 5 wrong tries', async () => {
-    const a = await client('Bea');
-    await signup(a, 'bea@example.com');
-    const g = await client('Guest');
-    expect((await g.api('POST', '/api/auth/reset', { email: 'nobody@example.com' })).body).toEqual({ result: 'code_sent' });
-    expect(sent).toHaveLength(0);
-    expect((await g.api('POST', '/api/auth/reset', { email: 'not-an-address' })).body.error).toBe('invalid_email');
-
-    await g.api('POST', '/api/auth/reset', { email: 'bea@example.com' });
-    expect(sent[0].subject).toContain('password reset code');
-    const code = codeOf();
-    const wrong = code === '999999' ? '888888' : '999999';
-    for (let i = 0; i < 5; i++) expect((await g.api('POST', '/api/auth/reset/confirm', { email: 'bea@example.com', code: wrong, password: 'yeni-sifre-123' })).body.error).toBe('bad_code');
-    // the right code no longer helps: ask for a new one
-    expect((await g.api('POST', '/api/auth/reset/confirm', { email: 'bea@example.com', code, password: 'yeni-sifre-123' })).body.error).toBe('bad_code');
-    await g.api('POST', '/api/auth/reset', { email: 'bea@example.com' });
-    expect((await g.api('POST', '/api/auth/reset/confirm', { email: 'bea@example.com', code: codeOf(), password: 'yeni-sifre-123' })).status).toBe(200);
-    // three codes an hour per address
-    expect((await g.api('POST', '/api/auth/reset', { email: 'bea@example.com' })).status).toBe(200);
-    expect((await g.api('POST', '/api/auth/reset', { email: 'bea@example.com' })).body.error).toBe('rate_limited');
-  });
-
-  it('a code expires after 15 minutes', async () => {
-    const a = await client('Cem');
-    await signup(a, 'cem@example.com');
-    const g = await client('Guest');
-    await g.api('POST', '/api/auth/reset', { email: 'cem@example.com' });
-    await db.query("UPDATE password_resets SET expires_at = now() - interval '1 second'");
-    expect((await g.api('POST', '/api/auth/reset/confirm', { email: 'cem@example.com', code: codeOf(), password: 'yeni-sifre-123' })).body.error).toBe('bad_code');
-  });
-
-  it('without a mailer the reset is unavailable (players write to support)', async () => {
-    await app.close();
-    ({ app, base } = await startApp(db, clock));
-    const g = await client('Guest');
-    expect((await g.api('GET', '/api/auth/reset')).body).toEqual({ available: false });
-    expect((await g.api('POST', '/api/auth/reset', { email: 'a@example.com' })).status).toBe(503);
   });
 });

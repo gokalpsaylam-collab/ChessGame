@@ -1,7 +1,7 @@
 /**
  * Keeps the signed-in account's progress on the server, so it is the same on every device.
  *
- *   sign up        the guest's progress goes up with the sign-up (AccountView) and stays on the device
+ *   new account    the guest became the account (first Google/Apple sign-in): its progress goes up and stays
  *   sign in        the device's guest progress is put aside; the account's progress is loaded
  *                  (an account without a save yet takes the device's progress)
  *   while signed in  every change is sent a few seconds later; the server joins it with what other
@@ -88,7 +88,8 @@ export class CloudSync {
     if (account && signedInNow) return this.loadAccount();
     if (account && was === undefined) return this.send(); // app start, already signed in
     if (!account && was === true) return this.restoreGuest();
-    // signed up just now (the save went with it) or a guest as before: nothing to do
+    // the guest became the account just now: its progress is the account's first save
+    if (account && was === false) return this.send();
   }
 
   /** Signed in on this device: the guest's progress aside, the account's in. */

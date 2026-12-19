@@ -736,37 +736,56 @@ async System.Threading.Tasks.Task OnlineIntegration(string url)
     Check("integration: resign ends the game for both", res.Ok && res.Match.Finished && res.Match.Result == "1-0" && res.Match.Reason == "resignation" && await Until(() => lastA.Finished));
     Check("integration: a friend game gives no ranked event", OnlineSync.RankedEvent(lastA, new LookCivs()) == null);
 
-    // Ranked needs an account: a guest is refused; signing up (e-mail, phone and a password) keeps the same player
+    // Ranked needs an account: a guest is refused; signing in with Google / Apple (a new identity) keeps the same player.
+    // The test server (tests/e2e/server.mts) takes a code that carries the identity; the test plays the provider's page.
     var guestQ = await a.Send("queue.join", F(("tc", "10+0")));
     Check("integration: a guest cannot join the ranked queue", !guestQ.Ok && guestQ.Error == "account_required", guestQ.Error);
-    const string Pw = "correct horse 1";
     var stamp = (DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() % 10000000).ToString("D7");
-    async System.Threading.Tasks.Task<bool> SignUp(NetClient who, string email, string phone)
+    var web = new System.Net.Http.HttpClient(new System.Net.Http.HttpClientHandler { AllowAutoRedirect = false });
+    /// the provider's page: the player chooses `sub` (or cancels); the provider sends them back to the server's callback
+    async System.Threading.Tasks.Task<string> Provider(SignInStart start, string sub, bool cancel = false)
     {
-        var meBefore = who.Me?.Id;
-        var r = await who.SignUp(email, phone, Pw, null);
-        if (!r.Ok) Console.WriteLine("  sign-up: " + r.Error);
-        return r.Ok && who.Account != null && who.Me?.Id == meBefore;
+        var q = System.Web.HttpUtility.ParseQueryString(new Uri(start.Url).Query);
+        var claims = Json.Write(F(("sub", sub), ("email", sub + "@example.com"), ("nonce", q["nonce"])));
+        var code = Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(claims)).TrimEnd('=').Replace('+', '-').Replace('/', '_');
+        var back = q["redirect_uri"];
+        if (back.EndsWith("/apple/callback"))
+        {
+            var form = new System.Net.Http.FormUrlEncodedContent(cancel ? new Dictionary<string, string> { ["state"] = q["state"], ["error"] = "user_cancelled_authorize" } : new Dictionary<string, string> { ["state"] = q["state"], ["code"] = code });
+            return await (await web.PostAsync(back, form)).Content.ReadAsStringAsync();
+        }
+        var answer = cancel ? $"state={Uri.EscapeDataString(q["state"])}&error=access_denied" : $"state={Uri.EscapeDataString(q["state"])}&code={code}";
+        return await (await web.GetAsync(back + "?" + answer)).Content.ReadAsStringAsync();
+    }
+    async System.Threading.Tasks.Task<string> SignInWith(NetClient who, string provider, string sub)
+    {
+        var (sr, start) = await who.StartSignIn(provider, "en");
+        if (!sr.Ok) return "start: " + sr.Error;
+        var page = await Provider(start, sub);
+        if (!page.Contains("chesscivilizations://signin")) return "the callback page has no way back to the app";
+        var (pr, state) = await who.PollSignIn(start.Id);
+        return pr.Ok ? state : "poll: " + pr.Error;
     }
     {
-    var weak = await a.SignUp($"x{stamp}@example.com", "0532 " + stamp, "short", null);
-    Check("integration: a password under 8 characters is refused", !weak.Ok && weak.Error == "weak_password", weak.Error);
-    var noPhone = await a.SignUp($"x{stamp}@example.com", "", Pw, null);
-    Check("integration: sign-up without a phone number is refused", !noPhone.Ok && noPhone.Error == "invalid_phone", noPhone.Error);
-    var noMail = await a.SignUp("", "0532 " + stamp, Pw, null);
-    Check("integration: sign-up without an e-mail address is refused", !noMail.Ok && noMail.Error == "invalid_email", noMail.Error);
+    var (prOk, offered) = (true, await a.Providers());
+    Check("integration: the server offers Google and Apple", prOk && offered.google && offered.apple);
+    var (s0, st0) = await a.StartSignIn("google", "en");
+    Check("integration: signing in starts with Google's page (https, PKCE, the server's callback)", s0.Ok && st0.Url.StartsWith("https://accounts.google.com/") && st0.Url.Contains("code_challenge_method=S256") && st0.Url.Contains("%2Fauth%2Fgoogle%2Fcallback"), s0.Error);
+    var (p0, pending0) = await a.PollSignIn(st0.Id);
+    Check("integration: before the player is back the attempt is pending", p0.Ok && pending0 == "pending", p0.Error);
+    await Provider(st0, "x" + stamp, cancel: true);
+    var (p1, _) = await a.PollSignIn(st0.Id);
+    Check("integration: cancelling on the provider's page leaves the guest as it was", !p1.Ok && p1.Error == "cancelled" && a.Account == null, p1.Error);
     AccountInfo seen = null;
     a.AccountChanged += (acc, _) => seen = acc;
-    Check("integration: sign-up with an e-mail address, a phone number (local form) and a password turns the guest into an account", await SignUp(a, $"x{stamp}@example.com", "0532 " + stamp));
-    Check("integration: the account has both, masked", seen != null && seen.Phone != null && seen.Phone.Contains("•") && seen.Email != null && seen.Email.Contains("•") && !seen.Phone.Contains(stamp), seen?.Phone);
-    var wrongPw = await a.SetContact(ContactKind.Email, $"a{stamp}@example.com", "not the password");
-    Check("integration: changing the address needs the right password", !wrongPw.Ok && wrongPw.Error == "wrong_password", wrongPw.Error);
-    var addMail = await a.SetContact(ContactKind.Email, $"A{stamp}@Example.com", Pw);
-    Check("integration: the e-mail address is changed (masked)", addMail.Ok && a.Account.Email != null && a.Account.Email.Contains("•"), addMail.Error);
-    Check("integration: the second player signs up with an e-mail address and a phone number", await SignUp(b, $"b{stamp}@example.com", "0533 " + stamp));
-    var taken = await b.SetContact(ContactKind.Email, $"a{stamp}@example.com", Pw);
-    Check("integration: an address of another account is refused", !taken.Ok && taken.Error == "email_taken", taken.Error);
-
+    var meBefore = a.Me?.Id;
+    var madeA = await SignInWith(a, "google", "a" + stamp);
+    Check("integration: a new Google identity turns the guest into an account (same player)", madeA == "account_created" && a.Account != null && a.Me?.Id == meBefore, madeA);
+    Check("integration: the account shows Google and the masked address", seen != null && seen.Provider == "google" && seen.Email != null && seen.Email.Contains("•") && !seen.Email.Contains(stamp), seen?.Email);
+    var bCreated = await SignInWith(b, "apple", "b" + stamp);
+    Check("integration: the second player signs in with Apple (form POST callback)", bCreated == "account_created" && b.Account?.Provider == "apple", bCreated);
+    var (again, _) = await a.StartSignIn("google", "en");
+    Check("integration: an account cannot start another sign-in", !again.Ok && again.Error == "already_signed_in", again.Error);
     // Ranked: the queue pairs both, they get ready, play a move each, black resigns → rated
     var qa = await a.Send("queue.join", F(("tc", "10+0")));
     var qb = await b.Send("queue.join", F(("tc", "10+0")));
@@ -813,9 +832,9 @@ async System.Threading.Tasks.Task OnlineIntegration(string url)
     var (_, after) = await a.Blocks();
     Check("integration: unblock", un.Ok && after.Count == 0);
     var export = await a.ExportData();
-    Check("integration: data export has the player's own games and full phone number", export != null && export.Contains(qid) && export.Contains("+90532" + stamp));
+    Check("integration: data export has the player's own games and the account's provider and address", export != null && export.Contains(qid) && export.Contains("\"google\"") && export.Contains("a" + stamp + "@example.com"));
 
-    // the same account on another device by e-mail code: same player; signing out everywhere ends both
+    // the same Google account on another device: same player; signing out everywhere ends both
     string tokD = "";
     var d = new NetClient(() => tokD, t => tokD = t);
     d.SetServer(url);
@@ -826,18 +845,14 @@ async System.Threading.Tasks.Task OnlineIntegration(string url)
     mineP.progress.single = 45; mineP.progress.Inc("single.games", 2);
     var (sr, stored) = await a.StoreSave(CloudSave.ToCloud(mineP, new Dictionary<string, bool> { ["mate1-01"] = true }, 1000), false);
     Check("integration: the progress is stored for the account", sr.Ok && stored != null && Json.Int(Json.Obj(Json.Obj(stored, "progress"), "points"), "single") == 45, sr.Error);
-    var badLogin = await d.SignIn($"a{stamp}@example.com", "not the password");
-    Check("integration: a wrong password does not sign in", !badLogin.Ok && badLogin.Error == "bad_credentials" && d.Account == null, badLogin.Error);
-    var vr = await d.SignIn($"a{stamp}@example.com", Pw);
-    Check("integration: signing in on a second device by e-mail gives the same player", vr.Ok && d.Me?.Id == a.Me.Id && d.Account != null, vr.Error);
+    var moved = await SignInWith(d, "google", "a" + stamp);
+    Check("integration: the same Google account on a second device gives the same player", moved == "signed_in" && d.Me?.Id == a.Me.Id && d.Account?.Provider == "google", moved);
     var (lr, loaded) = await d.LoadSave();
     var (lp, lz) = loaded != null ? CloudSave.FromCloud(loaded, new Profile(), true) : (null, null);
     Check("integration: the second device gets the account's progress", lr.Ok && lp != null && lp.username == "Alice" && lp.Civ == Civ.Roman && lp.progress.single == 45 && lz["mate1-01"], lr.Error);
-    var pwc = await d.SetPassword(Pw, "another horse 2");
-    Check("integration: the password can be changed", pwc.Ok, pwc.Error);
     await Until(() => d.Status == NetStatus.Online);
     var outAll = await d.Logout(true);
-    Check("integration: sign out everywhere ends the other device's session too", outAll.Ok && d.Account == null && await Until(() => a.Account == null), $"{outAll.Error} {a.Account?.Phone}");
+    Check("integration: sign out everywhere ends the other device's session too", outAll.Ok && d.Account == null && await Until(() => a.Account == null), $"{outAll.Error} {a.Account?.Provider}");
     d.Disconnect();
     }
 

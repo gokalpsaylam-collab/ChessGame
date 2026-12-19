@@ -48,7 +48,6 @@ import { hallBackdrop, lookCivs, pieceSetName, pieceStyle } from '../profile/loo
 import { LESSONS, lessonById, type Lesson } from '../progress/lessons';
 import { dailyPuzzle, dayNumber, puzzleAccepts, puzzleById, puzzleDone, puzzleReply, puzzleSide, solverMoves, type Puzzle } from '../progress/puzzles';
 import { recordPuzzleSolve } from '../progress/puzzleProgress';
-import { cloud } from '../online/cloudSync';
 import { moveStats, nextUnlock, recordOf, type Report, type ResultEvent } from '../progress/progress';
 import { rankedEvent } from '../progress/matchEvents';
 import { tierFor as tierMmr, type CosmeticCategory } from '../core/balance';
@@ -361,7 +360,6 @@ export class UIManager {
       openModal: (c, onBackdrop, cls) => this.openModal(c, onBackdrop, cls),
       closeModal: () => this.closeModal(),
       menu: () => this.show(this.previousScreen === 'profile' ? 'profile' : 'menu'),
-      cloudSave: () => cloud.current(),
     });
     this.accountReport = null;
     this.screenCleanup = () => view.dispose();

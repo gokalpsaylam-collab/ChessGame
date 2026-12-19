@@ -96,7 +96,7 @@ Uygulama jetonu kayıtlı verilerinin yanında (`cc.online.token`) tutar.
 | Sürüm | Xcode → App → General → Version (1.0) / Build (1) |
 | İkon | `ios/App/App/Assets.xcassets/AppIcon.appiconset/AppIcon-512@2x.png`: 1024 × 1024, alfasız, altın piyon (`public/assets/brand/piyon.png`) |
 | Açılış ekranı | `Splash.imageset`: koyu zemin üzerinde ortada piyon (2732 × 2732, kenarları kırpılsa da ortası kalır) |
-| Gizlilik bildirimi | `ios/App/App/PrivacyInfo.xcprivacy`: izleme yok; isteğe bağlı hesap için e-posta adresi ya da telefon numarası, hesap kimliği ve oyun verisi (hesaba bağlı, yalnızca oyunun çalışması için) bildirilir; UserDefaults gerekçesi CA92.1 (Preferences). Capacitor kendi bildirimini ayrıca getirir. |
+| Gizlilik bildirimi | `ios/App/App/PrivacyInfo.xcprivacy`: izleme yok; isteğe bağlı hesap için e-posta adresi (Google ya da Apple'ın paylaştığı), hesap kimliği ve oyun verisi (hesaba bağlı, yalnızca oyunun çalışması için) bildirilir; UserDefaults gerekçesi CA92.1 (Preferences). Capacitor kendi bildirimini ayrıca getirir. |
 | Şifreleme beyanı | `ITSAppUsesNonExemptEncryption = false` (yalnızca HTTPS kullanılır) |
 
 ## App Store'a gönderme

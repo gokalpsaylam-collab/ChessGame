@@ -1,13 +1,10 @@
 /**
  * Support and moderation tasks on the live database (run on the server, from the app folder).
  *
- * Accounts (phase 1 has no "forgot password" e-mail yet):
- *   npm run admin -- reset-password <e-mail or phone>
- *       prints a new temporary password for the account and signs out every device; give it to the
- *       player only after they proved it is theirs (e.g. they wrote from that e-mail address), and ask
- *       them to change it in Account → Password.
- *   npm run admin -- find <e-mail or phone>
- *       shows whether the address belongs to an account (its name, player id and since when).
+ * Accounts (Sign in with Google / Apple; no passwords of ours):
+ *   npm run admin -- find <e-mail>
+ *       shows whether a Google/Apple e-mail address belongs to an account (its name, player id, provider and
+ *       since when), e.g. to find a player who wrote to support.
  *
  * Moderation (App Store guideline 1.2: act on reports within 24 hours):
  *   npm run admin -- reports [all]
@@ -25,16 +22,13 @@
  *   npm run admin -- dismiss <player id>
  *       marks the player's open reports handled without acting (nothing wrong found).
  *
- * DATABASE_URL must be set (as for the server). Nothing here is logged; the temporary password is
- * printed once, to this terminal only. Addresses and phone numbers are never printed.
+ * DATABASE_URL must be set (as for the server). Nothing here is logged. Addresses are never printed.
  */
-import { randomInt } from 'node:crypto';
 import { createPool } from '../server/db';
-import { hashPassword, parseIdentifier } from '../server/auth';
 import { cleanName } from '../server/validate';
 
 const USAGE = `usage: DATABASE_URL=… npm run admin -- <command>
-  reset-password <e-mail or phone>     find <e-mail or phone>
+  find <e-mail>
   reports [all]                        game <match id>
   ban <player id>                      unban <player id>
   rename <player id> [new name]        unlock-name <player id>
@@ -43,7 +37,7 @@ const USAGE = `usage: DATABASE_URL=… npm run admin -- <command>
 const [cmd, arg, ...rest] = process.argv.slice(2);
 const url = process.env.DATABASE_URL;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-const needsArg = ['reset-password', 'find', 'game', 'ban', 'unban', 'rename', 'unlock-name', 'dismiss'];
+const needsArg = ['find', 'game', 'ban', 'unban', 'rename', 'unlock-name', 'dismiss'];
 if (!url || !cmd || !['reports', ...needsArg].includes(cmd) || (needsArg.includes(cmd) && !arg)) {
   console.error(USAGE);
   process.exit(2);
@@ -56,7 +50,7 @@ const day = (d: Date) => d.toISOString().slice(0, 16).replace('T', ' ');
 const db = createPool(url);
 
 try {
-  if (cmd === 'reset-password' || cmd === 'find') await accountTask();
+  if (cmd === 'find') await accountTask();
   else if (cmd === 'reports') await reports(arg === 'all');
   else if (cmd === 'game') await game(arg);
   else await moderate(cmd, arg);
@@ -65,31 +59,23 @@ try {
 }
 
 async function accountTask(): Promise<void> {
-  const id = parseIdentifier(arg);
-  if (!id) {
-    console.error('not an e-mail address or a mobile number (write phones as +90…)');
+  const email = arg.trim().toLowerCase();
+  if (!/^[^@\s]+@[^@\s]+$/.test(email)) {
+    console.error('not an e-mail address');
     process.exitCode = 2;
     return;
   }
-  const r = await db.query<{ id: string; name: string; account_at: Date; banned_at: Date | null }>(
-    `SELECT id, name, account_at, banned_at FROM players WHERE ${id.kind} = $1 AND deleted_at IS NULL`,
-    [id.value],
+  const r = await db.query<{ id: string; name: string; provider: string; account_at: Date; banned_at: Date | null }>(
+    `SELECT p.id, p.name, i.provider, p.account_at, p.banned_at FROM oauth_identities i JOIN players p ON p.id = i.player_id
+      WHERE i.email = $1 AND p.deleted_at IS NULL AND p.account_at IS NOT NULL`,
+    [email],
   );
-  const acc = r.rows[0];
-  if (!acc) {
+  if (!r.rows.length) {
     console.log('no account with that address');
     process.exitCode = 1;
-  } else if (cmd === 'find') {
-    console.log(`account "${acc.name}" (${acc.id}), since ${acc.account_at.toISOString().slice(0, 10)}${acc.banned_at ? `, banned ${day(acc.banned_at)}` : ''}`);
-  } else {
-    // 12 characters from an alphabet without look-alikes (no 0/O, 1/l/I)
-    const abc = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-    const temp = Array.from({ length: 12 }, () => abc[randomInt(abc.length)]).join('');
-    await db.query('UPDATE players SET password_hash = $2 WHERE id = $1', [acc.id, await hashPassword(temp)]);
-    await db.query('DELETE FROM sessions WHERE player_id = $1', [acc.id]);
-    console.log(`temporary password for "${acc.name}": ${temp}`);
-    console.log('every device was signed out; ask the player to change it in Account → Password');
+    return;
   }
+  for (const acc of r.rows) console.log(`account "${acc.name}" (${acc.id}), ${acc.provider}, since ${acc.account_at.toISOString().slice(0, 10)}${acc.banned_at ? `, banned ${day(acc.banned_at)}` : ''}`);
 }
 
 async function reports(all: boolean): Promise<void> {
