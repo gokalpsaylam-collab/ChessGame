@@ -12,6 +12,9 @@
  *   POST /api/auth/signup      {email, phone, password, region?, save?} → this guest becomes an account
  *   POST /api/auth/login       {id, password} → this device signs in to the account (a new session)
  *   POST /api/auth/logout      {all?} → this device (or every device) signed out
+ *   GET  /api/auth/reset       {available} → whether a forgotten password can be reset by e-mail
+ *   POST /api/auth/reset       {email, lang?} → a 6-digit code is mailed if the address has an account (same answer either way)
+ *   POST /api/auth/reset/confirm {email, code, password} → new password, every device signed out; then sign in
  *   POST /api/account/contact  {kind, value, password} → adds or changes the e-mail / phone
  *   POST /api/account/password {password, newPassword} → other devices are signed out
  *   POST /api/account/delete   {password?} → the account (password) or the guest is deleted
@@ -64,6 +67,8 @@ export interface AppOptions extends ServiceOptions {
   loginsPerIp?: number;
   /** Where a new player report is announced (see Accounts). */
   reportWebhookUrl?: string;
+  /** Sends password reset codes (server/mailer.ts); without it a forgotten password goes through support. */
+  mailer?: import('./mailer').Mailer;
   /** Tests only: use this round-trip time instead of the one measured on the socket. */
   fixedRttMs?: number;
 }
@@ -169,6 +174,7 @@ export function createApp(opts: AppOptions): App {
     signupsPerHour: opts.signupsPerHour,
     loginsPerIp: opts.loginsPerIp,
     reportWebhookUrl: opts.reportWebhookUrl,
+    mailer: opts.mailer,
   });
   // shared by every process (a load balancer may send each attempt elsewhere)
   const sessionLimit = new SharedRateLimiter(opts.db, opts.inviteSecret, 'session', 10, 10 / 60); // per IP: 10 sessions, refills 10/min
@@ -415,6 +421,16 @@ export function createApp(opts: AppOptions): App {
           if (app) return json(res, 200, { ...out, token: fresh }, cors);
           return json(res, 200, out, { 'set-cookie': cookieHeader(fresh) });
         }
+        case 'GET /api/auth/reset':
+          return json(res, 200, { available: accounts.canReset }, cors);
+        case 'POST /api/auth/reset':
+          if (await accounts.account(me.id)) return json(res, 400, { error: 'already_signed_in' }, cors);
+          await accounts.requestReset(ip, body);
+          return json(res, 200, { result: 'code_sent' }, cors);
+        case 'POST /api/auth/reset/confirm':
+          if (await accounts.account(me.id)) return json(res, 400, { error: 'already_signed_in' }, cors);
+          await accounts.confirmReset(ip, body);
+          return json(res, 200, { result: 'password_reset' }, cors);
         case 'POST /api/account/contact':
           await accounts.setContact(me.id, body);
           return json(res, 200, { result: 'changed', account: await accounts.publicAccount(me.id) }, cors);

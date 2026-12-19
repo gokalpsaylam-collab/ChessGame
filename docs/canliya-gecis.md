@@ -122,6 +122,9 @@ APP_ORIGINS=capacitor://localhost,https://localhost,app://chess-civilizations
 STATIC_DIR=/srv/chess/app/dist
 # isteğe bağlı: her yeni şikâyette bu adrese kısa bir bildirim gider (ad, adres ya da kimlik içermez)
 # REPORT_WEBHOOK_URL=https://...
+# isteğe bağlı ama önerilir: "Şifremi unuttum" kodlarını gönderen Gmail adresi ve onun UYGULAMA şifresi (aşağıya bakın)
+# SMTP_USER=chesscivilizations@gmail.com
+# SMTP_PASS=GMAIL_UYGULAMA_SIFRESI
 ```
 
 ```bash
@@ -242,12 +245,35 @@ Yayından önce sizin doldurmanız gerekenler (sayfalarda sarı işaretli `[…]
 
 Bunları doldurduktan sonra metni bir hukukçuya göstermeniz önerilir: taslak, oyunun gerçekte tuttuğu verilere göre yazıldı ama hukuki görüş değildir. Mobil uygulamalarda bağlantılar `VITE_PUBLIC_URL` adresine (Unity'de `Core/Legal.cs` → `SiteUrl`) gider; bu adres boşsa uygulamanın içindeki kopya açılır (Unity'de çevrimiçi sunucu adresi kullanılır).
 
-### Destek süreci: şifremi unuttum
+### Şifremi unuttum: e-postayla kod (Gmail, ücretsiz)
 
-Birinci aşamada doğrulama kodu olmadığı için şifre sıfırlama destek üzerinden yapılır:
+Oyuncu giriş ekranında **Şifremi unuttum**'a basar, hesabındaki e-posta adresini yazar. Sunucu bu adrese 6 haneli bir kod gönderir (15 dakika geçerli, en çok 5 deneme; aynı adrese saatte en çok 3 kod). Oyuncu kodu ve yeni şifresini yazar, şifre değişir, bütün cihazlardaki oturumlar kapanır ve bu cihaz yeni şifreyle giriş yapar. Kayıtlı olmayan bir adres için de aynı yanıt verilir; böylece kimin hesabı olduğu anlaşılmaz. Kodlar ve adresler sunucu günlüğüne yazılmaz.
 
-1. Oyuncu, **hesabındaki e-posta adresinden** (ya da telefonundan) destek adresine yazar.
-2. Siz adresin hesapla eşleştiğini kontrol edersiniz:
+Kurulum (bir kez):
+
+1. `chesscivilizations@gmail.com` hesabında **2 adımlı doğrulamayı** açın (Google hesabı → Güvenlik).
+2. Google hesabı → Güvenlik → **Uygulama şifreleri** sayfasında "Chess Civilizations sunucu" adıyla bir uygulama şifresi oluşturun. 16 harflik bu şifre yalnızca e-posta göndermek içindir; hesabın asıl şifresi değildir. Kimseyle paylaşmayın, sohbete ya da depoya yapıştırmayın.
+3. Sunucuda `/etc/chess.env` dosyasına iki satır ekleyin (`nano /etc/chess.env`):
+
+   ```
+   SMTP_USER=chesscivilizations@gmail.com
+   SMTP_PASS=buraya-uygulama-sifresi
+   ```
+
+4. Sunucuyu yeniden başlatın:
+
+   ```bash
+   systemctl restart chess-civ
+   ```
+
+5. Deneme: oyunda Profil → Hesap → Giriş yap → **Şifremi unuttum**. Bağlantı görünmüyorsa SMTP satırları okunmamıştır (dosya yolu ya da yeniden başlatma). Kod gelmezse `journalctl -u chess-civ -n 50` içinde `reset_mail_failed` satırına bakın; çoğu zaman uygulama şifresi yanlış yazılmıştır.
+
+İsteğe bağlı: `MAIL_FROM` (gönderen adı, öntanımlı "Chess Civilizations <SMTP_USER>"), `SMTP_HOST`/`SMTP_PORT` (Gmail dışında bir sağlayıcı için). Gmail ücretsiz hesapta günde yaklaşık 500 e-posta gönderir; bu oyunun ihtiyacından çok fazladır.
+
+SMTP ayarlı değilse "Şifremi unuttum" bağlantısı görünmez ve oyunda eski not ("destek ekibine yaz") kalır. **Yalnızca telefonla kaydolmuş** oyuncular (e-posta adresi olmayan eski hesaplar) için destek süreci hâlâ geçerlidir:
+
+1. Oyuncu, **hesabındaki telefondan** ya da adresten destek adresine yazar.
+2. Siz eşleşmeyi kontrol edersiniz:
 
    ```bash
    cd /srv/chess/app && sudo -u chess env $(cat /etc/chess.env | xargs) npm run admin -- find oyuncu@ornek.com
@@ -259,7 +285,7 @@ Birinci aşamada doğrulama kodu olmadığı için şifre sıfırlama destek üz
    cd /srv/chess/app && sudo -u chess env $(cat /etc/chess.env | xargs) npm run admin -- reset-password oyuncu@ornek.com
    ```
 
-4. Geçici şifreyi **aynı adrese** yanıt olarak gönderirsiniz; oyuncu giriş yapıp **Şifreyi değiştir** ile kendi şifresini belirler.
+4. Geçici şifreyi **aynı adrese ya da numaraya** yanıt olarak gönderirsiniz; oyuncu giriş yapıp **Şifreyi değiştir** ile kendi şifresini belirler.
 
 Başkasının hesabını ele geçirmek isteyen biri farklı bir adresten yazabilir. Bu yüzden yanıtı yalnızca hesabın kendi adresine gönderin.
 
@@ -330,7 +356,7 @@ Sonrası için:
 
 ## 2. aşama (sonra)
 
-- **Doğrulama kodları:** e-posta (Resend) ve SMS (Twilio) ile kayıt doğrulama ve "şifremi unuttum" kodu. Bu altyapı daha önce yazıldı ve git geçmişinde duruyor (commit `b88de1f`); geri getirilmesi birkaç günlük iştir. Türkiye'ye SMS için İYS/BTK kaydı ve alfanümerik gönderici adı gerekir; e-posta ile başlamak daha kolaydır.
+- **Doğrulama kodları:** "şifremi unuttum" kodu artık Gmail ile e-postayla gönderiliyor (yukarıdaki "Şifremi unuttum" bölümü). Kayıtta adres doğrulama ve SMS (Twilio) henüz yok; eski altyapı git geçmişinde duruyor (commit `b88de1f`). Türkiye'ye SMS için İYS/BTK kaydı ve alfanümerik gönderici adı gerekir.
 - **Apple ile giriş / Google ile giriş:** isteğe bağlı. Google ile giriş eklenirse Apple, iOS'ta "Apple ile giriş"i de şart koşar.
 - **Ölçek:** binlerce eşzamanlı oyuncuda ikinci bir süreç ve yönetilen PostgreSQL (`docs/online.md` → "Birden fazla süreç").
 

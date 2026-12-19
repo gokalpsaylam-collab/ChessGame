@@ -58,7 +58,12 @@ export class AccountView {
   private tab: AccountTab;
   private step: Step = { at: 'home' };
   /** A guest's form: sign up or sign in. */
-  private mode: 'signup' | 'login' = 'signup';
+  private mode: 'signup' | 'login' | 'reset' = 'signup';
+  /** Forgotten password: ask for a code by e-mail, then type it with the new password. */
+  private resetStage: 'ask' | 'code' = 'ask';
+  /** Whether the server mails reset codes (null until asked). */
+  private resetOk: boolean | null = null;
+  private code = '';
   private id = '';
   /** Sign-up: the phone number (the e-mail address is `id`). */
   private phone = '';
@@ -90,7 +95,7 @@ export class AccountView {
     this.el.addEventListener('keydown', (e) => {
       if (e.key !== 'Enter') return;
       const role = (e.target as HTMLElement).dataset?.role;
-      if (role === 'id' || role === 'phone' || role === 'pw' || role === 'pw2' || role === 'value') {
+      if (role === 'id' || role === 'phone' || role === 'pw' || role === 'pw2' || role === 'value' || role === 'code') {
         e.preventDefault();
         this.el.querySelector<HTMLButtonElement>('[data-primary]:not([disabled])')?.click();
       }
@@ -129,6 +134,7 @@ export class AccountView {
     if (role === 'phone') this.phone = input.value;
     if (role === 'pw') this.password = input.value;
     if (role === 'pw2') this.newPassword = input.value;
+    if (role === 'code') this.code = input.value;
     if (role === 'value') this.value = input.value;
     if (role === 'reason') this.reportReason = input.value as (typeof REPORT_REASONS)[number];
     if (role === 'report-block') this.reportBlock = input.checked;
@@ -140,8 +146,13 @@ export class AccountView {
     const primary = this.el.querySelector<HTMLButtonElement>('[data-primary]');
     if (!primary) return;
     const pwOk = [...this.password].length >= (s.at === 'home' && this.mode === 'signup' ? 8 : 1);
+    const email = this.id.includes('@') && this.id.trim().length >= 5;
     const ready =
-      s.at === 'home'
+      s.at === 'home' && this.mode === 'reset'
+        ? this.resetStage === 'ask'
+          ? email
+          : email && this.code.replace(/\s/g, '').length === 6 && [...this.newPassword].length >= 8
+        : s.at === 'home'
         ? this.mode === 'signup'
           ? this.id.includes('@') && this.id.trim().length >= 5 && this.phone.replace(/\D/g, '').length >= 7 && pwOk
           : this.id.trim().length >= 5 && pwOk
@@ -169,6 +180,7 @@ export class AccountView {
     if (mode) {
       this.mode = mode;
       this.error = '';
+      if (mode === 'login') void this.checkReset();
       return this.paint(`[data-mode="${mode}"]`);
     }
     const plyEl = target.closest<HTMLElement>('[data-ply]');
@@ -185,6 +197,24 @@ export class AccountView {
         return this.signUp();
       case 'login':
         return this.signIn();
+      case 'forgot':
+        this.mode = 'reset';
+        this.resetStage = 'ask';
+        this.error = '';
+        if (!this.id.includes('@')) this.id = '';
+        return this.paint('[data-role="id"]');
+      case 'reset-send':
+      case 'reset-again':
+        return this.sendResetCode();
+      case 'reset-confirm':
+        return this.confirmReset();
+      case 'reset-back':
+        this.mode = 'login';
+        this.resetStage = 'ask';
+        this.code = '';
+        this.newPassword = '';
+        this.error = '';
+        return this.paint('[data-role="id"]');
       case 'save-contact':
         return this.saveContact();
       case 'save-password':
@@ -309,6 +339,44 @@ export class AccountView {
     this.id = '';
     this.deps.toast(t('account.done.signed_in'));
     // a new player on this device: its games and blocks are someone else's now
+    this.gamesLoaded = false;
+    this.games = [];
+    this.blocked = null;
+    this.paint();
+  }
+
+  /** Asks the server once whether it mails reset codes (the sign-in form offers the link then). */
+  private async checkReset(): Promise<void> {
+    if (this.resetOk !== null) return;
+    this.resetOk = await this.deps.client.resetAvailable().catch(() => false);
+    this.paint();
+  }
+
+  private async sendResetCode(): Promise<void> {
+    const r = await this.run(this.deps.client.requestReset(this.id.trim(), getLanguage() === 'tr' ? 'tr' : 'en'));
+    if (!r.ok) return this.paint('[data-role="id"]');
+    this.resetStage = 'code';
+    this.code = '';
+    this.paint('[data-role="code"]');
+  }
+
+  private async confirmReset(): Promise<void> {
+    const email = this.id.trim();
+    const pw = this.newPassword;
+    const r = await this.run(this.deps.client.confirmReset(email, this.code.replace(/\s/g, ''), pw));
+    if (!r.ok) return this.paint('[data-role="code"]');
+    // the new password signs this device in at once
+    this.password = pw;
+    this.code = '';
+    this.newPassword = '';
+    this.resetStage = 'ask';
+    this.mode = 'login';
+    const s = await this.run(this.deps.client.signIn(email, pw));
+    this.password = '';
+    if (!s.ok) return this.paint('[data-role="pw"]');
+    this.home();
+    this.id = '';
+    this.deps.toast(t('account.done.password_reset'));
     this.gamesLoaded = false;
     this.games = [];
     this.blocked = null;
@@ -628,6 +696,7 @@ export class AccountView {
         </div>`;
     }
     // a guest: sign up or sign in
+    if (this.mode === 'reset') return this.resetHTML(dis);
     const up = this.mode === 'signup';
     const modeToggle = `<div class="segmented lb-seg" role="tablist" aria-label="${esc(t('account.signInTitle'))}">
         ${(['signup', 'login'] as const).map((m) => `<button class="seg-opt ${this.mode === m ? 'selected' : ''}" role="tab" data-mode="${m}" aria-selected="${this.mode === m}"><span class="seg-title">${esc(t(`account.mode.${m}`))}</span></button>`).join('')}
@@ -647,7 +716,7 @@ export class AccountView {
           ${pwField(t('account.password'), 'pw', this.password, up ? 'new-password' : 'current-password', up ? t('account.passwordHint') : '')}
           ${this.errorHTML()}
           <div class="lb-actions${up ? ' acc-consent-row' : ''}">${up ? signUpConsent() : ''}${plate(t(up ? 'account.signUp' : 'account.signIn'), { act: up ? 'signup' : 'login', gold: true, icon: 'next', attrs: `data-primary ${dis}` })}</div>
-          ${up ? '' : `<p class="lb-hint">${esc(t('account.signInNote'))} ${esc(t('account.forgot'))}</p>`}
+          ${up ? '' : this.resetOk ? `<button class="w-link acc-forgot" data-act="forgot">${icon('lock')}<span>${esc(t('account.forgotLink'))}</span></button><p class="lb-hint">${esc(t('account.signInNote'))}</p>` : `<p class="lb-hint">${esc(t('account.signInNote'))} ${esc(t('account.forgot'))}</p>`}
         </div>
         <div class="lb-card acc-card w-well">
           <h3 class="lb-h">${esc(t('account.whyTitle'))}</h3>
@@ -655,6 +724,34 @@ export class AccountView {
           <div class="lb-actions acc-col">${plate(t('account.export'), { act: 'export', icon: 'history', attrs: dis })}</div>
           <button class="w-link-danger" data-act="delete-guest" ${dis}>${icon('close')}<span>${esc(t('account.deleteGuest'))}</span></button>
           ${legalLinks()}
+        </div>
+      </div>`;
+  }
+
+  /** Forgotten password: the e-mail address, then the mailed code and the new password. */
+  private resetHTML(dis: string): string {
+    const sent = this.resetStage === 'code';
+    const back = `<button class="w-link" data-act="reset-back">${icon('back')}<span>${esc(t('account.resetBack'))}</span></button>`;
+    return `<div class="acc-grid acc-grid-one">
+        <div class="lb-card acc-card w-well acc-reset">
+          <h3 class="lb-h">${esc(t('account.resetTitle'))}</h3>
+          <ol class="acc-steps" aria-hidden="true"><li class="${sent ? 'done' : 'on'}">1</li><li class="${sent ? 'on' : ''}">2</li></ol>
+          ${
+            sent
+              ? `<p class="acc-lead">${esc(t('account.resetSentLead')).replace('{email}', `<b>${esc(this.id.trim())}</b>`)}</p>
+          <label class="lb-field"><span>${esc(t('account.resetCode'))}</span><input data-role="code" class="lb-input acc-code" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]*" value="${esc(this.code)}" maxlength="7" placeholder="123456"></label>
+          <label class="lb-field"><span>${esc(t('account.newPassword'))}</span><input data-role="pw2" class="lb-input" type="password" autocomplete="new-password" value="${esc(this.newPassword)}" maxlength="128"></label>
+          <p class="lb-hint">${esc(t('account.passwordHint'))}</p>
+          ${this.errorHTML()}
+          <div class="lb-actions">${plate(t('account.resetConfirm'), { act: 'reset-confirm', gold: true, icon: 'next', attrs: `data-primary ${dis}` })}</div>
+          <div class="acc-reset-links"><button class="w-link" data-act="reset-again" ${dis}>${icon('restart')}<span>${esc(t('account.resetAgain'))}</span></button>${back}</div>`
+              : `<p class="acc-lead">${esc(t('account.resetLead'))}</p>
+          <label class="lb-field"><span>${esc(t('account.email'))}</span><input data-role="id" class="lb-input" type="email" inputmode="email" autocomplete="email" autocapitalize="off" spellcheck="false" value="${esc(this.id)}" maxlength="254" placeholder="ad@ornek.com"></label>
+          ${this.errorHTML()}
+          <div class="lb-actions">${plate(t('account.resetSend'), { act: 'reset-send', gold: true, icon: 'next', attrs: `data-primary ${dis}` })}</div>
+          <div class="acc-reset-links">${back}</div>
+          <p class="lb-hint">${esc(t('account.resetPhoneNote'))}</p>`
+          }
         </div>
       </div>`;
   }

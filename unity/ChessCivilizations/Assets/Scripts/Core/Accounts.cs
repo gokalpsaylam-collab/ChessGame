@@ -220,6 +220,24 @@ namespace ChessCiv.Core
             return r;
         }
 
+        /// <summary>Whether the server mails password reset codes (otherwise players write to support).</summary>
+        public async Task<bool> ResetAvailable()
+        {
+            var r = await Call(HttpMethod.Get, "/api/auth/reset");
+            return r.Ok && Json.Bool(r.Body, "available");
+        }
+
+        /// <summary>Asks for a 6-digit reset code by e-mail. The answer is the same whether or not the address has an account.</summary>
+        public Task<ApiResult> RequestReset(string email, string lang) =>
+            Call(HttpMethod.Post, "/api/auth/reset", new Dictionary<string, object> { ["email"] = (email ?? "").Trim(), ["lang"] = lang == "tr" ? "tr" : "en" });
+
+        /// <summary>A new password with the mailed code; every device of the account is signed out (sign in again after).</summary>
+        public Task<ApiResult> ConfirmReset(string email, string code, string password) =>
+            Call(HttpMethod.Post, "/api/auth/reset/confirm", new Dictionary<string, object>
+            {
+                ["email"] = (email ?? "").Trim(), ["code"] = (code ?? "").Replace(" ", ""), ["password"] = password ?? "",
+            });
+
         /// <summary>Adds or changes the account's phone number or e-mail address (the password confirms it).</summary>
         public async Task<ApiResult> SetContact(ContactKind kind, string value, string password)
         {

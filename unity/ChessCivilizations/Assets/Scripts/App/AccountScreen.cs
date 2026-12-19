@@ -24,7 +24,7 @@ namespace ChessCiv.App
         /// <summary>A finished online game to open straight on its report step (the result window's "Report or block").</summary>
         public static string ReportMatch;
 
-        enum Step { Home, Contact, Password, Delete }
+        enum Step { Home, Contact, Password, Delete, Reset }
         enum GamesAt { List, Game, Report }
 
         const float W = 1500, BodyH = 698;
@@ -35,6 +35,10 @@ namespace ChessCiv.App
         bool signUp = true;
         ContactKind contactKind = ContactKind.Email;
         string id = "", phone = "", password = "", newPassword = "", value = "";
+        // forgotten password: the mailed code; resetSent: the code step; resetOk: the server mails codes (null: not asked yet)
+        string code = "";
+        bool resetSent;
+        bool? resetOk;
         Button submit;
 
         bool busy;
@@ -212,6 +216,7 @@ namespace ChessCiv.App
             if (step == Step.Contact) { ContactStep(body); return; }
             if (step == Step.Password) { PasswordStep(body); return; }
             if (step == Step.Delete) { DeleteStep(body); return; }
+            if (step == Step.Reset) { ResetStep(body); return; }
             float lw = 800, rx = 44 + lw + 30, rw = W - rx - 44;
             if (acc == null)
             {
@@ -221,7 +226,7 @@ namespace ChessCiv.App
                 for (int i = 0; i < 2; i++)
                 {
                     bool m = i == 0;
-                    Plate(c.transform, "Mode" + i, Lang.T(m ? "Sign up" : "Sign in"), up == m, () => { signUp = m; error = null; Paint(); }, 26 + i * ((lw - 52) / 2 + 4), -128, (lw - 52) / 2 - 4, 54);
+                    Plate(c.transform, "Mode" + i, Lang.T(m ? "Sign up" : "Sign in"), up == m, () => { signUp = m; error = null; Paint(); if (!m) CheckReset(); }, 26 + i * ((lw - 52) / 2 + 4), -128, (lw - 52) / 2 - 4, 54);
                 }
                 if (up)
                 {
@@ -247,7 +252,8 @@ namespace ChessCiv.App
                 var pwField = Field(c.transform, "Pw", password, "", 128, InputField.ContentType.Password, 26, y - 26, lw - 52, v => { password = v; if (submit != null) submit.interactable = !busy && password.Length >= NetClient.MinPassword; });
                 y -= 92;
                 if (up) Para(c.transform, "PwHint", Lang.T("At least 8 characters."), 26, y, lw - 52, 30, 17, Win.Muted, FontStyle.Italic);
-                else Para(c.transform, "Note", Lang.T("Signing in puts this device's guest progress aside; it comes back when you sign out.") + " " + Lang.T("Forgot your password? Write to support from your account's e-mail address or phone."), 26, y, lw - 52, 66, 17, Win.Muted, FontStyle.Italic);
+                else Para(c.transform, "Note", Lang.T("Signing in puts this device's guest progress aside; it comes back when you sign out.") + (resetOk == true ? "" : " " + Lang.T("Forgot your password? Write to support from your account's e-mail address or phone.")), 26, y, lw - 52, 66, 17, Win.Muted, FontStyle.Italic);
+                if (!up && resetOk == true) Plate(c.transform, "Forgot", Lang.T("Forgot your password?"), false, OpenReset, 26, -562, 300, 54, 15);
                 ErrorLine(c.transform, 26, up ? y - 38 : y - 70, lw - 300);
                 if (up) Para(c.transform, "Consent", Lang.T("By creating an account you accept the terms of use and confirm you have read the privacy policy."), 26, -556, lw - 52 - 290, 66, 16, Win.Muted, FontStyle.Italic);
                 submit = Plate(c.transform, "Submit", Lang.T(up ? "Create account" : "Sign in"), true, () => Submit(), lw - 26 - 260, -560, 260, 58, 17);
@@ -349,7 +355,98 @@ namespace ChessCiv.App
             Plate(c.transform, "Cancel", Lang.T("Cancel"), false, Home, w - 26 - 260 - 16 - 200, -402, 200, 54);
         }
 
-        void Home() { step = Step.Home; error = null; password = newPassword = value = ""; Paint(); }
+        /// <summary>Forgotten password: the e-mail address, then the mailed 6-digit code with the new password.</summary>
+        void ResetStep(RectTransform body)
+        {
+            float w = 900, x = (W - w) / 2;
+            var c = Card(body, "Reset", x, -30, w, BodyH - 60, Lang.T("Reset your password"));
+            StepDots(c.transform, w - 26 - 70, -20);
+            if (!resetSent)
+            {
+                Para(c.transform, "Lead", Lang.T("Type your account's e-mail address. We will send a 6-digit code to it."), 26, -64, w - 52, 60);
+                Win.Caption(c.transform, "CapId", Lang.T("E-mail"), 26, -140, 400);
+                var f = Field(c.transform, "Id", id, "name@example.com", 254, InputField.ContentType.EmailAddress, 26, -168, w - 52, v => id = v);
+                f.keyboardType = TouchScreenKeyboardType.EmailAddress;
+                Para(c.transform, "Phone", Lang.T("Signed up with a phone number only? Write to support from that phone."), 26, -240, w - 52, 30, 17, Win.Muted, FontStyle.Italic);
+                ErrorLine(c.transform, 26, -280, w - 52);
+                Plate(c.transform, "Send", Lang.T("Send code"), true, () => Submit(), w - 26 - 260, -410, 260, 58, 17);
+                Plate(c.transform, "Back", Lang.T("Back to sign in"), false, Home, w - 26 - 260 - 16 - 240, -412, 240, 54);
+                return;
+            }
+            Para(c.transform, "Lead", Lang.F("If {0} belongs to an account, the code is on its way. It works for 15 minutes; check your spam folder too.", id.Trim()), 26, -64, w - 52, 60);
+            float half = (w - 52 - 16) / 2;
+            Win.Caption(c.transform, "CapCode", Lang.T("Code"), 26, -140, half);
+            var cf = Field(c.transform, "Code", code, "123456", 7, InputField.ContentType.IntegerNumber, 26, -168, half, v => code = v);
+            cf.textComponent.fontSize = 30;
+            cf.textComponent.alignment = TextAnchor.MiddleCenter;
+            ((Text)cf.placeholder).alignment = TextAnchor.MiddleCenter;
+            Win.Caption(c.transform, "CapNew", Lang.T("New password"), 26 + half + 16, -140, half);
+            Field(c.transform, "New", newPassword, "", 128, InputField.ContentType.Password, 26 + half + 16, -168, half, v => newPassword = v);
+            Para(c.transform, "Hint", Lang.T("At least 8 characters."), 26, -238, w - 52, 30, 17, Win.Muted, FontStyle.Italic);
+            ErrorLine(c.transform, 26, -276, w - 52);
+            Plate(c.transform, "Again", Lang.T("Send a new code"), false, SendResetCode, 26, -412, 240, 54);
+            Plate(c.transform, "Back", Lang.T("Back to sign in"), false, Home, 26 + 240 + 16, -412, 220, 54);
+            Plate(c.transform, "Confirm", Lang.T("Change password"), true, () => Submit(), w - 26 - 260, -410, 260, 58, 17);
+        }
+
+        /// <summary>The two-step marker (1, 2) at the top right of the reset card: the current step in gold.</summary>
+        void StepDots(Transform parent, float x, float y, float d = 30)
+        {
+            for (int i = 0; i < 2; i++)
+            {
+                bool on = resetSent ? i == 1 : i == 0;
+                var dot = Ui.Image(parent, "Dot" + i, on ? Theme.Hex("#d9b56a") : Theme.Hex("#0a0705", 0.45f), Theme.Rounded);
+                dot.rectTransform.At(x + i * (d + 10), y, d, d, 0, 1);
+                var n = Ui.Label(dot.transform, "N", (i + 1).ToString(), Theme.BodyBold, (int)(d * 0.5f), on ? Theme.Hex("#1b1206") : Win.Muted, TextAnchor.MiddleCenter);
+                n.rectTransform.At(0, 0, d, d, 0.5f, 0.5f);
+            }
+        }
+
+        void OpenReset()
+        {
+            step = Step.Reset; resetSent = false; code = newPassword = password = ""; error = null;
+            if (!id.Contains("@")) id = "";
+            Paint();
+        }
+
+        /// <summary>Asks the server once whether it mails reset codes; the sign-in form offers "Forgot your password?" then.</summary>
+        async void CheckReset()
+        {
+            if (resetOk != null || net == null) return;
+            resetOk = await net.ResetAvailable();
+            if (root != null && resetOk == true && step == Step.Home && !signUp) Paint();
+        }
+
+        async void SendResetCode()
+        {
+            if (busy || net == null) return;
+            if (!id.Contains("@") || id.Trim().Length < 5) { error = Lang.T("That is not an e-mail address."); Paint(); return; }
+            Busy(true);
+            var r = await net.RequestReset(id, Lang.Tr ? "tr" : "en");
+            Busy(false);
+            if (root == null) return;
+            if (!r.Ok) { Fail(r); return; }
+            resetSent = true; code = "";
+            Paint();
+        }
+
+        async void ConfirmReset()
+        {
+            var digits = (code ?? "").Replace(" ", "");
+            if (digits.Length != 6) { error = Lang.T("The code is wrong or has expired. Ask for a new code."); Paint(); return; }
+            if (newPassword.Length < NetClient.MinPassword) { error = Lang.T("Choose a password of at least 8 characters."); Paint(); return; }
+            Busy(true);
+            var r = await net.ConfirmReset(id, digits, newPassword);
+            if (r.Ok) r = await net.SignIn(id, newPassword);  // the new password signs this device in at once
+            Busy(false);
+            if (root == null) return;
+            if (!r.Ok) { Fail(r); return; }
+            id = code = newPassword = password = ""; resetSent = false; step = Step.Home;
+            app.Toast(Lang.T("Password changed. Other devices were signed out."));
+            Paint();
+        }
+
+        void Home() { step = Step.Home; error = null; password = newPassword = value = code = ""; resetSent = false; Paint(); }
 
         // ───────────────────────── account actions ─────────────────────────
 
@@ -361,6 +458,7 @@ namespace ChessCiv.App
                 case Step.Home: if (net.Account == null) Enter(); break;
                 case Step.Contact: SaveContact(); break;
                 case Step.Password: SavePassword(); break;
+                case Step.Reset: if (resetSent) ConfirmReset(); else SendResetCode(); break;
             }
         }
 
@@ -489,6 +587,8 @@ namespace ChessCiv.App
                 "banned" => "Online play is closed for this account after reports were reviewed. Write to support if you think this is a mistake.",
                 "same_address" => "That is already your address.",
                 "already_signed_in" => "You are already signed in.",
+                "bad_code" => "The code is wrong or has expired. Ask for a new code.",
+                "reset_unavailable" => "Password reset by e-mail is not available right now. Write to support.",
                 "finish_match_first" => "Finish (or leave) your current online game first.",
                 "account_required" => "This needs an account.",
                 "not_found" => "Not found.",

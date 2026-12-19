@@ -99,6 +99,7 @@ namespace ChessCiv.App
             if (step == Step.Contact) return UContact(c, y);
             if (step == Step.Password) return UPassword(c, y);
             if (step == Step.Delete) return UDelete(c, y);
+            if (step == Step.Reset) return UReset(c, y);
             float half = (Inner - 10) / 2;
             if (acc == null)
             {
@@ -108,7 +109,7 @@ namespace ChessCiv.App
                 for (int i = 0; i < 2; i++)
                 {
                     bool m = i == 0;
-                    UPlate(c, "Mode" + i, Lang.T(m ? "Sign up" : "Sign in"), up == m, () => { signUp = m; error = null; keepScroll = 0; Paint(); }, y, Pad + i * (half + 10), half);
+                    UPlate(c, "Mode" + i, Lang.T(m ? "Sign up" : "Sign in"), up == m, () => { signUp = m; error = null; keepScroll = 0; Paint(); if (!m) CheckReset(); }, y, Pad + i * (half + 10), half);
                 }
                 y -= L.Touch + 18;
                 y = UCaption(c, Lang.T(up ? "E-mail" : "E-mail or phone"), y);
@@ -127,12 +128,14 @@ namespace ChessCiv.App
                 y = UCaption(c, Lang.T("Password"), y - 6);
                 UField(c, "Pw", password, "", 128, InputField.ContentType.Password, y, v => { password = v; if (submit != null) submit.interactable = !busy && password.Length >= NetClient.MinPassword; });
                 y -= L.Touch + 8;
-                y = Win.Para(c, "PwNote", up ? Lang.T("At least 8 characters.") : Lang.T("Signing in puts this device's guest progress aside; it comes back when you sign out.") + " " + Lang.T("Forgot your password? Write to support from your account's e-mail address or phone."), Pad, y, Inner, L.Min, Win.Muted, FontStyle.Italic);
+                y = Win.Para(c, "PwNote", up ? Lang.T("At least 8 characters.") : Lang.T("Signing in puts this device's guest progress aside; it comes back when you sign out.") + (resetOk == true ? "" : " " + Lang.T("Forgot your password? Write to support from your account's e-mail address or phone.")), Pad, y, Inner, L.Min, Win.Muted, FontStyle.Italic);
                 y = UError(c, y);
                 if (up) y = Win.Para(c, "Consent", Lang.T("By creating an account you accept the terms of use and confirm you have read the privacy policy."), Pad, y, Inner, L.Min, Win.Muted, FontStyle.Italic);
                 submit = UPlate(c, "Submit", Lang.T(up ? "Create account" : "Sign in"), true, () => Submit(), y - 4, size: 18);
                 submit.interactable = !busy && password.Length >= NetClient.MinPassword;
-                y -= L.Touch + 30;
+                y -= L.Touch + 10;
+                if (!up && resetOk == true) { UPlate(c, "Forgot", Lang.T("Forgot your password?"), false, () => { keepScroll = -1; OpenReset(); }, y - 4, size: L.Min); y -= L.Touch + 10; }
+                y -= 20;
 
                 y = Win.PSection(c, Lang.T("Why an account?"), y);
                 string[] lines = { "Ranked games and the ranked board", "Your progress, rating and game archive on every device", "Block or report players", "Offline modes need no account" };
@@ -221,6 +224,41 @@ namespace ChessCiv.App
             y = Win.Para(c, "Hint", Lang.T("At least 8 characters."), Pad, y - L.Touch - 8, Inner, L.Min, Win.Muted, FontStyle.Italic);
             y = UError(c, y);
             return UStepFoot(c, y - 8, Lang.T("Save"), false, () => Submit());
+        }
+
+        float UReset(Transform c, float y)
+        {
+            y = Win.PSection(c, Lang.T("Reset your password"), y);
+            StepDots(c, Pad + Inner - 70, y + 52, 28);
+            if (!resetSent)
+            {
+                y = Win.Para(c, "Lead", Lang.T("Type your account's e-mail address. We will send a 6-digit code to it."), Pad, y, Inner, L.Small, Win.Text) - 6;
+                y = UCaption(c, Lang.T("E-mail"), y);
+                var f = UField(c, "Id", id, "name@example.com", 254, InputField.ContentType.EmailAddress, y, v => id = v);
+                f.keyboardType = TouchScreenKeyboardType.EmailAddress;
+                y = UError(c, y - L.Touch - 12);
+                UPlate(c, "Send", Lang.T("Send code"), true, () => Submit(), y - 4, size: 18);
+                y -= L.Touch + 14;
+                UPlate(c, "Back", Lang.T("Back to sign in"), false, Home, y, size: L.Min);
+                y -= L.Touch + 14;
+                return Win.Para(c, "Phone", Lang.T("Signed up with a phone number only? Write to support from that phone."), Pad, y, Inner, L.Min, Win.Muted, FontStyle.Italic) - 10;
+            }
+            y = Win.Para(c, "Lead", Lang.F("If {0} belongs to an account, the code is on its way. It works for 15 minutes; check your spam folder too.", id.Trim()), Pad, y, Inner, L.Small, Win.Text) - 6;
+            y = UCaption(c, Lang.T("Code"), y);
+            var cf = UField(c, "Code", code, "123456", 7, InputField.ContentType.IntegerNumber, y, v => code = v);
+            cf.textComponent.fontSize = L.Body + 10;
+            cf.textComponent.alignment = TextAnchor.MiddleCenter;
+            ((Text)cf.placeholder).alignment = TextAnchor.MiddleCenter;
+            y = UCaption(c, Lang.T("New password"), y - L.Touch - 14);
+            UField(c, "New", newPassword, "", 128, InputField.ContentType.Password, y, v => newPassword = v);
+            y = Win.Para(c, "Hint", Lang.T("At least 8 characters."), Pad, y - L.Touch - 8, Inner, L.Min, Win.Muted, FontStyle.Italic);
+            y = UError(c, y);
+            UPlate(c, "Confirm", Lang.T("Change password"), true, () => Submit(), y - 4, size: 18);
+            y -= L.Touch + 14;
+            float half = (Inner - 10) / 2;
+            UPlate(c, "Again", Lang.T("Send a new code"), false, SendResetCode, y, Pad, half, L.Min);
+            UPlate(c, "Back", Lang.T("Back to sign in"), false, Home, y, Pad + half + 10, half, L.Min);
+            return y - L.Touch - 10;
         }
 
         float UDelete(Transform c, float y)

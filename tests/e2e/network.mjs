@@ -59,7 +59,7 @@ function delayProxy(listenPort, delayMs) {
 
 const admin = new pg.Client({ connectionString: DB });
 await admin.connect();
-await admin.query('DROP TABLE IF EXISTS match_commands, matches, players, schema_migrations, server_nodes, player_sockets, player_away, match_queue, spectators, rate_buckets, sessions, auth_codes, blocks, reports CASCADE');
+await admin.query('DROP TABLE IF EXISTS match_commands, matches, players, schema_migrations, server_nodes, player_sockets, player_away, match_queue, spectators, rate_buckets, sessions, auth_codes, blocks, reports, password_resets CASCADE');
 await admin.end();
 
 const FAST = delayProxy(4194, 40); // a good home connection: 40 ms each way

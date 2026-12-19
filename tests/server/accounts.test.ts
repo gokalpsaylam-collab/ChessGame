@@ -594,3 +594,83 @@ describe('privacy of accounts', () => {
     }
   });
 });
+
+describe('forgotten password (e-mail code)', () => {
+  const sent: { to: string; subject: string; text: string }[] = [];
+  const codeOf = (i = sent.length - 1) => /(\d{6})/.exec(sent[i].subject)![1];
+  beforeEach(async () => {
+    sent.length = 0;
+    await app.close();
+    ({ app, base } = await startApp(db, clock, { mailer: async (m: { to: string; subject: string; text: string }) => void sent.push(m) }));
+  });
+
+  it('mails a code to the account, sets the new password with it and signs every device out', async () => {
+    const a = await client('Ada');
+    expect((await signup(a, 'ada@example.com')).status).toBe(200);
+    const other = await client('Phone');
+    expect((await login(other, 'ada@example.com')).status).toBe(200);
+
+    const guest = await client('Guest');
+    expect((await guest.api('GET', '/api/auth/reset')).body).toEqual({ available: true });
+    const asked = await guest.api('POST', '/api/auth/reset', { email: ' Ada@Example.com ', lang: 'tr' });
+    expect(asked.status).toBe(200);
+    expect(sent).toHaveLength(1);
+    expect(sent[0].to).toBe('ada@example.com');
+    expect(sent[0].text).toContain('15 dakika');
+    const code = codeOf();
+
+    // a wrong code counts; a weak password is refused before the code is looked at
+    expect((await guest.api('POST', '/api/auth/reset/confirm', { email: 'ada@example.com', code: code === '000000' ? '111111' : '000000', password: 'yeni-sifre-123' })).body.error).toBe('bad_code');
+    expect((await guest.api('POST', '/api/auth/reset/confirm', { email: 'ada@example.com', code, password: 'short' })).status).toBe(400);
+    const ok = await guest.api('POST', '/api/auth/reset/confirm', { email: 'ada@example.com', code: code.slice(0, 3) + ' ' + code.slice(3), password: 'yeni-sifre-123' });
+    expect(ok.body).toEqual({ result: 'password_reset' });
+
+    // the old password no longer works, the new one does; the code is used up; the old sessions are gone
+    expect((await login(guest, 'ada@example.com')).body.error).toBe('bad_credentials');
+    expect((await guest.api('POST', '/api/auth/reset/confirm', { email: 'ada@example.com', code, password: 'baska-sifre-123' })).body.error).toBe('bad_code');
+    expect((await a.api('GET', '/api/session')).status).toBe(401);
+    expect((await other.api('GET', '/api/session')).status).toBe(401);
+    expect((await login(guest, 'ada@example.com', 'yeni-sifre-123')).status).toBe(200);
+    const rows = await db.query('SELECT count(*)::int AS n FROM password_resets');
+    expect(rows.rows[0].n).toBe(0);
+  });
+
+  it('answers the same for an unknown address, sends nothing, and stops a code after 5 wrong tries', async () => {
+    const a = await client('Bea');
+    await signup(a, 'bea@example.com');
+    const g = await client('Guest');
+    expect((await g.api('POST', '/api/auth/reset', { email: 'nobody@example.com' })).body).toEqual({ result: 'code_sent' });
+    expect(sent).toHaveLength(0);
+    expect((await g.api('POST', '/api/auth/reset', { email: 'not-an-address' })).body.error).toBe('invalid_email');
+
+    await g.api('POST', '/api/auth/reset', { email: 'bea@example.com' });
+    expect(sent[0].subject).toContain('password reset code');
+    const code = codeOf();
+    const wrong = code === '999999' ? '888888' : '999999';
+    for (let i = 0; i < 5; i++) expect((await g.api('POST', '/api/auth/reset/confirm', { email: 'bea@example.com', code: wrong, password: 'yeni-sifre-123' })).body.error).toBe('bad_code');
+    // the right code no longer helps: ask for a new one
+    expect((await g.api('POST', '/api/auth/reset/confirm', { email: 'bea@example.com', code, password: 'yeni-sifre-123' })).body.error).toBe('bad_code');
+    await g.api('POST', '/api/auth/reset', { email: 'bea@example.com' });
+    expect((await g.api('POST', '/api/auth/reset/confirm', { email: 'bea@example.com', code: codeOf(), password: 'yeni-sifre-123' })).status).toBe(200);
+    // three codes an hour per address
+    expect((await g.api('POST', '/api/auth/reset', { email: 'bea@example.com' })).status).toBe(200);
+    expect((await g.api('POST', '/api/auth/reset', { email: 'bea@example.com' })).body.error).toBe('rate_limited');
+  });
+
+  it('a code expires after 15 minutes', async () => {
+    const a = await client('Cem');
+    await signup(a, 'cem@example.com');
+    const g = await client('Guest');
+    await g.api('POST', '/api/auth/reset', { email: 'cem@example.com' });
+    await db.query("UPDATE password_resets SET expires_at = now() - interval '1 second'");
+    expect((await g.api('POST', '/api/auth/reset/confirm', { email: 'cem@example.com', code: codeOf(), password: 'yeni-sifre-123' })).body.error).toBe('bad_code');
+  });
+
+  it('without a mailer the reset is unavailable (players write to support)', async () => {
+    await app.close();
+    ({ app, base } = await startApp(db, clock));
+    const g = await client('Guest');
+    expect((await g.api('GET', '/api/auth/reset')).body).toEqual({ available: false });
+    expect((await g.api('POST', '/api/auth/reset', { email: 'a@example.com' })).status).toBe(503);
+  });
+});

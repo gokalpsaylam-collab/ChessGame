@@ -379,6 +379,22 @@ export class OnlineClient {
     return r;
   }
 
+  /** Whether the server can mail a password reset code (otherwise players write to support). */
+  async resetAvailable(): Promise<boolean> {
+    const r = await this.call<{ available?: unknown }>('GET', '/api/auth/reset');
+    return r.ok && r.body.available === true;
+  }
+
+  /** Asks for a 6-digit reset code by e-mail (the answer does not say whether the address has an account). */
+  requestReset(email: string, lang: 'tr' | 'en'): Promise<ApiResult<{ result: 'code_sent' }>> {
+    return this.call<{ result: 'code_sent' }>('POST', '/api/auth/reset', { email, lang });
+  }
+
+  /** Sets a new password with the mailed code; every device is signed out (the caller signs in again). */
+  confirmReset(email: string, code: string, password: string): Promise<ApiResult<{ result: 'password_reset' }>> {
+    return this.call<{ result: 'password_reset' }>('POST', '/api/auth/reset/confirm', { email, code, password });
+  }
+
   /** Adds or changes the account's e-mail address or phone number. */
   async setContact(kind: 'email' | 'phone', value: string, password: string): Promise<ApiResult> {
     const r = await this.call<{ account?: unknown }>('POST', '/api/account/contact', { kind, value, password });

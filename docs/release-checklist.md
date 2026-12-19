@@ -50,7 +50,8 @@ Yavaş ağın kendisi otomatik olarak sınanıyor: `npm run test:e2e:network` ik
 - [ ] Web'de kazanılan bir başarım birkaç saniye sonra Unity/uygulamada da görünür (ve tersi).
 - [ ] 10 yanlış şifreden sonra giriş 15 dakika `rate_limited` döner.
 - [ ] Şifre değişince diğer cihaz çıkış yapmış olur; "Tüm cihazlardan çık" diğer cihazı misafire düşürür.
-- [ ] Destek akışı: `npm run admin -- reset-password <adres>` geçici şifre verir, oyuncu girip şifresini değiştirir.
+- [ ] Şifremi unuttum: sunucuda `SMTP_USER`/`SMTP_PASS` ayarlı; oyunda Giriş yap → Şifremi unuttum ile kod geliyor (spam klasörü dahil), kodla şifre değişiyor.
+- [ ] Destek akışı (yalnızca telefonlu hesaplar): `npm run admin -- reset-password <adres>` geçici şifre verir, oyuncu girip şifresini değiştirir.
 - [ ] Hesap silme şifreyle yapılır; rakibin arşivinde maç "Silinmiş oyuncu" olarak kalır.
 - [ ] Sunucu günlüklerinde telefon, e-posta ya da şifre yok (`grep -E "@|\+90|password"` boş).
 

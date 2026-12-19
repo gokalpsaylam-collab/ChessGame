@@ -11,7 +11,9 @@
  * Ranked games need an account (MatchService: queue.join). Guests keep friend games and spectating.
  * Passwords, numbers and addresses never reach the log or an error report.
  */
+import { createHmac, randomInt, timingSafeEqual } from 'node:crypto';
 import { withTx, type Db, type Tx } from './db';
+import { resetMail, type Mailer } from './mailer';
 import { SharedRateLimiter } from './rateLimit';
 import { log } from './log';
 import { hashPassword, maskEmail, maskPhone, parseIdentifier, passwordProblem, verifyPassword, type IdKind } from './auth';
@@ -28,6 +30,9 @@ export const DELETED_NAME = 'Deleted';
 /** Wrong passwords one address may take in 15 minutes, and one IP address in 10 minutes. */
 export const LOGIN_TRIES_PER_ACCOUNT = 10;
 export const LOGIN_TRIES_PER_IP = 30;
+/** A reset code lives 15 minutes and takes 5 wrong tries; an address gets 3 codes an hour, an IP 10. */
+export const RESET_CODE_MINUTES = 15;
+export const RESET_CODE_TRIES = 5;
 
 export class AccountError extends Error {
   constructor(
@@ -49,6 +54,8 @@ export interface AccountsOptions {
   /** POSTed {event: 'player_report', reason, open} on each new report, so the operator hears of it at once
    *  (no names, ids, addresses or report text). */
   reportWebhookUrl?: string;
+  /** Sends the password reset e-mail; without it the reset is unavailable (players write to support). */
+  mailer?: Mailer;
 }
 
 export interface AccountInfo {
@@ -68,6 +75,8 @@ export class Accounts {
   private readonly loginIp: SharedRateLimiter;
   private readonly signupIp: SharedRateLimiter;
   private readonly reportLimit: SharedRateLimiter;
+  private readonly resetIp: SharedRateLimiter;
+  private readonly resetAddress: SharedRateLimiter;
 
   constructor(private o: AccountsOptions) {
     this.now = o.now ?? Date.now;
@@ -77,6 +86,13 @@ export class Accounts {
     const signups = Math.max(1, o.signupsPerHour ?? 10);
     this.signupIp = new SharedRateLimiter(o.db, o.secret, 'signup_ip', signups, signups / 3600);
     this.reportLimit = new SharedRateLimiter(o.db, o.secret, 'report', 20, 20 / 86_400);
+    this.resetIp = new SharedRateLimiter(o.db, o.secret, 'reset_ip', 10, 10 / 3600);
+    this.resetAddress = new SharedRateLimiter(o.db, o.secret, 'reset_id', 3, 3 / 3600);
+  }
+
+  /** Whether a forgotten password can be reset by e-mail (the server has a mailer). */
+  get canReset(): boolean {
+    return !!this.o.mailer;
   }
 
   // ───────────────────────── who ─────────────────────────
@@ -164,6 +180,85 @@ export class Accounts {
     return acc.id;
   }
 
+  // ───────────────────────── forgotten password ─────────────────────────
+
+  private codeHash(playerId: string, code: string): Buffer {
+    return createHmac('sha256', this.o.secret).update(`reset:${playerId}:${code}`).digest();
+  }
+
+  /** POST /api/auth/reset {email, lang?}: mails a 6-digit code when the address belongs to an account. The
+   *  answer is the same whether it does or not, so the form does not reveal who has an account. */
+  async requestReset(ip: string, body: Record<string, unknown>): Promise<void> {
+    if (!this.o.mailer) throw new AccountError('reset_unavailable', 503);
+    const id = typeof body.email === 'string' && body.email.includes('@') ? parseIdentifier(body.email) : null;
+    if (!id || id.kind !== 'email') throw new AccountError('invalid_email');
+    if (!(await this.resetIp.take(ip))) throw new AccountError('rate_limited', 429);
+    if (!(await this.resetAddress.take(`email:${id.value}`))) throw new AccountError('rate_limited', 429);
+    await this.o.db.query('DELETE FROM password_resets WHERE expires_at < now()');
+    const r = await this.o.db.query<{ id: string }>('SELECT id FROM players WHERE email = $1 AND account_at IS NOT NULL AND deleted_at IS NULL', [id.value]);
+    const playerId = r.rows[0]?.id;
+    if (!playerId) {
+      log('reset_requested', { code: 'none' });
+      return;
+    }
+    const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
+    await this.o.db.query(
+      `INSERT INTO password_resets (player_id, code_hash, expires_at) VALUES ($1, $2, now() + make_interval(mins => $3))
+       ON CONFLICT (player_id) DO UPDATE SET code_hash = EXCLUDED.code_hash, expires_at = EXCLUDED.expires_at, attempts = 0, created_at = now()`,
+      [playerId, this.codeHash(playerId, code), RESET_CODE_MINUTES],
+    );
+    try {
+      await this.o.mailer({ to: id.value, ...resetMail(body.lang === 'tr' ? 'tr' : 'en', code, RESET_CODE_MINUTES) });
+      log('reset_requested', { code: 'sent' });
+    } catch {
+      // the same answer as for any address; the operator sees the failure in the log
+      log('reset_mail_failed');
+    }
+  }
+
+  /** POST /api/auth/reset/confirm {email, code, password}: sets the new password and signs every device
+   *  out. The caller then signs in with the new password. */
+  async confirmReset(ip: string, body: Record<string, unknown>): Promise<string> {
+    if (!this.o.mailer) throw new AccountError('reset_unavailable', 503);
+    const id = typeof body.email === 'string' && body.email.includes('@') ? parseIdentifier(body.email) : null;
+    if (!id || id.kind !== 'email') throw new AccountError('invalid_email');
+    const code = typeof body.code === 'string' ? body.code.replace(/\s+/g, '') : '';
+    if (!/^\d{6}$/.test(code)) throw new AccountError('bad_code');
+    const weak = passwordProblem(body.password);
+    if (weak) throw new AccountError(weak);
+    if (!(await this.loginIp.take(ip))) throw new AccountError('rate_limited', 429);
+    const hash = await hashPassword(body.password as string);
+    const playerId = await withTx(this.o.db, async (tx) => {
+      const r = await tx.query<{ id: string; code_hash: Buffer; attempts: number; live: boolean }>(
+        `SELECT p.id, r.code_hash, r.attempts, r.expires_at > now() AS live
+           FROM players p JOIN password_resets r ON r.player_id = p.id
+          WHERE p.email = $1 AND p.account_at IS NOT NULL AND p.deleted_at IS NULL FOR UPDATE OF r`,
+        [id.value],
+      );
+      const x = r.rows[0];
+      if (!x || !x.live || x.attempts >= RESET_CODE_TRIES) {
+        if (x) await tx.query('DELETE FROM password_resets WHERE player_id = $1', [x.id]);
+        return null;
+      }
+      const want = this.codeHash(x.id, code);
+      if (!timingSafeEqual(want, x.code_hash)) {
+        await tx.query('UPDATE password_resets SET attempts = attempts + 1 WHERE player_id = $1', [x.id]);
+        return null;
+      }
+      await tx.query('UPDATE players SET password_hash = $2 WHERE id = $1', [x.id, hash]);
+      await tx.query('DELETE FROM password_resets WHERE player_id = $1', [x.id]);
+      await tx.query('DELETE FROM sessions WHERE player_id = $1', [x.id]);
+      return x.id;
+    });
+    if (!playerId) {
+      log('reset_failed');
+      throw new AccountError('bad_code');
+    }
+    this.o.service.endSessions(playerId);
+    log('password_reset');
+    return playerId;
+  }
+
   /** POST /api/account/contact {kind, value, password}: adds or changes the e-mail or the phone. */
   async setContact(playerId: string, body: Record<string, unknown>): Promise<void> {
     const kind: IdKind | null = body.kind === 'email' || body.kind === 'phone' ? body.kind : null;
@@ -215,6 +310,7 @@ export class Accounts {
       );
       await tx.query('DELETE FROM sessions WHERE player_id = $1', [playerId]);
       await tx.query('DELETE FROM blocks WHERE player_id = $1', [playerId]);
+      await tx.query('DELETE FROM password_resets WHERE player_id = $1', [playerId]);
     });
     await this.o.service.forget(playerId);
     this.o.service.endSessions(playerId);
