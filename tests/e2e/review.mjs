@@ -147,7 +147,7 @@ try {
   await drag('d2', 'e3');
   check('refusal reasons follow the language', (await caption()) === 'Bu fili oynatırsan şahın açıkta kalır.', await caption());
   const untranslated = await page.evaluate(() => {
-    const en = /\b(Undo|Redo|Hint|Flip board|Opponent thinking|To move|No moves yet)\b/;
+    const en = /\b(Undo|Redo|Hint|Flip|Opponent thinking|To move|No moves yet)\b/;
     return [...document.querySelectorAll('.screen-game *')].filter((e) => !e.children.length && en.test(e.textContent)).map((e) => e.textContent.trim());
   });
   check('match screen tools are in Turkish', untranslated.length === 0, untranslated.join(' | '));

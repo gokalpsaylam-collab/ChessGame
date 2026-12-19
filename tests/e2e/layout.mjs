@@ -1,6 +1,7 @@
-// Browser test for the match screen on the reference grid (1672 × 941): the same template for all four
-// civilizations, banner columns that never touch, flags clear of the long banners, the host's hall, mixed
-// civilizations, long names, a full move history, flip, settings round trip, keyboard and small screens.
+// Browser test for the match screen (v25 layout, sizes worked out from the window): the same template for all
+// four civilizations, a board as tall as the room left by header and dock, banners as tall as the board frame and
+// clear of it, the host's hall, mixed civilizations, long names, a full move history, flip, settings round trip,
+// keyboard, tablets, phones in portrait and landscape (no page scroll).
 // Run `npm run build` first. Screenshots go to test-results/layout-*.png.
 import { spawn } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
@@ -58,8 +59,8 @@ const measure = (page) =>
     const r = (el) => { const b = el.getBoundingClientRect(); return { x: Math.round(b.left * 10) / 10, y: Math.round(b.top * 10) / 10, w: Math.round(b.width * 10) / 10, h: Math.round(b.height * 10) / 10 }; };
     const q = (s, root = document) => root.querySelector(s);
     const side = (b) => ({
-      box: r(b), banner: r(q('.mb-banner', b)), flag: r(q('.mb-flag', b)),
-      column: ['.mb-symbol', '.mb-portrait-wrap', '.strip-name', '.strip-meta', '.mb-insignia', '.mb-rank-name', '.mb-seal'].map((s) => r(q(s, b))),
+      box: r(b), banner: r(q('.mb-banner', b)), name: r(q('.strip-name', b)), flags: b.querySelectorAll('.mb-flag, .mb-seal').length,
+      column: ['.mb-symbol', '.mb-portrait-wrap', '.strip-meta', '.mb-insignia', '.mb-rank-name'].map((s) => r(q(s, b))),
       nameFits: q('.strip-name', b).scrollWidth <= q('.strip-name', b).clientWidth + 1 || getComputedStyle(q('.strip-name', b)).textOverflow === 'ellipsis',
     });
     const left = q('.match-col:not(.flipped) .strip-ai') ?? q('.match-col.flipped .strip-player');
@@ -89,46 +90,49 @@ try {
       const c = s.column, cx = s.box.x + s.box.w / 2;
       return { stacked: c.every((p, i) => i === 0 || p.y >= c[i - 1].y + c[i - 1].h - 0.5), centred: c.every((p) => near(p.x + p.w / 2, cx, 2)), inBox: c.every((p) => p.x >= s.box.x - 0.5 && p.x + p.w <= s.box.x + s.box.w + 0.5) };
     });
-    check(`${civ}: symbol, portrait, name, civilization, rank and seal stacked on the portrait's axis without touching`, cols.every((c) => c.stacked && c.centred && c.inBox), JSON.stringify(cols));
-    const flags = [m.left, m.right].map((s) => ({ clear: ![m.left.banner, m.right.banner, m.left.box, m.right.box].some((b) => overlaps(s.flag, b)), shown: inside(s.flag, 1672, 941) }));
-    check(`${civ}: the small flags hang on their own rods, clear of both long banners`, flags.every((f) => f.clear && f.shown), JSON.stringify(flags));
-    // dock tools: one carved-hollow component, icon left of the label, themed metal (silver on Rome, never gold)
+    check(`${civ}: symbol, portrait, civilization and rank stacked on the portrait's axis without touching`, cols.every((c) => c.stacked && c.centred && c.inBox), JSON.stringify(cols));
+    check(`${civ}: no small repeated flags or seals beside the long banners; banners clear of the board frame`, m.left.flags === 0 && m.right.flags === 0 && !overlaps(m.left.box, m.frame) && !overlaps(m.right.box, m.frame), JSON.stringify([m.left.flags, m.right.flags]));
+    // dock tools: one carved-hollow component, icon above the label, themed metal (silver on Rome, never gold)
     const tools = await page.evaluate(() => [...document.querySelectorAll('.mp-tools .tool-btn:not([hidden])')].map((b) => {
       const cs = getComputedStyle(b), ic = b.querySelector('svg.tool-ic'), lb = b.querySelector('.tool-label'), stop = ic && getComputedStyle(ic.querySelector('stop')).stopColor;
       const rgb = (c) => { const v = (c.match(/[\d.]+/g) || []).slice(0, 3).map(Number); return c.startsWith('color(') ? v.map((x) => x * 255) : v; };
-      return { tag: b.tagName, icon: !!ic, label: lb?.textContent.trim(), iconLeft: ic && lb && ic.getBoundingClientRect().right <= lb.getBoundingClientRect().left, grain: cs.backgroundImage.includes('tool-grain.webp'),
+      return { tag: b.tagName, icon: !!ic, label: lb?.textContent.trim(), iconAbove: ic && lb && ic.getBoundingClientRect().bottom <= lb.getBoundingClientRect().top + 1, grain: cs.backgroundImage.includes('tool-grain.webp'),
         hollow: cs.boxShadow.split('inset').length > 3, font: cs.fontFamily, ink: rgb(cs.color), metal: rgb(stop || ''), labelFits: lb.scrollWidth <= lb.clientWidth + 1 && lb.scrollHeight <= b.clientHeight };
     }));
     const warm = (c) => c[0] - c[2] > 40;
-    check(`${civ}: dock tools are carved hollows with a grain, a metal icon left of a serif label${civ === 'roman' ? ', all in silver' : ''}`,
-      tools.length === 4 && tools.every((t) => t.tag === 'BUTTON' && t.icon && t.iconLeft && t.grain && t.hollow && /Spectral/.test(t.font) && t.labelFits && (civ === 'roman' ? !warm(t.ink) && !warm(t.metal) : warm(t.metal))), JSON.stringify(tools));
+    check(`${civ}: dock tools are carved hollows with a grain, a metal icon above a serif label${civ === 'roman' ? ', all in silver' : ''}`,
+      tools.length === 4 && tools.every((t) => t.tag === 'BUTTON' && t.icon && t.iconAbove && t.grain && t.hollow && /Spectral/.test(t.font) && t.labelFits && (civ === 'roman' ? !warm(t.ink) && !warm(t.metal) : warm(t.metal))), JSON.stringify(tools));
     await page.screenshot({ path: `${OUT}/layout-${civ}.png` });
     await ctx.close();
   }
   const g = geo.japanese;
-  check('board frame at 490,70 (690²), squares 628² in equal cells', near(g.frame.x, 490) && near(g.frame.y, 70) && near(g.frame.w, 690) && near(g.frame.h, 690) && near(g.board.w, 628) && near(g.board.h, 628) && g.squares === 1, JSON.stringify([g.frame, g.board, g.squares]));
-  check('banners 175–430 and 1242–1497, rod at 66, fringe at 760', near(g.left.box.x, 175) && near(g.left.box.w, 255) && near(g.right.box.x, 1242) && near(g.left.box.y, 66) && near(g.left.box.y + g.left.box.h, 760), JSON.stringify([g.left.box, g.right.box]));
+  // the board frame: square, centred, as large as header + dock + gaps leave it (1672 × 941 → ≈ 718, was 690)
+  const W = 1672, H = 941;
+  const hdr = Math.min(64, Math.max(48, H * 0.062)), dockH = Math.min(124, Math.max(96, H * 0.124)), gy = Math.min(18, Math.max(8, H * 0.014)), padx = Math.min(40, Math.max(16, W * 0.02));
+  const B = Math.min(H - hdr - dockH - 3 * gy - 8, (W - 2 * padx) / 1.9, 1120);
+  check(`board frame square, centred, ${Math.round(B)}² from the window (squares equal)`, near(g.frame.w, B) && near(g.frame.h, B) && near(g.frame.x + g.frame.w / 2, W / 2, 2) && g.squares === 1 && near(g.board.w, g.board.h, 0.5), JSON.stringify([g.frame, g.board, g.squares]));
+  check('banners as tall as the board frame, 30 % of its width, level with it, clear of it on both sides', [g.left.box, g.right.box].every((b) => near(b.h, g.frame.h) && near(b.y, g.frame.y) && near(b.w, B * 0.3, 1.5)) && g.left.box.x + g.left.box.w < g.frame.x && g.right.box.x > g.frame.x + g.frame.w, JSON.stringify([g.left.box, g.right.box]));
   const gaps = g.tools.slice(1).map((t, i) => t.x - (g.tools[i].x + g.tools[i].w));
-  check('the tools at the start (undo, hint, flip; Redo waits for a move to bring back) share one height and width with even gaps, packed right (≈ x1165–1599, y827–886, centred in the 140-high dock)', g.tools.length === 3 && g.tools.every((t) => near(t.w, g.tools[0].w) && near(t.h, 59) && near(t.y, 826.5)) && gaps.every((x) => near(x, gaps[0], 1)) && near(g.tools[0].x, 1165, 4) && near(g.tools[2].x + g.tools[2].w, 1599, 4), JSON.stringify(g.tools));
-  check('cloak pieces sit on the grid behind the banners (left -300…500, right 1172…1972, top -200; 800 × 976, not stretched), click-through', near(g.cloaks[0].x, -300, 3) && near(g.cloaks[0].y, -200, 3) && near(g.cloaks[1].x, 1172, 3) && g.cloaks.every((c) => near(c.w, 800, 3) && near(c.h, 976, 3)), JSON.stringify(g.cloaks));
-  check('dock at 52,786, 1568 × 140, with its tools inside it', near(g.dock.x, 52) && near(g.dock.y, 786) && near(g.dock.w, 1568) && near(g.dock.h, 140) && g.tools.length === 3 && g.tools.every((t) => t.y >= g.dock.y && t.y + t.h <= g.dock.y + g.dock.h), JSON.stringify(g.dock));
+  check('the tools share one height and width with even gaps, inside the dock (Undo · Redo · Hint · Flip)', g.tools.length === 4 && g.tools.every((t) => near(t.w, g.tools[0].w) && near(t.h, g.tools[0].h) && near(t.y, g.tools[0].y) && t.h >= 44) && gaps.every((x) => near(x, gaps[0], 1)), JSON.stringify(g.tools));
+  check('cloak pieces sit behind everything and never take a click', g.cloaks.length === 2 && g.cloaks.every((c) => c.w > 0 && c.h > 0), JSON.stringify(g.cloaks));
+  check('header, board and dock stack without overlap; dock as wide as the header, on screen', g.bar.y + g.bar.h <= g.frame.y + 0.5 && g.frame.y + g.frame.h <= g.dock.y + 0.5 && near(g.dock.w, g.bar.w) && near(g.dock.h, dockH, 1) && g.dock.y + g.dock.h <= H + 0.5 && g.tools.every((t) => t.y >= g.dock.y && t.y + t.h <= g.dock.y + g.dock.h), JSON.stringify([g.bar, g.dock]));
   check('both banners mirror each other around the board', near(g.left.box.x + g.left.box.w / 2 + (g.right.box.x + g.right.box.w / 2), 2 * (g.frame.x + g.frame.w / 2), 2) && g.left.column.every((p, i) => near(p.y, g.right.column[i].y, 1.5)), '');
-  const key = (m) => JSON.stringify([m.frame, m.board, m.dock, m.left.box, m.right.box, m.left.banner, m.left.flag, m.right.flag, m.left.column.map((p) => [p.y, p.h]), m.tools, m.actions, m.cloaks]);
+  const key = (m) => JSON.stringify([m.frame, m.board, m.dock, m.left.box, m.right.box, m.left.banner, m.left.column.map((p) => [p.y, p.h]), m.tools, m.actions, m.cloaks]);
   const same = (a, b) => (typeof a === 'number' ? Math.abs(a - b) <= 1 : Array.isArray(a) ? a.length === b.length && a.every((v, i) => same(v, b[i])) : a && typeof a === 'object' ? Object.keys(a).every((k) => same(a[k], b[k])) : a === b);
   const diff = (c) => { const a = JSON.parse(key(geo[c])), b = JSON.parse(key(g)); return a.map((v, i) => (same(v, b[i]) ? null : [i, JSON.stringify(v).slice(0, 160), JSON.stringify(b[i]).slice(0, 160)])).filter(Boolean); };
-  check('all four themes share the same bounds for board, banners, flags, column, dock and controls', ['roman', 'turkish', 'egyptian'].every((c) => same(JSON.parse(key(geo[c])), JSON.parse(key(g)))), JSON.stringify(['roman', 'turkish', 'egyptian'].map((c) => [c, diff(c)]).filter(([, d]) => d.length)));
+  check('all four themes share the same bounds for board, banners, column, dock and controls', ['roman', 'turkish', 'egyptian'].every((c) => same(JSON.parse(key(geo[c])), JSON.parse(key(g)))), JSON.stringify(['roman', 'turkish', 'egyptian'].map((c) => [c, diff(c)]).filter(([, d]) => d.length)));
 
   // ── mixed civilizations, a long name, a long game ──
   {
     let { ctx, page } = await match('turkish', 'roman', 'Abdurrahmanoğlu Gök');
     const id = await page.evaluate(() => {
-      const s = (w) => { const b = document.querySelector(`.strip-${w}`); return { civ: b.dataset.civ, sym: b.querySelector('.mb-symbol').getAttribute('src'), flag: b.querySelector('.mb-flag').getAttribute('src'), meta: b.querySelector('.strip-meta').textContent, art: b.style.getPropertyValue('--banner-art') }; };
+      const s = (w) => { const b = document.querySelector(`.strip-${w}`); return { civ: b.dataset.civ, sym: b.querySelector('.mb-symbol').getAttribute('src'), meta: b.querySelector('.strip-meta').textContent, art: b.style.getPropertyValue('--banner-art') }; };
       return { ai: s('ai'), me: s('player'), m: document.querySelector('.screen-game').dataset.mtheme, bg: getComputedStyle(document.querySelector('.mbd-cloak-l')).backgroundImage };
     });
-    check('Turkish host vs Rome: each banner keeps its own civilization, the hall follows the host', id.me.civ === 'turkish' && /turkish\/symbol/.test(id.me.sym) && /turkish\/banner-cloth/.test(id.me.flag) && /turkish\/banner-plain/.test(id.me.art) && /^Turkish/.test(id.me.meta)
+    check('Turkish host vs Rome: each banner keeps its own civilization, the hall follows the host', id.me.civ === 'turkish' && /turkish\/symbol/.test(id.me.sym) && /turkish\/banner-plain/.test(id.me.art) && /^Turkish/.test(id.me.meta)
       && id.ai.civ === 'roman' && /roman\/symbol/.test(id.ai.sym) && /roman\/banner-plain/.test(id.ai.art) && /^Rome/.test(id.ai.meta) && id.m === 'turkish' && /cloak-left-crimson/.test(id.bg), JSON.stringify(id));
     const before = await measure(page);
-    check('a long player name steps down and stays on its banner (layout unchanged)', before.right.nameFits && before.right.column[2].x >= before.right.box.x && before.right.column[2].x + before.right.column[2].w <= before.right.box.x + before.right.box.w + 0.5 && before.right.column.every((p, i) => near(p.y, before.left.column[i].y, 1.5)), JSON.stringify(before.right.column[2]));
+    check('a long player name steps down and stays on its banner (layout unchanged)', before.right.nameFits && before.right.name.x >= before.right.box.x && before.right.name.x + before.right.name.w <= before.right.box.x + before.right.box.w + 0.5 && before.right.name.y + before.right.name.h <= before.right.column[2].y + 0.5 && before.right.column.every((p, i) => near(p.y, before.left.column[i].y, 1.5)), JSON.stringify(before.right.name));
     // the player's ranks come from the profile, the AI's from its difficulty (not fixed values)
     const ranks = await page.evaluate(() => [...document.querySelectorAll('.mb-rank-name')].map((e) => e.textContent));
     check('ranks are the real ones: AI by difficulty (Tactician), new player Recruit', ranks[0] === 'Tactician' && ranks[1] === 'Recruit', ranks.join());
@@ -151,7 +155,7 @@ try {
     await play(16);
     const after = await page.evaluate(() => { const l = document.querySelector('.move-list'), d = document.querySelector('.match-panel').getBoundingClientRect(), caps = document.querySelector('.mp-captured').getBoundingClientRect(), tools = document.querySelector('.mp-footer').getBoundingClientRect();
       return { moves: l.children.length, scrolls: l.scrollHeight > l.clientHeight, listIn: l.getBoundingClientRect().bottom <= d.bottom + 0.5, dockH: d.height, capsClear: caps.right <= tools.left + 0.5, latestShown: (() => { const el = l.querySelector('.latest'); if (!el) return true; const a = el.getBoundingClientRect(), b = l.getBoundingClientRect(); return a.top >= b.top - 1 && a.bottom <= b.bottom + 1; })() }; });
-    check('a full move history scrolls inside a dock of fixed size; captured pieces stay clear of the tools', after.moves >= 10 && after.scrolls && after.listIn && near(after.dockH, 140) && after.capsClear, JSON.stringify(after));
+    check('a full move history scrolls inside a dock of fixed size; captured pieces stay clear of the tools', after.moves >= 10 && after.scrolls && after.listIn && near(after.dockH, before.dock.h, 1) && after.capsClear, JSON.stringify(after));
     await page.screenshot({ path: `${OUT}/layout-mixed-long.png` });
     if (await page.evaluate(() => window.__chess.game.gameResult !== null)) {
       // the long game ended (the result window is open): carry on in a fresh match of the same pairing
@@ -163,7 +167,7 @@ try {
     const ranksBefore = await page.evaluate(() => [...document.querySelectorAll('.coords-ranks span')].map((s) => s.textContent).join(''));
     await page.click('[data-act="flip"]');
     const flipped = await measure(page);
-    const fl = await page.evaluate(() => ({ ranks: [...document.querySelectorAll('.coords-ranks span')].map((s) => s.textContent).join(''), leftIsPlayer: document.querySelector('.strip-player').getBoundingClientRect().left < 800 }));
+    const fl = await page.evaluate(() => ({ ranks: [...document.querySelectorAll('.coords-ranks span')].map((s) => s.textContent).join(''), leftIsPlayer: document.querySelector('.strip-player').getBoundingClientRect().left < innerWidth / 2 }));
     check('flip board: coordinates turn, the player banner moves to the left, bounds unchanged', fl.ranks !== ranksBefore && fl.leftIsPlayer && near(flipped.left.box.x, before.left.box.x) && near(flipped.right.box.x, before.right.box.x) && near(flipped.frame.x, before.frame.x), JSON.stringify(fl));
     await page.click('[data-act="flip"]');
     // settings round trip keeps the game and the theme
@@ -194,16 +198,16 @@ try {
     await ctx.close();
   }
 
-  // ── smaller screens: proportional on 1280 × 720 and 1024 × 768, stacked on a tablet and a phone ──
-  for (const [w, h] of [[1280, 720], [1024, 768], [768, 1024], [390, 844]]) {
+  // ── smaller screens: desktop layout on 1280 × 720 and 1024 × 768, strips on a tablet and phones, two columns in landscape ──
+  for (const [w, h] of [[1280, 720], [1024, 768], [768, 1024], [390, 844], [360, 740], [844, 390]]) {
     const { ctx, page } = await match('egyptian', 'japanese', 'Tester', { width: w, height: h });
     const v = await page.evaluate(() => {
       const els = ['.board-frame', '.mp-tools', '.match-actions', '.strip-ai .strip-name', '.strip-player .strip-name'].map((s) => document.querySelector(s).getBoundingClientRect());
       const ratio = (() => { const b = document.querySelector('.board').getBoundingClientRect(); return b.width / b.height; })();
       const minFont = Math.min(...['.strip-name', '.strip-meta', '.mp-title', '.mp-tools .tool-btn', '.move-list li'].map((s) => parseFloat(getComputedStyle(document.querySelector(s)).fontSize)));
-      return { onScreen: els.every((b) => b.left >= -0.5 && b.top >= -0.5 && b.right <= innerWidth + 0.5 && b.bottom <= innerHeight + 0.5), ratio, minFont, scrollX: document.documentElement.scrollWidth > innerWidth };
+      return { onScreen: els.every((b) => b.left >= -0.5 && b.top >= -0.5 && b.right <= innerWidth + 0.5 && b.bottom <= innerHeight + 0.5), ratio, minFont, scrollX: document.documentElement.scrollWidth > innerWidth, scrollY: document.documentElement.scrollHeight > innerHeight + 1, below: [...document.querySelectorAll('body *')].filter((e) => { const r = e.getBoundingClientRect(); return r.bottom > innerHeight + 1 && r.height > 0 && getComputedStyle(e).position !== 'fixed' && !e.closest('.match-backdrop, .hall-cam'); }).slice(0, 4).map((e) => e.className.toString().slice(0, 40) + ':' + Math.round(e.getBoundingClientRect().bottom)) };
     });
-    check(`${w}×${h}: board square, controls and names on screen, text ≥ 11 px, no sideways scroll`, v.onScreen && near(v.ratio, 1, 0.01) && v.minFont >= 11 && !v.scrollX, JSON.stringify(v));
+    check(`${w}×${h}: board square, controls and names on screen, text ≥ 11 px, no page scroll`, v.onScreen && near(v.ratio, 1, 0.01) && v.minFont >= 11 && !v.scrollX && !v.scrollY, JSON.stringify(v));
     await page.screenshot({ path: `${OUT}/layout-${w}.png` });
     await ctx.close();
   }

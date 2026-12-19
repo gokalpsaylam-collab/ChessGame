@@ -1866,21 +1866,13 @@ body:not([data-screen="menu"]):not([data-screen="game"]) { background-color: var
 .screen-game .player-strip.mb-side[data-civ="japanese"] { --b-name: #1c2440; --b-meta: #3d4561; --b-rank: #22305a; --b-shadow: 0 1px 0 rgba(255, 250, 238, 0.7); --b-cloth: #e9dfca;
   --seal-bg: radial-gradient(circle, #f1e8d4, #e2d6bb 70%); --seal-ring: inset 0 0 0 calc(var(--side-w) * 0.014) #d9a94e, inset 0 0 0 calc(var(--side-w) * 0.022) #8a6420, 0 3px 8px rgba(0, 0, 0, 0.35); }
 .screen-game .player-strip.mb-side[data-civ="roman"] { --b-name: #f0eeea; --b-meta: #cfccc6; --b-rank: #ebe9e5; --b-metal-filter: grayscale(1) brightness(1.18) contrast(1.05); --b-cloth: #141313; }
-/* the small banner: the civilization's own banner file, on its own rod, outside the long banner */
-.mb-flag { position: absolute; z-index: 3; top: calc(70 * var(--s)); width: var(--flag-img); height: auto; filter: drop-shadow(0 8px 10px rgba(0, 0, 0, 0.55)); transform-origin: 50% 4%; animation: mb-sway 7s ease-in-out infinite alternate; }
-@keyframes mb-sway { from { rotate: -0.7deg; } to { rotate: 0.7deg; } }
-/* the right-hand flag sways as the mirror image of the left one */
-@keyframes mb-sway-r { from { rotate: 0.7deg; } to { rotate: -0.7deg; } }
-.match-col:not(.flipped) .strip-player .mb-flag, .match-col.flipped .strip-ai .mb-flag { animation-name: mb-sway-r; }
 /* the long banner: the civilization's plain banner drawn in nine slices (rod and tabs, poles, V band and fringe keep their
    proportions, only the cloth between grows); the box is the banner between the outer edges of its poles */
 .mb-cloth { position: absolute; top: 0; bottom: 0; width: var(--side-w); z-index: 1; isolation: isolate; text-align: center; filter: drop-shadow(0 18px 22px rgba(0, 0, 0, 0.55)); }
 .mb-banner { position: absolute; z-index: -1; top: 0; left: calc(-1 * var(--finial)); right: calc(-1 * var(--finial)); bottom: calc(-78 * var(--s)); pointer-events: none;
   border-style: solid; border-color: transparent; border-width: calc(150 * var(--s)) calc(124 * var(--s)) calc(490 * var(--s));
   border-image: var(--banner-art) 150 124 490 fill / calc(150 * var(--s)) calc(124 * var(--s)) calc(490 * var(--s)) stretch; }
-.match-col:not(.flipped) .strip-ai .mb-flag, .match-col.flipped .strip-player .mb-flag { left: 0; }
 .match-col:not(.flipped) .strip-ai .mb-cloth, .match-col.flipped .strip-player .mb-cloth { right: 0; }
-.match-col:not(.flipped) .strip-player .mb-flag, .match-col.flipped .strip-ai .mb-flag { right: 0; }
 .match-col:not(.flipped) .strip-player .mb-cloth, .match-col.flipped .strip-ai .mb-cloth { left: 0; }
 /* contents on the cloth: between the tabs and the V band, inside the poles */
 .mb-content { position: absolute; top: calc(100 * var(--s)); bottom: calc(300 * var(--s)); left: calc(34 * var(--s)); right: calc(34 * var(--s)); display: flex; flex-direction: column; align-items: center; justify-content: space-between; }
@@ -1903,14 +1895,6 @@ body:not([data-screen="menu"]):not([data-screen="game"]) { background-color: var
 /* whose turn: a small mark on the portrait's foot (the same place on both banners) */
 .screen-game .mb-side .turn-flag { position: absolute; left: 50%; bottom: -2%; translate: -50% 0; display: inline-flex; visibility: hidden; margin: 0; white-space: nowrap; background: rgba(20, 12, 10, 0.82); color: var(--metal-hi); box-shadow: inset 0 0 0 1px var(--metal); }
 .screen-game .player-strip.mb-side.active .turn-flag { visibility: visible; }
-/* the seal in the V: the symbol in a ring (Turkish, Japan), in a laurel wreath (Egypt) or on its own (Rome) */
-.mb-seal { position: absolute; left: 50%; bottom: calc(158 * var(--s)); translate: -50% 0; width: calc(var(--side-w) * 0.27); height: calc(var(--side-w) * 0.27); display: grid; place-items: center; border-radius: 50%;
-  background: var(--seal-bg); box-shadow: var(--seal-ring); }
-.mb-seal img { grid-area: 1 / 1; min-height: 0; object-fit: contain; }
-.mb-seal-symbol { width: 66%; height: 66%; filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.55)); }
-.mb-seal-wreath { display: var(--seal-wreath); width: 118%; height: 118%; }
-.mb-side[data-civ="egyptian"] .mb-seal-symbol { width: 56%; height: 56%; }
-.mb-side[data-civ="roman"] .mb-seal-symbol { width: 84%; height: 84%; }
 /* whose turn: a soft glow around the banner */
 .screen-game .player-strip.mb-side.active .mb-cloth { filter: drop-shadow(0 0 12px rgba(255, 228, 170, 0.32)) drop-shadow(0 18px 22px rgba(0, 0, 0, 0.55)); }
 
@@ -1957,40 +1941,6 @@ body:not([data-screen="menu"]):not([data-screen="game"]) { background-color: var
 .screen-game .mp-toggle { all: unset; }
 
 /* ── narrow screens: banners turn into strips above and below the board, the dock stacks ── */
-@media (max-width: 999px), (max-aspect-ratio: 5/4) {
-  .screen-game {
-    --strip-h: 76px;
-    --dock-stack: 176px;   /* the stacked dock (history collapsed, captured, tools) stays on screen */
-    --board-size: max(240px, min(calc(var(--vw) - 2 * 16px - 2 * var(--frame-pad)), calc(var(--vh) - var(--bar-h) - 2 * var(--strip-h) - var(--dock-stack) - 5 * var(--match-gap) - 2 * var(--frame-pad) - 20px), 880px));
-    --layout-w: calc(var(--board-size) + 2 * var(--frame-pad));
-  }
-  .screen-game .match-bar { justify-content: flex-start; }
-  .screen-game .match-brand .mb-line { display: none; }
-  .screen-game .match-layout { flex-direction: column; align-items: center; gap: var(--match-gap); }
-  .screen-game .match-col .strip-ai { order: 1; } .screen-game .match-col .board-slot { order: 2; } .screen-game .match-col .strip-player { order: 3; }
-  .screen-game .match-col.flipped .strip-player { order: 1; } .screen-game .match-col.flipped .strip-ai { order: 3; }
-  .screen-game .player-strip.mb-side { width: var(--layout-w); max-width: 100%; height: auto; min-height: var(--strip-h); border-radius: 4px; background: var(--b-cloth); box-shadow: inset 0 0 0 1px var(--metal), inset 0 0 0 3px rgba(0, 0, 0, 0.25); }
-  .screen-game .player-strip.mb-side.active { box-shadow: inset 0 0 0 1px var(--metal-hi), 0 0 16px -4px rgba(255, 228, 170, 0.45); }
-  .mb-flag, .mb-banner, .mb-symbol, .mb-seal { display: none; }
-  .match-col .player-strip .mb-cloth { position: static; width: auto; display: block; padding: 0; filter: none !important; text-align: left; }
-  .match-col .player-strip .mb-content { position: static; flex-direction: row; justify-content: flex-start; gap: 12px; padding: 8px 12px; }
-  .mb-portrait-wrap { width: 58px; margin: 0; filter: none; }
-  .screen-game .mb-side .strip-text { flex: 1; align-items: flex-start; margin: 0; min-width: 0; }
-  .screen-game .mb-side .strip-name, .screen-game .mb-side .strip-name.uname { font-size: 17px !important; }
-  .screen-game .mb-side .strip-meta { justify-content: flex-start; }
-  .mb-rank { flex-direction: row; margin: 0; gap: 6px; }
-  .mb-rank .mb-insignia { width: 34px; }
-  .screen-game .mb-side .turn-flag { display: none; }
-  .screen-game .match-panel { grid-template-columns: minmax(0, 1fr); gap: 12px; }
-  .screen-game .mp-section, .screen-game .mp-section + .mp-section { padding: 0 4px; border-left: 0; }
-  .screen-game .mp-footer { padding: 0; border-left: 0; }
-}
-@media (max-width: 600px) {
-  .screen-game { --frame-pad: 14px; --board-size: calc(var(--vw) - 2 * 6px - 2 * var(--frame-pad)); padding-left: 6px; padding-right: 6px; }
-  .screen-game .match-brand { font-size: 15px; letter-spacing: 0.1em; }
-  .mb-rank-name { display: none; }
-}
-@media (prefers-reduced-motion: reduce) { .mb-flag { animation: none; } }
 
 /* ── v11: profile photo + name edited in the identity column, preview aligned with the board list, game-style toast ── */
 .pf-avatar { position: relative; }
@@ -2072,66 +2022,6 @@ body:not([data-screen="menu"]):not([data-screen="game"]) { background-color: var
 /* metal surfaces: dark base, mid tone, a controlled edge light and some patina (no flat fills, no chrome) */
 .screen-game { --metal-edge: linear-gradient(180deg, var(--metal-hi), var(--metal) 38%, var(--metal-lo) 80%, color-mix(in srgb, var(--metal-lo) 70%, #000)); }
 
-@media (min-width: 1000px) and (min-aspect-ratio: 1251/1000) {
-  .screen-game {
-    --u: min(calc(var(--vw) / 1672), calc(var(--vh) / 941));
-    --side-w: calc(255 * var(--u));
-    --s: calc(var(--side-w) / 416);
-    --finial: calc(92 * var(--s));
-    --board-size: calc(628 * var(--u));
-    --frame-pad: calc(31 * var(--u));
-    --mh: calc(694 * var(--u));           /* rod top 66 → fringe tip 760 */
-    position: relative; flex: none; display: block; width: calc(1672 * var(--u)); height: calc(941 * var(--u)); margin: auto; padding: 0; gap: 0;
-  }
-  /* the hall fills the whole window around the centred stage */
-  .screen-game > .match-backdrop { position: absolute; inset: auto; left: 50%; top: 50%; width: 100vw; height: 100dvh; translate: -50% -50%; }
-  .screen-game > .match-bar { position: absolute; left: 0; top: calc(8 * var(--u)); width: 100%; height: calc(44 * var(--u)); min-height: 0; }
-  .screen-game .match-brand { font-size: max(14px, calc(23 * var(--u))); }
-  .screen-game .mb-line { width: calc(80 * var(--u)); }
-  .screen-game .match-actions { right: calc(115 * var(--u)); gap: calc(14 * var(--u)); }
-  .screen-game .match-actions .icon-btn { width: max(34px, calc(40 * var(--u))); height: max(34px, calc(40 * var(--u))); }
-  .screen-game > .match-layout { position: absolute; inset: 0; width: auto; max-width: none; display: block; pointer-events: none; }
-  .screen-game > .match-layout > * { pointer-events: auto; }
-  .screen-game .board-slot { position: absolute; left: calc(490 * var(--u)); top: calc(70 * var(--u)); }
-  .screen-game .board-frame .coords { font: 600 max(12px, calc(20 * var(--u)))/1 var(--f-name); font-variant-numeric: lining-nums; }
-  /* banners: the box is the cloth between the outer edges of the poles; the art reaches past it (rod ends, fringe) */
-  .screen-game .player-strip.mb-side { position: absolute; top: calc(66 * var(--u)); width: var(--side-w); height: var(--mh); }
-  .screen-game .match-col:not(.flipped) .strip-ai, .screen-game .match-col.flipped .strip-player { left: calc(175 * var(--u)); }
-  .screen-game .match-col:not(.flipped) .strip-player, .screen-game .match-col.flipped .strip-ai { left: calc(1242 * var(--u)); }
-  .screen-game .mb-cloth { left: 0; right: 0; width: auto; }
-  /* the small flag hangs on its own rod, clear of the long banner's rod ends */
-  .screen-game .mb-side .mb-flag { top: calc(30 * var(--u)); width: calc(90 * var(--u)); }
-  .screen-game .match-col:not(.flipped) .strip-ai .mb-flag, .screen-game .match-col.flipped .strip-player .mb-flag { left: calc(-153 * var(--u)); right: auto; }
-  .screen-game .match-col:not(.flipped) .strip-player .mb-flag, .screen-game .match-col.flipped .strip-ai .mb-flag { right: calc(-153 * var(--u)); left: auto; }
-  /* the same column on every banner: symbol · oval portrait · name · civilization · side · rank · seal */
-  .screen-game .mb-content { top: calc(40 * var(--u)); bottom: auto; left: calc(18 * var(--u)); right: calc(18 * var(--u)); height: calc(470 * var(--u)); justify-content: flex-start; }
-  .screen-game .mb-symbol { width: calc(150 * var(--u)); height: calc(76 * var(--u)); max-width: none; }
-  .screen-game .mb-portrait-wrap { width: calc(212 * var(--u)); margin-top: 0; aspect-ratio: 0.955; }
-  .screen-game .mb-side .strip-text { margin-top: calc(4 * var(--u)); gap: calc(2 * var(--u)); }
-  .screen-game .mb-side .strip-name, .screen-game .mb-side .strip-name.uname { display: block; max-width: calc(219 * var(--u)); overflow: hidden; overflow: clip visible; text-overflow: ellipsis; white-space: nowrap;
-    font-size: max(13px, calc(25 * var(--u))) !important; line-height: calc(30 * var(--u)) !important; font-weight: 700; }
-  .screen-game .mb-side[data-len="m"] .strip-name { font-size: max(12px, calc(20 * var(--u))) !important; letter-spacing: 0.04em !important; }
-  .screen-game .mb-side[data-len="l"] .strip-name { font-size: max(11px, calc(17 * var(--u))) !important; letter-spacing: 0.02em !important; }
-  .screen-game .mb-side .strip-meta { font-size: max(12px, calc(16 * var(--u))); line-height: calc(20 * var(--u)); }
-  /* the rank name ends above the V of the banner's trim band (about 70 % of its height), never on it */
-  .screen-game .mb-rank { margin-top: 0; gap: calc(4 * var(--u)); }
-  .screen-game .mb-rank .mb-insignia { width: auto; height: calc(64 * var(--u)); }
-  .screen-game .mb-rank-name { font-size: max(12px, calc(17 * var(--u))); line-height: calc(20 * var(--u)); }
-  .screen-game .mb-seal { bottom: calc(70 * var(--u)); width: calc(60 * var(--u)); height: calc(60 * var(--u)); }
-  .screen-game .mb-side .turn-flag { font-size: max(10px, calc(12 * var(--u))); }
-  /* dock: history · captured · tools, a fixed size (lists scroll inside) */
-  .screen-game > .match-panel { position: absolute; left: calc(52 * var(--u)); top: calc(786 * var(--u)); width: calc(1568 * var(--u)); max-width: none; height: calc(110 * var(--u)); min-height: 0;
-    grid-template-columns: calc(763 * var(--u)) calc(310 * var(--u)) minmax(0, 1fr); padding: calc(14 * var(--u)) calc(20 * var(--u)); overflow: hidden; }
-  .screen-game .mp-section { padding: 0 calc(20 * var(--u)); min-height: 0; overflow: hidden; }
-  .screen-game .mp-section:first-child { padding-left: calc(18 * var(--u)); }
-  .screen-game .mp-status-title { font-size: max(11px, calc(14 * var(--u))); }
-  .screen-game .mp-status-sub { font-size: max(12px, calc(15 * var(--u))); }
-  .screen-game .move-list { max-height: calc(54 * var(--u)); }
-  .screen-game .cap-row { flex-wrap: nowrap; overflow: hidden; }
-  .screen-game .cap-icons { flex-wrap: nowrap; overflow: hidden; min-width: 0; }
-  .screen-game .cap-icons img { width: max(16px, calc(22 * var(--u))); height: max(16px, calc(22 * var(--u))); }
-  .screen-game .mp-footer { padding-left: calc(16 * var(--u)); justify-content: flex-end; }
-}
 /* tool buttons: set into the dock (a slight hollow, a thin metal edge); hover, pressed, focus and disabled states */
 .screen-game .match-actions .icon-btn:focus-visible { outline: 2px solid var(--metal-hi); outline-offset: 3px; }
 .screen-game .match-actions .icon-btn { padding: 1px; background: var(--metal-edge); filter: drop-shadow(0 3px 6px rgba(0, 0, 0, 0.5)); }
@@ -2142,14 +2032,6 @@ body:not([data-screen="menu"]):not([data-screen="game"]) { background-color: var
 /* the chosen piece's square must read at a glance on light and dark squares alike: a warm fill and a two-tone ring */
 .screen-game .square.selected::before { background: color-mix(in srgb, var(--mark-select) 52%, transparent);
   box-shadow: inset 0 0 0 3px color-mix(in srgb, var(--metal-lo, #6e4c1e) 90%, transparent), inset 0 0 0 5px var(--mark-select); }
-/* the seal sits in the V on a disc of its own cloth, inside a thin metal ring (Egypt also keeps its laurel wreath) */
-.screen-game .player-strip.mb-side[data-civ="egyptian"] { --seal-bg: radial-gradient(circle, #124245, #0a2b2d 70%); --seal-ring: inset 0 0 0 calc(var(--side-w) * 0.012) #d8ac58, 0 3px 8px rgba(0, 0, 0, 0.5); }
-.screen-game .player-strip.mb-side[data-civ="roman"] { --seal-bg: radial-gradient(circle, #262524, #121111 70%); --seal-ring: inset 0 0 0 calc(var(--side-w) * 0.012) #cfccc6, inset 0 0 0 calc(var(--side-w) * 0.02) #5e5c58, 0 3px 8px rgba(0, 0, 0, 0.55); }
-.screen-game .mb-side[data-civ="roman"] .mb-seal-symbol { width: 74%; height: 74%; }
-@media (min-width: 1000px) and (min-aspect-ratio: 1251/1000) {
-  .screen-game .mp-title { font-size: max(12px, calc(16 * var(--u))); }
-  .screen-game .move-list li, .screen-game .move-list li.move-empty, .screen-game .mp-captured .mp-empty { font-size: max(14px, calc(18 * var(--u))); }
-}
 
 /* ═════════ v15 · Dock tools: hollows carved into the dock (one component for every theme) ═════════
    Layers, back to front: the thin aged-metal contour (border-box gradient) · the dock's own colour · the stone grain
@@ -2214,21 +2096,6 @@ body:not([data-screen="menu"]):not([data-screen="game"]) { background-color: var
   --tool-ic-1: color-mix(in srgb, var(--metal) 60%, var(--dock-2)); --tool-ic-2: color-mix(in srgb, var(--metal-lo) 75%, var(--dock-2)); --tool-ic-3: color-mix(in srgb, var(--metal-lo) 60%, var(--dock-2)); }
 .tool-btn[disabled] .tool-label { text-shadow: 0 1px 0 rgba(0, 0, 0, 0.7); }
 .tool-btn[aria-busy="true"] .tool-ic { animation: busy-glow 1s ease-in-out infinite; }
-@media (min-width: 1000px) and (min-aspect-ratio: 1251/1000) {
-  .screen-game .mp-tools { gap: calc(13 * var(--u)); }
-  .screen-game .tool-btn { width: calc(136 * var(--u)); height: calc(59 * var(--u)); --tool-r: calc(12 * var(--u)); }
-  .screen-game[data-mtheme="roman"] .tool-btn { --tool-r: calc(11 * var(--u)); }
-  .screen-game .tool-btn::before { inset: calc(4 * var(--u)); }
-}
-@media (max-width: 999px), (max-aspect-ratio: 5/4) {
-  .screen-game .mp-tools { width: 100%; display: grid; gap: 10px; }
-  .screen-game .tool-btn { width: auto; height: 54px; font-size: 16px; }
-  .screen-game .tool-btn .tool-ic { width: 28px; height: 28px; }
-}
-@media (max-width: 600px) {
-  .screen-game .mp-tools { gap: 8px; }
-  .screen-game .tool-btn .tool-ic { width: 22px; height: 22px; }
-}
 
 /* ═════════ v16 · Backdrop: worn warrior cloaks instead of curtains ═════════
    Layers, back to front: 1 the dark smoky hall (backdrop-base.webp, same for everyone) · 2 two pieces of an old,
@@ -2249,9 +2116,6 @@ body:not([data-screen="menu"]):not([data-screen="game"]) { background-color: var
 .match-backdrop .mbd-haze::after { content: ''; position: absolute; inset: 0; background: var(--bd-base) center / cover no-repeat; mix-blend-mode: screen; opacity: 0.35; }
 /* the chosen hall only glows faintly through the smoke: the match itself stays in a dark room */
 .match-backdrop .mbd-haze::before { content: ''; position: absolute; inset: 0; z-index: -1; background: var(--bd-hall) center / cover no-repeat; opacity: 0.16; }
-@media (min-width: 1000px) and (min-aspect-ratio: 1251/1000) {
-  .screen-game > .match-backdrop { --cu: var(--u); --cloak-top: calc(50% - 670.5 * var(--u)); }
-}
 
 /* ═════════ v17 · Play modes, online lobby, training position, online match (clocks, banner, draw offer) ═════════ */
 
@@ -2443,11 +2307,6 @@ body:not([data-screen="menu"]):not([data-screen="game"]) { background-color: var
 .result-movelist span { color: #a3927b; }
 .result-rematch { margin: 0; min-height: 1.2em; font: italic 500 15px/1.2 var(--f-name); color: #e7d3ab; }
 .result-rematch:empty { display: none; }
-@media (min-width: 1000px) and (min-aspect-ratio: 1251/1000) {
-  .screen-game[data-mode="online"] > .match-panel { grid-template-columns: calc(250 * var(--u)) calc(560 * var(--u)) calc(263 * var(--u)) minmax(0, 1fr); }
-  .screen-game[data-mode="online"] .mp-clock .mc-time { font-size: max(15px, calc(22 * var(--u))); }
-  .screen-game[data-mode="online"] .mp-clock .mc-name { font-size: max(12px, calc(16 * var(--u))); }
-}
 
 /* ═════════ v18 · History review, Redo, the caption over the board's top frame ═════════
    Moves in the dock are buttons (click = show the position after it). While reviewing, Back / Forward /
@@ -2477,25 +2336,6 @@ body:not([data-screen="menu"]):not([data-screen="game"]) { background-color: var
 
 /* four tools in the row (Undo · Redo · Hint · Flip, or Back · Forward · Return · Flip) */
 .screen-game .mp-tools { flex-wrap: nowrap; }
-@media (min-width: 1000px) and (min-aspect-ratio: 1251/1000) {
-  /* the history column gives up room so four tools fit beside the captured pieces */
-  .screen-game:not([data-mode="online"]) > .match-panel { grid-template-columns: calc(640 * var(--u)) calc(300 * var(--u)) minmax(0, 1fr); }
-  .screen-game .tool-btn { gap: calc(7 * var(--u)); padding: 0 calc(6 * var(--u)) 0 calc(8 * var(--u)); font-size: max(11px, calc(17.5 * var(--u))); }
-  .screen-game .tool-btn .tool-ic { width: calc(29 * var(--u)); height: calc(29 * var(--u)); }
-  .screen-game .board-caption { min-height: calc(28 * var(--u)); font-size: max(13px, calc(16 * var(--u))); padding: calc(3 * var(--u)) calc(16 * var(--u)); }
-}
-@media (max-width: 999px), (max-aspect-ratio: 5/4) {
-  .screen-game .mp-tools { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
-  /* the status gets its own line under the section title instead of being cut off */
-  .screen-game .mp-moves .mp-title { flex-wrap: wrap; row-gap: 2px; }
-  .screen-game .mp-moves .mp-status { flex: 1 0 100%; white-space: normal; flex-wrap: wrap; }
-  .screen-game .mp-moves .mp-status-sub { white-space: normal; }
-}
-@media (max-width: 600px) {
-  .screen-game .tool-btn { flex-direction: column; gap: 2px; padding: 4px 2px; height: 54px; font-size: 11px; letter-spacing: 0.02em; }
-  .screen-game .tool-btn .tool-label { text-align: center; }
-  .board-caption { top: 0; translate: -50% -40%; font-size: 13px; max-width: calc(100% - 8px); }
-}
 
 /* ═════════ v20 · Classic look, play modes, rewards, collection and achievements ═════════ */
 /* classic board: warm maple and walnut squares in a plain dark-wood frame */
@@ -3493,15 +3333,6 @@ body:has(.toast) .w-tagline { visibility: hidden; }
 
 /* a clocked local game (against the computer or two on one device): the clocks take the dock's first column,
    as online, and the history gives up room so the four tools still fit */
-.screen-game[data-clock]:not([data-mode="online"]) > .match-panel { grid-template-columns: auto minmax(0, 1.45fr) minmax(0, 1fr) auto; }
-@media (min-width: 1000px) and (min-aspect-ratio: 1251/1000) {
-  .screen-game[data-clock]:not([data-mode="online"]) > .match-panel { grid-template-columns: calc(240 * var(--u)) calc(460 * var(--u)) calc(210 * var(--u)) minmax(0, 1fr); }
-  .screen-game[data-clock] .mp-clock .mc-time { font-size: max(15px, calc(22 * var(--u))); }
-  .screen-game[data-clock] .mp-clock .mc-name { font-size: max(12px, calc(16 * var(--u))); }
-}
-@media (max-width: 999px), (max-aspect-ratio: 5/4) {
-  .screen-game[data-clock]:not([data-mode="online"]) > .match-panel { grid-template-columns: minmax(0, 1fr); }
-}
 
 /* the opening's name over the move list: ECO code in a small gold box, then the name (ellipsis when long) */
 .mp-opening { display: flex; align-items: baseline; gap: 6px; min-width: 0; margin: 0; font: italic 500 13px/1.25 var(--f-name); color: var(--w-gold-hi, #e3c287); }
@@ -3690,26 +3521,6 @@ body.no-anim .phrase-bubble.is-in { animation: none; }
 /* lessons and puzzles: an empty "Captured" column says nothing – the task takes its room */
 .screen-game[data-mode="lesson"] .mp-captured[data-empty] { display: none; }
 
-@media (min-width: 1000px) and (min-aspect-ratio: 1251/1000) {
-  /* the dock grows down into the margin under it when its text needs more lines; the board keeps its size */
-  /* one stable height (no shift as the opening and moves arrive): room for a two-line status and the opening;
-     a lesson task may grow it a little */
-  .screen-game > .match-panel { height: calc(140 * var(--u)); }
-  .screen-game[data-mode="lesson"] > .match-panel { height: auto; min-height: calc(140 * var(--u)); max-height: calc(152 * var(--u)); }
-  .screen-game .mp-moves { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); grid-template-rows: auto minmax(0, 1fr); column-gap: calc(20 * var(--u)); row-gap: calc(6 * var(--u)); overflow: visible; }
-  .screen-game .mp-moves > .mp-title { grid-column: 1 / -1; }
-  .screen-game .mp-moves > .mp-state { grid-column: 1; grid-row: 2; min-height: 0; overflow-y: auto; scrollbar-width: thin; }
-  .screen-game .mp-moves > .move-list { grid-column: 2; grid-row: 2; align-self: start; min-height: 0; max-height: calc(84 * var(--u)); }
-  .screen-game .mp-status-title { font-size: max(13px, calc(16 * var(--u))); }
-  .screen-game .mp-status-sub { font-size: max(13px, calc(15 * var(--u))); }
-  .screen-game .mp-opening { font-size: max(13px, calc(14 * var(--u))); }
-  .mp-task-kicker { font-size: max(12px, calc(14 * var(--u))); }
-  .mp-task-text { font-size: max(14px, calc(17 * var(--u))); }
-  .mp-task-hint { font-size: max(13px, calc(15 * var(--u))); }
-  /* a lesson without captures: the task and moves take the history and captured columns together */
-  .screen-game[data-mode="lesson"] > .match-panel:has(.mp-captured[data-empty]) { grid-template-columns: calc(940 * var(--u)) minmax(0, 1fr); }
-  .screen-game[data-mode="lesson"] .mp-moves { grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); }
-}
 /* the order the player reads: whose turn and which move, then the opening */
 .screen-game .mp-state > .mp-status, .screen-game .mp-state > .mp-task { order: 0; }
 .screen-game .mp-state > .mp-opening { order: 1; }

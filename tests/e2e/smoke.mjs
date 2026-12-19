@@ -424,22 +424,22 @@ try {
   check('empty move list says "No moves yet"', /No moves yet/.test(await page.locator('.move-list').textContent()));
   const banner = await page.evaluate(async () => {
     const ai = document.querySelector('.strip-ai'), me = document.querySelector('.strip-player');
-    await Promise.all([...document.querySelectorAll('.mb-flag, .mb-insignia, .mb-symbol, .mb-laurel')].map((i) => i.decode().catch(() => null)));
+    await Promise.all([...document.querySelectorAll('.mb-insignia, .mb-symbol, .mb-laurel')].map((i) => i.decode().catch(() => null)));
     const loaded = (i) => !!i && i.complete && i.naturalWidth > 0;
     const dock = document.querySelector('.match-panel').getBoundingClientRect(), frame = document.querySelector('.board-frame').getBoundingClientRect();
     return {
-      flags: [ai, me].every((b) => loaded(b.querySelector('.mb-flag')) && /civilizations\/\w+\/banner-cloth\.webp$/.test(b.querySelector('.mb-flag').getAttribute('src'))),
+      // no small repeated flags or seals next to the long banners any more
+      flags: [ai, me].every((b) => !b.querySelector('.mb-flag, .mb-seal')),
       emblems: [ai, me].every((b) => loaded(b.querySelector('.mb-symbol')) && /civilizations\/\w+\/symbol\.webp$/.test(b.querySelector('.mb-symbol').getAttribute('src')) && loaded(b.querySelector('.mb-face'))),
-      // both banners mirror each other: same size, same heights for every part, flags on the outer side under one rod
+      // both banners mirror each other: same size, same heights for every part
       mirror: (() => {
         const fr = document.querySelector('.board-frame').getBoundingClientRect();
-        const parts = ['.mb-cloth', '.mb-flag', '.mb-symbol', '.mb-portrait-wrap', '.strip-name', '.mb-insignia', '.mb-seal'];
+        const parts = ['.mb-cloth', '.mb-symbol', '.mb-portrait-wrap', '.strip-text', '.mb-insignia'];
         const ra = parts.map((q) => ai.querySelector(q).getBoundingClientRect()), rb = parts.map((q) => me.querySelector(q).getBoundingClientRect());
         const same = ra.every((r, i) => Math.abs(r.top - rb[i].top) < 1.5 && Math.abs(r.height - rb[i].height) < 1.5);
         const sym = ra.every((r, i) => Math.abs((fr.left - (r.left + r.right) / 2) - ((rb[i].left + rb[i].right) / 2 - fr.right)) < 3);
-        const flagOut = ra[1].right <= ra[0].left && rb[1].left >= rb[0].right;
-        const onRod = [ai, me].every((b) => { const f = b.querySelector('.mb-flag').getBoundingClientRect(), c = b.querySelector('.mb-cloth').getBoundingClientRect(); return f.top >= c.top && f.bottom < c.bottom && /banner-plain\.webp/.test(b.style.getPropertyValue('--banner-art')) && getComputedStyle(b.querySelector('.mb-banner')).borderImageSource !== 'none'; });
-        return same && sym && flagOut && onRod ? true : { same, sym, flagOut, onRod };
+        const onRod = [ai, me].every((b) => { return /banner-plain\.webp/.test(b.style.getPropertyValue('--banner-art')) && getComputedStyle(b.querySelector('.mb-banner')).borderImageSource !== 'none'; });
+        return same && sym && onRod ? true : { same, sym, onRod };
       })(),
       ranks: [ai.querySelector('.mb-rank-name').textContent, me.querySelector('.mb-rank-name').textContent],
       insignia: [ai, me].every((b) => loaded(b.querySelector('.mb-insignia'))),
@@ -449,9 +449,9 @@ try {
       titles: [...document.querySelectorAll('.match-panel .mp-title')].map((e) => e.firstChild.textContent.trim()).join('|'),
     };
   });
-  check('match banners: own civilization banner and symbol in the match colours, laurel-framed portrait, rank insignia (AI by difficulty, player = Recruit), mirrored, flags on the same rod', banner.flags && banner.emblems && banner.insignia && banner.mirror === true && ['Tactician', 'Regent', 'Sovereign'].includes(banner.ranks[0]) && banner.ranks[1] === 'Recruit', JSON.stringify(banner));
+  check('match banners: own civilization banner and symbol in the match colours, laurel-framed portrait, rank insignia (AI by difficulty, player = Recruit), mirrored, no small flags', banner.flags && banner.emblems && banner.insignia && banner.mirror === true && ['Tactician', 'Regent', 'Sovereign'].includes(banner.ranks[0]) && banner.ranks[1] === 'Recruit', JSON.stringify(banner));
   check('the classic hall around the match: classic theme, no civilization cloaks', banner.theme === true, JSON.stringify(banner.theme));
-  check('dock under the board: Move history | Captured | Undo, Redo, Hint, Flip board', banner.dockBelow && banner.tools === 'Undo|Redo|Hint|Flip board' && /^Move history/.test(banner.titles) && /Captured/.test(banner.titles), JSON.stringify(banner));
+  check('dock under the board: Move history | Captured | Undo, Redo, Hint, Flip', banner.dockBelow && banner.tools === 'Undo|Redo|Hint|Flip' && /^Move history/.test(banner.titles) && /Captured/.test(banner.titles), JSON.stringify(banner));
 
   // Player (white) e2 → e4.
   await page.click('.square[data-square="e2"]');

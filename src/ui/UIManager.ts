@@ -116,6 +116,8 @@ export class UIManager {
   private aiClock = 0;
   /** The local game about to start has a clock (the screen is drawn before the game takes its config). */
   private startingClock: boolean | null = null;
+  /** The time control of the game being opened (the header names it before the game has started). */
+  private startingTc: { minutes: number; increment: number } | null = null;
   /** The lesson on the board, its mistakes and the id of this attempt (one reward per attempt id). */
   private lesson: Lesson | null = null;
   private lessonMistakes = 0;
@@ -1081,8 +1083,10 @@ export class UIManager {
     preloadPieceSets([this.pieceStyle()]);
     this.board.setOrientation(cfg.playerColor);
     this.startingClock = !!cfg.clock;
+    this.startingTc = cfg.clock ?? null;
     this.show('game');
     this.startingClock = null;
+    this.startingTc = null;
     await this.local.start(cfg, saved.snap);
     // the rewards of a resumed game count under its first id, once
     this.resultId = saved.resultId;
@@ -1119,8 +1123,10 @@ export class UIManager {
     preloadPieceSets([this.pieceStyle()]);
     this.board.setOrientation(this.setup.playerColor);
     this.startingClock = !!cfg.clock;
+    this.startingTc = cfg.clock ?? null;
     this.show('game');
     this.startingClock = null;
+    this.startingTc = null;
     await this.local.start(cfg);
   }
 
@@ -1136,8 +1142,29 @@ export class UIManager {
     const lessonMode = this.matchMode === 'lesson';
     const clocked = onlineMode || (!lessonMode && this.game === this.local && (this.startingClock ?? this.local.hasClock));
     const art = (path: string) => (import.meta.env?.BASE_URL ?? './') + 'assets/' + path;
+    // the header's centre line: mode · time control · level (only what is true of this game)
+    const tc = onlineMode
+      ? this.onlineMatch?.view.tc
+        ? `${Math.round(this.onlineMatch.view.tc.initialMs / 60000)}+${Math.round(this.onlineMatch.view.tc.incrementMs / 1000)}`
+        : ''
+      : (() => {
+          const c = this.startingTc ?? (this.startingClock === null ? this.local.clockConfig : null);
+          return c ? `${c.minutes}+${c.increment}` : t('game.untimed');
+        })();
+    const modeLine: string[] = lessonMode
+      ? [t(this.puzzle ? 'lesson.tabPuzzles' : 'mode.lesson')]
+      : onlineMode
+        ? [t(this.onlineMatch?.view.rated ? 'hist.ranked' : 'mode.friend'), tc].filter(Boolean)
+        : hotseat
+          ? [t('mode.hotseat'), tc]
+          : this.matchMode === 'training'
+            ? [t('mode.training')]
+            : [t('mode.local'), tc, t('setup.levelShort', { n: cfg.level ?? TIER_LEVEL[cfg.difficulty] })];
     // Each side hangs its civilization's own long banner (symbol, portrait in a laurel ring, name, side,
     // rank, seal laid over the plain cloth); the civilization's small banner hangs on its own rod outside it.
+    // the clock hangs on its side's banner, under the name and rank (same element roles as before: renderClocks fills it)
+    const clockHtml = (who: 'ai' | 'player', color: Color) =>
+      `<div class="mp-clock mb-clock" data-role="clock-${who}"><span class="sr-only"><span class="side-chip side-chip-${color === 'w' ? 'white' : 'black'}"></span><span class="mc-name uname"></span></span>${onlineMode && who === 'ai' ? `<span class="mc-net" data-role="opp-net"></span>` : ''}<span class="mc-alert" aria-hidden="true">${icon('alert')}</span><time class="mc-time" role="timer" aria-live="off"></time></div>`;
     const banner = (who: 'ai' | 'player') => {
       const civId = who === 'ai' ? cfg.aiCiv : cfg.playerCiv;
       const civ = civilizations.get(civId);
@@ -1161,24 +1188,22 @@ export class UIManager {
       const titleId = who === 'ai' || this.spectating ? (onlineMode ? 'regent' : AI_RANK[cfg.difficulty]) : civRank(pp, cfg.playerCiv).titleId;
       const title = findById(TITLES, titleId) ?? TITLES[0];
       const symbol = art(`civilizations/${civId}/symbol.webp`);
-      const laurel = art('ui/match/laurel-ring.webp');
       // long names step the type down so the column keeps its shape (and an ellipsis catches the rest)
       const len = name.length > 15 ? 'l' : name.length > 11 ? 'm' : 's';
       return `<div class="player-strip mb-side strip-${who}" data-who="${who}" data-civ="${civId}" data-len="${len}" style="${civStyle(civ.id)};--banner-art:url('${new URL(art(`civilizations/${civId}/banner-plain.webp`), document.baseURI).href}')">
-          <img class="mb-flag" src="${art(`civilizations/${civId}/banner-cloth.webp`)}" alt="" draggable="false">
           <div class="mb-cloth">
             <span class="mb-banner" aria-hidden="true"></span>
             <div class="mb-content">
               <img class="mb-symbol" src="${symbol}" alt="" draggable="false">
-              <span class="mb-portrait-wrap"><span class="strip-avatar mb-portrait" data-role="avatar-${who}"></span>
-                <span class="turn-flag" data-role="turn-${who}">${icon('play')}<span>${esc(t('game.toMoveShort'))}</span></span></span>
+              <span class="mb-portrait-wrap"><span class="strip-avatar mb-portrait" data-role="avatar-${who}"></span></span>
               <span class="strip-text">
                 <span class="strip-name uname" title="${esc(name)}">${esc(name)}</span>
                 <span class="strip-meta"><span class="side-chip side-chip-${color === 'w' ? 'white' : 'black'}" aria-hidden="true"></span>${meta.map(esc).join(' · ')}${who === 'ai' && !onlineMode && !hotseat && !lessonMode ? `<span class="sr-only"> · ${esc(t('game.aiLevel', { level: t('setup.levelName', { n: aiLevel, tier: t(`difficulty.${cfg.difficulty}`) }) }))}</span>` : ''}</span>
               </span>
               <span class="mb-rank">${rankInsignia(title.id, 96, 'mb-insignia')}<span class="mb-rank-name">${esc(title.name)}</span></span>
+              ${clocked ? clockHtml(who, color) : ''}
+              <span class="turn-flag" data-role="turn-${who}">${icon('play')}<span>${esc(t('game.toMoveShort'))}</span></span>
             </div>
-            <span class="mb-seal" aria-hidden="true"><img class="mb-seal-wreath" src="${laurel}" alt="" draggable="false"><img class="mb-seal-symbol" src="${symbol}" alt="" draggable="false"></span>
           </div>
           ${onlineMode && !this.spectating ? `<p class="phrase-bubble" data-role="bubble-${who}" role="status" aria-live="polite" hidden></p>` : ''}
         </div>`;
@@ -1200,6 +1225,7 @@ export class UIManager {
     el.innerHTML = `
       <header class="match-bar">
         <div class="match-brand"><i class="mb-line" aria-hidden="true"></i><span class="mb-mark" aria-hidden="true">${icon('crown')}</span><span lang="en">Chess Civilizations</span><i class="mb-line" aria-hidden="true"></i></div>
+        <p class="match-mode" data-role="mode-line">${modeLine.map((x) => `<span>${esc(x)}</span>`).join('<i aria-hidden="true">·</i>')}</p>
         <div class="match-actions">
           ${
             onlineMode && !this.spectating
@@ -1237,24 +1263,19 @@ export class UIManager {
         ${banner('player')}
       </div>
       <aside class="match-panel" aria-label="${esc(t('game.matchPanel'))}">
-        ${
-          clocked
-            ? `<section class="mp-section mp-clocks" aria-label="${esc(t('online.clocks'))}">
-            <div class="mp-clock" data-role="clock-ai"><span class="side-chip side-chip-${aiColor === 'w' ? 'white' : 'black'}" aria-hidden="true"></span><span class="mc-name uname"></span>${onlineMode ? `<span class="mc-net" data-role="opp-net"></span>` : ''}<time class="mc-time" role="timer" aria-live="off"></time></div>
-            <div class="mp-clock" data-role="clock-player"><span class="side-chip side-chip-${cfg.playerColor === 'w' ? 'white' : 'black'}" aria-hidden="true"></span><span class="mc-name uname"></span><time class="mc-time" role="timer" aria-live="off"></time></div>
-            <p class="net-banner" data-role="net" role="status" aria-live="polite" hidden></p>
-          </section>`
-            : ''
-        }
         <section class="mp-section mp-moves">
           <h3 class="mp-title"><button class="mp-toggle" data-act="toggle-moves" aria-expanded="true" aria-controls="move-list">${esc(t('game.history'))}<span class="mp-sum" data-role="moves-sum"></span><span class="mp-chev" aria-hidden="true">${icon('next')}</span></button></h3>
+          <p class="mp-opening" data-role="opening" hidden><abbr class="mp-eco"></abbr><span class="mp-oname"></span></p>
+          <ol class="move-list" id="move-list" data-role="moves" aria-label="${esc(t('game.history'))}"></ol>
+        </section>
+        <section class="mp-section mp-statebox">
+          <h3 class="mp-title">${esc(t('game.state'))}</h3>
           <div class="mp-state">
             <p class="mp-status" data-role="status-box"><span class="mp-status-title" role="status" aria-live="polite" data-role="status"></span><span class="mp-status-sub" data-role="status-sub"></span></p>
             <div class="mp-task" data-role="task" role="status" aria-live="polite" hidden><p class="mp-task-kicker" data-role="task-kicker"></p><p class="mp-task-text" data-role="task-text"></p><p class="mp-task-hint" data-role="task-hint" hidden></p></div>
-            <p class="mp-opening" data-role="opening" hidden><abbr class="mp-eco"></abbr><span class="mp-oname"></span></p>
             <span class="claim-slot" data-role="claim"></span>
+            ${onlineMode ? `<p class="net-banner" data-role="net" role="status" aria-live="polite" hidden></p>` : ''}
           </div>
-          <ol class="move-list" id="move-list" data-role="moves" aria-label="${esc(t('game.history'))}"></ol>
         </section>
         <section class="mp-section mp-captured">
           <h3 class="mp-title">${esc(t('game.captured'))}</h3>
@@ -1765,7 +1786,9 @@ export class UIManager {
     const guestTurn = hotseat && !over && eng.turn() !== this.setup.playerColor;
     // watching: the side to move carries the flag (white is the bottom banner)
     const watchTurn = this.spectating && !over ? eng.turn() : null;
-    for (const [who, active] of [['ai', aiThinking || guestTurn || watchTurn === 'b'], ['player', (!over && playerTurn && !guestTurn) || watchTurn === 'w']] as [string, boolean][]) {
+    // the banners follow the live game (whose clock runs), not the position under review
+    const liveTurn = this.game.isPlayerTurn();
+    for (const [who, active] of [['ai', aiThinking || guestTurn || watchTurn === 'b'], ['player', (!over && liveTurn && !guestTurn) || watchTurn === 'w']] as [string, boolean][]) {
       this.gameEls[who].classList.toggle('active', active);
       this.gameEls[who].setAttribute('aria-current', active ? 'true' : 'false');
     }
@@ -1838,6 +1861,12 @@ export class UIManager {
     this.gameEls.status.textContent = title;
     this.gameEls.statusSub.textContent = sub;
     this.gameEls.statusBox.dataset.tone = reviewing ? 'review' : tone;
+    // the screen carries the real state (styles key the banners and the frame to it)
+    const scr = this.gameEls.col.closest<HTMLElement>('.screen-game');
+    if (scr) {
+      scr.dataset.state = over ? (over.reason === 'checkmate' ? 'mate' : over.winner === null ? 'draw' : 'over') : check ? 'check' : tone;
+      scr.toggleAttribute('data-review', reviewing);
+    }
     this.gameEls.statusBox.hidden = !!task;
     this.gameEls.task.hidden = !task;
     if (task) {
@@ -1878,6 +1907,8 @@ export class UIManager {
     }
     this.gameEls.ai.classList.toggle('thinking', aiThinking);
     this.renderCaptured();
+    // the clocks change side with the move, not on the next tick
+    if (this.matchMode !== 'online') this.renderClocks();
   }
 
   /** Online extras: names on the clocks, connection / opponent banner. */
@@ -1946,17 +1977,22 @@ export class UIManager {
     if (!om && !local) return;
     const me = this.setup.playerColor;
     const them: Color = me === 'w' ? 'b' : 'w';
+    const setText = (node: Element, txt: string) => {
+      if (node.textContent !== txt) node.textContent = txt;
+    };
     if (local) {
-      this.gameEls.clockAi.querySelector('.mc-name')!.textContent = this.matchMode === 'hotseat' ? t('vs.guest') : t(`ai.${this.setup.aiCiv}.${this.setup.difficulty}`);
-      this.gameEls.clockPlayer.querySelector('.mc-name')!.textContent = cleanUsername(profiles.get().username) || t('game.you');
+      setText(this.gameEls.clockAi.querySelector('.mc-name')!, this.matchMode === 'hotseat' ? t('vs.guest') : t(`ai.${this.setup.aiCiv}.${this.setup.difficulty}`));
+      setText(this.gameEls.clockPlayer.querySelector('.mc-name')!, cleanUsername(profiles.get().username) || t('game.you'));
     }
     for (const [el, c] of [[this.gameEls.clockAi, them], [this.gameEls.clockPlayer, me]] as [HTMLElement, Color][]) {
       const ms = om ? om.clockMs(c) : local!.clockMs(c);
-      const txt = fmtClock(ms);
-      const time = el.querySelector('time')!;
-      if (time.textContent !== txt) time.textContent = txt;
+      setText(el.querySelector('time')!, fmtClock(ms));
       el.classList.toggle('running', om ? om.view.clocks.running === c && !om.gameResult : local!.runningClock() === c);
+      // warnings by time left (never by colour alone: the last ten seconds and the flag also show a mark)
       el.classList.toggle('low', ms < 20_000);
+      el.classList.toggle('warn', ms <= 30_000 && ms > 10_000);
+      el.classList.toggle('crit', ms <= 10_000 && ms > 0);
+      el.classList.toggle('out', ms <= 0);
     }
   }
 

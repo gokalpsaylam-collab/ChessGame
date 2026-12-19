@@ -83,7 +83,7 @@ export const en: Record<string, string> = {
   'game.noCaptures': 'No pieces captured yet',
   'game.flip': 'Flip board',
   // the dock button's visible label (the full name stays its tooltip)
-  'game.flipShort': 'Flip board',
+  'game.flipShort': 'Flip',
   'game.takeBack': 'Undo',
   'game.redo': 'Redo',
   'review.title': 'Reviewing',
@@ -837,5 +837,7 @@ export const en: Record<string, string> = {
   "account.err.not_found": "Not found.",
   "account.err.too_many_blocks": "You have blocked as many players as possible.",
   "common.cancel": "Cancel",
+  "game.state": "Game state",
+  "game.untimed": "Untimed",
   "lobby.err.account_required": "Ranked games need an account. Sign in once with Google or Apple; friend games stay open to guests.",
 };

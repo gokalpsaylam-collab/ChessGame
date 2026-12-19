@@ -900,5 +900,7 @@ export const tr: Record<string, string> = {
   "account.err.not_found": "Bulunamadı.",
   "account.err.too_many_blocks": "Engelleyebileceğin en fazla oyuncu sayısına ulaştın.",
   "common.cancel": "Vazgeç",
+  "game.state": "Oyun durumu",
+  "game.untimed": "Süresiz",
   "lobby.err.account_required": "Dereceli maçlar için hesap gerekir. Google ya da Apple ile bir kez giriş yap; arkadaş maçları misafirlere de açık.",
 };

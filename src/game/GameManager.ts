@@ -170,6 +170,11 @@ export class GameManager implements MatchController {
     return !!this.cfg?.clock;
   }
 
+  /** The time control of the game (minutes + increment seconds), null without a clock. */
+  get clockConfig(): { minutes: number; increment: number } | null {
+    return this.cfg?.clock ?? null;
+  }
+
   /** Remaining time of a side (ms), counting the running clock. */
   clockMs(c: Color): number {
     const running = this.runningClock();
