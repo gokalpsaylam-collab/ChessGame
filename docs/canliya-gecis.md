@@ -28,7 +28,7 @@ Kısaca yol haritası:
 
 **Açmanız gereken hesaplar** (hepsi şirket ya da şahıs adına açılabilir; şirket hesabı Google'ın kapalı test şartını kaldırır ve mağazada geliştirici adı olarak şirket görünür):
 
-- [ ] Bir **destek e-posta adresi** (ör. `destek@alanadiniz.com`). Mağazalar ister; şifre sıfırlama talepleri buraya gelir.
+- [x] Bir **destek e-posta adresi**: `chesscivilizations@gmail.com`. Mağazalar ister; şifre sıfırlama talepleri buraya gelir.
 - [ ] **GitHub** (depo zaten orada). Windows ve Android paketleri GitHub Actions ile otomatik üretilir.
 - [ ] **Google Play Console**: https://play.google.com/console (25 $, kimlik doğrulaması birkaç gün sürebilir).
 - [ ] **Apple Developer Program**: https://developer.apple.com/programs (99 $/yıl; şirket için D-U-N-S numarası gerekir, birkaç gün sürer).
@@ -233,7 +233,7 @@ Oyunun topladığı veriler (politikaya yazılacaklar):
 | Gizlilik politikası | `/legal/gizlilik.html` | `/legal/privacy.html` |
 | Kullanım koşulları | `/legal/kosullar.html` | `/legal/terms.html` |
 
-Oyun içinde **Ayarlar** ekranının altından ve hesap açma formundan bu sayfalara bağlantı verilir (Unity: Ayarlar'daki **Gizlilik / Koşullar** düğmeleri ve Hesap ekranı). Mağazalara gizlilik politikası adresi olarak `https://alanadiniz.com/legal/gizlilik.html` yazılır.
+Oyun içinde **Ayarlar** ekranının altından ve hesap açma formundan bu sayfalara bağlantı verilir (Unity: Ayarlar'daki **Gizlilik / Koşullar** düğmeleri ve Hesap ekranı). Mağazalara gizlilik politikası adresi olarak `https://chesscivilization.com/legal/privacy.html` (Türkçe: `gizlilik.html`), destek adresi olarak `https://chesscivilization.com/legal/support.html` (Türkçe: `destek.html`) yazılır.
 
 Yayından önce sizin doldurmanız gerekenler (sayfalarda sarı işaretli `[…]` alanlar):
 - unvan, adres, destek e-posta adresi, tarih;

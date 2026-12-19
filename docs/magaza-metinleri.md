@@ -385,7 +385,12 @@ Bu yanıtlar oyunun bugünkü koduna göre. Sunucuya yeni bir hizmet eklerseniz 
 - Hesap silme: uygulama içinden (Apple'ın şartı, hazır).
 - Uygulama içindeki gizlilik bildirimi (`PrivacyInfo.xcprivacy`) bu yanıtlarla aynı.
 
-**İletişim bilgileri:** destek e-postası, web sitesi (`https://alanadiniz.com`), gizlilik politikası (`https://alanadiniz.com/legal/gizlilik.html` ve `privacy.html`).
+**İletişim bilgileri:**
+- Destek e-postası: `chesscivilizations@gmail.com`
+- Destek URL'si (Support URL): `https://chesscivilization.com/legal/support.html` (Türkçe: `destek.html`)
+- Pazarlama URL'si (isteğe bağlı): `https://chesscivilization.com`
+- Gizlilik politikası URL'si: `https://chesscivilization.com/legal/privacy.html` (Türkçe: `gizlilik.html`)
+- Kullanım koşulları: `https://chesscivilization.com/legal/terms.html` (Türkçe: `kosullar.html`)
 
 **App Store inceleme notu (önerilen metin)**
 ```

@@ -45,3 +45,4 @@ li { margin: 0.25rem 0; }
   td:first-child { font-weight: 700; }
   td:not(:first-child)::before { content: attr(data-label) ': '; color: var(--muted); font: 600 13px/1.4 system-ui, sans-serif; }
 }
+h3 { font-size: 1.02rem; margin: 1.4rem 0 0.3rem; }

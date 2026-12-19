@@ -79,7 +79,7 @@ Yavaş ağın kendisi otomatik olarak sınanıyor: `npm run test:e2e:network` ik
 
 - [ ] `npm run typecheck`, `npm test`, `npm run test:server`, `npm run test:e2e`, `npm run test:e2e:online` sürüm commit'inde geçiyor.
 - [ ] `LICENSE` (MIT) ve üçüncü taraf paket lisansları güncel (oyunda GPL bileşen yok; motor Kale bizim).
-- [ ] `public/legal/` sayfalarındaki tüm `[…]` alanları dolduruldu (`grep -n 'class="fill"' public/legal/*.html` boş döner) ve `.fill` işaretleri kaldırıldı; tarih güncel.
+- [x] `public/legal/` sayfalarındaki tüm `[…]` alanları dolduruldu (`grep -n 'class="fill"' public/legal/*.html` boş döner) ve `.fill` işaretleri kaldırıldı; tarih güncel.
 - [ ] Mobil derlemede `VITE_PUBLIC_URL`, Unity'de `Core/Legal.cs` → `SiteUrl` yayındaki adres; Ayarlar → Gizlilik politikası bağlantısı tarayıcıda doğru sayfayı açıyor.
 - [ ] Mağaza girişlerindeki gizlilik politikası adresi `…/legal/gizlilik.html` (İngilizce mağaza metni için `…/legal/privacy.html`).
 - [ ] Gizlilik: sunucu günlüklerinde (`journalctl`, kapsayıcı günlükleri) oturum belirteci, çerez, davet/izleme kodu, ad, hızlı mesaj, IP, telefon numarası, e-posta adresi ya da doğrulama kodu yok.
