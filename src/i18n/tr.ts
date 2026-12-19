@@ -553,6 +553,7 @@ export const tr: Record<string, string> = {
   'legal.privacy': 'Gizlilik politikası',
   'legal.terms': 'Kullanım koşulları',
   'legal.support': 'Destek',
+  'legal.nav': 'Gizlilik, destek ve koşullar',
   'legal.privacyLink': 'gizlilik politikasını',
   'legal.termsLink': 'kullanım koşullarını',
   'legal.consent': 'Hesap açarak {terms} kabul etmiş ve {privacy} okumuş olursunuz.',

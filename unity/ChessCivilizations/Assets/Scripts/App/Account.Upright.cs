@@ -142,10 +142,12 @@ namespace ChessCiv.App
                 UPlate(c, "DelGuest", Lang.T("Delete my guest record on the server"), false, () =>
                     app.Confirm(Lang.T("Delete your guest record (name, games, rating) from the server? This device starts as a new guest."), Lang.T("Delete"), DeleteGuest), y, size: 15);
                 y -= L.Touch + 10;
-                UPlate(c, "Privacy", Lang.T("Privacy policy"), false, () => app.OpenLegal(LegalPage.Privacy), y, Pad, half, L.Min);
-                UPlate(c, "Terms", Lang.T("Terms of use"), false, () => app.OpenLegal(LegalPage.Terms), y, Pad + half + 10, half, L.Min);
+                // privacy, support, terms: one size, one column
+                UPlate(c, "Privacy", Lang.T("Privacy policy"), false, () => app.OpenLegal(LegalPage.Privacy), y, Pad, Inner, L.Min);
                 y -= L.Touch + 10;
                 UPlate(c, "Support", Lang.T("Support and contact"), false, () => app.OpenLegal(LegalPage.Support), y, Pad, Inner, L.Min);
+                y -= L.Touch + 10;
+                UPlate(c, "Terms", Lang.T("Terms of use"), false, () => app.OpenLegal(LegalPage.Terms), y, Pad, Inner, L.Min);
                 return y - L.Touch - 10;
             }
             y = Win.PSection(c, Lang.T("Your account"), y);

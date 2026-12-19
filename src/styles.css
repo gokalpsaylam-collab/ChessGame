@@ -2269,9 +2269,15 @@ body:not([data-screen="menu"]):not([data-screen="game"]) { background-color: var
 .lb-seg .seg-opt { min-height: 58px; }
 .lb-actions { display: flex; flex-wrap: wrap; gap: 10px; justify-content: flex-end; margin-top: 4px; }
 .lb-hint { margin: 0; font: italic 400 15px/1.35 var(--f-name); color: var(--w-muted); }
-.legal-links { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 10px; margin: 10px 0 0; font: 600 11px/1.6 var(--f-display); letter-spacing: 0.12em; text-transform: uppercase; color: var(--w-muted); }
-.legal-link { color: var(--w-muted); text-decoration: underline; text-underline-offset: 3px; }
-.legal-link:hover, .legal-link:focus-visible { color: var(--gold-300); }
+/* privacy · support · terms: three equal badges recessed into the panel; one column when the space is narrow */
+.legal-links { grid-column: 1 / -1; justify-self: center; display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px; width: min(720px, 100%); margin: 18px auto 4px; }
+.legal-links .legal-link { display: flex; align-items: center; justify-content: center; gap: 8px; min-width: 0; height: 44px; padding: 0 10px; border-radius: 999px; background: linear-gradient(180deg, rgba(0, 0, 0, 0.42), rgba(0, 0, 0, 0.22)); box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.75), inset 0 -1px 0 rgba(255, 236, 190, 0.07), 0 1px 0 rgba(255, 236, 190, 0.1); font: 600 11px/1 var(--f-display); letter-spacing: 0.1em; text-transform: uppercase; white-space: nowrap; color: #d9c9ad; text-decoration: none; text-shadow: 0 -1px 0 rgba(0, 0, 0, 0.8), 0 1px 0 rgba(255, 236, 190, 0.08); transition: color 0.15s, box-shadow 0.15s; }
+.legal-links .legal-link span { overflow: hidden; text-overflow: ellipsis; }
+.legal-links .legal-link .icon { flex: none; width: 16px; height: 16px; color: var(--w-gold); filter: drop-shadow(0 -1px 0 rgba(0, 0, 0, 0.8)); }
+.legal-links .legal-link:hover, .legal-links .legal-link:focus-visible { color: var(--gold-300); box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.75), inset 0 0 0 1px rgba(201, 154, 78, 0.45), 0 1px 0 rgba(255, 236, 190, 0.1); outline: none; }
+@media (max-width: 560px) { .legal-links { grid-template-columns: 1fr; padding: 0 8px; } .legal-links .legal-link { height: 46px; font-size: 12px; letter-spacing: 0.12em; } }
+.legal-consent .legal-link { color: var(--w-muted); text-decoration: underline; text-underline-offset: 3px; }
+.legal-consent .legal-link:hover, .legal-consent .legal-link:focus-visible { color: var(--gold-300); }
 .acc-consent-row { align-items: center; flex-wrap: nowrap; }
 .acc-consent-row .plate { flex: 0 0 auto; }
 .acc-consent-row .legal-consent { flex: 1 1 auto; min-width: 0; margin: 0; font-size: 13px; line-height: 1.35; }

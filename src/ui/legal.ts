@@ -5,6 +5,7 @@
  */
 import { getLanguage, t } from '../i18n/i18n';
 import { isNative, publicWebUrl } from '../platform/native';
+import { icon } from './icons';
 import { esc } from './kit';
 
 export type LegalPage = 'privacy' | 'terms' | 'support';
@@ -25,16 +26,18 @@ export function legalUrl(page: LegalPage): string {
 const inApp = () => isNative() || !/^https?:$/.test(location.protocol);
 
 /** On the web a new tab; in an app the system browser when the page is on the web, else the bundled copy in place (it links back). */
-const link = (page: LegalPage, label: string) => {
+const link = (page: LegalPage, label: string, inner = esc(label)) => {
   const url = legalUrl(page);
   const target = /^https?:\/\//.test(url) || !inApp() ? ' target="_blank" rel="noopener"' : '';
-  return `<a class="legal-link" href="${esc(url)}"${target} data-legal="${page}">${esc(label)}</a>`;
+  return `<a class="legal-link" href="${esc(url)}"${target} data-legal="${page}">${inner}</a>`;
 };
 
-/** "Privacy policy · Terms of use · Support" as a small line of links. */
+const BADGE_ICONS = { privacy: 'shield', support: 'chat', terms: 'book' } as const;
+
+/** Privacy policy, Support, Terms of use: three equal recessed badges in one row (stacked on a phone). */
 export function legalLinks(): string {
-  const dot = '<span aria-hidden="true">·</span>';
-  return `<p class="legal-links">${link('privacy', t('legal.privacy'))}${dot}${link('terms', t('legal.terms'))}${dot}${link('support', t('legal.support'))}</p>`;
+  const badge = (page: LegalPage, key: string) => link(page, t(key), `${icon(BADGE_ICONS[page])}<span>${esc(t(key))}</span>`);
+  return `<nav class="legal-links" aria-label="${esc(t('legal.nav'))}">${badge('privacy', 'legal.privacy')}${badge('support', 'legal.support')}${badge('terms', 'legal.terms')}</nav>`;
 }
 
 /** The sign-up note: by creating an account you accept the terms and have read the privacy policy. */

@@ -233,7 +233,7 @@ Oyunun topladığı veriler (politikaya yazılacaklar):
 | Gizlilik politikası | `/legal/gizlilik.html` | `/legal/privacy.html` |
 | Kullanım koşulları | `/legal/kosullar.html` | `/legal/terms.html` |
 
-Oyun içinde **Ayarlar** ekranının altından ve hesap açma formundan bu sayfalara bağlantı verilir (Unity: Ayarlar'daki **Gizlilik / Koşullar / Destek** düğmeleri ve Hesap ekranındaki **Destek ve iletişim** düğmesi; web: Ayarlar'ın altındaki bağlantı satırı). Mağazalara gizlilik politikası adresi olarak `https://chesscivilization.com/legal/privacy.html` (Türkçe: `gizlilik.html`), destek adresi olarak `https://chesscivilization.com/legal/support.html` (Türkçe: `destek.html`) yazılır.
+Oyun içinde **Ayarlar** ekranının altından ve hesap açma formundan bu sayfalara bağlantı verilir (Unity: Ayarlar'daki **Gizlilik / Destek / Koşullar** düğmeleri ve Hesap ekranındaki eşit boyutlu üç düğme; web: Ayarlar ve Hesap ekranındaki üç gömülü rozet). Mağazalara gizlilik politikası adresi olarak `https://chesscivilization.com/legal/privacy.html` (Türkçe: `gizlilik.html`), destek adresi olarak `https://chesscivilization.com/legal/support.html` (Türkçe: `destek.html`) yazılır.
 
 Yayından önce sizin doldurmanız gerekenler (sayfalarda sarı işaretli `[…]` alanlar):
 - unvan, adres, destek e-posta adresi, tarih;

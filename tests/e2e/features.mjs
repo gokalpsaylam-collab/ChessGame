@@ -179,7 +179,7 @@ try {
 
   // ── privacy policy and terms: linked from settings, served next to the game, in the player's language ──
   const legalLinks = await page.evaluate(() => [...document.querySelectorAll('.settings-screen .legal-link')].map((a) => ({ href: a.getAttribute('href'), target: a.target })));
-  check('settings link the privacy policy, the terms and the support page in a new tab', legalLinks.length === 3 && legalLinks.every((l) => l.target === '_blank') && /legal\/(privacy|gizlilik)\.html$/.test(legalLinks[0].href) && /legal\/(terms|kosullar)\.html$/.test(legalLinks[1].href) && /legal\/(support|destek)\.html$/.test(legalLinks[2].href), JSON.stringify(legalLinks));
+  check('settings link the privacy policy, the support page and the terms in a new tab', legalLinks.length === 3 && legalLinks.every((l) => l.target === '_blank') && /legal\/(privacy|gizlilik)\.html$/.test(legalLinks[0].href) && /legal\/(support|destek)\.html$/.test(legalLinks[1].href) && /legal\/(terms|kosullar)\.html$/.test(legalLinks[2].href), JSON.stringify(legalLinks));
   for (const l of legalLinks) {
     const res = await page.request.get(URL + l.href.replace(/^\.\//, ''));
     const html = await res.text();

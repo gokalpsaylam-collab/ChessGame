@@ -386,6 +386,7 @@ export const en: Record<string, string> = {
   'legal.privacy': 'Privacy policy',
   'legal.terms': 'Terms of use',
   'legal.support': 'Support',
+  'legal.nav': 'Privacy, support and terms',
   'legal.privacyLink': 'privacy policy',
   'legal.termsLink': 'terms of use',
   'legal.consent': 'By creating an account you accept the {terms} and confirm you have read the {privacy}.',
