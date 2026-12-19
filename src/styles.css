@@ -2331,7 +2331,7 @@ body:not([data-screen="menu"]):not([data-screen="game"]) { background-color: var
 .sso-btn svg { box-sizing: content-box; width: 18px; height: 18px; padding: 7px; flex: none; border-radius: 50%; box-shadow: 0 0 0 2px #8a6a3a, 0 0 0 3px rgba(0, 0, 0, 0.6), 0 2px 4px rgba(0, 0, 0, 0.6); }
 .sso-google svg { background: #fff; }
 .sso-apple svg { background: #000; color: #fff; }
-.sso-btn span { flex: 1; min-width: 0; margin-right: 32px; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sso-btn span { flex: 1; min-width: 0; margin-right: 32px; text-align: center; white-space: nowrap; overflow: hidden; overflow: clip visible; text-overflow: ellipsis; }
 .sso-btn:hover:not([disabled]) { filter: brightness(1.14); }
 .sso-btn:active:not([disabled]) { transform: translateY(1px); filter: brightness(0.95); }
 .sso-btn:focus-visible { outline: 2px solid var(--w-gold-hi); outline-offset: 3px; }
@@ -3665,3 +3665,156 @@ body.no-anim .phrase-bubble.is-in { animation: none; }
 .intro-btn:focus-visible { outline: none; box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.85), inset 0 0 0 1px var(--gold-400); }
 .intro-btn[hidden] { display: none; }
 @keyframes intro-in { from { opacity: 0; } to { opacity: 1; } }
+
+/* ═════════ v24 · Match panel: the status and a lesson's task get room of their own ═════════
+   The status (title + line), the opening and a lesson's or puzzle's task sit in .mp-state under the
+   "Move history" title instead of squeezed into it; they wrap onto more lines instead of being cut off.
+   On the wide dock the history section is two columns: the state on the left, the move list on the right. */
+.mp-state { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.mp-state:empty { display: none; }
+.screen-game .mp-status, .mp-status { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0; margin: 0; white-space: normal; overflow: visible; }
+.mp-status[hidden], .mp-task[hidden], .mp-task-hint[hidden] { display: none !important; }
+.screen-game .mp-status-title { line-height: 1.2; overflow-wrap: anywhere; }
+.screen-game .mp-status-sub { line-height: 1.3; white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
+.mp-opening { flex-wrap: wrap; }
+.mp-opening .mp-oname { white-space: normal; overflow: visible; text-overflow: clip; }
+/* a lesson's or puzzle's task: kicker (Lesson 02 / Long Castling), the whole task, then the hint when asked */
+.mp-task { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.mp-task-kicker { margin: 0; font: 600 13px/1.25 var(--f-display); letter-spacing: 0.12em; text-transform: uppercase; color: var(--metal-hi, #e3c287); overflow-wrap: anywhere; }
+.mp-task-text { margin: 0; font: 400 16px/1.35 var(--f-name); color: var(--dock-text, #f1e2c3); overflow-wrap: anywhere; }
+.mp-task[data-tone="thinking"] .mp-task-kicker { color: var(--dock-muted, #cdb48c); }
+.mp-task-hint { display: flex; align-items: flex-start; gap: 6px; margin: 2px 0 0; padding: 4px 8px; border-left: 2px solid var(--metal, #c9a466);
+  background: color-mix(in srgb, var(--metal, #c9a466) 12%, transparent); font: italic 400 15px/1.35 var(--f-name); color: var(--dock-text, #f1e2c3); animation: bc-in 0.18s ease-out; }
+.mp-task-hint .icon { flex: none; width: 16px; height: 16px; margin-top: 2px; color: var(--metal-hi, #e3c287); }
+@media (prefers-reduced-motion: reduce) { .mp-task-hint { animation: none; } }
+/* lessons and puzzles: an empty "Captured" column says nothing – the task takes its room */
+.screen-game[data-mode="lesson"] .mp-captured[data-empty] { display: none; }
+
+@media (min-width: 1000px) and (min-aspect-ratio: 1251/1000) {
+  /* the dock grows down into the margin under it when its text needs more lines; the board keeps its size */
+  /* one stable height (no shift as the opening and moves arrive): room for a two-line status and the opening;
+     a lesson task may grow it a little */
+  .screen-game > .match-panel { height: calc(140 * var(--u)); }
+  .screen-game[data-mode="lesson"] > .match-panel { height: auto; min-height: calc(140 * var(--u)); max-height: calc(152 * var(--u)); }
+  .screen-game .mp-moves { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); grid-template-rows: auto minmax(0, 1fr); column-gap: calc(20 * var(--u)); row-gap: calc(6 * var(--u)); overflow: visible; }
+  .screen-game .mp-moves > .mp-title { grid-column: 1 / -1; }
+  .screen-game .mp-moves > .mp-state { grid-column: 1; grid-row: 2; min-height: 0; overflow-y: auto; scrollbar-width: thin; }
+  .screen-game .mp-moves > .move-list { grid-column: 2; grid-row: 2; align-self: start; min-height: 0; max-height: calc(84 * var(--u)); }
+  .screen-game .mp-status-title { font-size: max(13px, calc(16 * var(--u))); }
+  .screen-game .mp-status-sub { font-size: max(13px, calc(15 * var(--u))); }
+  .screen-game .mp-opening { font-size: max(13px, calc(14 * var(--u))); }
+  .mp-task-kicker { font-size: max(12px, calc(14 * var(--u))); }
+  .mp-task-text { font-size: max(14px, calc(17 * var(--u))); }
+  .mp-task-hint { font-size: max(13px, calc(15 * var(--u))); }
+  /* a lesson without captures: the task and moves take the history and captured columns together */
+  .screen-game[data-mode="lesson"] > .match-panel:has(.mp-captured[data-empty]) { grid-template-columns: calc(940 * var(--u)) minmax(0, 1fr); }
+  .screen-game[data-mode="lesson"] .mp-moves { grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); }
+}
+/* the order the player reads: whose turn and which move, then the opening */
+.screen-game .mp-state > .mp-status, .screen-game .mp-state > .mp-task { order: 0; }
+.screen-game .mp-state > .mp-opening { order: 1; }
+.screen-game .mp-state > .claim-slot { order: 2; }
+/* a narrow column (clocked games): the gold rule after a section title shrinks away instead of overflowing */
+.screen-game .mp-title::after { min-width: 0; }
+
+/* first-run language switch (onboarding head, top right): stone well, gold plate for the active language */
+.sf-lang { display: inline-flex; align-items: center; gap: 2px; flex: none; align-self: flex-start; padding: 3px 3px 3px 10px; border: 1px solid #5a4630; border-radius: 999px;
+  background: var(--ui-stone) 0 0 / 256px 256px, var(--w-well); box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.55), 0 1px 0 rgba(255, 235, 200, 0.05); }
+.sf-lang > svg { width: 16px; height: 16px; margin-right: 6px; color: var(--w-gold); opacity: 0.85; }
+.sf-lang-opt { min-width: 48px; min-height: 44px; padding: 0 12px; border: 1px solid transparent; border-radius: 999px; background: none; cursor: pointer;
+  font: 600 14px/1 var(--f-display); letter-spacing: 0.14em; color: var(--w-muted); transition: color 0.15s, background 0.2s, box-shadow 0.2s; }
+.sf-lang-opt:hover { color: var(--w-ivory); }
+.sf-lang-opt:focus-visible { outline: 2px solid var(--w-gold); outline-offset: 1px; }
+.sf-lang-opt.on { color: #2a1c0c; border-color: #f0d68a; background: linear-gradient(180deg, #f3dc94, #c99a3f 55%, #a87a2b);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 250, 220, 0.6); text-shadow: 0 1px 0 rgba(255, 240, 200, 0.4); }
+@media (max-width: 760px) {
+  .setup-flow .w-head { flex-direction: row; align-items: flex-start; }
+  .setup-flow .w-head-text { min-width: 0; }
+}
+
+/* onboarding avatars: the four portraits and the emblem share one row (the form was capped at 620px,
+   so auto-fill made four columns and pushed the emblem to a second row below the fold) */
+.sf-window .sf-form { max-width: 780px; }
+.sf-window .avatar-grid-v2 { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: clamp(8px, 1.2vw, 14px); }
+.sf-window .avatar-img { width: min(84px, 78%); }
+.sf-window .avatar-choice .choice-check { z-index: 1; }
+/* short desktop windows: slimmer head and cards so the whole form sits above the footer */
+@media (min-width: 761px) and (max-height: 820px) {
+  .sf-window .w-head { padding-block: 14px; }
+  .sf-window .w-title { font-size: clamp(24px, 2.4vw, 32px); margin-top: 6px; }
+  .sf-window .sf-body { padding-block: 14px; gap: 10px; }
+  .sf-window .sf-form { gap: 8px; }
+  .sf-window .sf-form .field { margin-bottom: 0; }
+  .sf-window .avatar-img { width: min(64px, 70%); }
+  .sf-window .avatar-choice { padding-top: 8px; gap: 4px; grid-template-rows: auto 2.5em; }
+  .sf-window .sf-civs .civ-choice-art { width: min(44px, 60%); }
+}
+@media (max-width: 600px) {
+  .sf-window .avatar-grid-v2 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+/* one column (tablet portrait): the preview card above the form stays a slim strip */
+@media (min-width: 601px) and (max-width: 900px) {
+  .sf-window .sf-preview { gap: 6px; }
+  .sf-window .sf-preview .pcard { padding: 10px 14px; }
+  .sf-window .sf-preview .avatar-frame, .sf-window .sf-preview .pcard > :first-child { width: 72px; height: 72px; }
+  .sf-window .sf-identity { gap: var(--s-4); }
+  .sf-window .sf-civs .civ-choice-art { width: min(48px, 60%); }
+  .sf-window .sf-form { gap: 8px; }
+}
+@media (min-width: 761px) and (max-height: 740px) {
+  .sf-window .w-head { padding-block: 10px; }
+  .sf-window .sf-form .field-msg { min-height: 0; }
+  .sf-window .sf-civs .civ-choice { padding-block: 6px; }
+  .sf-window .avatar-img { width: min(56px, 66%); }
+}
+
+/* Collection studio: the live preview keeps the whole left column (the heading and the civilization
+   row moved into the right column), the board is a flat 1:1 8×8 sized to the space it gets, and only
+   the right column scrolls – nothing sits under the footer */
+.col-intro { display: grid; gap: 14px; min-width: 0; }
+.col-intro .col-civs { margin-bottom: 0; }
+.col-studio .pf-stage-board .match-preview { transform: none; }
+@media (min-width: 901px) {
+  .pf-main[data-mode="appearance"] { display: flex; flex-direction: column; overflow: hidden; }
+  .pf-studio.col-studio { flex: 1 1 auto; min-height: 0; grid-template-columns: minmax(260px, 1fr) minmax(0, 1.3fr); grid-template-rows: minmax(0, 1fr); align-items: stretch; }
+  .col-studio > .pf-stage-col { position: static; min-height: 0; height: 100%; }
+  .col-studio > .pf-stage-col > .pf-stage { flex: 1 1 auto; min-height: 0; }
+  .col-studio > .col-panel { min-height: 0; overflow-y: auto; padding-right: 6px; scrollbar-width: thin; scrollbar-color: #5a4633 transparent; }
+  .col-studio .pf-stage-board { min-height: 0; container-type: size; padding: 6px 10px 10px; }
+  .col-studio .pf-stage-board .match-preview { --board-size: max(160px, calc(min(100cqw, 100cqh) - 2 * var(--frame-pad) - 4px)); }
+  .col-studio .pf-civs { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+  .col-studio .pf-civ-text small { white-space: normal; }
+}
+/* one column: heading and civilization, then the preview, then the categories (the panel's own
+   boxes join the studio grid so the preview sits between them) */
+@media (max-width: 900px) {
+  .pf-studio.col-studio { grid-template-areas: "intro" "stage" "tabs" "items"; }
+  .col-studio > .col-panel { display: contents; }
+  .col-studio .col-intro { grid-area: intro; }
+  .col-studio .col-tabs { grid-area: tabs; }
+  .col-studio .col-tabpanel { grid-area: items; min-width: 0; }
+  .col-studio .pf-stage { min-height: 0; }
+  .col-studio .pf-stage-board .match-preview { --board-size: min(360px, calc(var(--vw) - 110px)); }
+}
+@media (min-width: 901px) {
+  .col-studio .col-intro .w-sec-head { flex-wrap: wrap; margin-bottom: 0; row-gap: 6px; }
+  .col-studio .pf-civ { min-height: 56px; }
+  .col-studio .pf-civ-flag { width: 28px; }
+}
+@media (min-width: 901px) and (max-height: 800px) {
+  .col-studio .col-intro .w-sec-head p { font-size: 14px; }
+  .col-studio .col-civs { padding: 6px; gap: 6px; }
+  .col-studio .pf-civ { min-height: 48px; }
+}
+/* the menu-theme picture keeps its stage when the stage is not stretched (one column) */
+@media (max-width: 900px) { .col-studio .pf-theme-stage { min-height: 0; aspect-ratio: 16 / 10; } }
+
+/* touch screens: every control is at least 44 px; long civilization names in the two-column studio grid wrap instead of clipping */
+@media (pointer: coarse), (max-width: 1024px) {
+  .icon-btn { min-width: 44px; min-height: 44px; }
+  .pf-name-input { min-height: 44px; }
+}
+@media (pointer: coarse) { .screen-game .tool-btn { min-height: 44px; } }
+@media (max-width: 600px) {
+  .pf-civ-text b { font-size: 14px; letter-spacing: 0.03em; overflow-wrap: anywhere; }
+}

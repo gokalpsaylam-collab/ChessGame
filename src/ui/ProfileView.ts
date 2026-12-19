@@ -234,6 +234,17 @@ export class ProfileView {
     const hallImg = look.hall === CLASSIC ? null : findById(BACKGROUNDS, look.hall)?.preview;
     const civName = t(civilizations.get(d.civ).nameKey);
     return `
+      <div class="pf-studio col-studio">
+        <section class="pf-pick pf-stage-col">
+        ${this.colCat === 'theme' ? this.themeStageHTML() : `<figure class="pf-stage ${previewing ? 'is-preview' : ''}" ${hallImg ? `style="--hall:url('${new URL(hallImg, document.baseURI).href}')"` : ''} data-role="stage">
+          <figcaption class="pf-stage-head"><small class="w-kicker">${esc(t(previewing ? 'col.previewing' : 'pw.livePreview'))}</small><b>${esc(hallName)}</b></figcaption>
+          <div class="pf-stage-board" data-role="preview-board"></div>
+          <div class="pf-stage-foot"><span>${esc(this.choiceName('pieces', look.pieces))}</span><span>◇ ${esc(this.choiceName('board', look.board))}</span></div>
+        </figure>
+        ${previewing ? `<p class="col-preview-note">${esc(t('col.previewNote'))} ${plate(t('col.backToSelection'), { act: 'end-preview', icon: 'back' })}</p>` : ''}`}
+        </section>
+        <section class="col-panel" aria-label="${esc(t('col.title'))}">
+          <div class="col-intro">
       ${sectionHead(t('pw.studio'), t('col.title'), t('col.note2', { civ: civName }))}
       <div class="w-well pf-civs col-civs" role="radiogroup" aria-label="${esc(t('setup.civTitle'))}">${civilizations
         .all()
@@ -245,16 +256,7 @@ export class ProfileView {
             </button>`;
         })
         .join('')}</div>
-      <div class="pf-studio col-studio">
-        <section class="pf-pick pf-stage-col">
-        ${this.colCat === 'theme' ? this.themeStageHTML() : `<figure class="pf-stage ${previewing ? 'is-preview' : ''}" ${hallImg ? `style="--hall:url('${new URL(hallImg, document.baseURI).href}')"` : ''} data-role="stage">
-          <figcaption class="pf-stage-head"><small class="w-kicker">${esc(t(previewing ? 'col.previewing' : 'pw.livePreview'))}</small><b>${esc(hallName)}</b></figcaption>
-          <div class="pf-stage-board" data-role="preview-board"></div>
-          <div class="pf-stage-foot"><span>${esc(this.choiceName('pieces', look.pieces))}</span><span>◇ ${esc(this.choiceName('board', look.board))}</span></div>
-        </figure>
-        ${previewing ? `<p class="col-preview-note">${esc(t('col.previewNote'))} ${plate(t('col.backToSelection'), { act: 'end-preview', icon: 'back' })}</p>` : ''}`}
-        </section>
-        <section class="col-panel" aria-label="${esc(t('col.title'))}">
+          </div>
           <div class="col-tabs" role="tablist" aria-label="${esc(t('col.title'))}">${COL_TABS.map((c) => {
             const on = c === this.colCat;
             const current = c === 'theme' ? t(findTheme(d.menuThemeId)?.nameKey ?? '') : this.choiceName(c, d.look[c]);

@@ -12,7 +12,7 @@ import { cloud } from './online/cloudSync';
 import { introWanted, playIntro } from './ui/intro';
 
 async function boot(): Promise<void> {
-  // English unless the player picked another language in Settings.
+  // the saved choice, else the browser's language (Turkish or English), else English – set before the first paint
   applyLanguage(settings.get().language);
   // the opening film covers the screen while the game loads underneath it
   if (introWanted()) void playIntro();

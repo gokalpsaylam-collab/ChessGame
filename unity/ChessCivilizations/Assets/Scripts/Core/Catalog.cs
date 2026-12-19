@@ -370,7 +370,7 @@ namespace ChessCiv.Core
         public bool introVideo = true;
         /// <summary>Online: show the quick phrases the opponent sends (off hides them; yours still go out).</summary>
         public bool opponentPhrases = true;
-        /// <summary>Interface language: "en" (default) or "tr".</summary>
+        /// <summary>Interface language: "en" or "tr" (a first launch follows the device language).</summary>
         public string language = "en";
         /// <summary>The game's own server, used until the player sets another address.</summary>
         public const string DefaultServer = "https://chesscivilization.com";

@@ -7,6 +7,7 @@
 import type { Color, GameOverReason, MoveResult, PieceType, PromotionPiece, Square } from '../core/ChessEngine';
 import { STARTING_FEN } from '../core/ChessEngine';
 import { openingName, openingOf, type Opening } from '../core/openings';
+import { materialAt } from '../core/material';
 import { AnalysisPanel } from './AnalysisView';
 import { AccountView, type AccountTab } from './AccountView';
 import { GameManager, type GameConfig, type GameEvent, type GameResult } from '../game/GameManager';
@@ -64,7 +65,6 @@ const ONLINE_KEY = 'cc.online';
 
 const newId = (): string => (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : `${Date.now().toString(36)}${Math.random().toString(36).slice(2)}`);
 
-const PIECE_VALUE: Record<PieceType, number> = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
 const CAPTURE_ORDER: PieceType[] = ['q', 'r', 'b', 'n', 'p'];
 const DIFFICULTIES: Difficulty[] = ['easy', 'normal', 'hard'];
 /** The AI commander's rank on its banner, by difficulty. */
@@ -1247,10 +1247,13 @@ export class UIManager {
             : ''
         }
         <section class="mp-section mp-moves">
-          <h3 class="mp-title"><button class="mp-toggle" data-act="toggle-moves" aria-expanded="true" aria-controls="move-list">${esc(t('game.history'))}<span class="mp-sum" data-role="moves-sum"></span><span class="mp-chev" aria-hidden="true">${icon('next')}</span></button>
-            <span class="mp-status" data-role="status-box"><span class="mp-status-title" role="status" aria-live="polite" data-role="status"></span><span class="mp-status-sub" data-role="status-sub"></span></span></h3>
-          <p class="mp-opening" data-role="opening" hidden><abbr class="mp-eco"></abbr><span class="mp-oname"></span></p>
-          <span class="claim-slot" data-role="claim"></span>
+          <h3 class="mp-title"><button class="mp-toggle" data-act="toggle-moves" aria-expanded="true" aria-controls="move-list">${esc(t('game.history'))}<span class="mp-sum" data-role="moves-sum"></span><span class="mp-chev" aria-hidden="true">${icon('next')}</span></button></h3>
+          <div class="mp-state">
+            <p class="mp-status" data-role="status-box"><span class="mp-status-title" role="status" aria-live="polite" data-role="status"></span><span class="mp-status-sub" data-role="status-sub"></span></p>
+            <div class="mp-task" data-role="task" role="status" aria-live="polite" hidden><p class="mp-task-kicker" data-role="task-kicker"></p><p class="mp-task-text" data-role="task-text"></p><p class="mp-task-hint" data-role="task-hint" hidden></p></div>
+            <p class="mp-opening" data-role="opening" hidden><abbr class="mp-eco"></abbr><span class="mp-oname"></span></p>
+            <span class="claim-slot" data-role="claim"></span>
+          </div>
           <ol class="move-list" id="move-list" data-role="moves" aria-label="${esc(t('game.history'))}"></ol>
         </section>
         <section class="mp-section mp-captured">
@@ -1302,6 +1305,10 @@ export class UIManager {
       status: q('status'),
       statusSub: q('status-sub'),
       statusBox: q('status-box'),
+      task: q('task'),
+      taskKicker: q('task-kicker'),
+      taskText: q('task-text'),
+      taskHint: q('task-hint'),
       moves: q('moves'),
       captured: q('captured'),
       claim: q('claim'),
@@ -1686,6 +1693,7 @@ export class UIManager {
   /** The position changed: the old hint and its reason no longer apply. */
   private clearCaption(): void {
     clearTimeout(this.captionTimer);
+    if (this.gameEls.taskHint) this.gameEls.taskHint.hidden = true;
     this.hintCaption = null;
     this.board.clearHint();
     if (this.gameEls.caption) this.gameEls.caption.hidden = true;
@@ -1799,17 +1807,22 @@ export class UIManager {
         tone = check ? 'check' : 'turn';
       }
     }
+    // a lesson or a puzzle: its task in a block of its own (kicker, the whole task, the hint when asked)
+    let task: { kicker: string; text: string } | null = null;
     if (this.matchMode === 'lesson' && this.lesson && !reviewing) {
       const lang = getLanguage() === 'tr' ? 'tr' : 'en';
       title = this.lesson.title[lang];
       sub = this.lesson.task[lang];
       tone = 'turn';
+      const n = LESSONS.indexOf(this.lesson) + 1;
+      task = { kicker: `${t('lesson.kicker', { n: String(n).padStart(2, '0') })} / ${title}`, text: sub };
     } else if (this.puzzle && !reviewing) {
       const p = this.puzzle;
       const left = solverMoves(p) - Math.floor(history.length / 2);
       title = aiThinking ? t('puzzle.reply') : over || left <= 0 ? t('puzzle.solved') : t(`puzzle.kind.${p.kind}`);
       sub = puzzleTask(p);
       tone = aiThinking ? 'thinking' : 'turn';
+      task = { kicker: title, text: sub };
     } else if (hotseat && !over && !reviewing) {
       const name = eng.turn() === this.setup.playerColor ? cleanUsername(profiles.get().username) || t('game.you') : t('vs.guest');
       title = check ? t('game.check') : t('vs.turnOf', { name });
@@ -1825,6 +1838,13 @@ export class UIManager {
     this.gameEls.status.textContent = title;
     this.gameEls.statusSub.textContent = sub;
     this.gameEls.statusBox.dataset.tone = reviewing ? 'review' : tone;
+    this.gameEls.statusBox.hidden = !!task;
+    this.gameEls.task.hidden = !task;
+    if (task) {
+      this.gameEls.task.dataset.tone = tone;
+      if (this.gameEls.taskKicker.textContent !== task.kicker) this.gameEls.taskKicker.textContent = task.kicker;
+      if (this.gameEls.taskText.textContent !== task.text) this.gameEls.taskText.textContent = task.text;
+    }
     // review tools take the place of the live ones (flip stays)
     this.gameEls.tools?.toggleAttribute('data-review', reviewing);
     this.gameEls.tools?.querySelectorAll<HTMLButtonElement>('.tool-btn').forEach((b) => {
@@ -1950,7 +1970,7 @@ export class UIManager {
       if (!a) return;
       this.lessonMistakes = Math.max(1, this.lessonMistakes);
       this.board.showHint(a.slice(0, 2) as Square, a.slice(2, 4) as Square);
-      this.setCaption('hint', esc(t('puzzle.hint')));
+      this.showTaskHint(t('puzzle.hint'));
       return;
     }
     const l = this.lesson;
@@ -1958,20 +1978,28 @@ export class UIManager {
     const lang = getLanguage() === 'tr' ? 'tr' : 'en';
     const a = l.answers[0];
     this.board.showHint(a.slice(0, 2) as Square, a.slice(2, 4) as Square);
-    this.setCaption('hint', esc(l.hint[lang]));
+    this.showTaskHint(l.hint[lang]);
   }
 
-  /** Captured pieces per side, as small classic piece icons, plus material balance. */
+  /** A lesson's or puzzle's hint: under the task in the panel, never over the board. */
+  private showTaskHint(text: string): void {
+    const el = this.gameEls.taskHint;
+    if (!el) return;
+    el.innerHTML = `${icon('bulb')}<span>${esc(text)}</span>`;
+    el.hidden = false;
+  }
+
+  /** Captured pieces per side, as small classic piece icons, plus material balance – of the position on the
+   *  board: the live game, or the reviewed move while stepping through the record. */
   private renderCaptured(): void {
     const box = this.gameEls.captured;
     if (!box) return;
-    const takenBy: Record<Color, PieceType[]> = { w: [], b: [] };
-    for (const m of this.game.engine.history()) if (m.captured) takenBy[m.color].push(m.captured);
+    const { taken: takenBy, onBoard, diff } = materialAt(this.game.engine, this.reviewPly);
+    box.closest('section')?.toggleAttribute('data-empty', !takenBy.w.length && !takenBy.b.length);
     if (!takenBy.w.length && !takenBy.b.length) {
       box.innerHTML = `<p class="mp-empty">${esc(t('game.noCaptures'))}</p>`;
       return;
     }
-    const material = (c: Color) => takenBy[c].reduce((sum, p) => sum + PIECE_VALUE[p], 0);
     const row = (capturer: Color) => {
       const victim: Color = capturer === 'w' ? 'b' : 'w';
       const victimCiv = this.pieceStyle();
@@ -1979,16 +2007,15 @@ export class UIManager {
         .sort((a, b) => CAPTURE_ORDER.indexOf(a) - CAPTURE_ORDER.indexOf(b))
         .map((p) => `<img src="${pieceAsset(victimCiv, p, victim, true)}" alt="${esc(t(`piece.${p}`))}" title="${esc(t(`piece.${p}`))}">`)
         .join('');
-      const diff = material(capturer) - material(victim);
+      // the lead on the board (promotions and custom starts included), shown on the leading side
+      const lead = capturer === 'w' ? diff : -diff;
       return `<div class="cap-row" data-side="${capturer}">
           <span class="cap-label"><span class="side-chip side-chip-${capturer === 'w' ? 'white' : 'black'}" aria-hidden="true"></span>${esc(t(capturer === 'w' ? 'setup.white' : 'setup.black'))}</span>
           <span class="cap-icons">${icons || `<span class="mp-empty">—</span>`}</span>
-          ${diff > 0 ? `<span class="cap-diff">+${diff}</span>` : ''}
+          ${lead > 0 ? `<span class="cap-diff">+${lead}</span>` : ''}
         </div>`;
     };
     // material still on the board: a balance bar (white share on the left)
-    const onBoard: Record<Color, number> = { w: 0, b: 0 };
-    for (const p of this.game.engine.pieces().values()) onBoard[p.color] += PIECE_VALUE[p.type];
     const share = Math.round((onBoard.w / Math.max(1, onBoard.w + onBoard.b)) * 100);
     box.innerHTML = row('w') + row('b') + `<div class="mat-bar" role="img" aria-label="${esc(t('game.material', { w: onBoard.w, b: onBoard.b }))}"><span style="width:${share}%"></span></div>`;
   }

@@ -9,7 +9,8 @@
  */
 import type { CivilizationId } from '../civ/CivilizationManager';
 import { civilizations } from '../civ/CivilizationManager';
-import { t } from '../i18n/i18n';
+import { applyLanguage, getLanguage, LANGUAGE_NAMES, t, type Lang } from '../i18n/i18n';
+import { settings } from '../settings/SettingsManager';
 import { profiles, normalize, usernameError, USERNAME_MAX, type Profile, type ProfileStore } from '../profile/ProfileStore';
 import { findById, AVATARS } from '../profile/catalog';
 import { h, esc, icon } from './kit';
@@ -67,13 +68,33 @@ export class SetupView {
     this.el.innerHTML = `
       ${appBar(t('win.onboard.section'))}
       <div class="w-window sf-window">
-        ${windowHead(kicker, titles[this.step], '')}
+        ${windowHead(kicker, titles[this.step], this.step < 2 ? this.langSwitchHTML() : '')}
         <div class="w-body sf-body" data-step="${this.step}">${[() => this.civStep(), () => this.identityStep(), () => this.readyStep()][this.step]()}</div>
         ${this.step < 2 ? footBar(`<b>${esc(t('onboard.title'))}</b><span>${esc(t(this.step === 0 ? 'win.onboard.civNote' : 'win.onboard.idNote'))}</span>`, this.actionsHTML()) : ''}
       </div>
       <p class="w-tagline">${esc(t('pw.tagline'))}</p>`;
     if (this.step === 0) this.mountPreview();
     this.el.querySelector<HTMLElement>('.sf-body')?.classList.add('swap');
+  }
+
+  /** TR / EN on the first screen: the game opens in the browser's language, one tap changes it. */
+  private langSwitchHTML(): string {
+    const cur = getLanguage();
+    const opts = (['tr', 'en'] as Lang[])
+      .map((l) => `<button type="button" class="sf-lang-opt${l === cur ? ' on' : ''}" data-lang="${l}" lang="${l}" aria-pressed="${l === cur}" aria-label="${esc(LANGUAGE_NAMES[l])}">${l.toUpperCase()}</button>`)
+      .join('');
+    return `<div class="sf-lang" role="group" aria-label="${esc(t('settings.language'))}">${icon('globe')}${opts}</div>`;
+  }
+
+  /** Switch the interface language in place; the name, civilization and avatar being chosen stay. */
+  private setLang(l: Lang): void {
+    if (l === getLanguage()) return;
+    settings.update({ language: l });
+    applyLanguage(l);
+    if (this.error) this.validate();
+    this.notice = '';
+    this.paint();
+    this.el.querySelector<HTMLElement>(`[data-lang="${l}"]`)?.focus({ preventScroll: true });
   }
 
   /** Kept for a future multi-step flow (the civilization step is not shown). */
@@ -269,9 +290,10 @@ export class SetupView {
   }
 
   private onClick(e: Event): void {
-    const el = (e.target as HTMLElement).closest<HTMLElement>('[data-civ-pick],[data-avatar],[data-piece-set],[data-act],[data-goto]');
+    const el = (e.target as HTMLElement).closest<HTMLElement>('[data-civ-pick],[data-avatar],[data-piece-set],[data-act],[data-goto],[data-lang]');
     if (!el || (el as HTMLButtonElement).disabled) return;
     const ds = el.dataset;
+    if (ds.lang === 'tr' || ds.lang === 'en') return this.setLang(ds.lang);
     if (ds.civPick) return this.setCiv(ds.civPick as CivilizationId);
     if (ds.pieceSet && isStarterSet(ds.pieceSet)) return this.setPieceSet(ds.pieceSet);
     if (ds.avatar !== undefined) {

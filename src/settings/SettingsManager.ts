@@ -35,6 +35,18 @@ export const DEFAULT_SETTINGS: Settings = {
   introVideo: true,
 };
 
+/** The first supported language in the browser's preference list, else English. */
+export function detectLanguage(
+  nav: { languages?: readonly string[]; language?: string } | undefined = typeof navigator === 'undefined' ? undefined : navigator,
+): Lang {
+  const list = [...(nav?.languages ?? []), nav?.language ?? ''];
+  for (const tag of list) {
+    const base = tag.toLowerCase().split(/[-_]/)[0];
+    if (base === 'tr' || base === 'en') return base;
+  }
+  return 'en';
+}
+
 type Listener = (s: Settings) => void;
 
 export class SettingsManager {
@@ -42,7 +54,10 @@ export class SettingsManager {
   private listeners = new Set<Listener>();
 
   constructor() {
-    this.current = { ...DEFAULT_SETTINGS, ...this.load() };
+    const saved = this.load();
+    this.current = { ...DEFAULT_SETTINGS, ...saved };
+    // A first launch (no saved choice) follows the browser: Turkish browsers open in Turkish.
+    if (saved.language !== 'tr' && saved.language !== 'en') this.current.language = detectLanguage();
     if (!['wood', 'marble', 'felt'].includes(this.current.soundPack)) this.current.soundPack = DEFAULT_SETTINGS.soundPack;
   }
 

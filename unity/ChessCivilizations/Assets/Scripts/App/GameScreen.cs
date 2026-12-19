@@ -913,12 +913,14 @@ namespace ChessCiv.App
             if (Compact) PeekMoves();
             ReviewBar();
 
-            // captured + material
+            // captured + material of the position on the board: the live match, or the reviewed move
             var h = board.History;
+            int upto = timeline.Reviewing ? Mathf.Min(timeline.ReviewPly, h.Count) : h.Count;
+            var pos = upto < h.Count ? timeline.PositionAt(upto) : board;
             var takenBy = new Dictionary<Side, List<PieceType>> { [Side.White] = new List<PieceType>(), [Side.Black] = new List<PieceType>() };
-            foreach (var pm in h) if (pm.CapturedType != PieceType.None) takenBy[pm.Side].Add(pm.CapturedType);
+            for (int i = 0; i < upto; i++) if (h[i].CapturedType != PieceType.None) takenBy[h[i].Side].Add(h[i].CapturedType);
             int matW = 0, matB = 0;
-            for (int s = 0; s < 64; s++) { int p = board[s]; if (p == 0) continue; if (Piece.SideOf(p) == Side.White) matW += Value[(int)Piece.Type(p)]; else matB += Value[(int)Piece.Type(p)]; }
+            for (int s = 0; s < 64; s++) { int p = pos[s]; if (p == 0) continue; if (Piece.SideOf(p) == Side.White) matW += Value[(int)Piece.Type(p)]; else matB += Value[(int)Piece.Type(p)]; }
             FillCaptured(capIconsW, takenBy[Side.White], Side.Black);
             FillCaptured(capIconsB, takenBy[Side.Black], Side.White);
             capturedW.text = matW > matB ? "+" + (matW - matB) : "";
