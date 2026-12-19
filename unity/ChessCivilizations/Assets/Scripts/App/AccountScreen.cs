@@ -261,6 +261,7 @@ namespace ChessCiv.App
                     app.Confirm(Lang.T("Delete your guest record (name, games, rating) from the server? This device starts as a new guest."), Lang.T("Delete"), DeleteGuest), 26, -318, rw - 52, 54, 14);
                 Plate(why.transform, "Privacy", Lang.T("Privacy policy"), false, () => app.OpenLegal(LegalPage.Privacy), 26, -384, (rw - 60) / 2, 54, 14);
                 Plate(why.transform, "Terms", Lang.T("Terms of use"), false, () => app.OpenLegal(LegalPage.Terms), 34 + (rw - 60) / 2, -384, (rw - 60) / 2, 54, 14);
+                Plate(why.transform, "Support", Lang.T("Support and contact"), false, () => app.OpenLegal(LegalPage.Support), 26, -448, rw - 52, 54, 14);
                 return;
             }
             var mine = Card(body, "Yours", 44, -30, lw, BodyH - 60, Lang.T("Your account"));

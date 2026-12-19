@@ -749,6 +749,7 @@ namespace ChessCiv.App
 
             Win.Status(f, Lang.T("Changes are saved instantly"), Lang.T("They apply to every match and every civilization."));
             Win.Actions(f, (Lang.T("Privacy"), false, () => app.OpenLegal(LegalPage.Privacy)), (Lang.T("Terms"), false, () => app.OpenLegal(LegalPage.Terms)),
+                (Lang.T("Support"), false, () => app.OpenLegal(LegalPage.Support)),
                 (Lang.T("Back"), true, () => app.Show(ScreenId.Menu)));
         }
 

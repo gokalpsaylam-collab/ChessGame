@@ -51,7 +51,7 @@ Already in the project:
 - **Platform rules.** On iOS there is no Exit button (Apple's guidelines). On Android the system Back key on the
   main menu asks to quit. `Assets/Plugins/iOS/PrivacyInfo.xcprivacy` declares no tracking, the data an online account
   keeps (e-mail, phone, user id, games; app functionality only) and the UserDefaults reason CA92.1 (PlayerPrefs
-  holds the save). Settings and the account screen link the privacy policy and the terms (`Core/Legal.cs`: set
+  holds the save). Settings and the account screen link the privacy policy, the terms and the support page (`Core/Legal.cs`: set
   `SiteUrl` to the public web address; until then the online server's address is used).
 
 Still needed on your side:

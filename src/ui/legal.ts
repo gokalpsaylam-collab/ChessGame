@@ -1,5 +1,5 @@
 /**
- * Links to the privacy policy and the terms of use (static pages in public/legal, in Turkish and English).
+ * Links to the privacy policy, the terms of use and the support page (static pages in public/legal, in Turkish and English).
  * On the web they sit next to the game; a native build points at the public web address when one is set,
  * so the page opens in the system browser, and otherwise at its own bundled copy.
  */
@@ -7,11 +7,11 @@ import { getLanguage, t } from '../i18n/i18n';
 import { isNative, publicWebUrl } from '../platform/native';
 import { esc } from './kit';
 
-export type LegalPage = 'privacy' | 'terms';
+export type LegalPage = 'privacy' | 'terms' | 'support';
 
 const FILES: Record<'tr' | 'en', Record<LegalPage, string>> = {
-  tr: { privacy: 'gizlilik.html', terms: 'kosullar.html' },
-  en: { privacy: 'privacy.html', terms: 'terms.html' },
+  tr: { privacy: 'gizlilik.html', terms: 'kosullar.html', support: 'destek.html' },
+  en: { privacy: 'privacy.html', terms: 'terms.html', support: 'support.html' },
 };
 
 /** Address of a legal page in the current language. */
@@ -31,9 +31,10 @@ const link = (page: LegalPage, label: string) => {
   return `<a class="legal-link" href="${esc(url)}"${target} data-legal="${page}">${esc(label)}</a>`;
 };
 
-/** "Privacy policy · Terms of use" as a small line of links. */
+/** "Privacy policy · Terms of use · Support" as a small line of links. */
 export function legalLinks(): string {
-  return `<p class="legal-links">${link('privacy', t('legal.privacy'))}<span aria-hidden="true">·</span>${link('terms', t('legal.terms'))}</p>`;
+  const dot = '<span aria-hidden="true">·</span>';
+  return `<p class="legal-links">${link('privacy', t('legal.privacy'))}${dot}${link('terms', t('legal.terms'))}${dot}${link('support', t('legal.support'))}</p>`;
 }
 
 /** The sign-up note: by creating an account you accept the terms and have read the privacy policy. */

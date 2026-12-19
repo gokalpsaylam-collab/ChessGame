@@ -179,12 +179,12 @@ try {
 
   // ── privacy policy and terms: linked from settings, served next to the game, in the player's language ──
   const legalLinks = await page.evaluate(() => [...document.querySelectorAll('.settings-screen .legal-link')].map((a) => ({ href: a.getAttribute('href'), target: a.target })));
-  check('settings link the privacy policy and the terms in a new tab', legalLinks.length === 2 && legalLinks.every((l) => l.target === '_blank') && /legal\/(privacy|gizlilik)\.html$/.test(legalLinks[0].href) && /legal\/(terms|kosullar)\.html$/.test(legalLinks[1].href), JSON.stringify(legalLinks));
+  check('settings link the privacy policy, the terms and the support page in a new tab', legalLinks.length === 3 && legalLinks.every((l) => l.target === '_blank') && /legal\/(privacy|gizlilik)\.html$/.test(legalLinks[0].href) && /legal\/(terms|kosullar)\.html$/.test(legalLinks[1].href) && /legal\/(support|destek)\.html$/.test(legalLinks[2].href), JSON.stringify(legalLinks));
   for (const l of legalLinks) {
     const res = await page.request.get(URL + l.href.replace(/^\.\//, ''));
     const html = await res.text();
-    const privacy = /privacy|gizlilik/.test(l.href);
-    check(`${l.href} is served (${privacy ? 'KVKK rights' : 'fair play, MIT'}) and links back to the game`, res.ok() && /href="\.\.\/index\.html"/.test(html) && (privacy ? /KVKK/.test(html) && /Download my data|Verilerimi indir/.test(html) : /MIT/.test(html)), String(res.status()));
+    const privacy = /privacy|gizlilik/.test(l.href), support = /support|destek/.test(l.href);
+    check(`${l.href} is served (${privacy ? 'KVKK rights' : support ? 'contact address' : 'fair play, MIT'}) and links back to the game`, res.ok() && /href="\.\.\/index\.html"/.test(html) && (privacy ? /KVKK/.test(html) && /Download my data|Verilerimi indir/.test(html) : support ? /chesscivilizations@gmail\.com/.test(html) : /MIT/.test(html)), String(res.status()));
   }
   await page.click('[data-act="back"]');
   // play positions that trigger each event and read the sound log

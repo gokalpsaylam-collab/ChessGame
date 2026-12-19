@@ -552,6 +552,7 @@ export const tr: Record<string, string> = {
   'settings.appHint': 'Uygulama gibi açılır; ilk ziyaretten sonra bağlantısız da oynanır.',
   'legal.privacy': 'Gizlilik politikası',
   'legal.terms': 'Kullanım koşulları',
+  'legal.support': 'Destek',
   'legal.privacyLink': 'gizlilik politikasını',
   'legal.termsLink': 'kullanım koşullarını',
   'legal.consent': 'Hesap açarak {terms} kabul etmiş ve {privacy} okumuş olursunuz.',

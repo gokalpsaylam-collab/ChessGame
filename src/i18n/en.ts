@@ -385,6 +385,7 @@ export const en: Record<string, string> = {
   'settings.appHint': 'Opens like an app; plays without a connection after the first visit.',
   'legal.privacy': 'Privacy policy',
   'legal.terms': 'Terms of use',
+  'legal.support': 'Support',
   'legal.privacyLink': 'privacy policy',
   'legal.termsLink': 'terms of use',
   'legal.consent': 'By creating an account you accept the {terms} and confirm you have read the {privacy}.',

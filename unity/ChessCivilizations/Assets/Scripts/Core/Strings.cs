@@ -13,6 +13,8 @@ namespace ChessCiv.Core
             ["Terms"] = "Koşullar",
             ["Privacy policy"] = "Gizlilik politikası",
             ["Terms of use"] = "Kullanım koşulları",
+            ["Support"] = "Destek",
+            ["Support and contact"] = "Destek ve iletişim",
             ["By creating an account you accept the terms of use and confirm you have read the privacy policy."] = "Hesap açarak kullanım koşullarını kabul etmiş ve gizlilik politikasını okumuş olursunuz.",
             ["Set the online server's address in Settings to open this page."] = "Bu sayfayı açmak için Ayarlar'da çevrimiçi sunucu adresini girin.",
             // accounts, game archive, blocks (App/AccountScreen.cs)

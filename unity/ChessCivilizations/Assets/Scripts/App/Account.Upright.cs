@@ -144,6 +144,8 @@ namespace ChessCiv.App
                 y -= L.Touch + 10;
                 UPlate(c, "Privacy", Lang.T("Privacy policy"), false, () => app.OpenLegal(LegalPage.Privacy), y, Pad, half, L.Min);
                 UPlate(c, "Terms", Lang.T("Terms of use"), false, () => app.OpenLegal(LegalPage.Terms), y, Pad + half + 10, half, L.Min);
+                y -= L.Touch + 10;
+                UPlate(c, "Support", Lang.T("Support and contact"), false, () => app.OpenLegal(LegalPage.Support), y, Pad, Inner, L.Min);
                 return y - L.Touch - 10;
             }
             y = Win.PSection(c, Lang.T("Your account"), y);

@@ -459,7 +459,8 @@ Check("refusal reason in Turkish", trCastle.Text != null && trCastle.Text.Contai
 var trHint = HintExplainer.Explain(new ChessBoard("6k1/5ppp/8/8/8/8/5PPP/R5K1 w - - 0 1"), 0, 56);
 Check("hint reason in Turkish (square case ending)", trHint.Text == "Kale a8'e gidince şah çeker.");
 Lang.Set("en");
-Check("legal pages follow the language and the server address", Legal.Url(LegalPage.Privacy, "https://chess.example.com/") == "https://chess.example.com/legal/privacy.html" && Legal.Url(LegalPage.Terms, "") == null && LangTr(() => Legal.Url(LegalPage.Terms, "https://x.org")) == "https://x.org/legal/kosullar.html");
+Check("legal pages follow the language and the server address", Legal.Url(LegalPage.Privacy, "https://chess.example.com/") == "https://chess.example.com/legal/privacy.html" && Legal.Url(LegalPage.Terms, "") == null && LangTr(() => Legal.Url(LegalPage.Terms, "https://x.org")) == "https://x.org/legal/kosullar.html"
+    && Legal.Url(LegalPage.Support, "https://x.org") == "https://x.org/legal/support.html" && LangTr(() => Legal.Url(LegalPage.Support, "https://x.org")) == "https://x.org/legal/destek.html");
 static string LangTr(Func<string> f) { Lang.Set("tr"); try { return f(); } finally { Lang.Set("en"); } }
 
 // ───────── online: JSON, the server's match view, reconciliation, ranked rewards ─────────
