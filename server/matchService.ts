@@ -586,6 +586,12 @@ export class MatchService {
     return p;
   }
 
+  /** The operator banned this player (scripts/admin.ts ban): no online play until unbanned. */
+  async isBanned(id: string): Promise<boolean> {
+    const r = await this.db.query<{ b: boolean }>('SELECT banned_at IS NOT NULL AS b FROM players WHERE id = $1', [id]);
+    return r.rows[0]?.b ?? false;
+  }
+
   async createPlayer(token: string, name: string, civ: string, avatar: string | null = null): Promise<PlayerInfo> {
     const r = await this.db.query<PlayerInfo>(
       `WITH p AS (INSERT INTO players (name, civ, avatar) VALUES ($2, $3, $4) RETURNING id, name, civ),
@@ -598,7 +604,8 @@ export class MatchService {
   }
 
   async updatePlayer(id: string, name: string, civ: string, avatar: string | null = null): Promise<PlayerInfo> {
-    const r = await this.db.query<PlayerInfo>('UPDATE players SET name = $2, civ = $3, avatar = $4 WHERE id = $1 RETURNING id, name, civ', [id, name, civ, avatar]);
+    // a name the operator replaced (scripts/admin.ts rename) stays: the player's own renames are ignored
+    const r = await this.db.query<PlayerInfo>('UPDATE players SET name = CASE WHEN name_locked THEN name ELSE $2 END, civ = $3, avatar = $4 WHERE id = $1 RETURNING id, name, civ', [id, name, civ, avatar]);
     this.players.set(id, { p: r.rows[0], at: this.now() });
     return r.rows[0];
   }
@@ -616,8 +623,8 @@ export class MatchService {
         r.rows.map((x) => ({ id: x.id, name: shownName(x.name), civ: x.civ, avatar: x.avatar ?? null, score: Number(x.score), ...(x.games != null ? { games: Number(x.games) } : {}) })),
       );
     const [ranked, achievement] = await Promise.all([
-      q('SELECT id, name, civ, avatar, mmr AS score, rated_games AS games FROM players WHERE rated_games > 0 AND deleted_at IS NULL ORDER BY mmr DESC, rated_games DESC, created_at ASC LIMIT $1'),
-      q('SELECT id, name, civ, avatar, ach_points AS score FROM players WHERE ach_points > 0 AND deleted_at IS NULL ORDER BY ach_points DESC, created_at ASC LIMIT $1'),
+      q('SELECT id, name, civ, avatar, mmr AS score, rated_games AS games FROM players WHERE rated_games > 0 AND deleted_at IS NULL AND banned_at IS NULL ORDER BY mmr DESC, rated_games DESC, created_at ASC LIMIT $1'),
+      q('SELECT id, name, civ, avatar, ach_points AS score FROM players WHERE ach_points > 0 AND deleted_at IS NULL AND banned_at IS NULL ORDER BY ach_points DESC, created_at ASC LIMIT $1'),
     ]);
     return { ranked, achievement };
   }

@@ -543,7 +543,7 @@ namespace ChessCiv.App
             yield return new WaitForSeconds(0.9f);
             if (root == null) yield break;
             if (Compact) { OnlineResultUpright(outcome, report); yield break; }
-            var d = app.OpenModal(720, 720);
+            var d = app.OpenModal(720, CanReport ? 790 : 720);
             resultDialog = d;
             rematchPlate = false;
             var winSide = winner ?? playerSide;
@@ -561,7 +561,7 @@ namespace ChessCiv.App
             reason.rectTransform.At(0, -330, 660, 30, 0.5f, 1);
 
             var t = Ui.Label(d, "Rewards", string.Join("\n", OnlineResultLines(report)), Theme.Name, 21, Theme.Hex("#e6d6b8"), TextAnchor.UpperCenter);
-            t.rectTransform.At(0, -376, 640, 200, 0.5f, 1);
+            t.rectTransform.At(0, -376, 640, CanReport ? 236 : 200, 0.5f, 1);
             t.horizontalOverflow = HorizontalWrapMode.Wrap;
             t.lineSpacing = 1.15f;
 
@@ -577,7 +577,26 @@ namespace ChessCiv.App
                 var an = Ui.Button(d, "Analyse", Lang.T("Analyse the game"), Ui.ButtonKind.Quiet, OpenAnalysis);
                 an.GetComponent<RectTransform>().At(150, 36, 270, 54, 0.5f, 0);
             }
+            if (CanReport)
+            {
+                var rep = Ui.Button(d, "Report", Lang.T("Report or block"), Ui.ButtonKind.Quiet, ReportOpponent);
+                rep.GetComponent<RectTransform>().At(0, 180, 300, 46, 0.5f, 0);
+            }
             UpdateRematchButton();
+        }
+
+        /// <summary>A player (not a spectator) may report or block the opponent of a finished game.</summary>
+        bool CanReport => !Spectating && ov != null && ov.Finished && ov.OpponentInfo != null && !string.IsNullOrEmpty(ov.OpponentInfo.Id);
+
+        /// <summary>Opens the game in the account window's archive on its report step (reason, block too).</summary>
+        void ReportOpponent()
+        {
+            if (!CanReport) return;
+            AccountScreen.ReportMatch = ov.Id;
+            AccountScreen.OpenTab = AccountScreen.Tab.Games;
+            AccountScreen.BackTo = ScreenId.Menu;
+            app.CloseModal();
+            app.Show(ScreenId.Account);
         }
 
         /// <summary>Whether <see cref="rematchBtn"/> is a window plate (its label spaced capitals), not a regular button.</summary>
@@ -605,6 +624,7 @@ namespace ChessCiv.App
             y = CanAnalyse
                 ? PDialog.Row(d, y, (Lang.T("Main menu"), false, () => app.Show(ScreenId.Menu)), (Lang.T("Analyse the game"), false, OpenAnalysis))
                 : PDialog.Row(d, y, (Lang.T("Main menu"), false, () => app.Show(ScreenId.Menu)));
+            if (CanReport) y = PDialog.Row(d, y, (Lang.T("Report or block"), false, ReportOpponent));
             PDialog.Finish(d, y);
             UpdateRematchButton();
         }

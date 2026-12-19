@@ -310,7 +310,7 @@ namespace ChessCiv.App
             float half = (Inner - 10) / 2;
             if (positions.Count >= 3) { UPlate(c, "Analyse", Lang.T("Analyse the game"), true, Analyse, y); y -= L.Touch + 10; }
             UPlate(c, "Pgn", Lang.T("Copy PGN"), positions.Count < 3, () => { GUIUtility.systemCopyBuffer = game.Pgn(Store.Profile.DisplayName); app.Toast(Lang.T("PGN copied to the clipboard")); }, y, Pad, half);
-            UPlate(c, "List", Lang.T("All games"), false, () => { gamesAt = GamesAt.List; error = null; keepScroll = -1; Paint(); }, y, Pad + half + 10, half);
+            UPlate(c, "List", Lang.T("All games"), false, () => { gamesAt = GamesAt.List; error = null; keepScroll = -1; Paint(); if (!gamesLoaded) Load(); }, y, Pad + half + 10, half);
             y -= L.Touch + 10;
             if (!game.OpponentDeleted)
             {

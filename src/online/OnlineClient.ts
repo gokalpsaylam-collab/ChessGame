@@ -126,7 +126,8 @@ type ServerMsg =
   | { type: 'phrase'; matchId: string; phrase: string }
   | { type: 'spectators'; matchId: string; count: number }
   | { type: 'watch_end'; matchId: string; reason: string }
-  | { type: 'session_end' };
+  | { type: 'session_end' }
+  | { type: 'banned' };
 
 export type ClientEvent =
   | { type: 'status'; status: NetStatus }
@@ -175,6 +176,8 @@ export interface Boards {
 
 export class OnlineClient {
   status: NetStatus = 'idle';
+  /** The game's operator closed online play for this player (the server answers "banned"). */
+  banned = false;
   me: PlayerInfo | null = null;
   /** The account this device is signed in to (undefined until the server has answered once). */
   account: AccountInfo | null | undefined = undefined;
@@ -233,7 +236,18 @@ export class OnlineClient {
         headers,
         body: JSON.stringify(this.profile),
       });
+      if (res.status === 403) {
+        const err = await res.json().catch(() => null);
+        if (err?.error === 'banned') {
+          // no retry loop: asking again only gets the same answer (the next visit asks once more)
+          this.banned = true;
+          this.setStatus('unavailable');
+          this.emit({ type: 'status', status: 'unavailable' });
+          return false;
+        }
+      }
       if (!res.ok) throw new Error(String(res.status));
+      this.banned = false;
       const body = await res.json();
       this.me = body.player;
       this.noSession = false;
@@ -502,6 +516,7 @@ export class OnlineClient {
 
   private scheduleReconnect(): void {
     if (!this.wanted) return;
+    if (this.banned) return this.setStatus('unavailable');
     clearTimeout(this.retryTimer);
     const delay = Math.min(8000, 500 * 2 ** this.retry++) + Math.random() * 300;
     // a new session request also covers an expired cookie
@@ -534,6 +549,8 @@ export class OnlineClient {
     if (msg.type === 'watch_end' && typeof msg.matchId === 'string') this.emit({ type: 'watch_end', matchId: msg.matchId, reason: String(msg.reason) });
     // signed out everywhere (or deleted) from another device: this one is a guest again
     if (msg.type === 'session_end') this.forgetSession();
+    // the operator banned this player: the server closes the socket next; no reconnecting
+    if (msg.type === 'banned') this.banned = true;
   }
 
   private setStatus(s: NetStatus): void {

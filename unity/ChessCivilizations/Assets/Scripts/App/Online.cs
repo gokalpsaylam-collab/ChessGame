@@ -64,7 +64,7 @@ namespace ChessCiv.App
         }
 
         /// <summary>A short status line for the connection.</summary>
-        public static string StatusText(NetStatus s) => Lang.T(s switch
+        public static string StatusText(NetStatus s) => Lang.T(s == NetStatus.Unavailable && client != null && client.Banned ? "Online play is closed for this player" : s switch
         {
             NetStatus.Online => "Connected",
             NetStatus.Reconnecting => "Connection lost – reconnecting… Your clock keeps running.",
@@ -305,7 +305,7 @@ namespace ChessCiv.App
             statusLine.rectTransform.Fill();
             statusLine.text = !Net.Supported ? Lang.T("Online play is not available in the browser build – play online in the web game.")
                 : !Net.Configured ? Lang.T("No server address – set it in Settings.")
-                : $"<b>{Net.StatusText(st)}</b>\n<size=16>{Lang.T(st == NetStatus.Online ? (friend ? "Share the link or the code. The game starts when both are ready." : "You are paired with a player who chose the same time control.") : st == NetStatus.Unavailable ? "Online play needs the game server. Retrying automatically." : "Opening a secure session with the server.")}</size>";
+                : $"<b>{Net.StatusText(st)}</b>\n<size=16>{Lang.T(st == NetStatus.Online ? (friend ? "Share the link or the code. The game starts when both are ready." : "You are paired with a player who chose the same time control.") : st == NetStatus.Unavailable ? (net != null && net.Banned ? "Reports about this player were reviewed and online play was closed. Games against the computer, lessons and puzzles still work. Write to support if you think this is a mistake." : "Online play needs the game server. Retrying automatically.") : "Opening a secure session with the server.")}</size>";
 
             if (!Net.Configured)
             {

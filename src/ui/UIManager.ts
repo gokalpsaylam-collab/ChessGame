@@ -338,10 +338,12 @@ export class UIManager {
   private accountTab: AccountTab = 'account';
 
   /** The account window: sign-in / sign-up, the online game archive, blocked players. */
-  private openAccount(tab: AccountTab = 'account'): void {
+  private openAccount(tab: AccountTab = 'account', reportMatch: string | null = null): void {
     this.accountTab = tab;
+    this.accountReport = reportMatch;
     this.show('account');
   }
+  private accountReport: string | null = null;
 
   private accountScreen(): HTMLElement {
     const p = profiles.get();
@@ -351,6 +353,7 @@ export class UIManager {
       civ: p.civ,
       avatar: p.avatarId,
       tab: this.accountTab,
+      ...(this.accountReport ? { reportMatch: this.accountReport } : {}),
       pieceStyle: () => this.pieceStyle(),
       boardId: p.look.board,
       toast: (m) => this.toast(m),
@@ -360,6 +363,7 @@ export class UIManager {
       menu: () => this.show(this.previousScreen === 'profile' ? 'profile' : 'menu'),
       cloudSave: () => cloud.current(),
     });
+    this.accountReport = null;
     this.screenCleanup = () => view.dispose();
     return view.render();
   }
@@ -2147,6 +2151,7 @@ export class UIManager {
       ? `${plate(t('online.rematch'), { act: 'rematch', icon: 'swords', gold: true, attrs: 'data-role="rematch"' })}
          ${analyse}
          ${plate(t('online.downloadPgn'), { act: 'download-pgn', icon: 'history' })}
+         ${this.onlineMatch?.opponent ? plate(t('result.report'), { act: 'report', icon: 'shield' }) : ''}
          ${plate(t('result.mainMenu'), { act: 'menu', icon: 'home' })}`
       : `${plate(t('result.playAgain'), { act: 'again', icon: 'restart', gold: true })}
          ${plate(t('result.rematchSwap', { side: t(this.setup.playerColor === 'w' ? 'setup.black' : 'setup.white') }), { act: 'swap', icon: 'swords' })}
@@ -2196,6 +2201,13 @@ export class UIManager {
         this.game.abandon();
         this.stopWatching();
         this.show('menu');
+      }
+      if (act === 'report' && this.onlineMatch) {
+        // the game's archive page, on its report step (reason, block too); Back leads to the menu
+        const id = this.onlineMatch.id;
+        this.closeModal();
+        this.game.abandon();
+        this.openAccount('games', id);
       }
     });
     this.openModal(content, undefined, 'cinematic');

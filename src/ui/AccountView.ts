@@ -39,6 +39,8 @@ export interface AccountDeps {
   menu(): void;
   /** This device's progress, as a sign-up carries it to the new account. */
   cloudSave(): unknown;
+  /** A finished online game to open straight on its report step (the result window's "Report or block"). */
+  reportMatch?: string;
 }
 
 type Step =
@@ -101,7 +103,17 @@ export class AccountView {
       if (e.type === 'account' || e.type === 'status') this.paint();
     });
     this.paint();
-    void this.deps.client.ensureSession(this.deps.name, this.deps.civ, this.deps.avatar).then(() => this.openTab(this.tab));
+    void this.deps.client.ensureSession(this.deps.name, this.deps.civ, this.deps.avatar).then(async () => {
+      // from a game's result window: that game, on the report step (reason, block too)
+      if (this.deps.reportMatch) {
+        this.tab = 'games';
+        await this.openGame(this.deps.reportMatch);
+        const v = this.gamesView;
+        if (v.at === 'game' && !v.game.opponent.deleted) this.gamesView = { at: 'report', game: v.game, ply: v.ply };
+        return this.paint();
+      }
+      return this.openTab(this.tab);
+    });
     return this.el;
   }
 
@@ -209,6 +221,8 @@ export class AccountView {
       case 'games-back':
         this.gamesView = { at: 'list' };
         this.board = null;
+        // opened straight on a game (from a result window): the list is fetched now
+        if (!this.gamesLoaded) return this.loadGames(false);
         return this.paint();
       case 'step':
         if (this.gamesView.at === 'game') this.showPly(this.gamesView.ply + Number(el!.dataset.d));
@@ -509,7 +523,9 @@ export class AccountView {
     const keepSel = keepFocus?.dataset.role ? `[data-role="${keepFocus.dataset.role}"]` : keepFocus?.dataset.act ? `[data-act="${keepFocus.dataset.act}"]` : keepFocus?.dataset.tab ? `[data-tab="${keepFocus.dataset.tab}"]` : '';
     const status =
       net === 'unavailable'
-        ? `<b>${esc(t('net.unavailable'))}</b><span>${esc(t('account.offlineNote'))}</span>`
+        ? this.deps.client.banned
+          ? `<b>${esc(t('net.banned'))}</b><span>${esc(t('net.bannedNote'))}</span>`
+          : `<b>${esc(t('net.unavailable'))}</b><span>${esc(t('account.offlineNote'))}</span>`
         : acc
           ? `<b>${esc(t('account.signedInAs'))}</b><span class="uname">${esc(this.deps.client.me?.name ?? this.deps.name)}</span>`
           : `<b>${esc(t('account.guest'))}</b><span>${esc(t('account.guestNote'))}</span>`;

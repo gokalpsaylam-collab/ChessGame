@@ -27,6 +27,8 @@ namespace ChessCiv.Core
         public const int CommandTimeoutMs = 15000;
 
         public NetStatus Status { get; private set; } = NetStatus.Idle;
+        /// <summary>The game's operator closed online play for this player (the server answers "banned").</summary>
+        public bool Banned { get; private set; }
         public PlayerInfo Me { get; private set; }
         public string BaseUrl { get; private set; } = "";
 
@@ -104,7 +106,15 @@ namespace ChessCiv.Core
                 req.Headers.TryAddWithoutValidation("Origin", AppOrigin);
                 if (!string.IsNullOrEmpty(token)) req.Headers.TryAddWithoutValidation("Authorization", "Bearer " + token);
                 var res = await http.SendAsync(req);
+                if ((int)res.StatusCode == 403 && Json.Str(Json.Parse(await res.Content.ReadAsStringAsync()), "error") == "banned")
+                {
+                    // no retry loop: asking again only gets the same answer (the next launch asks once more)
+                    Banned = true;
+                    SetStatus(NetStatus.Unavailable);
+                    return false;
+                }
                 if (!res.IsSuccessStatusCode) throw new Exception(((int)res.StatusCode).ToString());
+                Banned = false;
                 var body = Json.Parse(await res.Content.ReadAsStringAsync());
                 Me = PlayerInfo.From(Json.Obj(body, "player"));
                 SetAccount(AccountInfo.From(Json.Obj(body, "account")), null);
@@ -215,6 +225,10 @@ namespace ChessCiv.Core
                 case "watch_end":
                     if (Json.Str(m, "matchId") is string em) WatchEnd?.Invoke(em);
                     break;
+                case "banned":
+                    // the operator banned this player: the server closes the socket next; no reconnecting
+                    Banned = true;
+                    break;
                 case "session_end":
                     // signed out everywhere (or the account deleted) from another device: this one becomes a guest
                     ForgetSession();
@@ -294,6 +308,7 @@ namespace ChessCiv.Core
         void ScheduleReconnect()
         {
             if (!wanted) return;
+            if (Banned) { SetStatus(NetStatus.Unavailable); return; }
             int delay = Math.Min(8000, 500 * (1 << Math.Min(retry++, 5))) + new Random().Next(300);
             _ = Later(delay);
         }

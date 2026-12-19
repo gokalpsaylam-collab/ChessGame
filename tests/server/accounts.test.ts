@@ -5,7 +5,9 @@
  * blocking and reporting.
  */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { freshDb, startApp, Client, FakeClock, startInviteMatch, play, TEST_PASSWORD } from './helpers';
+import { freshDb, startApp, Client, FakeClock, startInviteMatch, play, TEST_PASSWORD, TEST_DB } from './helpers';
+import { execFile } from 'node:child_process';
+import { createServer } from 'node:http';
 import { normalizeEmail, normalizePhone, maskPhone, maskEmail, parseIdentifier, hashPassword, verifyPassword } from '../../server/auth';
 import { mergeCloudSaves, normalizeCloudSave } from '../../src/online/cloudSave';
 import type { Db } from '../../server/db';
@@ -461,6 +463,109 @@ describe('blocking and reporting', () => {
     expect((await rep({ playerId: b.welcome.you.id, matchId: g.id, reason: 'cheating' })).body).toEqual({ ok: true });
     expect((await db.query('SELECT reason FROM reports')).rows).toEqual([{ reason: 'cheating' }]);
     expect((await a.api('GET', '/api/blocks')).body.blocked).toHaveLength(1);
+  });
+});
+
+/** Runs `npm run admin -- …` (scripts/admin.ts) against the test database. */
+function admin(...args: string[]): Promise<string> {
+  return new Promise((resolve, reject) =>
+    execFile('npx', ['tsx', 'scripts/admin.ts', ...args], { env: { ...process.env, DATABASE_URL: TEST_DB } }, (err, out, errOut) =>
+      err && err.code !== 1 ? reject(new Error(errOut || String(err))) : resolve(String(out)),
+    ),
+  );
+}
+
+describe('moderation (operator tools)', () => {
+  it('a new report is announced on the report webhook without names or ids', async () => {
+    const got: any[] = [];
+    const hook = createServer((req, res) => {
+      let b = '';
+      req.on('data', (d) => (b += d));
+      req.on('end', () => {
+        got.push(JSON.parse(b));
+        res.end('ok');
+      });
+    });
+    await new Promise<void>((r) => hook.listen(0, '127.0.0.1', r));
+    const port = (hook.address() as { port: number }).port;
+    await app.close();
+    ({ app, base } = await startApp(db, clock, { reportWebhookUrl: `http://127.0.0.1:${port}/hook` }));
+    const a = await client('A');
+    const b = await client('Bad Name');
+    const g = await finishedGame(a, b);
+    expect((await a.api('POST', '/api/reports', { playerId: b.welcome.you.id, matchId: g.id, reason: 'name' })).body).toEqual({ ok: true });
+    for (let i = 0; i < 50 && !got.length; i++) await new Promise((r) => setTimeout(r, 20));
+    hook.close();
+    expect(got).toHaveLength(1);
+    expect(got[0]).toMatchObject({ event: 'player_report', reason: 'name', open: 1 });
+    const text = JSON.stringify(got[0]);
+    expect(text).not.toContain('Bad Name');
+    expect(text).not.toContain(b.welcome.you.id);
+    expect(text).not.toContain(g.id);
+  });
+
+  it('reports list, ban (sockets close, no new sessions, sign-in refused, off the boards), unban', async () => {
+    const a = await client('A', true);
+    const b = await client('Cheater', true);
+    const g = await finishedGame(a, b);
+    await a.api('POST', '/api/reports', { playerId: b.welcome.you.id, matchId: g.id, reason: 'cheating' });
+    const id = b.welcome.you.id;
+    const list = await admin('reports');
+    expect(list).toContain(id);
+    expect(list).toContain('"Cheater"');
+    expect(list).toContain('cheating');
+    expect(list).toContain(g.id);
+    expect(list).not.toContain(b.addresses!.email);
+    expect(await admin('game', g.id)).toContain('1. e2e4 e7e5');
+
+    const closed = new Promise<number>((r) => b.ws.once('close', (code) => r(code)));
+    expect(await admin('ban', id)).toContain('banned');
+    expect(await closed).toBe(4003);
+    // the device cannot come back: the session answers banned, the socket is refused
+    expect((await b.api('GET', '/api/session')).body).toEqual({ error: 'banned' });
+    expect((await b.api('POST', '/api/session', { name: 'New', civ: 'roman' })).status).toBe(403);
+    await expect(b.connect()).rejects.toThrow('HTTP 403');
+    expect((await b.api('GET', '/api/matches')).body.error).toBe('banned');
+    // signing in to it from another device: refused after the right password only
+    const other = await client('Other');
+    expect((await login(other, b.addresses!.email, 'wrong password 1')).body.error).toBe('bad_credentials');
+    expect((await login(other, b.addresses!.email)).body.error).toBe('banned');
+    // not on the leaderboards; the report is handled
+    expect((await admin('reports')).trim()).toBe('no open reports');
+    // the export and deleting the account still work
+    expect((await b.api('GET', '/api/account/export')).status).toBe(200);
+    expect(await admin('unban', id)).toContain('may play online again');
+    expect((await b.api('GET', '/api/session')).status).toBe(200);
+    await b.connect();
+    expect(b.welcome.you.id).toBe(id);
+  });
+
+  it('a banned player is left off the leaderboards', async () => {
+    const a = await client('A');
+    await a.api('POST', '/api/progress', { achievementPoints: 40 });
+    expect((await a.api('GET', '/api/leaderboard')).body.achievement.map((r: any) => r.name)).toEqual(['A']);
+    await admin('ban', a.welcome.you.id);
+    // the board is cached for 10 s per process: a fresh process stands for that wait
+    await app.close();
+    ({ app, base } = await startApp(db, clock));
+    const board = (await fetch(`${base}/api/leaderboard`).then((r) => r.json())) as { achievement: unknown[] };
+    expect(board.achievement).toEqual([]);
+  });
+
+  it('rename replaces an offensive name and keeps it; dismiss closes reports without acting', async () => {
+    const a = await client('A');
+    const b = await client('Rude');
+    const g = await finishedGame(a, b);
+    await a.api('POST', '/api/reports', { playerId: b.welcome.you.id, matchId: g.id, reason: 'name' });
+    expect(await admin('rename', b.welcome.you.id)).toContain('is now "Guest"');
+    // the player's own rename is ignored now
+    expect((await b.api('POST', '/api/session', { name: 'Rude Again', civ: 'roman' })).body.player.name).toBe('Guest');
+    expect(await admin('unlock-name', b.welcome.you.id)).toContain('may choose a name again');
+    expect((await b.api('POST', '/api/session', { name: 'Kind', civ: 'roman' })).body.player.name).toBe('Kind');
+    const g2 = await finishedGame(a, b);
+    await a.api('POST', '/api/reports', { playerId: b.welcome.you.id, matchId: g2.id, reason: 'abuse' });
+    expect(await admin('dismiss', b.welcome.you.id)).toContain('1 report(s)');
+    expect((await admin('reports')).trim()).toBe('no open reports');
   });
 });
 

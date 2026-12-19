@@ -62,6 +62,8 @@ export interface AppOptions extends ServiceOptions {
   /** Sign-ups one IP address may make in an hour (10) and sign-in tries in 10 minutes (30). */
   signupsPerHour?: number;
   loginsPerIp?: number;
+  /** Where a new player report is announced (see Accounts). */
+  reportWebhookUrl?: string;
   /** Tests only: use this round-trip time instead of the one measured on the socket. */
   fixedRttMs?: number;
 }
@@ -166,6 +168,7 @@ export function createApp(opts: AppOptions): App {
     now: opts.now,
     signupsPerHour: opts.signupsPerHour,
     loginsPerIp: opts.loginsPerIp,
+    reportWebhookUrl: opts.reportWebhookUrl,
   });
   // shared by every process (a load balancer may send each attempt elsewhere)
   const sessionLimit = new SharedRateLimiter(opts.db, opts.inviteSecret, 'session', 10, 10 / 60); // per IP: 10 sessions, refills 10/min
@@ -185,11 +188,12 @@ export function createApp(opts: AppOptions): App {
 
   service.onPush((playerId, msg) => {
     const data = JSON.stringify(msg);
-    // signed out everywhere / deleted: the sockets hear why, then close (the session behind them is gone)
-    const end = (msg as { type?: string }).type === 'session_end';
+    // signed out everywhere / deleted / banned by the operator: the sockets hear why, then close
+    const type = (msg as { type?: string }).type;
     for (const ws of sockets.get(playerId) ?? []) {
       if (ws.readyState === WebSocket.OPEN) ws.send(data);
-      if (end) ws.close(4001, 'session_end');
+      if (type === 'session_end') ws.close(4001, 'session_end');
+      else if (type === 'banned') ws.close(4003, 'banned');
     }
   });
 
@@ -276,6 +280,7 @@ export function createApp(opts: AppOptions): App {
       const token = app ? bearer(req) : readCookie(req, COOKIE);
       if (req.method === 'GET') {
         const p = token ? await service.playerByToken(token) : null;
+        if (p && (await service.isBanned(p.id))) return json(res, 403, { error: 'banned' }, cors);
         return p ? json(res, 200, { player: p, account: await accounts.publicAccount(p.id) }, cors) : json(res, 401, { error: 'no_session' }, cors);
       }
       if (req.method === 'POST') {
@@ -291,6 +296,7 @@ export function createApp(opts: AppOptions): App {
         const civ = cleanCiv(body?.civ);
         const avatar = cleanAvatar(body?.avatar, civ);
         const existing = token ? await service.playerByToken(token) : null;
+        if (existing && (await service.isBanned(existing.id))) return json(res, 403, { error: 'banned' }, cors);
         if (existing) {
           const p = await service.updatePlayer(existing.id, name, civ, avatar);
           board = null; // a new name, civilization or avatar shows on the boards at once
@@ -386,6 +392,9 @@ export function createApp(opts: AppOptions): App {
     const ip = clientIp(req);
     const route = `${req.method} ${url.pathname.replace(/\/[0-9a-f-]{36}$/, '/:id')}`;
     const idParam = url.pathname.split('/').pop() ?? '';
+    // a banned player may still sign out, take their data and delete the account; nothing else
+    const stillAllowed = ['POST /api/auth/logout', 'GET /api/account/export', 'POST /api/account/delete'];
+    if (!stillAllowed.includes(route) && (await service.isBanned(me.id))) return json(res, 403, { error: 'banned' }, cors);
     try {
       switch (route) {
         case 'POST /api/auth/signup':
@@ -506,8 +515,9 @@ export function createApp(opts: AppOptions): App {
     if (!token) return reject(401);
     service
       .playerByToken(token)
-      .then((player) => {
+      .then(async (player) => {
         if (!player) return reject(401);
+        if (await service.isBanned(player.id)) return reject(403);
         wss.handleUpgrade(req, socket, head, (ws) => void onSocket(ws, player.id, { id: player.id, name: player.name, civ: player.civ }));
       })
       .catch(() => reject(403));

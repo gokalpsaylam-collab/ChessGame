@@ -120,6 +120,8 @@ TRUST_PROXY=1
 ALLOWED_ORIGINS=https://chess.example.com
 APP_ORIGINS=capacitor://localhost,https://localhost,app://chess-civilizations
 STATIC_DIR=/srv/chess/app/dist
+# isteğe bağlı: her yeni şikâyette bu adrese kısa bir bildirim gider (ad, adres ya da kimlik içermez)
+# REPORT_WEBHOOK_URL=https://...
 ```
 
 ```bash
@@ -260,6 +262,28 @@ Birinci aşamada doğrulama kodu olmadığı için şifre sıfırlama destek üz
 4. Geçici şifreyi **aynı adrese** yanıt olarak gönderirsiniz; oyuncu giriş yapıp **Şifreyi değiştir** ile kendi şifresini belirler.
 
 Başkasının hesabını ele geçirmek isteyen biri farklı bir adresten yazabilir. Bu yüzden yanıtı yalnızca hesabın kendi adresine gönderin.
+
+### Moderasyon: şikâyetler (App Store kuralı 1.2)
+
+Oyuncular rakiplerini maç sonu ekranındaki **Şikâyet et veya engelle** düğmesinden ya da maç arşivinden şikâyet eder (hile, taciz, uygunsuz ad, diğer). Apple şikâyetlere **24 saat içinde** bakılmasını ister. Günde bir kez açık şikâyetleri kontrol edin. `REPORT_WEBHOOK_URL` ayarlıysa (örneğin bir Discord ya da Slack webhook adresi) her yeni şikâyette oraya kısa bir bildirim gelir.
+
+Sunucuda, uygulama klasöründe (`A` = `sudo -u chess env $(cat /etc/chess.env | xargs) npm run admin --`):
+
+```bash
+cd /srv/chess/app && sudo -u chess env $(cat /etc/chess.env | xargs) npm run admin -- reports
+```
+
+Her şikâyet edilen oyuncu için oyuncu kimliği, adı, kaç kişinin neden şikâyet ettiği ve maçların kimlikleri yazılır. Sonra:
+
+| Ne | Komut |
+|---|---|
+| Maçın hamlelerine bakmak (hile şikâyeti) | `A game <maç kimliği>` |
+| Uygunsuz adı değiştirmek (ad "Guest" olur ve oyuncu değiştiremez) | `A rename <oyuncu kimliği>` |
+| Çevrimiçi oyunu kapatmak (açık bağlantısı hemen kapanır, giriş yapamaz, sıralamalardan çıkar) | `A ban <oyuncu kimliği>` |
+| Yasağı kaldırmak | `A unban <oyuncu kimliği>` |
+| Bir sorun yoksa şikâyeti kapatmak | `A dismiss <oyuncu kimliği>` |
+
+`ban`, `rename` ve `dismiss` o oyuncunun açık şikâyetlerini kapatır. Yasaklı oyuncu bilgisayara karşı oynamaya, derslere ve bulmacalara devam edebilir; verilerini indirebilir ve hesabını silebilir.
 
 Mağaza açıklamaları (TR/EN, karakter sınırları denetlendi) ve form yanıtları: [`docs/magaza-metinleri.md`](magaza-metinleri.md).
 

@@ -21,6 +21,8 @@ namespace ChessCiv.App
         public static Tab OpenTab = Tab.Account;
         /// <summary>Where Back leads.</summary>
         public static ScreenId BackTo = ScreenId.Profile;
+        /// <summary>A finished online game to open straight on its report step (the result window's "Report or block").</summary>
+        public static string ReportMatch;
 
         enum Step { Home, Contact, Password, Delete }
         enum GamesAt { List, Game, Report }
@@ -66,6 +68,15 @@ namespace ChessCiv.App
                 Net.Connect();
             }
             Paint();
+            if (ReportMatch != null && net != null)
+            {
+                // from a game's result window: that game, on the report step (reason, block too)
+                var id = ReportMatch; ReportMatch = null;
+                tab = Tab.Games;
+                OpenId(id, true);
+                return;
+            }
+            ReportMatch = null;
             if (tab != Tab.Account) Load();
         }
 
@@ -78,7 +89,7 @@ namespace ChessCiv.App
 
         public override bool OnEscape()
         {
-            if (tab == Tab.Games && gamesAt != GamesAt.List) { gamesAt = gamesAt == GamesAt.Report ? GamesAt.Game : GamesAt.List; Paint(); return true; }
+            if (tab == Tab.Games && gamesAt != GamesAt.List) { gamesAt = gamesAt == GamesAt.Report ? GamesAt.Game : GamesAt.List; Paint(); if (gamesAt == GamesAt.List && !gamesLoaded) Load(); return true; }
             if (tab == Tab.Account && step != Step.Home) { Home(); return true; }
             app.Show(BackTo);
             return true;
@@ -473,6 +484,7 @@ namespace ChessCiv.App
                 "accounts_unavailable" => "Accounts are not available on this server.",
                 "email_taken" => "This e-mail address belongs to another account.",
                 "phone_taken" => "This number belongs to another account.",
+                "banned" => "Online play is closed for this account after reports were reviewed. Write to support if you think this is a mistake.",
                 "same_address" => "That is already your address.",
                 "already_signed_in" => "You are already signed in.",
                 "finish_match_first" => "Finish (or leave) your current online game first.",
@@ -601,11 +613,13 @@ namespace ChessCiv.App
             note.rectTransform.At(24, 24, W - 140, 26, 0, 0);
         }
 
-        async void Open(ArchivedGame g)
+        void Open(ArchivedGame g) => OpenId(g.Id, false);
+
+        async void OpenId(string id, bool report)
         {
             if (busy) return;
             Busy(true);
-            var (r, full) = await net.Archived(g.Id);
+            var (r, full) = await net.Archived(id);
             Busy(false);
             if (root == null) return;
             if (!r.Ok || full == null) { Fail(r); return; }
@@ -623,7 +637,8 @@ namespace ChessCiv.App
                 played.Add(pm);
             }
             ply = positions.Count - 1;
-            gamesAt = GamesAt.Game;
+            gamesAt = report && full.Opponent != null && !full.OpponentDeleted ? GamesAt.Report : GamesAt.Game;
+            if (report) { reportReason = "cheating"; reportBlock = true; error = null; }
             Paint();
         }
 
@@ -667,7 +682,7 @@ namespace ChessCiv.App
                 y -= 66;
             }
             Plate(side, "Pgn", Lang.T("Copy PGN"), positions.Count < 3, () => { GUIUtility.systemCopyBuffer = game.Pgn(Store.Profile.DisplayName); app.Toast(Lang.T("PGN copied to the clipboard")); }, 0, y, pw, 54);
-            Plate(side, "List", Lang.T("All games"), false, () => { gamesAt = GamesAt.List; error = null; Paint(); }, pw + 12, y, pw, 54);
+            Plate(side, "List", Lang.T("All games"), false, () => { gamesAt = GamesAt.List; error = null; Paint(); if (!gamesLoaded) Load(); }, pw + 12, y, pw, 54);
             if (!game.OpponentDeleted)
             {
                 y -= 66;

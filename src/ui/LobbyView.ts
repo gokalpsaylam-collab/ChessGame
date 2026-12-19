@@ -282,7 +282,9 @@ export class LobbyView {
     const body = this.bodyHTML();
     const status =
       net === 'unavailable'
-        ? `<b>${esc(t('net.unavailable'))}</b><span>${esc(t('net.unavailableNote'))}</span>`
+        ? this.deps.client.banned
+          ? `<b>${esc(t('net.banned'))}</b><span>${esc(t('net.bannedNote'))}</span>`
+          : `<b>${esc(t('net.unavailable'))}</b><span>${esc(t('net.unavailableNote'))}</span>`
         : net === 'online'
           ? `<b>${esc(t('net.online'))}</b><span>${esc(t(kind === 'friend' ? 'lobby.friend.note' : 'lobby.queue.note'))}</span>`
           : `<b>${esc(t('net.connecting'))}</b><span>${esc(t('net.connectingNote'))}</span>`;

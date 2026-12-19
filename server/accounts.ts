@@ -46,6 +46,9 @@ export interface AccountsOptions {
   now?: () => number;
   signupsPerHour?: number;
   loginsPerIp?: number;
+  /** POSTed {event: 'player_report', reason, open} on each new report, so the operator hears of it at once
+   *  (no names, ids, addresses or report text). */
+  reportWebhookUrl?: string;
 }
 
 export interface AccountInfo {
@@ -146,7 +149,7 @@ export class Accounts {
     if (!(await this.loginIp.take(ip))) throw new AccountError('rate_limited', 429);
     if (id && !(await this.loginId.take(`${id.kind}:${id.value}`))) throw new AccountError('rate_limited', 429);
     const r = id
-      ? await this.o.db.query<{ id: string; password_hash: string | null }>(`SELECT id, password_hash FROM players WHERE ${id.kind} = $1 AND deleted_at IS NULL`, [id.value])
+      ? await this.o.db.query<{ id: string; password_hash: string | null; banned: boolean }>(`SELECT id, password_hash, banned_at IS NOT NULL AS banned FROM players WHERE ${id.kind} = $1 AND deleted_at IS NULL`, [id.value])
       : null;
     const acc = r?.rows[0];
     // the same answer (and the same time) for an unknown address and a wrong password
@@ -155,6 +158,8 @@ export class Accounts {
       log('sign_in_failed');
       throw new AccountError('bad_credentials', 401);
     }
+    // only after the right password: a banned account is not revealed to someone guessing
+    if (acc.banned) throw new AccountError('banned', 403);
     log('signed_in', { code: id!.kind });
     return acc.id;
   }
@@ -389,8 +394,24 @@ export class Accounts {
     if (!reason) throw new AccountError('bad_reason');
     if (!(await this.metIn(playerId, other, matchId))) throw new AccountError('not_found', 404);
     if (!(await this.reportLimit.take(playerId))) throw new AccountError('rate_limited', 429);
-    await this.o.db.query('INSERT INTO reports (reporter_id, reported_id, match_id, reason) VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING', [playerId, other, matchId, reason]);
+    const ins = await this.o.db.query('INSERT INTO reports (reporter_id, reported_id, match_id, reason) VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING', [playerId, other, matchId, reason]);
     if (body.block === true) await this.block(playerId, other);
     log('reported', { matchId, code: reason });
+    if (ins.rowCount && this.o.reportWebhookUrl) void this.tellOperator(reason);
+  }
+
+  /** A new report reached the server: the operator reviews it with `npm run admin -- reports`. */
+  private async tellOperator(reason: ReportReason): Promise<void> {
+    try {
+      const open = await this.o.db.query<{ n: number }>('SELECT count(*)::int AS n FROM reports WHERE handled_at IS NULL');
+      await fetch(this.o.reportWebhookUrl!, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ event: 'player_report', reason, open: open.rows[0].n, text: `New player report (${reason}); ${open.rows[0].n} open. Review: npm run admin -- reports` }),
+        signal: AbortSignal.timeout(5000),
+      });
+    } catch {
+      log('report_notice_failed');
+    }
   }
 }

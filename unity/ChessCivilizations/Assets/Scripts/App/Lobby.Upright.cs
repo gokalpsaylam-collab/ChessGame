@@ -19,7 +19,7 @@ namespace ChessCiv.App
             float y = -18;
             string line = !Net.Supported ? Lang.T("Online play is not available in the browser build – play online in the web game.")
                 : !Net.Configured ? Lang.T("No server address – set it in Settings.")
-                : $"<b>{Net.StatusText(st)}</b> · {Lang.T(st == NetStatus.Online ? (friend ? "Share the link or the code. The game starts when both are ready." : "You are paired with a player who chose the same time control.") : st == NetStatus.Unavailable ? "Online play needs the game server. Retrying automatically." : "Opening a secure session with the server.")}";
+                : $"<b>{Net.StatusText(st)}</b> · {Lang.T(st == NetStatus.Online ? (friend ? "Share the link or the code. The game starts when both are ready." : "You are paired with a player who chose the same time control.") : st == NetStatus.Unavailable ? (net != null && net.Banned ? "Reports about this player were reviewed and online play was closed. Games against the computer, lessons and puzzles still work. Write to support if you think this is a mistake." : "Online play needs the game server. Retrying automatically.") : "Opening a secure session with the server.")}";
             y = Win.Para(c, "Net", line, Pad, y, Inner, L.Min, st == NetStatus.Online ? Win.GoldHi : Win.Muted) - 10;
             statusLine = null;
 

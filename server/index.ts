@@ -14,6 +14,7 @@
  *   HEARTBEAT_MS / NODE_TIMEOUT_MS   cluster heartbeat (5 s) and when a silent process counts as dead (15 s)
  *   METRICS_TOKEN    bearer token for /metrics (without it /metrics answers loopback only)
  *   ERROR_WEBHOOK_URL / SENTRY_DSN / RELEASE   error reports without personal data (server/report.ts)
+ *   REPORT_WEBHOOK_URL   optional: each new player report is announced here (reason and open count only)
  *   SIGNUPS_PER_HOUR / LOGINS_PER_IP   sign-ups per IP an hour (10), sign-in tries per IP in 10 minutes (30)
  *
  * Several processes may share one DATABASE_URL (behind a load balancer); see docs/online.md → Birden fazla süreç.
@@ -77,6 +78,7 @@ const app = createApp({
   metricsToken: env.METRICS_TOKEN || undefined,
   ...(env.SIGNUPS_PER_HOUR ? { signupsPerHour: Math.max(1, Number(env.SIGNUPS_PER_HOUR) || 10) } : {}),
   ...(env.LOGINS_PER_IP ? { loginsPerIp: Math.max(1, Number(env.LOGINS_PER_IP) || 30) } : {}),
+  reportWebhookUrl: env.REPORT_WEBHOOK_URL || undefined,
   ...(env.ARCHIVE_DAYS ? { archiveDays: Math.max(30, Number(env.ARCHIVE_DAYS) || 365) } : {}),
 });
 configureReporter({ webhookUrl: env.ERROR_WEBHOOK_URL, sentryDsn: env.SENTRY_DSN, release: env.RELEASE, node: app.service.nodeId });

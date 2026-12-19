@@ -183,7 +183,9 @@ Opened from Profile → "Account & games", or from the lobby when a guest tries 
 account window: sign up with an e-mail address and a phone number (both needed) and a password (8+ characters; no
 codes in this first phase), sign in with either of them, change the address or the number and change the password (the current password
 confirms it), delete the account with the password, sign out (here or everywhere), and save the data export (to
-`Application.persistentDataPath/chess-civilizations-data.json`).
+`Application.persistentDataPath/chess-civilizations-data.json`). A finished online game's result window has "Report or block": it opens that game in the archive on its
+report step (`AccountScreen.ReportMatch`). A player the operator banned (`npm run admin -- ban`) sees "Online play is
+closed for this player" in the lobby; `NetClient.Banned` stops the reconnect loop.
 The account's progress follows it (`App/CloudSync.cs`, `Core/CloudSave.cs`): points, achievements, lessons, solved
 puzzles, looks and history go to the server as the same JSON document the web game uses
 (`tests/fixtures/cloud-save.v1.json`; CoreTests round-trips it). Signing in loads the account's progress and puts
