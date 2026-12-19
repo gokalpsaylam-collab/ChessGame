@@ -288,7 +288,16 @@ Aşağıdaki anahtarları sohbete ya da depoya **yapıştırmayın**; yalnızca 
 systemctl restart chess-civ
 ```
 
-Deneme: `https://chesscivilization.com/api/auth/providers` adresi `{"google":true,"apple":true}` göstermelidir. `false` görünen sağlayıcının satırları okunmamıştır (yazım, dosya yolu ya da yeniden başlatma). Oyunda Profil → Hesap → **Google ile devam et**. Giriş sayfası "redirect_uri_mismatch" derse Google'daki dönüş adresi yukarıdakiyle birebir aynı değildir. Hata günlüğü: `journalctl -u chess-civ -n 50` (`oauth_failed` satırları yalnızca hata kodunu içerir; adres ya da kimlik yazılmaz).
+Deneme:
+
+1. Sunucu ayarları görüyor mu (değerleri göstermez, yalnızca sayar; yalnızca Google kuruluysa 3, Apple da kuruluysa 7 çıkmalı):
+   ```bash
+   tr '\0' '\n' < /proc/$(systemctl show -p MainPID --value chess-civ)/environ | grep -cE '^(PUBLIC_URL|GOOGLE_CLIENT_ID|GOOGLE_CLIENT_SECRET|APPLE_CLIENT_ID|APPLE_TEAM_ID|APPLE_KEY_ID|APPLE_PRIVATE_KEY_FILE)='
+   ```
+   Eksikse bir satır yazılmamış, yanlış dosyaya yazılmış ya da servis yeniden başlatılmamıştır.
+2. `/api/auth/providers` yalnızca oturumu olan tarayıcıya cevap verir: `curl` ile sorulunca **401 vermesi normaldir** (oturum açarak denemeyin; canlı veritabanında boş bir misafir oyuncu oluşur). Hangi düğmelerin açık olduğunu oyunun kendisinde görün: kapalı sağlayıcının düğmesi gösterilmez.
+
+Oyunda Profil → Hesap → **Google ile devam et**. Giriş sayfası "redirect_uri_mismatch" derse Google'daki dönüş adresi yukarıdakiyle birebir aynı değildir. Hata günlüğü: `journalctl -u chess-civ -n 50` (`oauth_failed` satırları yalnızca hata kodunu içerir; adres ya da kimlik yazılmaz).
 
 Uygulamalarda (iOS/Android/Windows) giriş sayfası tarayıcıda açılır; bittiğinde sayfadaki **Chess Civilizations'ı aç** bağlantısı uygulamayı öne getirir (iOS'ta `chesscivilizations://` adresi). Oyun her iki saniyede bir sunucuya sorar; bağlantıya basılmasa da oyuna dönülünce giriş tamamlanmış olur.
 

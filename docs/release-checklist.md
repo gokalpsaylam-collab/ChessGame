@@ -44,7 +44,7 @@ Yavaş ağın kendisi otomatik olarak sınanıyor: `npm run test:e2e:network` ik
 
 ## 2a. Hesaplar ve hesaba bağlı ilerleme
 
-- [ ] `https://<site>/api/auth/providers` → `{"google":true,"apple":true}`.
+- [ ] Sunucuda sağlayıcı ayarları yüklü (`docs/canliya-gecis.md`, "Google ve Apple ile giriş" → Deneme); sitede Hesap sekmesi hem **Google ile devam et** hem **Apple ile devam et** düğmesini gösteriyor. (`curl …/api/auth/providers` oturumsuz 401 döner, bu normaldir.)
 - [ ] B cihazı (telefon) misafir olarak sıralı kuyruğa girmeye çalışır → "hesap gerekir"; **Google ile devam et** → tarayıcıda hesabını seçer → oyuna döner, hesap açılır; MMR, geçmiş maçlar ve ilerleme korunmuş.
 - [ ] Aynı şey **Apple ile devam et** ile (iPhone'da ve web'de); Apple'da "E-postamı gizle" seçilince kartta gizli adres görünür.
 - [ ] Aynı Google hesabıyla **başka bir cihazdan** giriş: ad, medeniyet, puanlar, başarımlar, dersler ve MMR gelir. Çıkış yapınca o cihazın misafir ilerlemesi geri gelir.
