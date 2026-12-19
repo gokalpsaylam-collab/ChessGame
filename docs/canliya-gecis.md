@@ -282,7 +282,7 @@ Aşağıdaki anahtarları sohbete ya da depoya **yapıştırmayın**; yalnızca 
    chown chess:chess /etc/chess-apple.p8 && chmod 600 /etc/chess-apple.p8
    ```
 
-**Sunucuda:** `/etc/chess.env` dosyasına `PUBLIC_URL=https://chesscivilization.com` ve yukarıdaki altı satırı ekleyin (şablon 5. bölümde), sunucuyu yeniden başlatın:
+**Sunucuda:** servisin okuduğu ayar dosyasına (bu rehberle kurulduysa `/etc/chess.env`; kurulum farklıysa adı başka olabilir, ör. `/etc/chess-civ.env`; doğrusunu `systemctl cat chess-civ | grep EnvironmentFile` gösterir) `PUBLIC_URL=https://chesscivilization.com` ve yukarıdaki altı satırı ekleyin (şablon 5. bölümde), sunucuyu yeniden başlatın:
 
 ```bash
 systemctl restart chess-civ
