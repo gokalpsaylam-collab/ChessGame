@@ -299,30 +299,34 @@ namespace ChessCiv.App
             img.rectTransform.Fill(d * 0.12f, d * 0.12f, d * 0.12f, d * 0.12f);
         }
 
-        /// <summary>"Continue with Google" (white) or "Continue with Apple" (black): the providers' own button colours.</summary>
+        /// <summary>"Continue with Google" / "Continue with Apple" on the theme's stone plate. The providers' marks stay
+        /// as they are (Google's G on white, Apple's logo white on black), each in a gold-ringed medallion on the left.</summary>
         Button SsoButton(Transform parent, string provider, float x, float y, float w, float h, int size)
         {
             bool g = provider == "google";
-            var img = Ui.Image(parent, "Sso-" + provider, g ? Color.white : Color.black, Theme.Rounded, true);
-            img.rectTransform.At(x, y, w, h, 0, 1);
-            var o = img.gameObject.AddComponent<Outline>();
-            o.effectColor = g ? Theme.Hex("#dadce0") : new Color(1, 1, 1, 0.55f);
-            o.effectDistance = new Vector2(1, -1);
-            var b = img.gameObject.AddComponent<Button>();
-            var cb = b.colors;
-            cb.normalColor = Color.white; cb.highlightedColor = new Color(0.93f, 0.93f, 0.93f, 1); cb.pressedColor = new Color(0.82f, 0.82f, 0.82f, 1);
-            cb.selectedColor = Color.white; cb.disabledColor = new Color(1, 1, 1, 0.5f); cb.fadeDuration = 0.08f;
-            b.colors = cb;
-            b.targetGraphic = img;
-            b.onClick.AddListener(() => { Sfx.Play(SoundName.Select); SignIn(provider); });
+            var b = Win.Plate(parent, "Sso-" + provider, Lang.T(g ? "Continue with Google" : "Continue with Apple"), false, () => SignIn(provider), Mathf.RoundToInt(size * 0.75f));
+            var rt = b.GetComponent<RectTransform>();
+            rt.At(x, y, w, h, 0, 1);
             b.interactable = !busy;
-            var label = Ui.Label(img.transform, "Label", Lang.T(g ? "Continue with Google" : "Continue with Apple"), Theme.BodyBold, size, g ? Theme.Hex("#1f1f1f") : Color.white, TextAnchor.MiddleCenter);
-            label.rectTransform.Fill(0, 0, 0, 0);
-            // the mark just left of the centred label
-            float icon = h * 0.42f, half = Mathf.Min(label.preferredWidth, w - 3 * icon) / 2;
-            var mark = Ui.Image(img.transform, "Mark", Color.white, Theme.Art("Ui/brand-" + provider));
-            mark.preserveAspect = true;
-            mark.rectTransform.At(w / 2 - half - icon - 14, 0, icon, icon, 0, 0.5f);
+            float d = Mathf.Round(h * 0.6f), left = 16;
+            var ring = Ui.Image(b.transform, "Ring", Theme.Hex("#8a6a3a"), Theme.Circle);
+            ring.rectTransform.At(left, 0, d + 4, d + 4, 0, 0.5f);
+            ring.raycastTarget = false;
+            var disc = Ui.Image(ring.transform, "Disc", g ? Color.white : Color.black, Theme.Circle);
+            disc.rectTransform.Fill(2, 2, 2, 2);
+            disc.raycastTarget = false;
+            var logo = Ui.Image(disc.transform, "Logo", Color.white, Theme.Art("Ui/brand-" + provider));
+            logo.preserveAspect = true;
+            logo.raycastTarget = false;
+            logo.rectTransform.Fill(d * 0.22f, d * 0.22f, d * 0.22f, d * 0.22f);
+            // the label is centred in the room right of the medallion and kept on one line
+            var t = b.transform.Find("Label").GetComponent<Text>();
+            float pad = left + d + 4 + 10;
+            t.rectTransform.Fill(pad, 0, pad, 0);
+            t.horizontalOverflow = HorizontalWrapMode.Wrap;
+            t.resizeTextForBestFit = true;
+            t.resizeTextMaxSize = t.fontSize;
+            t.resizeTextMinSize = Mathf.Max(10, t.fontSize - 5);
             return b;
         }
 
