@@ -3629,3 +3629,176 @@ body.no-anim .phrase-bubble.is-in { animation: none; }
 @media (max-width: 600px) {
   .pf-civ-text b { font-size: 14px; letter-spacing: 0.03em; overflow-wrap: anywhere; }
 }
+
+/* ═════════ v21 · Battle setup on phones (≤ 700 px): every choice and Begin Battle on one screen ═════════
+   Scope: only .screen.screen-setup. The choices wear the window plates (--ui-plate, --ui-plate-gold) as
+   nine-slice frames on a ::before layer, so every button keeps its box while the texture changes with the
+   selection. Height tiers: ≥ 810 · 734–809 · 649–733 · ≤ 648 px. */
+@media (max-width: 700px) {
+  .screen.screen-setup {
+    --su-pad: 8px; --su-gap: clamp(8px, 1.6vh, 14px); --su-head-gap: 6px;
+    --su-civ-h: 58px; --su-emblem: 30px; --su-opt-h: 44px; --su-bar-h: 50px;
+    --su-frame: 11px; --su-frame-civ: 10px; --su-frame-lvl: 7px;
+    --su-ink: #f7ead0; --su-ink-2: #e1d4c1; --su-ink-dark: #22160a; --su-focus: #f6deac;
+    padding: 0 var(--su-pad) env(safe-area-inset-bottom, 0px);
+  }
+
+  /* top: brand + main menu link, then the title with the two kings beside it */
+  .screen-setup .w-appbar { padding: 10px 2px 8px; }
+  .screen-setup .w-home { font-size: 11px; letter-spacing: 0.16em; }
+  .screen-setup .w-head { flex-direction: row; align-items: center; gap: 8px; padding: 10px var(--su-pad); }
+  .screen-setup .w-head-text { min-width: 0; }
+  .screen-setup .w-kicker { font-size: 10px; letter-spacing: 0.16em; }
+  .screen-setup .w-head .w-title { margin-top: 4px; font-size: clamp(17px, 5vw, 22px); line-height: 1.05; }
+  .screen-setup .w-head .faceoff { flex: none; align-self: center; gap: 4px; margin: 0; }
+  .screen-setup .faceoff .fo-side { flex-direction: row; gap: 0; }
+  .screen-setup .faceoff .fo-side img { height: 34px; }
+  .screen-setup .faceoff figcaption { display: none; }
+  .screen-setup .faceoff .fo-glow { left: -14px; width: 60px; }
+  .screen-setup .faceoff .fo-ai .fo-glow { left: auto; right: -14px; }
+  .screen-setup .faceoff .fo-vs { font-size: 13px; }
+  .screen-setup .w-tagline { display: none; }
+
+  .screen-setup .su-body { gap: var(--su-gap); padding: var(--su-pad); }
+
+  /* the two armies, one under the other */
+  .screen-setup .su-window .setup-armies { display: flex; flex-direction: column; gap: 7px; }
+  .screen-setup .su-window .setup-armies .versus { display: none; }
+  .screen-setup .su-window .army { padding: var(--su-pad); gap: var(--su-head-gap); }
+  .screen-setup .su-window .army-head { padding-bottom: 0; border-bottom: 0; gap: 6px; }
+  .screen-setup .su-window .army-head .icon { width: 14px; height: 14px; }
+  .screen-setup .su-window .army-head h3 { font-size: 12px; letter-spacing: 0.14em; }
+  .screen-setup .su-window .army-head .side-tag { padding: 3px 8px 3px 4px; font-size: 10px; }
+  .screen-setup .su-window .setup-armies .civ-cards { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+
+  /* every choice: a plate frame on ::before – dark at rest, gold when chosen – the box never changes */
+  .screen-setup .su-window :is(.civ-card, .seg-opt, .lvl-chip) {
+    --frame: var(--su-frame);
+    position: relative; isolation: isolate; min-width: 0; margin: 0; border: 0; border-radius: 0;
+    background: none; box-shadow: none; filter: none; color: var(--su-ink); text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8);
+    touch-action: manipulation; -webkit-tap-highlight-color: transparent; transition: filter 120ms ease-out;
+  }
+  .screen-setup .su-window :is(.civ-card, .seg-opt, .lvl-chip)::before {
+    content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+    border: var(--frame) solid transparent; border-image: var(--ui-plate) 16 fill / var(--frame) stretch;
+  }
+  .screen-setup .su-window :is(.civ-card, .seg-opt, .lvl-chip).selected { color: var(--su-ink-dark); text-shadow: 0 1px 0 rgba(255, 228, 170, 0.45); }
+  .screen-setup .su-window :is(.civ-card, .seg-opt, .lvl-chip).selected::before { border-image-source: var(--ui-plate-gold); filter: brightness(1.16); }
+  .screen-setup .su-window :is(.civ-card, .seg-opt, .lvl-chip):active { filter: brightness(0.92); }
+  .screen-setup .su-window :is(.civ-card, .seg-opt, .lvl-chip):focus-visible { outline: 2px solid var(--su-focus); outline-offset: 1px; }
+  /* repeated descriptions stay in the button's name, out of sight */
+  .screen-setup .su-window :is(.civ-card .civ-tag, .seg-opt .seg-desc) {
+    position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+  }
+
+  /* civilizations: emblem, name and – when chosen – the check in the corner */
+  .screen-setup .su-window .setup-armies .civ-card {
+    --frame: var(--su-frame-civ);
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+    height: var(--su-civ-h); padding: 0 3px;
+  }
+  .screen-setup .su-window .setup-armies .civ-portrait.emblem-medallion { width: var(--su-emblem); height: var(--su-emblem); flex: none; }
+  .screen-setup .su-window .setup-armies .civ-name {
+    align-self: stretch; margin: 0; font-size: 11px; line-height: 1.1; letter-spacing: 0.06em; text-align: center;
+    color: inherit; white-space: nowrap; overflow-wrap: normal;
+  }
+  .screen-setup .su-window .setup-armies .civ-check { top: 4px; right: 4px; width: 14px; height: 14px; font-size: 9px; transform: scale(0.6); }
+  .screen-setup .su-window .setup-armies .civ-check .icon { width: 9px; height: 9px; }
+  .screen-setup .su-window .setup-armies .civ-card.selected .civ-check { transform: none; color: #f6d79f; background: #432810; box-shadow: 0 0 0 1px rgba(47, 31, 11, 0.6); }
+
+  /* options: side · difficulty and level · clock, one under the other */
+  .screen-setup .su-window .setup-options,
+  .screen-setup .su-window .setup-options.has-clock { display: flex; flex-direction: column; gap: var(--su-gap); padding: var(--su-pad); }
+  .screen-setup .su-window .setup-options .option-divider { display: none; }
+  .screen-setup .su-window .setup-options .option-group { gap: var(--su-head-gap); }
+  .screen-setup .su-window .option-label { margin: 0; gap: 6px; font-size: 12px; letter-spacing: 0.14em; }
+  .screen-setup .su-window .option-label .icon { width: 14px; height: 14px; }
+  .screen-setup .su-window .option-label .lvl-now { font-size: 12px; white-space: nowrap; }
+  .screen-setup .su-window .setup-options .segmented { display: grid; grid-auto-flow: row; grid-template-columns: repeat(var(--cols, 3), minmax(0, 1fr)); gap: 5px; }
+  .screen-setup .su-window .option-group[aria-label] .segmented:has(> :nth-child(2):last-child) { --cols: 2; }
+  .screen-setup .su-window .setup-options .seg-opt,
+  .screen-setup .su-window .setup-options.has-clock .seg-opt {
+    flex-direction: row; align-items: center; justify-content: center; gap: 6px; min-height: 0; height: var(--su-opt-h); padding: 0 6px;
+  }
+  .screen-setup .su-window .seg-opt .seg-title { font-size: 12px; line-height: 1; letter-spacing: 0.08em; white-space: nowrap; color: inherit; }
+  .screen-setup .su-window .seg-opt.selected .seg-title::before { color: inherit; }
+  .screen-setup .su-window .seg-opt .side-chip { width: 18px; height: 18px; flex: none; }
+  .screen-setup .su-window .seg-opt .pips { display: none; }
+
+  /* the eight levels: one row, equal columns, 44 px to touch, a 34 px plate to see */
+  .screen-setup .su-window .level-row { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); grid-template-rows: var(--su-opt-h); gap: 0; align-items: center; width: 100%; min-width: 0; }
+  .screen-setup .su-window .lvl-tier { display: contents; }
+  .screen-setup .su-window .lvl-chip {
+    --frame: var(--su-frame-lvl);
+    display: flex; align-items: center; justify-content: center; width: 100%; height: var(--su-opt-h); padding: 0;
+    font: 700 15px/1 var(--f-display); font-variant-numeric: lining-nums tabular-nums;
+  }
+  .screen-setup .su-window .lvl-chip::before { inset: 5px 1px; }
+
+  /* summary and the two actions; the bar stays on screen when a short phone has to scroll */
+  .screen-setup .su-window .w-foot {
+    position: sticky; bottom: 0; z-index: 2; flex-direction: column; align-items: stretch; gap: 8px;
+    padding: 10px var(--su-pad) calc(10px + env(safe-area-inset-bottom, 0px));
+  }
+  .screen-setup .w-foot-status { gap: 2px; }
+  .screen-setup .w-foot-status b { font-size: 15px; line-height: 1.2; }
+  .screen-setup .w-foot-status span { font-size: 12px; line-height: 1.35; color: var(--su-ink-2); }
+  .screen-setup .w-foot-actions { display: grid; grid-template-columns: 1fr 1.7fr; gap: 7px; }
+  .screen-setup .w-foot-actions .plate,
+  .screen-setup .w-foot-actions .plate.gold { min-width: 0; min-height: var(--su-bar-h); padding-inline: 4px; gap: 8px; font-size: 12px; letter-spacing: 0.12em; white-space: nowrap; touch-action: manipulation; }
+}
+
+@media (max-width: 360px) {
+  .screen.screen-setup { --su-frame-lvl: 6px; }
+  .screen-setup .w-foot-actions { grid-template-columns: 1fr 1.48fr; }
+  .screen-setup .w-foot-actions .plate, .screen-setup .w-foot-actions .plate.gold { font-size: 11px; letter-spacing: 0.1em; gap: 6px; }
+  .screen-setup .su-window .setup-armies .civ-name { font-size: 10.5px; letter-spacing: 0.04em; }
+  .screen-setup .su-window .setup-options .seg-opt { padding-inline: 4px; }
+  .screen-setup .su-window .seg-opt .seg-title { font-size: 11px; letter-spacing: 0.04em; }
+}
+/* the narrowest phones: the brand keeps its size, the main-menu link keeps only its arrow (the name stays for screen readers) */
+@media (max-width: 340px) {
+  .screen-setup .w-home { min-width: 44px; min-height: 44px; justify-content: flex-end; }
+  .screen-setup .w-home span { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+}
+
+/* shorter phones: the decoration goes first, then the civilization plates shrink; touch targets stay */
+@media (max-width: 700px) and (max-height: 809px) {
+  .screen.screen-setup { --su-gap: 7px; }
+  .screen-setup .w-appbar { padding-block: 8px 6px; }
+  .screen-setup .w-kicker { display: none; }
+  .screen-setup .w-head .w-title { margin-top: 0; }
+}
+@media (max-width: 700px) and (max-height: 733px) {
+  .screen.screen-setup { --su-civ-h: 51px; --su-emblem: 25px; --su-pad: 6px; --su-gap: 6px; }
+  .screen-setup .w-head { padding-block: 6px; }
+  .screen-setup .faceoff .fo-side img { height: 28px; }
+}
+@media (max-width: 700px) and (max-height: 648px) {
+  .screen.screen-setup { --su-civ-h: 45px; --su-emblem: 22px; --su-head-gap: 4px; --su-gap: 5px; --su-bar-h: 45px; }
+  .screen-setup .w-appbar { padding-block: 4px; }
+  .screen-setup .su-window .setup-armies { gap: 5px; }
+  .screen-setup .su-window .setup-armies .civ-card { gap: 2px; }
+  .screen-setup .su-window .w-foot { gap: 6px; padding-top: 8px; }
+  /* the note repeats the choices above: kept for screen readers, hidden from sight */
+  .screen-setup .w-foot-status span { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+}
+
+/* phones on their side: the window may be taller than the screen – let it scroll instead of cutting it off */
+@media (max-height: 500px) and (orientation: landscape) {
+  .screen.w-screen.w-fit.screen-setup { height: auto; min-height: var(--vh); overflow: visible; }
+  .screen-setup .su-window .w-body { overflow: visible; }
+  .screen-setup .su-window .w-foot { position: sticky; bottom: 0; z-index: 2; flex-wrap: nowrap; gap: 12px; padding-block: 8px calc(8px + env(safe-area-inset-bottom, 0px)); }
+  .screen-setup .su-window .w-foot-actions { flex-wrap: nowrap; }
+  .screen-setup .su-window .w-foot-actions .plate { min-height: 44px; }
+  .screen-setup .w-foot-status span { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+}
+
+/* no lasting hover on touch screens, no motion when it is not wanted */
+@media (max-width: 700px) and (hover: none) {
+  .screen-setup .plate:hover:not(:active) { filter: none; }
+}
+@media (max-width: 700px) and (prefers-reduced-motion: reduce) {
+  .screen-setup .su-window :is(.civ-card, .seg-opt, .lvl-chip), .screen-setup .plate { transition: none; }
+  .screen-setup .faceoff .fo-side img { animation: none; }
+}
