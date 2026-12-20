@@ -10,12 +10,11 @@ namespace ChessCiv.App
     {
         const float PW = Boot.PortraitW, Pad = Win.PPad, Inner = PW - 2 * Pad;
 
-        void PaintUpright()
+        void PaintUpright(float keepY)
         {
             var s = Store.Settings;
             var f = Win.Build(root, Lang.T("Game settings"), Lang.T("Sound. Motion. Clarity."), Lang.T("Settings"), () => app.Show(ScreenId.Menu));
-            var c = Win.BodyScroll(f, out var scroll);
-            scroll.verticalNormalizedPosition = 1;
+            var c = Win.BodyScroll(f, out uprightScroll);
             float y = -18;
 
             y = Win.PSection(c, Lang.T("Audio"), y, Lang.T("Music, effects and the voice of your army."));
@@ -90,6 +89,12 @@ namespace ChessCiv.App
             offNote.rectTransform.sizeDelta = new Vector2(Inner, noteH);
             y -= noteH + 16;
             Win.EndScroll(c, y);
+            // back to the same offset (clamped to the new content height, e.g. after a language change)
+            if (keepY > 0)
+            {
+                float maxY = Mathf.Max(0, c.sizeDelta.y - Win.BodyHeight(f));
+                c.anchoredPosition = new Vector2(c.anchoredPosition.x, Mathf.Min(keepY, maxY));
+            }
 
             Win.Status(f, Lang.T("Changes are saved instantly"), Lang.T("They apply to every match and every civilization."));
             Win.Actions(f, (Lang.T("Privacy"), false, () => app.OpenLegal(LegalPage.Privacy)), (Lang.T("Support"), false, () => app.OpenLegal(LegalPage.Support)),

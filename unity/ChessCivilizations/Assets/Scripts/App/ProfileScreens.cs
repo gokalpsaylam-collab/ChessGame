@@ -660,12 +660,17 @@ namespace ChessCiv.App
 
     public partial class SettingsScreen : ScreenBase
     {
-        public override void Build() => Paint();
+        // the upright column's scroll; a repaint after a change (a switch, a pack, the language) keeps the
+        // reader where they were, only opening the screen starts at the top
+        ScrollRect uprightScroll;
+
+        public override void Build() { uprightScroll = null; Paint(); }
 
         void Paint()
         {
+            float keepY = uprightScroll != null && uprightScroll.content != null ? uprightScroll.content.anchoredPosition.y : -1;
             Ui.Clear(root);
-            if (Compact) { PaintUpright(); return; }
+            if (Compact) { PaintUpright(keepY); return; }
             var s = Store.Settings;
             var f = Win.Build(root, Lang.T("Game settings"), Lang.T("Sound. Motion. Clarity."), Lang.T("Settings"), () => app.Show(ScreenId.Menu), 1500);
             var body = f.Body;
