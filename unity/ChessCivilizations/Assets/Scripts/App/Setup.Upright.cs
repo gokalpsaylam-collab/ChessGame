@@ -8,6 +8,28 @@ namespace ChessCiv.App
     {
         const float PW = Boot.PortraitW, Pad = Win.PPad, Inner = PW - 2 * Pad;
 
+        /// <summary>Four civilization tiles in a row (medal over the name, a check on the chosen one).</summary>
+        float CivTiles(Transform c, string key, float y, Civ chosen, System.Action<Civ> pick)
+        {
+            float tw = (Inner - 3 * 10) / 4;
+            for (int i = 0; i < 4; i++)
+            {
+                var cv = Catalog.Civs[i];
+                var id = cv.Id;
+                bool sel = id == chosen;
+                var tile = Win.Choice(c, key + cv.Key, sel, () => { pick(id); Paint(); });
+                tile.GetComponent<RectTransform>().At(Pad + i * (tw + 10), y, tw, 126, 0, 1);
+                var medal = Ui.Image(tile.transform, "Medal", Theme.Hex(cv.Primary), Theme.Circle);
+                medal.rectTransform.At(0, -12, 60, 60, 0.5f, 1);
+                var em = Ui.Picture(medal.transform, "Emblem", Theme.Emblem(id));
+                em.rectTransform.Fill(4, 4, 4, 4);
+                var n = Ui.Label(tile.transform, "Name", Lang.T(cv.Name), Theme.Display, L.Min, Win.Ivory, TextAnchor.MiddleCenter);
+                n.rectTransform.At(0, 12, tw - 8, 28, 0.5f, 0);
+                if (sel) Win.Check(tile.transform, -6, -6, 24);
+            }
+            return y - 142;
+        }
+
         void PaintUpright(bool hotseat, bool training)
         {
             var f = Win.Build(root, Lang.T("Battle setup"),
@@ -42,46 +64,11 @@ namespace ChessCiv.App
                 y -= 10;
             }
 
-            // your civilization: four rows
+            // your civilization and the opponent: the same four tiles in a row
             y = Win.PSection(c, Lang.T("Your civilization"), y, (app.MatchPlayerSide == Side.White ? "○  " : "●  ") + Lang.Upper(Lang.T(app.MatchPlayerSide == Side.White ? "White" : "Black")));
-            for (int i = 0; i < 4; i++)
-            {
-                var cv = Catalog.Civs[i];
-                var id = cv.Id;
-                bool sel = id == app.MatchPlayerCiv;
-                var row = Win.Choice(c, "Row" + cv.Key, sel, () => { app.MatchPlayerCiv = id; Paint(); });
-                row.GetComponent<RectTransform>().At(Pad, y, Inner, 92, 0, 1);
-                var medal = Ui.Image(row.transform, "Medal", Theme.Hex(cv.Primary), Theme.Circle);
-                medal.rectTransform.At(14, 0, 64, 64, 0, 0.5f);
-                var em = Ui.Picture(medal.transform, "Emblem", Theme.Emblem(id));
-                em.rectTransform.Fill(4, 4, 4, 4);
-                var n = Ui.Label(row.transform, "Name", Ui.Spaced(Lang.Upper(Lang.T(cv.Name)), 1), Theme.Display, L.Small, Win.Ivory, TextAnchor.MiddleLeft);
-                n.rectTransform.At(96, 16, Inner - 150, 30, 0, 0.5f);
-                var t = Ui.Label(row.transform, "Tag", Lang.T(cv.Tag), Theme.Name, L.Min, Theme.Hex("#cdb994"), TextAnchor.MiddleLeft);
-                t.rectTransform.At(96, -16, Inner - 150, 28, 0, 0.5f);
-                if (sel) Win.Check(row.transform, -18, -33, 28);
-                y -= 102;
-            }
-
-            // the opponent: four tiles in a row
+            y = CivTiles(c, "Civ", y, app.MatchPlayerCiv, id => app.MatchPlayerCiv = id);
             y = Win.PSection(c, Lang.T(hotseat ? "Guest's civilization" : "Opponent"), y - 8, (aiSide == Side.White ? "○  " : "●  ") + Lang.Upper(Lang.T(aiSide == Side.White ? "White" : "Black")));
-            float tw = (Inner - 3 * 10) / 4;
-            for (int i = 0; i < 4; i++)
-            {
-                var cv = Catalog.Civs[i];
-                var id = cv.Id;
-                bool sel = id == app.MatchAiCiv;
-                var tile = Win.Choice(c, "Opp" + cv.Key, sel, () => { app.MatchAiCiv = id; Paint(); });
-                tile.GetComponent<RectTransform>().At(Pad + i * (tw + 10), y, tw, 126, 0, 1);
-                var medal = Ui.Image(tile.transform, "Medal", Theme.Hex(cv.Primary), Theme.Circle);
-                medal.rectTransform.At(0, -12, 60, 60, 0.5f, 1);
-                var em = Ui.Picture(medal.transform, "Emblem", Theme.Emblem(id));
-                em.rectTransform.Fill(4, 4, 4, 4);
-                var n = Ui.Label(tile.transform, "Name", Lang.T(cv.Name), Theme.Display, L.Min, Win.Ivory, TextAnchor.MiddleCenter);
-                n.rectTransform.At(0, 12, tw - 8, 28, 0.5f, 0);
-                if (sel) Win.Check(tile.transform, -6, -6, 24);
-            }
-            y -= 142;
+            y = CivTiles(c, "Opp", y, app.MatchAiCiv, id => app.MatchAiCiv = id);
 
             // side
             y = Win.PSection(c, Lang.T("Your side"), y);
