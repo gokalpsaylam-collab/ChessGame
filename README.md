@@ -37,6 +37,27 @@ Oyunda üçüncü taraf bir satranç motoru yoktur; bilgisayar rakip, ipucu ve m
   - Damarlı mermer: açık kareler beyaz, koyu kareler gri mermer.
 - **Derinlik:** paneller ve plakalar katmanlı gölge (temas, yakın, ortam), bevel ve emboss iç gölgeleri ile ince bir titanyum kenar yansıması taşır. Parlak ve plastik görünüm yoktur; parlama efektleri kısıktır.
 - **Tipografi:** oyunun tamamında tek yazı tipi kullanılır: Spectral (SIL Open Font License; `@fontsource/spectral` ile oyunla birlikte paketlenir, dış yazı tipi isteği yapılmaz). Başlıklar, etiketler, düğmeler, açıklamalar ve isimler aynı yazı tipindedir; Türkçe ve İngilizce harflerin tamamını içerir (Ç Ğ İ ı Ö Ş Ü, â î û, ₺). `src/styles.css` içindeki `--f-main` değişkeni tek kaynaktır; `--f-display`, `--f-ui`, `--f-body` ve `--f-name` yalnızca metnin rolünü adlandırır. Unity sürümü aynı yazı tipinin TTF dosyalarını kullanır.
+- **Tipografi ölçeği (v35):** her yazı dokuz rolden birine bağlıdır. Boyut, kalınlık, satır yüksekliği, harf aralığı ve büyük/küçük harf tek yerde, `src/styles.css` içindeki "v35 · Type scale" bölümünde tanımlıdır. Renk rollere dahil değildir, her yüzey kendi rengini korur. Bileşen kuralları yalnızca yerleşimi, rengi ve yazı ailesini belirler. Boyutlar `--fs-*`, harf aralıkları `--ls-0`, `--ls-head` ve `--ls-caps` tokenlarıdır. 760 px ve altında ikinci sütundaki boyutlar geçerlidir.
+
+  | Rol | Boyut (masaüstü / telefon) | Kalınlık | Harf aralığı | Yazım | Nerede |
+  |---|---|---|---|---|---|
+  | display | 40 / 28 px | 500 | 0.08em | BÜYÜK | ekran başlığı |
+  | heading | 28 / 22 px | 500 | 0.08em | BÜYÜK | bölüm başlığı |
+  | title | 18 / 16 px | 600 | 0.08em | BÜYÜK | oyuncu adı, kart başlığı |
+  | item | 15 px | 600 | 0.08em | BÜYÜK | seçenek adları |
+  | caps | 13 px | 600 | 0.16em | BÜYÜK | buton, sekme, panel başlığı |
+  | label | 11 px | 600 | 0.16em | BÜYÜK | küçük üst etiketler |
+  | body | 15 / 14 px | 500 | 0 | normal | açıklama; durum satırının ilk cümlesi 600 |
+  | caption | 13 px | 500 | 0 | normal | yardımcı metin |
+  | figure | 26 / 22 px | 600 | 0.02em | — | sayılar (tabular) |
+
+  Belgelenmiş istisnalar:
+  - Logo yazısı, ana Play plakası, tahta koordinatları, VS amblemi ve Şampiyonlar Salonu sıra numaraları.
+  - Maç sancaklarında uzun oyuncu adları (`data-len="l"`) bir kademe küçülür.
+  - Maç araç butonları harf aralıksız yazılır.
+  - Oyuncunun yazdığı adlar (`.uname`) yazıldığı gibi, 700 kalınlıkta kalır; Türkçe harflerin büyük/küçük hâli değişmez. Yalnızca maç sancaklarında büyük harfle yazılır.
+  - Telefonda sekmeler label boyutuna, ilk profildeki medeniyet adları caps boyutuna iner.
+  - Telefondaki maç hazırlığı tek ekrana sığmak için kendi boyutlarını kullanır (v21).
 - **Bileşenler:** pahlı metal butonlar (`primary` eskitilmiş altın, `secondary` gunmetal, `ghost` koyu gunmetal), titanyum köşeli paneller, süslemeli başlıklar, madalyon portreler, metal anahtar/kaydırıcılar. Hepsi `src/ui/UIManager.ts` içindeki küçük bileşen yardımcılarından üretilir.
 - **İkonlar:** `src/ui/icons.ts` – 24px ızgara, tek çizgi kalınlığı, `currentColor`.
 - **Maç ekranı (v25, imparatorluk salonu):** dört medeniyet ve bütün modlar (bilgisayara karşı, yerel maç, arkadaş, sıralı, ders, bulmaca, özel pozisyon, analiz ve geçmiş inceleme) aynı şablonu kullanır; tema değişince yalnızca renkler ve görseller değişir. Yerleşim `src/match.css` dosyasındadır (`src/styles.css`'ten sonra yüklenir).
