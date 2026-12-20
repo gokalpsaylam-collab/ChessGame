@@ -392,9 +392,49 @@ Bu yanıtlar oyunun bugünkü koduna göre. Sunucuya yeni bir hizmet eklerseniz 
 - Gizlilik politikası URL'si: `https://chesscivilization.com/legal/privacy.html` (Türkçe: `gizlilik.html`)
 - Kullanım koşulları: `https://chesscivilization.com/legal/terms.html` (Türkçe: `kosullar.html`)
 
-**App Store inceleme notu (önerilen metin)**
+**App Store inceleme notu (App Review Information → Notes)**
+
+Menü yolları ve ifadeler uygulamadaki düğme adlarıyla aynıdır; ekran kaydı bu sırayı izlemeli.
+
 ```
-The game works without an account. To test online play and accounts, open Profile → "Account & games" → "Continue with Apple" (or "Continue with Google") and sign in with any Apple ID or Google account; the game has no password of its own. "Delete account" is on the same screen (it asks once, then deletes the account and its data on the server). Players can only send preset phrases, not free text; names pass a word filter. After an online game the result window has "Report or block" (also in Account → Game archive → a game); reports are reviewed within 24 hours and the operator can rename or ban a player. There is no paid content.
+Chess Civilizations – Build 1.0 (22.1)
+
+1. Screen recording
+Recorded on a physical iPhone 15 running iOS 26.2. It begins with launching the app and shows: playing against the computer without signing in, Sign in with Apple and Sign in with Google, the main menu, a game, Ranked matchmaking, Play a Friend, the predefined quick messages, reporting and blocking a player, and account deletion.
+Video: [VIDEO LINK]
+
+2. Purpose and target audience
+Chess Civilizations is a civilization-themed chess game for players of all ages and skill levels. Players choose a civilization (Turkish, Japan, Egypt, Rome) and play against the computer at eight difficulty levels, against a friend on the same device, against a friend online with a private room code, or against other players in Ranked games. Lessons and puzzles help beginners learn; leaderboards and achievements add long-term motivation. Creating an account and playing online requires the player to be at least 13 or to have a parent's permission.
+
+3. How to access the main features
+- No sign-in is needed for: Play vs Computer, Local Match, Lessons, Custom Position, Play a Friend and viewing the leaderboards. They are available right after launch. Play vs Computer, Local Match, Lessons and Custom Position also work offline.
+- Sign-in is needed only for Ranked games and for saving progress across devices: Profile > "Account & games" > "Continue with Apple" or "Continue with Google". No demo account is needed; the reviewer can sign in with any Apple ID.
+- Ranked: Main menu > "Ranked" tab > "Find Match".
+- Play a Friend: Main menu > "Play" tab > "Play a Friend" > "Play". This creates a private room with a code; a second device joins with the code.
+- Report a player: when an online game ends, tap "Report or block" in the result window, choose a reason (cheating, abuse, inappropriate name, other) and send. Finished games can also be reported later from Profile > "Account & games" > "Game archive" > the game > "Report". We review reports within 24 hours: objectionable names are removed and players who break the rules are removed from online play.
+- Block a player: the same "Report or block" window, or Profile > "Account & games" > "Game archive" > the game > "Block". A blocked player is never paired with you, cannot join your rooms or watch your games, and their quick messages do not reach you. Blocked players are listed and can be unblocked in Profile > "Account & games" > "Blocked".
+- Delete account: Profile > "Account & games" > "Delete account". After one confirmation the account and all its data are deleted from our server at once. "Download my data" is on the same screen.
+
+4. External services
+- Our own game server (chesscivilization.com): online matchmaking, real-time moves, ratings, leaderboards and account data.
+- Sign in with Apple and Google Sign-In: authentication only.
+No payment processors, advertising, analytics, third-party data providers or AI services are used. The computer opponent runs entirely on the device.
+
+5. Regional differences
+The app works the same in all regions. There are no region-specific features or content.
+
+6. Regulated industry / third-party material
+The app does not operate in a regulated industry and does not include protected third-party material. Chess is a public-domain game, and all artwork, characters, music and assets are original or properly licensed.
+
+7. In-App Purchases
+The app does not offer any In-App Purchases and shows no ads. All features are free.
+
+8. User-generated content
+There is no free-text chat or messaging. During online games players can only send a fixed set of predefined quick messages built into the app; they cannot type their own text, and the quick messages can be turned off in Settings. Avatars are chosen from built-in images; users cannot upload photos. The only user-entered content is the display name, which is filtered for offensive words. Players can report and block other players as described above.
+
+Terms of Use: https://chesscivilization.com/legal/terms.html
+Privacy Policy: https://chesscivilization.com/legal/privacy.html
+Support: https://chesscivilization.com/legal/support.html
 ```
 İnceleme sırasında sunucunuz açık olmalı.
 
