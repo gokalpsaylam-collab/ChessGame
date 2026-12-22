@@ -204,8 +204,7 @@ namespace ChessCiv.App
             y = Win.Para(c, "Later", Lang.T("You can change your name, civilization and avatar later in your profile."), Pad, y, Inner, L.Min, Win.Muted, FontStyle.Italic);
             Win.EndScroll(c, y);
 
-            Win.Status(f, Lang.T("Create your profile"), Lang.T("Your name and portrait appear in every match."));
-            Win.Actions(f, (Lang.T("Create profile"), true, Create));
+            Foot(f);
         }
     }
 }

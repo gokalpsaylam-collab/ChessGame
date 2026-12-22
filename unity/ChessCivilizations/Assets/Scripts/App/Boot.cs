@@ -6,7 +6,7 @@ using UnityEngine.EventSystems;
 
 namespace ChessCiv.App
 {
-    public enum ScreenId { Onboarding, Menu, MatchSetup, Game, Profile, Settings, Lessons, Lobby, Account }
+    public enum ScreenId { Welcome, Onboarding, Menu, MatchSetup, Game, Profile, Settings, Lessons, Lobby, Account }
 
     /// <summary>How a match is played: against the computer, two people on one device, a lesson, from a custom position
     /// (training, no rewards), or online against another player (the server's match, Net.Live).</summary>
@@ -178,7 +178,7 @@ namespace ChessCiv.App
             while (Compact && Application.isMobilePlatform && Screen.width > Screen.height && Time.realtimeSinceStartup < until)
                 yield return null;
             Speech.Warm();   // the voice list loads in the background, ready by the first check
-            Show(Store.Profile.onboarded ? ScreenId.Menu : ScreenId.Onboarding);
+            Show(Store.Profile.onboarded ? ScreenId.Menu : FirstScreen);
             if (Store.Profile.onboarded) OfferResume();
             Intro.Play(CanvasRoot);   // the opening film covers the first screen while it settles
         }
@@ -200,7 +200,7 @@ namespace ChessCiv.App
                 var board = BoardView.Focused;
                 if (board != null && board.CancelSelection()) return;
                 if (current != null && current.OnEscape()) return;
-                if (current != null && !(current is MenuScreen) && !(current is OnboardingScreen)) Show(ScreenId.Menu);
+                if (current != null && !(current is MenuScreen) && !(current is OnboardingScreen) && !(current is WelcomeScreen)) Show(ScreenId.Menu);
                 else if (current is MenuScreen && Application.platform == RuntimePlatform.Android)
                     Confirm(Lang.T("Quit Chess Civilizations?"), Lang.T("Quit"), Application.Quit);
             }
@@ -314,6 +314,10 @@ namespace ChessCiv.App
             if (currentId == ScreenId.Menu || currentId == ScreenId.Profile) Show(currentId);
         }
 
+        /// <summary>Where a player without a profile starts: how to enter (account or guest), then the profile. Straight
+        /// to the profile where online play cannot be used, or when the device is already signed in (a profile reset).</summary>
+        public static ScreenId FirstScreen => Net.Configured && Net.Client.Account == null ? ScreenId.Welcome : ScreenId.Onboarding;
+
         public void Show(ScreenId id)
         {
             current?.Leave();
@@ -321,6 +325,7 @@ namespace ChessCiv.App
             Ui.Clear(ScreenLayer);
             current = id switch
             {
+                ScreenId.Welcome => new WelcomeScreen(),
                 ScreenId.Onboarding => new OnboardingScreen(),
                 ScreenId.Menu => new MenuScreen(),
                 ScreenId.MatchSetup => new MatchSetupScreen(),
@@ -339,7 +344,7 @@ namespace ChessCiv.App
             Fit();
             builtH = portraitH;
             rebuildPending = false;
-            SetBackground(MenuArt, id != ScreenId.Menu && id != ScreenId.Onboarding);
+            SetBackground(MenuArt, id != ScreenId.Menu && id != ScreenId.Onboarding && id != ScreenId.Welcome);
             // the screen stays on during a match (a clock may run); elsewhere the system setting applies
             Screen.sleepTimeout = id == ScreenId.Game ? SleepTimeout.NeverSleep : SleepTimeout.SystemSetting;
             current.Build();

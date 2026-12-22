@@ -61,7 +61,7 @@ namespace ChessCiv.App
             acts[acts.Count - 1].interactable = Dirty;
             if (mode == Mode.Profile)
             {
-                var reset = Ui.Button(f.Foot, "Reset", Lang.Upper(Lang.T("Reset profile")), Ui.ButtonKind.Quiet, () => app.Confirm(Lang.T("Delete this profile and start again?"), Lang.T("Reset"), () => { Store.ResetProfile(); app.Show(ScreenId.Onboarding); }), 15);
+                var reset = Ui.Button(f.Foot, "Reset", Lang.Upper(Lang.T("Reset profile")), Ui.ButtonKind.Quiet, () => app.Confirm(Lang.T("Delete this profile and start again?"), Lang.T("Reset"), () => { Store.ResetProfile(); app.Show(Boot.FirstScreen); }), 15);
                 reset.GetComponent<RectTransform>().At(-610, 0, 190, 40, 1, 0.5f);
             }
         }

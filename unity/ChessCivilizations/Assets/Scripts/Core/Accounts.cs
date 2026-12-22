@@ -191,6 +191,17 @@ namespace ChessCiv.Core
             catch { return ApiResult.Fail("network"); }
         }
 
+        /// <summary>Who this device's session belongs to, without renaming the player (false: no session, or no answer).</summary>
+        public async Task<bool> CheckSession()
+        {
+            if (!Configured || string.IsNullOrEmpty(loadToken?.Invoke())) return false;
+            var r = await Call(HttpMethod.Get, "/api/session");
+            if (!r.Ok) return false;
+            Me = PlayerInfo.From(Json.Obj(r.Body, "player")) ?? Me;
+            SetAccount(AccountInfo.From(Json.Obj(r.Body, "account")), null);
+            return true;
+        }
+
         /// <summary>Creates the guest session (without the socket) when there is none yet.</summary>
         public async Task<bool> EnsureSession()
         {

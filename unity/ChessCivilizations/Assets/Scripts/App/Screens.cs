@@ -101,7 +101,36 @@ namespace ChessCiv.App
         int avatar = 1;
         string error = "";
 
-        public override void Build() => Paint();
+        /// <summary>The name to start from (an account that has a name but no profile yet).</summary>
+        public static string Prefill;
+
+        public override void Build()
+        {
+            if (Prefill != null) { username = Prefill; Prefill = null; }
+            Paint();
+        }
+
+        /// <summary>The foot bar: who the profile is for (account or guest), Create, and for a guest the way back to the sign-in screen.</summary>
+        void Foot(Win.Frame f)
+        {
+            var acc = Net.Configured ? Net.Client.Account : null;
+            if (acc != null)
+            {
+                Win.Status(f, Lang.F("Signed in with {0}", SignInFlow.NameOf(acc.Provider)), Lang.T("This profile is saved to your account."), Win.GoldHi);
+                Win.Actions(f, (Lang.T("Create profile"), true, Create));
+                return;
+            }
+            Win.Status(f, Lang.T("Playing as a guest"), Lang.T("This profile stays on this device. You can sign in later."));
+            if (Boot.FirstScreen == ScreenId.Welcome) Win.Actions(f, (Lang.T("Back"), false, () => app.Show(ScreenId.Welcome)), (Lang.T("Create profile"), true, Create));
+            else Win.Actions(f, (Lang.T("Create profile"), true, Create));
+        }
+
+        public override bool OnEscape()
+        {
+            if (Boot.FirstScreen != ScreenId.Welcome) return false;
+            app.Show(ScreenId.Welcome);
+            return true;
+        }
 
         void Paint()
         {
@@ -169,8 +198,7 @@ namespace ChessCiv.App
             var later = Ui.Label(prev.transform, "Later", Lang.T("You can change your name, civilization and avatar later in your profile."), Theme.Name, 16, Win.Muted, TextAnchor.MiddleCenter);
             later.rectTransform.At(0, 26, 480, 44, 0.5f, 0);
 
-            Win.Status(f, Lang.T("Create your profile"), Lang.T("Your name and portrait appear in every match."));
-            Win.Actions(f, (Lang.T("Create profile"), true, Create));
+            Foot(f);
         }
 
         void Create()

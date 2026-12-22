@@ -7,6 +7,8 @@
 //   while signed in  every change is sent a few seconds later; the server joins it with what other
 //                    devices sent and answers with the result, which this device takes over
 //   app start        a signed-in device sends its progress once (changes made offline get through)
+//   first run        signed in before there is a profile (WelcomeScreen): the account's progress and profile
+//                    come down; an account without a profile makes one next (nothing blank is ever sent)
 //   sign out         the account's progress leaves the device; the guest's comes back (or a fresh
 //                    start with the same name and look)
 using System.Collections.Generic;
@@ -59,6 +61,7 @@ namespace ChessCiv.App
         {
             var was = signedIn;
             signedIn = account;
+            if (!Store.Profile.onboarded) return;   // the first run: WelcomeScreen asks for the account's profile itself (LoadFirst)
             if (account && signedInNow) await LoadAccount();
             else if (account && was != true) await SendNow();     // app start already signed in, or this guest just became the account
             else if (!account && was == true) RestoreGuest();
@@ -80,6 +83,23 @@ namespace ChessCiv.App
                 if (Net.Rating != null) Net.SyncRating(Net.Rating);
             }
             else await SendNow();   // an account with nothing stored yet keeps what this device has
+        }
+
+        public enum First { Restored, NoProfile, Failed }
+
+        /// <summary>First run, signed in before a profile was made: takes the account's profile and progress over
+        /// (Restored), or finds that the account has none yet (NoProfile: the player makes one). There is no guest
+        /// progress to put aside.</summary>
+        public static async Task<First> LoadFirst()
+        {
+            PlayerPrefs.DeleteKey(StashKey);
+            PlayerPrefs.DeleteKey(StashKey + ".puzzles");
+            var (r, save) = await client.LoadSave();
+            if (!r.Ok) return First.Failed;
+            if (save == null) return First.NoProfile;
+            Apply(save, true);
+            if (Net.Rating != null) Net.SyncRating(Net.Rating);
+            return Store.Profile.onboarded ? First.Restored : First.NoProfile;
         }
 
         static Dictionary<string, object> Wrap(Dictionary<string, bool> d)
@@ -146,6 +166,7 @@ namespace ChessCiv.App
         static async Task SendNow(bool replace = false)
         {
             if (client?.Account == null) return;
+            if (!replace && !Store.Profile.onboarded) return;   // no profile yet: nothing worth sending
             if (sending) { again = true; return; }
             sending = true;
             try

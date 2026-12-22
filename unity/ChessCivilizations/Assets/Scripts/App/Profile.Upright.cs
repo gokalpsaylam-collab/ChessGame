@@ -206,7 +206,7 @@ namespace ChessCiv.App
                 else if (ti.UnlockLevel > draft.Level) art.color = Theme.Hex("#8f8578", 0.9f);
                 y -= 86;
             }
-            var reset = Ui.Button(c, "Reset", Lang.Upper(Lang.T("Reset profile")), Ui.ButtonKind.Quiet, () => app.Confirm(Lang.T("Delete this profile and start again?"), Lang.T("Reset"), () => { Store.ResetProfile(); app.Show(ScreenId.Onboarding); }), L.Min);
+            var reset = Ui.Button(c, "Reset", Lang.Upper(Lang.T("Reset profile")), Ui.ButtonKind.Quiet, () => app.Confirm(Lang.T("Delete this profile and start again?"), Lang.T("Reset"), () => { Store.ResetProfile(); app.Show(Boot.FirstScreen); }), L.Min);
             reset.GetComponent<RectTransform>().At(0, y - 10, 300, L.Touch, 0.5f, 1);
             return y - 90;
         }

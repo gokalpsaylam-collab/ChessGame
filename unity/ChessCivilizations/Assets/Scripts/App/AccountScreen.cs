@@ -30,19 +30,13 @@ namespace ChessCiv.App
         static readonly string[] Reasons = { "cheating", "abuse", "name", "other" };
 
         Tab tab;
-        SignInAvailability providers;
+        SignInFlow flow;
         static readonly string[] AccessNotes = {
             "Sign in to play Ranked",
             "Sync your progress across devices",
             "Guest access to rooms and leaderboards",
             "Play offline without an account",
         };
-        /// <summary>A sign-in under way on the provider's page, asked about every 2 s until it ends (10 minutes at most).</summary>
-        SignInStart pending;
-        string pendingProvider;
-        float pendingUntil, nextPoll;
-        bool polling;
-
         bool busy;
         string error;
         NetClient net;
@@ -69,13 +63,12 @@ namespace ChessCiv.App
             if (Net.Configured)
             {
                 net = Net.Client;
+                flow = new SignInFlow(net, SignInEnded);
                 net.AccountChanged += OnAccount;
                 net.StatusChanged += OnStatus;
                 Net.Connect();
                 LoadProviders();
             }
-            // back from the browser by the sign-in page's link: ask at once
-            Application.deepLinkActivated += OnDeepLink;
             Paint();
             if (ReportMatch != null && net != null)
             {
@@ -91,8 +84,7 @@ namespace ChessCiv.App
 
         public override void Leave()
         {
-            pending = null;
-            Application.deepLinkActivated -= OnDeepLink;
+            flow?.Close();
             if (net == null) return;
             net.AccountChanged -= OnAccount;
             net.StatusChanged -= OnStatus;
@@ -101,7 +93,7 @@ namespace ChessCiv.App
         public override bool OnEscape()
         {
             if (tab == Tab.Games && gamesAt != GamesAt.List) { gamesAt = gamesAt == GamesAt.Report ? GamesAt.Game : GamesAt.List; Paint(); if (gamesAt == GamesAt.List && !gamesLoaded) Load(); return true; }
-            if (tab == Tab.Account && pending != null) { pending = null; Paint(); return true; }
+            if (tab == Tab.Account && flow?.Pending == true) { flow.Cancel(); Paint(); return true; }
             app.Show(BackTo);
             return true;
         }
@@ -118,13 +110,11 @@ namespace ChessCiv.App
             Paint();
         }
 
-        void OnDeepLink(string url) { if (pending != null) nextPoll = 0; }
-
         void OnStatus(NetStatus s) { if (!busy) Paint(); }
 
         public override void Tick()
         {
-            if (pending != null && !polling && Time.realtimeSinceStartup >= nextPoll) Poll();
+            flow?.Tick();
             if (tab == Tab.Games && gamesAt == GamesAt.Game && positions != null)
             {
                 if (Input.GetKeyDown(KeyCode.LeftArrow)) Show(ply - 1);
@@ -220,19 +210,19 @@ namespace ChessCiv.App
                 var c = Card(body, "SignIn", 44, -30, lw, BodyH - 60, Lang.T("Sign in"));
                 Para(c.transform, "Lead", Lang.T(SsoLead), 26, -64, lw - 52, 66);
                 float y = -150;
-                if (pending != null)
+                if (flow.Pending)
                 {
-                    WaitBox(c.transform, 26, y, lw - 52, 150, 20);
+                    flow.WaitBox(c.transform, 26, y, lw - 52, 150, 20, Paint);
                     y -= 168;
                 }
                 else
                 {
-                    foreach (var p in SignInAvailability.Methods) { SsoButton(c.transform, p, 26, y, lw - 52, 64, 21); y -= 80; }
-                    var status = ProviderStatus();
+                    foreach (var p in SignInAvailability.Methods) { flow.Plate(c.transform, p, 26, y, lw - 52, 64, 21, !busy, SignIn); y -= 80; }
+                    var status = flow.Status();
                     if (status != null)
                     {
-                        Para(c.transform, "Availability", status, 26, y, lw - 250, 60, 18, providers == null ? Win.Muted : Theme.Danger);
-                        if (providers != null) Plate(c.transform, "Retry", Lang.T("Try again"), false, LoadProviders, lw - 208, y, 182, 54, 15);
+                        Para(c.transform, "Availability", status, 26, y, lw - 250, 60, 18, flow.Providers == null ? Win.Muted : Theme.Danger);
+                        if (flow.Providers != null) Plate(c.transform, "Retry", Lang.T("Try again"), false, LoadProviders, lw - 208, y, 182, 54, 15);
                         y -= 68;
                     }
                 }
@@ -252,7 +242,7 @@ namespace ChessCiv.App
                 return;
             }
             var mine = Card(body, "Yours", 44, -30, lw, BodyH - 60, Lang.T("Your account"));
-            Fact(mine.transform, 0, Lang.T("Signed in with"), ProviderName(acc.Provider), lw, Theme.Art("Ui/brand-" + acc.Provider));
+            Fact(mine.transform, 0, Lang.T("Signed in with"), SignInFlow.NameOf(acc.Provider), lw, Theme.Art("Ui/brand-" + acc.Provider));
             Fact(mine.transform, 1, Lang.T("E-mail"), acc.Email, lw);
             Fact(mine.transform, 2, Lang.T("Member since"), SinceText(acc), lw);
             Para(mine.transform, "Own", Lang.T("Your progress is saved to your account and comes with you to every device.") + " " + Lang.T("Your password and sign-in security are managed by your Google or Apple account."), 26, -330, lw - 52, 84, 18, Win.Muted, FontStyle.Italic);
@@ -269,21 +259,9 @@ namespace ChessCiv.App
 
         void AskDelete() => app.Confirm(Lang.T("Delete your account? Your progress, rating and sessions are erased and you leave the boards. Past games stay in your opponents' archives as \"Deleted player\". This cannot be undone."), Lang.T("Delete"), DeleteNow);
 
-        static string ProviderName(string p) => p == "apple" ? "Apple" : "Google";
-
         static string SinceText(AccountInfo acc) => acc.Since > 0
             ? System.DateTimeOffset.FromUnixTimeMilliseconds(acc.Since).LocalDateTime.ToString("d MMMM yyyy", Lang.Tr ? new System.Globalization.CultureInfo("tr-TR") : System.Globalization.CultureInfo.InvariantCulture)
             : "";
-
-        string ProviderStatus()
-        {
-            if (providers == null) return Lang.T("Loading…");
-            if (providers.Error != null) return ErrorText(ApiResult.Fail(providers.Error));
-            if (!providers.Apple && !providers.Google) return Lang.T("Signing in is not available on this server right now.");
-            if (!providers.Apple) return Lang.T("Apple sign-in is temporarily unavailable.");
-            if (!providers.Google) return Lang.T("Google sign-in is temporarily unavailable.");
-            return null;
-        }
 
         void Fact(Transform parent, int i, string label, string value, float w, Sprite mark = null)
         {
@@ -309,106 +287,35 @@ namespace ChessCiv.App
             img.rectTransform.Fill(d * 0.12f, d * 0.12f, d * 0.12f, d * 0.12f);
         }
 
-        /// <summary>"Continue with Google" / "Continue with Apple" on the theme's stone plate. The providers' marks stay
-        /// as they are (Google's G on white, Apple's logo white on black), each in a gold-ringed medallion on the left.</summary>
-        Button SsoButton(Transform parent, string provider, float x, float y, float w, float h, int size)
-        {
-            bool g = provider == "google";
-            var b = Win.Plate(parent, "Sso-" + provider, Lang.T(g ? "Continue with Google" : "Continue with Apple"), false, () => SignIn(provider), Mathf.RoundToInt(size * 0.75f));
-            var rt = b.GetComponent<RectTransform>();
-            rt.At(x, y, w, h, 0, 1);
-            b.interactable = !busy && providers?.CanUse(provider) == true;
-            float d = Mathf.Round(h * 0.6f), left = 16;
-            var ring = Ui.Image(b.transform, "Ring", Theme.Hex("#8a6a3a"), Theme.Circle);
-            ring.rectTransform.At(left, 0, d + 4, d + 4, 0, 0.5f);
-            ring.raycastTarget = false;
-            var disc = Ui.Image(ring.transform, "Disc", g ? Color.white : Color.black, Theme.Circle);
-            disc.rectTransform.Fill(2, 2, 2, 2);
-            disc.raycastTarget = false;
-            var logo = Ui.Image(disc.transform, "Logo", Color.white, Theme.Art("Ui/brand-" + provider));
-            logo.preserveAspect = true;
-            logo.raycastTarget = false;
-            logo.rectTransform.Fill(d * 0.22f, d * 0.22f, d * 0.22f, d * 0.22f);
-            // the label is centred in the room right of the medallion and kept on one line
-            var t = b.transform.Find("Label").GetComponent<Text>();
-            float pad = left + d + 4 + 10;
-            t.rectTransform.Fill(pad, 0, pad, 0);
-            t.horizontalOverflow = HorizontalWrapMode.Wrap;
-            t.resizeTextForBestFit = true;
-            t.resizeTextMaxSize = t.fontSize;
-            t.resizeTextMinSize = Mathf.Max(10, t.fontSize - 5);
-            return b;
-        }
-
-        /// <summary>While the provider's page is open: what to do, and Cancel.</summary>
-        void WaitBox(Transform parent, float x, float y, float w, float h, int size)
-        {
-            var box = Ui.Image(parent, "Wait", Theme.Hex("#0a0705", 0.45f), Theme.Rounded);
-            box.rectTransform.At(x, y, w, h, 0, 1);
-            var t = Ui.Label(box.transform, "Text", Lang.F("Finish signing in on the {0} page in your browser, then come back here.", ProviderName(pendingProvider)), Theme.Name, size, Win.Ivory, TextAnchor.MiddleCenter);
-            t.horizontalOverflow = HorizontalWrapMode.Wrap;
-            t.rectTransform.At(0, -14, w - 40, h - 80, 0.5f, 1);
-            var b = Win.Plate(box.transform, "Cancel", Lang.T("Cancel"), false, () => { pending = null; Paint(); }, 15);
-            b.GetComponent<RectTransform>().At(0, 14, 220, 50, 0.5f, 0);
-        }
-
         // ───────────────────────── account actions ─────────────────────────
 
         async void LoadProviders()
         {
             if (net == null || busy) return;
-            bool retry = providers != null;
-            providers = null;
+            bool retry = flow.Providers != null;
+            flow.Forget();
             error = null;
             if (retry && tab == Tab.Account && net.Account == null) Paint();
-            var p = await net.Providers();
+            await flow.Load();
             if (root == null) return;
-            providers = p;
             if (tab == Tab.Account && net.Account == null) Paint();
         }
 
-        /// <summary>Opens the provider's page in the system browser; Tick then asks the server how it went.</summary>
         async void SignIn(string provider)
         {
-            if (busy || net == null || pending != null || providers?.CanUse(provider) != true) return;
+            if (busy || net == null || flow.Pending || flow.Providers?.CanUse(provider) != true) return;
             Busy(true);
-            var (r, start) = await net.StartSignIn(provider, Lang.Tr ? "tr" : "en");
+            var r = await flow.Start(provider);
             Busy(false);
             if (root == null) return;
-            if (!r.Ok || start == null) { Fail(r.Ok ? ApiResult.Fail("generic") : r); return; }
-            pending = start; pendingProvider = provider;
-            pendingUntil = Time.realtimeSinceStartup + 600; nextPoll = Time.realtimeSinceStartup + 2;
-            Application.OpenURL(start.Url);
+            if (!r.Ok) { Fail(r); return; }
             Paint();
         }
 
-        async void Poll()
+        void SignInEnded(ApiResult r, string state)
         {
-            var p = pending;
-            polling = true;
-            var (r, state) = await net.PollSignIn(p.Id);
-            polling = false;
-            nextPoll = Time.realtimeSinceStartup + 2;
-            if (pending != p) return;
-            if (!r.Ok)
-            {
-                if (r.Error == "network" || r.Error == "server")
-                {
-                    if (Time.realtimeSinceStartup < pendingUntil) return;
-                    r = ApiResult.Fail("expired");
-                }
-                pending = null;
-                if (r.Error != "cancelled") error = ErrorText(r);
-                if (root != null) Paint();
-                return;
-            }
-            if (state == "pending")
-            {
-                if (Time.realtimeSinceStartup > pendingUntil) { pending = null; error = ErrorText(ApiResult.Fail("expired")); if (root != null) Paint(); }
-                return;
-            }
-            pending = null; error = null;
-            app.Toast(Lang.T(state == "account_created" ? "Your account is ready." : "Signed in. Welcome back!"));
+            error = r.Ok || r.Error == "cancelled" ? null : ErrorText(r);
+            if (r.Ok) app.Toast(Lang.T(state == "account_created" ? "Your account is ready." : "Signed in. Welcome back!"));
             if (root != null) Paint();
         }
 

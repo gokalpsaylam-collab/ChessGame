@@ -92,19 +92,19 @@ namespace ChessCiv.App
             {
                 y = Win.PSection(c, Lang.T("Sign in"), y);
                 y = Win.Para(c, "Lead", Lang.T(SsoLead), Pad, y, Inner, L.Small, Win.Text) - 8;
-                if (pending != null)
+                if (flow.Pending)
                 {
-                    WaitBox(c, Pad, y, Inner, 220, L.Small);
+                    flow.WaitBox(c, Pad, y, Inner, 220, L.Small, Paint);
                     y -= 236;
                 }
                 else
                 {
-                    foreach (var p in SignInAvailability.Methods) { SsoButton(c, p, Pad, y, Inner, L.Touch + 8, L.Body); y -= L.Touch + 22; }
-                    var status = ProviderStatus();
+                    foreach (var p in SignInAvailability.Methods) { flow.Plate(c, p, Pad, y, Inner, L.Touch + 8, L.Body, !busy, SignIn); y -= L.Touch + 22; }
+                    var status = flow.Status();
                     if (status != null)
                     {
-                        y = Win.Para(c, "Availability", status, Pad, y, Inner, L.Small, providers == null ? Win.Muted : Theme.Danger) - 8;
-                        if (providers != null) { UPlate(c, "Retry", Lang.T("Try again"), false, LoadProviders, y); y -= L.Touch + 10; }
+                        y = Win.Para(c, "Availability", status, Pad, y, Inner, L.Small, flow.Providers == null ? Win.Muted : Theme.Danger) - 8;
+                        if (flow.Providers != null) { UPlate(c, "Retry", Lang.T("Try again"), false, LoadProviders, y); y -= L.Touch + 10; }
                     }
                 }
                 y = UError(c, y);
@@ -127,7 +127,7 @@ namespace ChessCiv.App
                 return y - L.Touch - 10;
             }
             y = Win.PSection(c, Lang.T("Your account"), y);
-            y = UFact(c, y, Lang.T("Signed in with"), ProviderName(acc.Provider), Theme.Art("Ui/brand-" + acc.Provider));
+            y = UFact(c, y, Lang.T("Signed in with"), SignInFlow.NameOf(acc.Provider), Theme.Art("Ui/brand-" + acc.Provider));
             y = UFact(c, y, Lang.T("E-mail"), acc.Email);
             y = UFact(c, y, Lang.T("Member since"), SinceText(acc));
             y = Win.Para(c, "Own", Lang.T("Your progress is saved to your account and comes with you to every device.") + " " + Lang.T("Your password and sign-in security are managed by your Google or Apple account."), Pad, y - 4, Inner, L.Min, Win.Muted, FontStyle.Italic);

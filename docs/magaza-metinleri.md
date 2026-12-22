@@ -381,13 +381,13 @@ Access and connectivity
 
 The phone layout is portrait by default. Tablets normally use landscape. Both have the same game modes and account requirements. There are no region-specific modes or review-only unlocks. No purchases, subscriptions or ads are offered.
 
-1. On first launch, complete the local player profile if prompted. Choosing a display name does not require signing in. In Play, select Play vs Computer, Local Match, Lessons or Custom Position, then tap Play. These modes work offline. The computer opponent and analysis run on the device.
+1. On first launch, after the opening video (tap Skip to end it), choose Continue as a guest, Continue with Apple or Continue with Google, then create a player profile. No sign-in is needed: Continue as a guest opens the whole offline game. In Play, select Play vs Computer, Local Match, Lessons or Custom Position, then tap Play. These modes work offline. The computer opponent and analysis run on the device.
 
 2. With internet access, guests can view both leaderboards on the main menu. For a private match, choose Play > Play a Friend > Play > Create room. Use a second device to open the same lobby, enter the 8-character room code under Join a room, then tap Join. Both players tap "I'm ready". No provider sign-in is required.
 
 3. During an online game, use the match menu to allow spectators and copy the 10-character watch code. On another device, open Play > Play a Friend > Play > Watch a game, enter the code and tap Watch. Spectators cannot play or message the players.
 
-4. Ranked games and cross-device saves require sign-in. Open Profile > Account & games > Continue with Apple or Continue with Google. Finish authentication in the browser and return to the app. The first sign-in with a new identity creates an account from the guest profile. The game does not issue its own password. Open Ranked > Find Match. Matching needs another signed-in player using the same time control. For a two-device test, use different accounts.
+4. Ranked games and cross-device saves require sign-in. Sign in on the first screen, or later: open Profile > Account & games > Continue with Apple or Continue with Google. Finish authentication in the browser and return to the app. The first sign-in with a new identity creates an account from the guest profile. The game does not issue its own password. Open Ranked > Find Match. Matching needs another signed-in player using the same time control. For a two-device test, use different accounts.
 
 5. Online players can choose a filtered display name and a built-in avatar. The speech bubble offers preset messages only. Incoming messages can be disabled in Settings. After an online game, tap Report or block on the results screen. You can also open Profile > Account & games > Game archive, select a finished game, then choose Report or Block. Open Blocked to unblock a player.
 

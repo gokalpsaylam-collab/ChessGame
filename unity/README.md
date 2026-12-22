@@ -92,6 +92,16 @@ the whole window with a `VideoPlayer` into a RenderTexture, sound at the effects
 Space fade it out, as does the end of the film; a film that fails or has not started after 6 s closes at once.
 Settings → Opening film turns it off. It needs the Video module (`com.unity.modules.video` in `Packages/manifest.json`).
 
+### First launch (`App/WelcomeScreen.cs`)
+
+A player without a profile meets the sign-in screen right after the film: **Continue with Apple**, **Continue with
+Google** or **Continue as a guest** (`Boot.FirstScreen`; players with a profile never see it, a guest who resets the
+profile does). A guest and a new account go on to the profile form, whose foot says where the profile is kept; an account
+that already has a profile gets it back (`CloudSync.LoadFirst`) and lands on the main menu. The guest plate does not wait
+for the server, so the game also starts offline. Nothing blank is ever sent to an account: until the profile is made
+`CloudSync` stays silent, and a player who closed the game in between goes on from there (`NetClient.CheckSession`).
+The provider plates, the browser page and the polling are shared with the account screen (`App/SignInFlow.cs`).
+
 ### Menu music and the sound switch
 
 `App/Music.cs` plays the main menu's music (`Core/Catalog.cs` `MenuMusic`, files in `Assets/Resources/Music`):
@@ -176,7 +186,7 @@ CC_TEST_SERVER=http://127.0.0.1:4192 dotnet run -c Release
 the provider's page itself (a code that carries the identity). It signs one player in with Google (after a cancelled
 try) and one with Apple, plays a ranked game, and checks the game archive (list, moves, PGN), report + block,
 unblock, the data export, the account's cloud save, a second device signing in with the same Google account and
-"sign out everywhere".
+"sign out everywhere", and the first launch (sign in before a profile exists, with a new and a known account).
 
 ### Account (`App/AccountScreen.cs`, `Core/Accounts.cs`)
 

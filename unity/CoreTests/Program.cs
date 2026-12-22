@@ -865,6 +865,22 @@ async System.Threading.Tasks.Task OnlineIntegration(string url)
     var (lr, loaded) = await d.LoadSave();
     var (lp, lz) = loaded != null ? CloudSave.FromCloud(loaded, new Profile(), true) : (null, null);
     Check("integration: the second device gets the account's progress", lr.Ok && lp != null && lp.username == "Alice" && lp.Civ == Civ.Roman && lp.progress.single == 45 && lz["mate1-01"], lr.Error);
+
+    // the first run (WelcomeScreen): sign in before there is a profile and before the socket is opened
+    NetClient Fresh(string token, Action<string> save) { var n = new NetClient(() => token, t => { token = t; save(t); }); n.SetServer(url); return n; }
+    string tokN = "", tokK = "";
+    var n1 = Fresh("", t => tokN = t);
+    Check("integration: first run, no session yet: nobody is signed in and nothing is created", !await n1.CheckSession() && n1.Account == null && tokN == "");
+    var newcomer = await SignInWith(n1, "apple", "n" + stamp);
+    var (nr, ns) = await n1.LoadSave();
+    Check("integration: first run, a new identity has no profile yet", newcomer == "account_created" && nr.Ok && ns == null, newcomer + " " + nr.Error);
+    var n2 = Fresh(tokN, _ => { });
+    Check("integration: closed before the profile was made, the next launch knows the account", await n2.CheckSession() && n2.Account?.Provider == "apple" && n2.Me?.Id != null);
+    var known = Fresh("", t => tokK = t);
+    var back = await SignInWith(known, "google", "a" + stamp);
+    var (kr, ks) = await known.LoadSave();
+    Check("integration: first run, a known account brings its profile", back == "signed_in" && kr.Ok && ks != null && CloudSave.FromCloud(ks, new Profile(), true).profile is Profile kp && kp.onboarded && kp.username == "Alice" && kp.Civ == Civ.Roman, back + " " + kr.Error);
+
     await Until(() => d.Status == NetStatus.Online);
     var outAll = await d.Logout(true);
     Check("integration: sign out everywhere ends the other device's session too", outAll.Ok && d.Account == null && await Until(() => a.Account == null), $"{outAll.Error} {a.Account?.Provider}");
