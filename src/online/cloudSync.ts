@@ -16,6 +16,7 @@ import { online, type OnlineClient } from './OnlineClient';
 import { normalizeCloudSave, type CloudSave } from './cloudSave';
 import { fromCloud, profileBlock, toCloud } from '../profile/cloudProfile';
 import { defaultProfile, normalize, profiles, type Profile, type ProfileStore } from '../profile/ProfileStore';
+import type { CivilizationId } from '../civ/CivilizationManager';
 import { loadPuzzleProgress, storePuzzleProgress, type PuzzleProgress } from '../progress/puzzleProgress';
 
 const STASH_KEY = 'chess-civilizations.guestStash.v1';
@@ -121,6 +122,15 @@ export class CloudSync {
     this.civFixed = this.client.account !== null;
     this.profiles.reset(this.civFixed ? this.profiles.get().civ : undefined);
     void this.send(true);
+  }
+
+  /** A bought change was used: the profile goes on with the new civilization; the progress, name and portrait place stay. */
+  takeCivilization(civ: CivilizationId): void {
+    const save = this.current();
+    const { profile } = fromCloud({ ...save, profile: { ...save.profile, civ } }, this.profiles.get() as Profile);
+    this.profiles.replace(profile); // the change goes to the account like any other
+    const p = this.profiles.get();
+    void this.client.nameSession(p.username || 'Guest', p.civ, p.avatarId);
   }
 
   private first: Promise<'restored' | 'no_profile' | 'failed'> | null = null;

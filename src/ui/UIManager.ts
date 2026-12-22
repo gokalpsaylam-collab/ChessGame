@@ -39,6 +39,7 @@ import { h, esc, btn, iconBtn, sceneVar, bannerImg, heading, civStyle } from './
 import { ProfileView, type ProfileTab } from './ProfileView';
 import { SetupView } from './SetupView';
 import { cloud } from '../online/cloudSync';
+import { ShopView } from './ShopView';
 import { WelcomeView } from './WelcomeView';
 import { providerName } from './signIn';
 import { installUiArt, appBar, windowHead, footBar, plate, toolButton } from './window';
@@ -56,7 +57,7 @@ import { moveStats, nextUnlock, recordOf, type Report, type ResultEvent } from '
 import { rankedEvent } from '../progress/matchEvents';
 import { tierFor as tierMmr, type CosmeticCategory } from '../core/balance';
 
-type ScreenId = 'menu' | 'welcome' | 'setup' | 'game' | 'settings' | 'profile' | 'onboarding' | 'lobby' | 'account';
+type ScreenId = 'menu' | 'welcome' | 'setup' | 'game' | 'settings' | 'profile' | 'onboarding' | 'lobby' | 'account' | 'shop';
 /** Same-device clock choices (minutes + increment seconds); null = no clock. */
 /** Clock choices of a local game (same device or against the computer): none, 5+0, 10+5. */
 const CLOCKS: ({ minutes: number; increment: number } | null)[] = [null, { minutes: 5, increment: 0 }, { minutes: 10, increment: 5 }];
@@ -107,6 +108,7 @@ export class UIManager {
     findMatch: () => this.openLobby('queue', true),
     openProfile: () => this.openProfile('profile'),
     openSettings: () => this.show('settings'),
+    openShop: () => this.openShop('menu'),
     showMenu: () => this.show('menu'),
     toast: (m) => this.toast(m),
     syncRating: (r) => this.syncRating(r),
@@ -390,6 +392,28 @@ export class UIManager {
     this.accountReport = null;
     this.screenCleanup = () => view.dispose();
     return view.render();
+  }
+
+  private shopScreen(): HTMLElement {
+    const view = new ShopView({
+      client: online,
+      toast: (m) => this.toast(m),
+      confirm: (m) => this.confirm(m),
+      account: () => this.openAccount('account'),
+      back: () => this.show(this.shopFrom),
+      menu: () => this.show('menu'),
+      changed: () => {
+        this.setup.playerCiv = profiles.get().civ;
+      },
+    });
+    this.screenCleanup = () => view.dispose();
+    return view.render();
+  }
+  /** Where the shop's way back leads (the screen it was opened from). */
+  private shopFrom: 'menu' | 'profile' = 'menu';
+  private openShop(from: 'menu' | 'profile'): void {
+    this.shopFrom = from;
+    this.show('shop');
   }
 
   /** Opens the match screen on an online match (from the lobby, a reconnect or a rematch). */
@@ -819,6 +843,7 @@ export class UIManager {
       onboarding: () => this.onboardingScreen(),
       lobby: () => this.lobbyScreen(),
       account: () => this.accountScreen(),
+      shop: () => this.shopScreen(),
     }[id]();
     el.classList.add('screen', `screen-${id}`);
     if (changed) el.classList.add('enter');
@@ -855,7 +880,7 @@ export class UIManager {
         afterReset: () => this.show(online.account ? 'onboarding' : this.homeScreen()),
         toast: (m) => this.toast(m),
         play: () => this.startMode('local'),
-        ...(online.available ? { account: () => this.openAccount('account') } : {}),
+        ...(online.available ? { account: () => this.openAccount('account'), shop: () => this.openShop('profile') } : {}),
       },
       this.profileTab,
       this.profileColCat,

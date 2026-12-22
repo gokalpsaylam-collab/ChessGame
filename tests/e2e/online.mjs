@@ -20,7 +20,7 @@ mkdirSync(OUT, { recursive: true });
 // fresh database
 const admin = new pg.Client({ connectionString: DB });
 await admin.connect();
-await admin.query('DROP TABLE IF EXISTS match_commands, matches, players, schema_migrations, server_nodes, player_sockets, player_away, match_queue, spectators, rate_buckets, sessions, auth_codes, blocks, reports, password_resets, oauth_identities, oauth_states CASCADE');
+await admin.query('DROP TABLE IF EXISTS purchases, match_commands, matches, players, schema_migrations, server_nodes, player_sockets, player_away, match_queue, spectators, rate_buckets, sessions, auth_codes, blocks, reports, password_resets, oauth_identities, oauth_states CASCADE');
 await admin.end();
 
 let server = null;
@@ -531,6 +531,29 @@ try {
   let nm = await me();
   for (let i = 0; i < 30 && !nm.save; i++) { await N.page.waitForTimeout(250); nm = await me(); }
   check('first launch: the server has the new name and the profile', nm.s.player.name === 'Yenigelen' && nm.save?.profile?.username === 'Yenigelen', JSON.stringify([nm.s.player?.name, nm.save?.profile?.username]));
+  // the shop: nothing bought yet; then a bought change (as the App Store purchase leaves it) is used
+  await N.page.goto(URL);
+  await N.page.click('.mm-shop');
+  await N.page.waitForSelector('.shop-window .shop-own .icon');
+  check('shop: the pack and its price are shown; without a change nothing can be applied', /\$2\.99/.test(await N.page.textContent('.shop-price')) && (await N.page.locator('[data-act="use"]').isDisabled()));
+  const buy = new pg.Client({ connectionString: DB });
+  await buy.connect();
+  await buy.query("INSERT INTO purchases (store, transaction_id, product, player_id, bought_at) VALUES ('apple', '1', 'test', $1, now())", [nm.s.player.id]);
+  await buy.end();
+  await N.page.click('.w-foot [data-act="back"]');
+  await N.page.click('.mm-shop');
+  await N.page.waitForSelector('.shop-has');
+  check('shop: the civilization of now cannot be picked', await N.page.locator('[data-civ-pick="japanese"]').isDisabled());
+  await N.page.click('[data-civ-pick="roman"]');
+  await N.page.screenshot({ path: `${OUT}/online-shop.png`, fullPage: true });
+  await N.page.click('[data-act="use"]');
+  await N.page.click('.modal [data-v="1"]');
+  await N.page.waitForSelector('[data-civ-pick="roman"]:disabled');
+  await N.page.waitForTimeout(600);
+  let sm = await me();
+  for (let i = 0; i < 30 && sm.save.profile.civ !== 'roman'; i++) { await N.page.waitForTimeout(250); sm = await me(); }
+  const local = () => N.page.evaluate(() => JSON.parse(localStorage.getItem('chess-civilizations.profile.v1')));
+  check('shop: a used change moves the profile, the session and the account', sm.s.player.civ === 'roman' && sm.save.profile.civ === 'roman' && sm.save.profile.username === 'Yenigelen' && (await local())?.civ === 'roman', JSON.stringify([sm.s.player.civ, sm.save.profile.civ]));
   // a reset on an account starts the progress over but keeps the civilization
   await N.page.goto(URL);
   await N.page.click('.mm-avatar');
@@ -544,7 +567,7 @@ try {
   await N.page.goto(URL);
   await N.page.waitForSelector('.setup-flow #profile-username', { timeout: 15000 });
   const L2 = await locks();
-  check('a reset on an account keeps its civilization locked, also after a restart', L1 === L2 && L1 === 'turkish:locked japanese:open egyptian:locked roman:locked', `${L1} / ${L2}`);
+  check('a reset on an account keeps its civilization locked, also after a restart', L1 === L2 && L1 === 'turkish:locked japanese:locked egyptian:locked roman:open', `${L1} / ${L2}`);
   await N.ctx.close();
 
   const leaked = logs.join('').match(new RegExp(code.replace('-', ''), 'g'));

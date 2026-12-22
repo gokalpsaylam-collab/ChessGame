@@ -39,6 +39,7 @@ namespace ChessCiv.App
         public override void Build()
         {
             var p = Store.Profile;
+            Iap.Start();   // the shop's price, and purchases that did not reach the server yet
             if (Compact) BuildUpright(p);
             else BuildRegular(p);
             // online: refresh the rating; a game still running on the server can be resumed

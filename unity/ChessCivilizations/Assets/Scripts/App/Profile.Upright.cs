@@ -232,7 +232,9 @@ namespace ChessCiv.App
                 if (sel) { var tick = Ui.Picture(p.transform, "Mark", Theme.Icon("check")); tick.color = Win.Ink; tick.rectTransform.At(-14, 14, 22, 22, 1, 0.5f); }
                 else Win.Locked(p, -14, 14, 20, 0.5f);
             }
-            y -= 2 * 92 + 10;
+            y -= 2 * 92;
+            Win.Plate(c, "Shop", Lang.T("Change civilization"), false, OpenShop, L.Min, "shop").GetComponent<RectTransform>().At(Pad, y, Inner, L.Touch, 0, 1);
+            y -= L.Touch + 14;
 
             // live preview: the hall behind the board with the chosen pieces
             var look = draft.look;

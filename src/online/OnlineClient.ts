@@ -388,6 +388,16 @@ export class OnlineClient {
     return this.connect(name, civ, avatar);
   }
 
+  /** The shop: the civilization the server holds and the changes bought but not used yet (server/shop.ts). */
+  shop(): Promise<ApiResult<{ civ: string; credits: number }>> {
+    return this.call('GET', '/api/shop');
+  }
+
+  /** Spends one bought change on another civilization. */
+  changeCivilization(civ: string): Promise<ApiResult<{ civ: string; credits: number }>> {
+    return this.call('POST', '/api/shop/use', { civ });
+  }
+
   /** A failed availability check is distinct from a disabled method. */
   async providers(): Promise<ApiResult<Record<SignInProvider, boolean>>> {
     const r = await this.call<{ google?: unknown; apple?: unknown }>('GET', '/api/auth/providers');

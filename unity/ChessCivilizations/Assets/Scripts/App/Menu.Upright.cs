@@ -1,7 +1,7 @@
 // Main menu, upright phone form (unity/PHONE-LAYOUT.md), on the portrait canvas:
 //   top bar: pawn mark, PLAY / RANKED tabs; at the right the player's name, the civilization selector and the portrait;
 //   the menu painting behind two cloth banners (the Hall of Champions: Ranked and Achievement);
-//   the stone dock: the modes as plates in two columns (Ranked: the record), the gold PLAY plate, Profile · Settings.
+//   the stone dock: the modes as plates in two columns (Ranked: the record), the gold PLAY plate, Profile · Shop · settings · sound.
 using ChessCiv.Core;
 using UnityEngine;
 using UnityEngine.UI;
@@ -43,13 +43,14 @@ namespace ChessCiv.App
             mainSlot.Place(new Vector2(0, 1), new Vector2(1, 1), new Vector2(0.5f, 1), new Vector2(0, -18 - wellH - 16), new Vector2(-2 * UPad - 16, UMainH));
             var row = Ui.Rect("Row", dock.transform);
             row.Place(new Vector2(0, 0), new Vector2(1, 0), new Vector2(0.5f, 0), new Vector2(0, 16), new Vector2(-2 * UPad, URowH));
-            // Profile, Settings, the sound switch (an icon plate) and, where an app can quit, the exit plate
-            var cols = Columns(row, HasQuit ? new[] { 0.35f, 0.35f, 0.15f, 0.15f } : new[] { 0.4f, 0.4f, 0.2f }, 12);
+            // Profile, Shop, then icon plates: settings, the sound switch and, where an app can quit, the exit
+            var cols = Columns(row, HasQuit ? new[] { 0.305f, 0.305f, 0.13f, 0.13f, 0.13f } : new[] { 0.34f, 0.34f, 0.16f, 0.16f }, 12);
             UprightPlate(cols[0], Lang.T("Profile"), "user", () => app.Show(ScreenId.Profile));
-            UprightPlate(cols[1], Lang.T("Settings"), "settings", () => app.Show(ScreenId.Settings));
+            UprightPlate(cols[1], Lang.T("Shop"), "shop", () => app.OpenShop(ScreenId.Menu));
+            UprightPlate(cols[2], "", "settings", () => app.Show(ScreenId.Settings));
             Image soundIcon = null;
-            soundIcon = UprightPlate(cols[2], "", SoundIcon, () => ToggleSound(soundIcon));
-            if (HasQuit) UprightPlate(cols[3], "", "exit", () =>
+            soundIcon = UprightPlate(cols[3], "", SoundIcon, () => ToggleSound(soundIcon));
+            if (HasQuit) UprightPlate(cols[4], "", "exit", () =>
             {
                 if (Application.platform == RuntimePlatform.WebGLPlayer) app.Toast(Lang.T("To leave the game, close this browser tab."));
                 else app.Confirm(Lang.T("Quit Chess Civilizations?"), Lang.T("Quit"), Application.Quit);

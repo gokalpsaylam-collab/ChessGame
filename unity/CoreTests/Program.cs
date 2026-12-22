@@ -866,6 +866,11 @@ async System.Threading.Tasks.Task OnlineIntegration(string url)
     var (lp, lz) = loaded != null ? CloudSave.FromCloud(loaded, new Profile(), true) : (null, null);
     Check("integration: the second device gets the account's progress", lr.Ok && lp != null && lp.username == "Alice" && lp.Civ == Civ.Roman && lp.progress.single == 45 && lz["mate1-01"], lr.Error);
 
+    // the shop: the server's civilization, nothing bought; a purchase Apple did not sign is refused
+    var sh = await a.Shop();
+    Check("integration: the shop answers with the account's civilization and no change", sh.Ok && Json.Str(sh.Body, "civ") == "roman" && Json.Int(sh.Body, "credits") == 0, sh.Error);
+    Check("integration: a civilization cannot change without a bought change", (await a.ChangeCivilization("japanese")).Error == "no_credit" && (await a.Redeem("x.y.z")).Error == "bad_purchase");
+
     // the first run (WelcomeScreen): sign in before there is a profile and before the socket is opened
     NetClient Fresh(string token, Action<string> save) { var n = new NetClient(() => token, t => { token = t; save(t); }); n.SetServer(url); return n; }
     string tokN = "", tokK = "";

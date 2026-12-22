@@ -88,10 +88,24 @@ Uçlar (hepsi oturum ister; web'de yazma istekleri aynı origin'den gelmelidir):
 | `POST /api/account/save` | `{save, replace?}` → birleşmiş `{save, savedAt}` |
 | `GET /api/account/export` | JSON dökümü |
 | `GET /api/matches?before=&limit=` / `GET /api/matches/:id` | maç arşivi / tek maç (hamleler SAN ile) |
+| `GET /api/shop` | `{civ, credits}`: sunucudaki medeniyet ve kullanılmamış değişiklik hakları |
+| `POST /api/shop/redeem` | `{jws}` → `{granted, civ, credits}`; Apple'ın imzaladığı satın alma bir kez hakka dönüşür |
+| `POST /api/shop/use` | `{civ}` → bir hak harcanır, medeniyet değişir (`no_credit`, `same_civ`, `finish_match_first`) |
+| `POST /api/shop/apple/notifications` | Apple'ın iade bildirimi (oturumsuz, imzalı): kullanılmamış hak geri alınır |
 | `GET/POST /api/blocks`, `DELETE /api/blocks/:id` | engellenenler |
 | `POST /api/reports` | `{matchId, playerId, reason: cheating\|abuse\|name\|other, block?}` |
 
 Hata kodları: `provider_unavailable` (503), `cancelled`, `provider_refused`, `provider_unreachable`, `expired`, `used`, `banned` (403), `already_signed_in`, `finish_match_first` (409), `rate_limited` (429), `bad_save`.
+
+### Mağaza (medeniyet değişikliği)
+Medeniyet profille bir kez seçilir. **Medeniyet Değişikliği** paketi (App Store'da sarf malzemesi, 2,99 USD, `com.chesscivilizations.game.civchange`) onu bir kez değiştirir. Kod: `server/shop.ts`, `src/ui/ShopView.ts`; Unity `App/ShopScreen.cs`, `App/Iap.cs`, `Plugins/iOS/CCStore.swift` (StoreKit 2; başka bir satın alma SDK'sı yok).
+
+- **Akış:** Apple'ın ödeme ekranı → imzalı işlem (JWS) → `/api/shop/redeem` → bir hak → `/api/shop/use` → yeni medeniyet. Uygulama işlemi Apple'da ancak sunucu kaydettikten sonra tamamlar; bağlantı koparsa Apple her açılışta yeniden verir, ödenen hak kaybolmaz.
+- **Doğrulama:** imza zinciri Apple Root CA - G3'e bağlanmalı, uygulama ve ürün kimliği bizim olmalı. Anahtar ya da gizli değişken gerekmez. İşlem numarası tektir; aynı satın alma ikinci kez hak vermez. Sandbox işlemleri de kabul edilir (TestFlight ve App Review ücretsiz satın alır; `purchases.sandbox`).
+- **Misafir de satın alabilir** (Apple kuralı 5.1.1). Hak sunucudaki oyuncuya bağlıdır; misafir var olan bir hesaba girerse kullanılmamış hakları hesaba geçer.
+- **Hesaplarda** değişiklik kayıtlı profile işlenir, öbür cihazlar bir sonraki eşitlemede alır. Süren çevrimiçi maç varken değiştirilemez.
+- **Web, Windows ve Android'de satın alma yoktur**; hesaptaki kullanılmamış hak orada da kullanılabilir. Google Play satışı eklenecekse `purchases.store` ve doğrulama genişletilmelidir.
+- Günlüğe yalnızca `purchase_recorded`, `civilization_changed`, `purchase_refund` yazılır; işlem numarası yazılmaz.
 
 ### Maç arşivi
 

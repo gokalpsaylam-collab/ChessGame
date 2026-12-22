@@ -361,6 +361,13 @@ namespace ChessCiv.Core
             return (r, list);
         }
 
+        /// <summary>The shop (server/shop.ts): the civilization the server holds and the bought changes not used yet.</summary>
+        public Task<ApiResult> Shop() => Call(HttpMethod.Get, "/api/shop");
+        /// <summary>An App Store purchase in Apple's signed form; sending it again gives nothing twice.</summary>
+        public Task<ApiResult> Redeem(string jws) => Call(HttpMethod.Post, "/api/shop/redeem", new Dictionary<string, object> { ["jws"] = jws });
+        /// <summary>Spends one bought change on another civilization.</summary>
+        public Task<ApiResult> ChangeCivilization(string civ) => Call(HttpMethod.Post, "/api/shop/use", new Dictionary<string, object> { ["civ"] = civ });
+
         public Task<ApiResult> Block(string playerId) => Call(HttpMethod.Post, "/api/blocks", new Dictionary<string, object> { ["playerId"] = playerId });
         public Task<ApiResult> Unblock(string playerId) => Call(HttpMethod.Delete, "/api/blocks/" + Uri.EscapeDataString(playerId ?? ""));
 

@@ -88,7 +88,8 @@ namespace ChessCiv.App
             var sep = Ui.Image(bar.transform, "Sep", Color.white, Theme.Gradient(true, 0, new Color(0.79f, 0.6f, 0.31f, 0), new Color(0.79f, 0.6f, 0.31f, 0.6f), new Color(0.79f, 0.6f, 0.31f, 0)));
             sep.rectTransform.At(-right, 0, 1, 29, 1, 0.5f);
             right += 1 + 82;
-            Nameplate(bar.rectTransform, p, right);
+            float whoW = Nameplate(bar.rectTransform, p, right);
+            ShopPlate(bar.rectTransform, right + whoW + 40);
         }
 
         /// <summary>A small muted icon button on the top bar, <paramref name="right"/> units from its right edge.</summary>
@@ -121,7 +122,7 @@ namespace ChessCiv.App
         }
 
         /// <summary>The avatar in a thin gold ring; beside it, on one left edge, the name and the civilization.</summary>
-        void Nameplate(RectTransform bar, Profile p, float right)
+        float Nameplate(RectTransform bar, Profile p, float right)
         {
             const float Av = 48, Gap = 14;
             var who = Ui.Rect("Who", bar);
@@ -156,6 +157,27 @@ namespace ChessCiv.App
             civName.transform.SetParent(sel.transform, false);
             civName.raycastTarget = false;
             civName.rectTransform.At(2 + 18 + 6, 0, civNameW, 20, 0, 0.5f);
+            return whoW;
+        }
+
+        /// <summary>The shop's way in: a small gold-rimmed tablet beside the nameplate (web: .mm-shop).</summary>
+        void ShopPlate(RectTransform bar, float right)
+        {
+            var box = Ui.Image(bar, "Shop", Theme.Hex("#1a1310"), null, true);
+            var rim = box.gameObject.AddComponent<Outline>();
+            rim.effectColor = Theme.Hex("#e2ba74", 0.6f); rim.effectDistance = new Vector2(1, -1);
+            var text = Ui.Label(box.transform, "Label", Ui.Track(Lang.Upper(Lang.T("Shop")), 0.12f), Theme.Display, 15, WGoldHi, TextAnchor.MiddleLeft);
+            text.horizontalOverflow = HorizontalWrapMode.Overflow;
+            float tw = text.preferredWidth;
+            text.rectTransform.At(44, 0, tw + 4, 26, 0, 0.5f);
+            var ic = Ui.Picture(box.transform, "Icon", Theme.Icon("shop"));
+            ic.color = WGoldHi;
+            ic.rectTransform.At(16, 0, 19, 19, 0, 0.5f);
+            box.rectTransform.At(-right, 0, tw + 62, 42, 1, 0.5f);
+            var b = box.gameObject.AddComponent<Button>();
+            b.targetGraphic = box;
+            var c = b.colors; c.highlightedColor = new Color(1.4f, 1.3f, 1.2f, 1); c.colorMultiplier = 1.4f; b.colors = c;
+            b.onClick.AddListener(() => { Sfx.Play(SoundName.Select); app.OpenShop(ScreenId.Menu); });
         }
 
         Text DeskTab(RectTransform bar, string name, string text, ref float x, UnityEngine.Events.UnityAction act)

@@ -6,7 +6,7 @@ using UnityEngine.EventSystems;
 
 namespace ChessCiv.App
 {
-    public enum ScreenId { Welcome, Onboarding, Menu, MatchSetup, Game, Profile, Settings, Lessons, Lobby, Account }
+    public enum ScreenId { Welcome, Onboarding, Menu, MatchSetup, Game, Profile, Settings, Lessons, Lobby, Account, Shop }
 
     /// <summary>How a match is played: against the computer, two people on one device, a lesson, from a custom position
     /// (training, no rewards), or online against another player (the server's match, Net.Live).</summary>
@@ -334,6 +334,7 @@ namespace ChessCiv.App
                 ScreenId.Lessons => new LessonsScreen(),
                 ScreenId.Lobby => new LobbyScreen(),
                 ScreenId.Account => new AccountScreen(),
+                ScreenId.Shop => new ShopScreen(),
                 _ => (ScreenBase)new SettingsScreen(),
             };
             var root = Ui.Rect(id.ToString(), ScreenLayer).Fill();
@@ -351,6 +352,13 @@ namespace ChessCiv.App
             Music.Follow(id);
             KeepAwake();
             StartCoroutine(ReleaseArt());
+        }
+
+        /// <summary>The shop, with its way back to the screen it was opened from.</summary>
+        public void OpenShop(ScreenId from)
+        {
+            ShopScreen.BackTo = from;
+            Show(ScreenId.Shop);
         }
 
         /// <summary>After a screen change (once the old screen is gone): drop the art no screen shows any more.</summary>

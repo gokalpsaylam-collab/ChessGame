@@ -126,7 +126,7 @@ Satranç, bulmaca ve canlı maç
 Bir arkadaşınla oda kur, dereceli maçta rakip bul veya çevrimdışı satranç oyna. Türk, Japon, Mısır ve Roma taşlarından birini seç.
 ```
 
-**Açıklama** (1368/4000)
+**Açıklama** (1580/4000)
 
 ```
 Şahını hangi ordu koruyacak? Türk, Japon, Mısır ve Roma taşlarıyla klasik satranç oyna. Seçtiğin medeniyet taşların görünümünü değiştirir. Her oyuncu aynı kurallarla oynar.
@@ -145,7 +145,10 @@ Maç arşivinden bitmiş bir çevrimiçi oyunu aç, hamleleri yeniden oynat ve k
 
 Oyuncular birbirlerine yalnızca hazır mesajlar gönderebilir. Rakip mesajlarını ayarlardan kapatabilir, maç sonunda veya arşivden bir oyuncuyu bildirebilir ya da engelleyebilirsin. Profilindeki Hesap ve maçlar bölümünden verilerini indirebilir ve hesabını silebilirsin.
 
-Türkçe ve İngilizce oynanabilir. Reklam ve uygulama içi satın alma yoktur.
+Medeniyetini değiştir
+Profilinle seçtiğin medeniyet sabittir. İstersen Mağaza'daki isteğe bağlı Medeniyet Değişikliği paketiyle bir kez değiştirebilirsin. Paket yalnızca görünümü değiştirir; adın, ilerlemen ve puanın korunur.
+
+Türkçe ve İngilizce oynanabilir. Reklam ve abonelik yoktur.
 ```
 
 **Anahtar kelimeler** (81/100 UTF-8 bytes)
@@ -174,7 +177,7 @@ Play chess online or offline
 Challenge a friend with a room code, find a ranked opponent, or solve puzzles offline. Choose Turkish, Japanese, Egyptian or Roman pieces.
 ```
 
-**Description** (1249/4000)
+**Description** (1470/4000)
 
 ```
 Which army will defend your king? Choose Turkish, Japanese, Egyptian or Roman pieces and play classic chess. Each civilization gives the board a different look. Everyone plays by the same rules.
@@ -193,7 +196,10 @@ Open a finished online match in your game archive to replay the moves and analys
 
 Players can exchange preset messages during a game. You can turn off incoming messages in Settings and report or block an opponent after a match or from the archive. Open Account & games in your profile to download your data or delete your account.
 
-Available in English and Turkish. No ads or in-app purchases.
+Change your civilization
+The civilization you choose with your profile is fixed. The optional Civilization Change pack in the Shop lets you change it once. It only changes the look; your name, progress and rating stay.
+
+Available in English and Turkish. No ads and no subscriptions.
 ```
 
 **Keywords** (97/100 UTF-8 bytes)
@@ -329,11 +335,27 @@ Bu yanıtlar oyunun bugünkü koduna göre. Sunucuya yeni bir hizmet eklerseniz 
 - App Store: birincil Oyunlar, alt kategoriler Masa (Board) ve Strateji.
 - Microsoft Store: Oyunlar → Masa oyunu (Board), ikinci kategori Strateji.
 
-**Fiyat ve reklam:** ücretsiz, uygulama içi satın alma yok, reklam yok.
+**Fiyat ve reklam:** ücretsiz, reklam yok. App Store'da uygulama içi satın alma **var** (tek ürün, aşağıda); Google Play ve Microsoft Store sürümlerinde şimdilik satın alma yok.
+
+**App Store → uygulama içi satın alma**
+
+| Alan | Değer |
+|---|---|
+| Tür | Consumable (sarf malzemesi): her paket bir değişiklik hakkı verir |
+| Reference Name | `Civilization Change` |
+| Product ID | `com.chesscivilizations.game.civchange` (silinse bile yeniden kullanılamaz; kodda `server/shop.ts` ve `App/Iap.cs`) |
+| Fiyat | 2,99 USD (temel ülke ABD; diğer para birimlerini Apple belirler) |
+| Ad / açıklama – Türkçe | `Medeniyet Değişikliği` (21/30) / `Medeniyetini bir kez değiştir.` (30/45) |
+| Ad / açıklama – English | `Civilization Change` (19/30) / `Change your civilization once.` (30/45) |
+| Family Sharing | sarf malzemesinde yok |
+| Review Screenshot | iPhone'daki Mağaza ekranı (TestFlight'taki gerçek ekran) |
+| Review Notes | `chesscivilizations-ios-build` deposundaki `shop-product.yml` içindeki `NOTE` metni |
+
+Ürünü, iki dildeki metinlerini, fiyatını ve ülkelerini o depodaki **Shop product in App Store Connect** iş akışı oluşturur (`create`). Elle kalanlar: Business bölümünde **Paid Apps** sözleşmesi, banka ve vergi bilgileri; inceleme ekran görüntüsü; ürünü gönderilecek sürüme eklemek (ilk uygulama içi satın alma yeni bir sürümle birlikte incelenir). İade bildirimi için App Information → App Store Server Notifications alanına (Production ve Sandbox, Version 2) `https://chesscivilization.com/api/shop/apple/notifications` yazın.
 
 **Yaş derecelendirmesi (Play'de IARC anketi, App Store'da yaş anketi)**
 - Şiddet: yok. Taşlar savaşçı figürleri ama kan, yaralanma ya da çatışma sahnesi yok.
-- Kumar, korku, cinsellik, uyuşturucu, küfür: yok.
+- Kumar, korku, cinsellik, uyuşturucu, küfür: yok. Rastgele ödüllü kutu (loot box) yok; satın alınan şey bellidir.
 - Kullanıcılar etkileşebilir: **evet** (çevrimiçi maç). Serbest metin sohbeti yok, yalnızca sekiz hazır mesaj var. Kullanıcı adları dil filtresinden geçiyor.
 - Konum paylaşımı: yok. Sınırsız web erişimi: yok.
 - Uygulamanın gerçek özelliklerini yaş anketinde belirtin. Sonucu App Store Connect her bölge için hesaplar. Hesap oluşturma ve çevrimiçi oyun için gizlilik metnindeki yaş veya ebeveyn izni koşulunu ayrıca açıklayın.
@@ -353,6 +375,7 @@ Bu yanıtlar oyunun bugünkü koduna göre. Sunucuya yeni bir hizmet eklerseniz 
 - Contact Info → Email Address: kullanıcıya bağlı (Linked), amaç App Functionality. (Telefon numarası artık toplanmıyor; formda işaretliyse kaldırın.)
 - Identifiers → User ID: kullanıcıya bağlı, amaç App Functionality.
 - User Content → Gameplay Content (ya da Other User Content): kullanıcıya bağlı, amaç App Functionality.
+- Purchases → Purchase History: kullanıcıya bağlı, amaç App Functionality (medeniyet değişikliğinin satın alındığı kaydı; ödeme bilgisi gelmez).
 - Crash/Diagnostics: uygulamada yok. Sentry yalnızca sunucuda ve kişisel veri içermiyor.
 - Hesap silme: uygulama içinden (Apple'ın şartı, hazır).
 - Uygulama içindeki gizlilik bildirimi (`PrivacyInfo.xcprivacy`) bu yanıtlarla aynı.
@@ -372,6 +395,7 @@ Bu metin, giriş seçeneklerini görünür tutan düzeltmeyi içeren **yeni pake
 - Gerçek iPhone ve iPad’de temiz kurulum ve güncelleme sonrası çevrimdışı oyunu, misafir odasını, seyirci modunu, iki giriş sağlayıcısını, dereceli eşleşmeyi, hazır mesajları, arşivi, bildirim ve engellemeyi deneyin. Hesap silmeyi son adımda ayrı bir test hesabında doğrulayın.
 - Bağlantıyı kesip hesap ekranını açın. Her iki düğme de görünür ve pasif kalmalı. Bağlantı dönünce **Tekrar dene** çalışmalı. Sağlayıcı kesintisini yalnızca yalıtılmış test ortamında sınayın.
 - Apple’ın istediği güncel videoyu başvuruya ekleyin. Video bilgilerini ve inceleme erişimini Apple’ın [tam inceleme rehberine](https://developer.apple.com/help/app-review/before-submitting-for-review/complete-review) göre tamamlayın. Dereceli eşleşme için iki ayrı test kimliği hazırlayın. Test erişimi bilgilerini yalnızca App Store Connect’teki ilgili alanlara girin. Depoya parola veya kişisel hesap bilgileri koymayın.
+- Mağaza’yı TestFlight’ta deneyin (Sandbox, para çekilmez): satın alma, vazgeçme, ödeme sırasında bağlantıyı kesip oyunu yeniden açma ve ikinci cihazda aynı hesapla yeni medeniyeti görme.
 - App Privacy yanıtlarını hem misafir hem giriş yapmış kullanıcılar için kontrol edin. Telefon numarası dahil tüm veri türlerini yayındaki sunucu, uygulama, SDK’lar ve gizlilik metniyle karşılaştırın.
 
 ```
@@ -379,7 +403,7 @@ Chess Civilizations is a classic chess game for learners and experienced players
 
 Access and connectivity
 
-The phone layout is portrait by default. Tablets normally use landscape. Both have the same game modes and account requirements. There are no region-specific modes or review-only unlocks. No purchases, subscriptions or ads are offered.
+The phone layout is portrait by default. Tablets normally use landscape. Both have the same game modes and account requirements. There are no region-specific modes or review-only unlocks. There are no ads or subscriptions. One optional in-app purchase is offered (step 7).
 
 1. On first launch, after the opening video (tap Skip to end it), choose Continue as a guest, Continue with Apple or Continue with Google, then create a player profile. No sign-in is needed: Continue as a guest opens the whole offline game. In Play, select Play vs Computer, Local Match, Lessons or Custom Position, then tap Play. These modes work offline. The computer opponent and analysis run on the device.
 
@@ -393,11 +417,13 @@ The phone layout is portrait by default. Tablets normally use landscape. Both ha
 
 6. To delete the signed-in game account, open Profile > Account & games > Account > Delete account and confirm. Past games may remain in opponents' archives under Deleted player. Download my data is on the same tab. Guests can delete their guest record separately.
 
+7. In-app purchase: the civilization chosen with the profile is fixed. The consumable "Civilization Change" changes it once. Open Shop on the main menu (or Profile > Appearance > Change civilization), choose another civilization and tap Buy. The change is applied at once: banner, avatars and piece looks. It is cosmetic; name, progress, achievements and rating stay. No account is needed. Internet access is required: our server verifies the signed transaction. An unused change waits in the Shop and moves to the player's account at sign-in. "Check my purchases" in the Shop delivers a paid purchase that was interrupted.
+
 Services and changes
 
-The game uses chesscivilization.com for guest sessions, real-time online play, matchmaking, leaderboards, ratings, cloud saves, game archives and moderation. Apple and Google provide authentication. There is no external chess AI service.
+The game uses chesscivilization.com for guest sessions, real-time online play, matchmaking, leaderboards, ratings, cloud saves, game archives and moderation. Apple and Google provide authentication. Purchases use StoreKit 2 only; there is no third-party payment or analytics SDK. There is no external chess AI service.
 
-This update keeps both sign-in choices visible on the guest account screen when checking service availability. If a service cannot be used, its button is disabled with an explanation and a retry action. The account screen and Ranked tab explain guest access. These changes apply to all players.
+If a sign-in service cannot be reached, its button stays visible but disabled, with a retry action. This version adds the Shop (step 7).
 
 Support https://chesscivilization.com/legal/support.html
 Privacy https://chesscivilization.com/legal/privacy.html

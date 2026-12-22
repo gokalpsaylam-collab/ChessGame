@@ -59,6 +59,11 @@ namespace ChessCiv.App
                 ? Win.Actions(f, (Lang.T("Account & games"), false, OpenAccount), (Lang.T("Cancel"), false, Close), (Lang.T("Save changes"), true, Save))
                 : Win.Actions(f, (Lang.T("Cancel"), false, Close), (Lang.T("Save changes"), true, Save));
             acts[acts.Count - 1].interactable = Dirty;
+            if (mode == Mode.Appearance)
+            {
+                var shop = Ui.Button(f.Foot, "Shop", Lang.Upper(Lang.T("Change civilization")), Ui.ButtonKind.Quiet, OpenShop, 15);
+                shop.GetComponent<RectTransform>().At(-610, 0, 240, 40, 1, 0.5f);
+            }
             if (mode == Mode.Profile)
             {
                 var reset = Ui.Button(f.Foot, "Reset", Lang.Upper(Lang.T("Reset profile")), Ui.ButtonKind.Quiet, () => app.Confirm(Lang.T("Delete this profile and start again?"), Lang.T("Reset"), () => CloudSync.ResetProfile(app)), 15);
@@ -622,6 +627,13 @@ namespace ChessCiv.App
         void OpenAccount()
         {
             void Go() { AccountScreen.BackTo = ScreenId.Profile; AccountScreen.OpenTab = AccountScreen.Tab.Account; app.Show(ScreenId.Account); }
+            if (Dirty) app.Confirm(Lang.T("Discard your unsaved changes?"), Lang.T("Discard"), Go);
+            else Go();
+        }
+
+        void OpenShop()
+        {
+            void Go() => app.OpenShop(ScreenId.Profile);
             if (Dirty) app.Confirm(Lang.T("Discard your unsaved changes?"), Lang.T("Discard"), Go);
             else Go();
         }

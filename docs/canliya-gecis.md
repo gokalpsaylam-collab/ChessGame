@@ -348,7 +348,8 @@ Ayrıntılı adımlar: [`docs/ios.md`](ios.md). Bir **Mac** gerekir (kendi Mac'i
 1. Mac'te depoyu indirip: `VITE_ONLINE_SERVER=https://chess.example.com VITE_PUBLIC_URL=https://chess.example.com/ npm run ios`.
 2. Xcode'da Team seçin, paket kimliğini ayarlayın, gerçek bir iPhone'da deneyin.
 3. **Product → Archive → Distribute** ile App Store Connect'e yükleyin; önce **TestFlight** ile deneyin.
-4. App Store Connect: ekran görüntüleri (6,9" iPhone ve 13" iPad), açıklama, gizlilik politikası, "App Privacy" (e-posta adresi ve kullanıcı kimliği: hesap için, izleme yok), yaş derecelendirmesi.
+4. App Store Connect: ekran görüntüleri (6,9" iPhone ve 13" iPad), açıklama, gizlilik politikası, "App Privacy" (e-posta adresi, kullanıcı kimliği ve satın alma geçmişi; izleme yok), yaş derecelendirmesi.
+   - **Uygulama içi satın alma:** Paid Apps sözleşmesi, banka ve vergi bilgileri; Medeniyet Değişikliği ürünü. Alan alan değerler: [`docs/magaza-metinleri.md`](magaza-metinleri.md) → "App Store → uygulama içi satın alma". Sunucuda ek ayar ya da gizli değişken gerekmez.
 5. **Lisans:** Oyun artık Stockfish içermez (kendi motorumuz Kale), proje MIT lisanslı; App Store engeli yok (`docs/ios.md` → "Lisans").
 
 ## 9. Windows

@@ -24,6 +24,7 @@
  *   GET  /api/matches/:id      one of them with its moves
  *   GET|POST /api/blocks, DELETE /api/blocks/:id   blocked players
  *   POST /api/reports          {playerId, matchId, reason, block?}
+ *   /api/shop…                 the civilization change: state, redeem, use, Apple's refund notices (server/shop.ts)
  *
  * The iOS app (Capacitor) runs on its own origin (capacitor://localhost), a different site from the
  * server, so cookies do not work for it. For the origins listed in `appOrigins` only: CORS is allowed,
@@ -40,6 +41,7 @@ import { WebSocketServer, WebSocket } from 'ws';
 import type { Db } from './db';
 import { MatchService, type Leaderboard, type ServiceOptions } from './matchService';
 import { Accounts, AccountError, type OAuthOutcome } from './accounts';
+import { Shop } from './shop';
 import { OAuth, isProvider, type OAuthOptions } from './oauth';
 import { RateLimiter, SharedRateLimiter } from './rateLimit';
 import { report, reportStats } from './report';
@@ -65,6 +67,8 @@ export interface AppOptions extends ServiceOptions {
   metricsToken?: string;
   /** Sign in with Google / Apple (server/oauth.ts); without it there are no accounts. */
   oauth?: OAuthOptions;
+  /** Tests only: the root certificate App Store purchases must be signed under (Apple's by default). */
+  appleRoot?: string;
   /** Where a new player report is announced (see Accounts). */
   reportWebhookUrl?: string;
   /** Tests only: use this round-trip time instead of the one measured on the socket. */
@@ -201,6 +205,7 @@ export function createApp(opts: AppOptions): App {
     oauth: opts.oauth ? new OAuth({ now: opts.now, ...opts.oauth }) : undefined,
     reportWebhookUrl: opts.reportWebhookUrl,
   });
+  const shop = new Shop({ db: opts.db, service, appleRoot: opts.appleRoot });
   // shared by every process (a load balancer may send each attempt elsewhere)
   const sessionLimit = new SharedRateLimiter(opts.db, opts.inviteSecret, 'session', 10, 10 / 60); // per IP: 10 sessions, refills 10/min
   let board: { at: number; data: Awaited<ReturnType<MatchService['leaderboard']>> } | null = null;
@@ -405,7 +410,18 @@ export function createApp(opts: AppOptions): App {
       board = null;
       return callbackPage(res, outcome);
     }
-    if (/^\/api\/(auth|account|matches|blocks|reports)(\/|$)/.test(url.pathname)) return accountRoute(req, res, url);
+    if (url.pathname === '/api/shop/apple/notifications') {
+      // Apple's servers: no session; the signature is what counts
+      if (req.method !== 'POST') return json(res, 405, { error: 'method' });
+      try {
+        await shop.appleNotification(((await readBody(req, 64 * 1024)) ?? {}) as Record<string, unknown>);
+      } catch (err) {
+        if (err instanceof AccountError || err instanceof SyntaxError || (err as Error).message === 'too_large') return json(res, 400, { error: 'bad_signature' });
+        throw err;
+      }
+      return json(res, 200, { ok: true });
+    }
+    if (/^\/api\/(auth|account|matches|blocks|reports|shop)(\/|$)/.test(url.pathname)) return accountRoute(req, res, url);
     if (opts.staticDir && (req.method === 'GET' || req.method === 'HEAD')) return serveStatic(opts.staticDir, url.pathname, res);
     json(res, 404, { error: 'not_found' });
   }
@@ -428,8 +444,9 @@ export function createApp(opts: AppOptions): App {
     let body: Record<string, unknown> = {};
     if (req.method === 'POST') {
       try {
-        const big = url.pathname === '/api/account/save';
-        body = ((await readBody(req, big ? 512 * 1024 : 4096)) ?? {}) as Record<string, unknown>;
+        // a save, and a purchase with its certificate chain, are longer than the other calls
+        const max = url.pathname === '/api/account/save' ? 512 * 1024 : url.pathname === '/api/shop/redeem' ? 32 * 1024 : 4096;
+        body = ((await readBody(req, max)) ?? {}) as Record<string, unknown>;
         if (typeof body !== 'object' || Array.isArray(body)) throw new Error('shape');
       } catch {
         return json(res, 400, { error: 'bad_body' }, cors);
@@ -458,6 +475,7 @@ export function createApp(opts: AppOptions): App {
           const fresh = randomBytes(32).toString('base64url');
           await opts.db.query('INSERT INTO sessions (token_hash, player_id) VALUES ($1, $2)', [sha(fresh), r.player]);
           await opts.db.query('DELETE FROM sessions WHERE token_hash = $1', [sha(token!)]);
+          await shop.moveTo(me.id, r.player);
           await accounts.dropGuest(me.id);
           const player = await service.playerByToken(fresh);
           const out = { result: 'signed_in', player, account: await accounts.publicAccount(r.player) };
@@ -481,7 +499,7 @@ export function createApp(opts: AppOptions): App {
           return json(res, 200, { ok: true }, app ? cors : { 'set-cookie': clearCookie() });
         }
         case 'GET /api/account/export':
-          return json(res, 200, await accounts.exportData(me.id), { ...cors, 'content-disposition': 'attachment; filename="chess-civilizations-data.json"' });
+          return json(res, 200, { ...(await accounts.exportData(me.id)), purchases: await shop.list(me.id) }, { ...cors, 'content-disposition': 'attachment; filename="chess-civilizations-data.json"' });
         case 'GET /api/matches': {
           const before = Number(url.searchParams.get('before')) || undefined;
           const limit = Number(url.searchParams.get('limit')) || 20;
@@ -489,6 +507,15 @@ export function createApp(opts: AppOptions): App {
         }
         case 'GET /api/matches/:id':
           return json(res, 200, await accounts.archived(me.id, idParam), cors);
+        case 'GET /api/shop':
+          return json(res, 200, await shop.state(me.id), cors);
+        case 'POST /api/shop/redeem':
+          return json(res, 200, await shop.redeem(me.id, body.jws), cors);
+        case 'POST /api/shop/use': {
+          const r = await shop.use(me.id, body.civ);
+          board = null;
+          return json(res, 200, r, cors);
+        }
         case 'GET /api/blocks':
           return json(res, 200, await accounts.blocks(me.id), cors);
         case 'POST /api/blocks':

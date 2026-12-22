@@ -102,6 +102,18 @@ namespace ChessCiv.App
             app.Show(CivFixed ? ScreenId.Onboarding : Boot.FirstScreen);
         }
 
+        /// <summary>A bought change was used: the profile goes on with the new civilization; the progress, name and portrait
+        /// place stay (the profile's own normalizing puts civilization looks right).</summary>
+        public static void TakeCivilization(Civ civ)
+        {
+            var save = Current();
+            Json.Obj(save, "profile")["civ"] = Catalog.Get(civ).Key;
+            var (profile, puzzles) = CloudSave.FromCloud(save, Store.Profile);
+            Store.Replace(profile, puzzles);
+            Store.SaveProfile();   // the change goes to the account like any other
+            Net.NameSession();
+        }
+
         public enum First { Restored, NoProfile, Failed }
 
         /// <summary>First run, signed in before a profile was made: takes the account's profile and progress over

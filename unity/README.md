@@ -102,6 +102,14 @@ for the server, so the game also starts offline. Nothing blank is ever sent to a
 `CloudSync` stays silent, and a player who closed the game in between goes on from there (`NetClient.CheckSession`).
 The provider plates, the browser page and the polling are shared with the account screen (`App/SignInFlow.cs`).
 
+### Shop (`App/ShopScreen.cs`, `App/Iap.cs`)
+One pack: the civilization change (consumable `com.chesscivilizations.game.civchange`, $2.99). The player picks the new
+civilization, `Iap.Buy` opens Apple's sheet, the signed transaction goes to the game server (`/api/shop/redeem`) and the
+change is applied (`/api/shop/use`, `CloudSync.TakeCivilization`). A transaction is finished at Apple only after the server
+recorded it, so an interrupted purchase comes back at the next start. The native side is our own StoreKit 2 plugin
+(`Plugins/iOS/CCStore.swift`), not Unity IAP: that package reports to Unity and links the advertising identifier, which the
+game's privacy policy rules out. Outside iOS nothing can be bought; an unused change on the account can still be applied.
+
 ### Menu music and the sound switch
 
 `App/Music.cs` plays the main menu's music (`Core/Catalog.cs` `MenuMusic`, files in `Assets/Resources/Music`):
@@ -119,7 +127,7 @@ every other screen and picks up where it stopped; a new pick crossfades. It stay
 `Editor/ProjectSetup.cs` `MusicImporter` imports the files as streamed Vorbis (quality 0.6, 44.1 kHz).
 
 Settings → Audio: **Sound** (on/off), effects and music volume, **Menu music** (‹ track ›). The same on/off switch is
-the speaker on the main menu: an icon plate in the phone dock (Profile · Settings · speaker, plus Quit on Android) and
+the speaker on the main menu: an icon plate in the phone dock (Profile · Shop, then icon plates for settings and the speaker, plus Quit on Android) and
 an icon left of the exit icon on the desktop top bar. Off silences music, effects, check calls and the film's sound
 (`Settings.EffectsVolume`); the choice is saved.
 
@@ -315,7 +323,7 @@ sent as a bearer token; the server's rules are in [docs/online.md](../docs/onlin
   picked piece); Tab / Shift+Tab move between controls with a gold focus ring.
 - The same engine (Kale) as the web game on every platform, iOS included (see Rules and AI).
 - Main menu (`App/MenuDesk.cs`), the web menu at 1920 × 1080: a 64-unit top bar (pawn mark, Play / Ranked tabs,
-  exit, and the nameplate: avatar, name and the civilization (chosen once, with the profile; an account keeps it through a reset, a guest chooses again; nothing opens there),
+  exit, and the nameplate: avatar, name and the civilization (chosen once, with the profile, and changed only by the shop's pack; an account keeps it through a reset, a guest chooses again; nothing opens there),
   a gold cornice, and two leaderboards on worn cloth banners hanging straight from it
   (Ranked by MMR on crimson, 2.6–31.6 % of the width; Achievement by points on blue, 68.4–97.4 %; no side pennants).
   The cloth (`Resources/Art/Ui/banner-cloth-*.png`, rendered from the web's `banner-cloth-*.svg`) is see-through,

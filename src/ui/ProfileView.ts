@@ -43,6 +43,8 @@ export interface ProfileViewDeps {
   play?(): void;
   /** The account window (sign-in, the online game archive, blocked players). */
   account?(): void;
+  /** The shop (civilization change); absent where there is no game server. */
+  shop?(): void;
   store?: ProfileStore;
 }
 
@@ -256,6 +258,7 @@ export class ProfileView {
         })
         .join('')}</div>
       <p class="col-civ-note">${esc(t('civ.fixed'))}</p>
+      ${this.deps.shop ? plate(t('shop.open'), { act: 'shop', icon: 'swap', cls: 'col-civ-shop' }) : ''}
           </div>
           <div class="col-tabs" role="tablist" aria-label="${esc(t('col.title'))}">${COL_TABS.map((c) => {
             const on = c === this.colCat;
@@ -658,6 +661,10 @@ export class ProfileView {
         if (!(await this.deps.confirm(t('profile.confirmReset')))) return;
         await cloud.resetProfile();
         this.deps.afterReset();
+        return;
+      case 'shop':
+        if (this.isDirty() && !(await this.deps.confirm(t('profile.confirmDiscard')))) return;
+        this.deps.shop?.();
         return;
       case 'account':
         if (this.isDirty() && !(await this.deps.confirm(t('profile.confirmDiscard')))) return;

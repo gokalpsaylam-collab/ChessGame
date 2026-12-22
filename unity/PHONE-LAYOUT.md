@@ -68,7 +68,8 @@ No text in the upright files is set below `L.Min`; a one-line label that does no
 
 | Screen | File | Upright form |
 |---|---|---|
-| Main menu | `Menu.Upright.cs` | top bar (pawn mark, PLAY / RANKED tabs, avatar, name, civilization), the two cloth banners with the leaderboards (an eye mark; a tap opens that board across the full width with larger type, a tap anywhere closes it), stone dock with the modes, the gold main plate, Profile / Settings / sound on-off (speaker icon plate; Quit as a fourth plate on Android) |
+| Main menu | `Menu.Upright.cs` | top bar (pawn mark, PLAY / RANKED tabs, avatar, name, civilization), the two cloth banners with the leaderboards (an eye mark; a tap opens that board across the full width with larger type, a tap anywhere closes it), stone dock with the modes, the gold main plate, Profile / Shop, then settings and sound on-off as icon plates (Quit as a fifth plate on Android) |
+| Shop | `ShopScreen.cs` (both forms) | the pack (four banners, price, what it does), what the player has, the four civilizations in two columns, Back and Buy / Apply in the foot |
 | Match | `GameScreen.Compact.cs` | top bar, opponent strip, board 576 wide, own strip, status well with a "Moves" peek (opens the move sheet), material bar, tool plates (Undo / Redo / Hint / Flip; online Resign / Draw / Say / Flip; watching Leave / Flip), hint bar and review bar over them |
 | Match setup | `Setup.Upright.cs` | face-off line, your civilization and the opponent as the same four tiles in a row, side, AI tier and level 1–8, clock, Begin battle in the foot |
 | Sign-in (first launch) | `WelcomeScreen.cs` | the menu painting with the game's name and a TR / EN switch, a stone dock with Apple, Google and guest plates, terms and privacy links |

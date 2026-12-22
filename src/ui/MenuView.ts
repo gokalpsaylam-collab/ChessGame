@@ -47,6 +47,7 @@ export interface MenuHost {
   findMatch(): void;
   openProfile(): void;
   openSettings(): void;
+  openShop(): void;
   /** Draw the menu again (after the civilization changed). */
   showMenu(): void;
   toast(message: string): void;
@@ -103,6 +104,7 @@ export class MenuView {
             .map((id) => `<button class="mm-tab" role="tab" id="mm-tab-${id}" data-tab="${id}" aria-controls="mm-panel" aria-selected="${this.menuTab === id}" tabindex="${this.menuTab === id ? 0 : -1}">${esc(t(`menu.tab.${id}`))}</button>`)
             .join('')}
         </div>
+        ${online.available ? `<button class="mm-shop" data-act="shop" aria-label="${esc(t('shop.open'))}" title="${esc(t('shop.open'))}">${icon('shop')}<span>${esc(t('shop.open'))}</span></button>` : ''}
         <div class="mm-who">
           <button class="mm-avatar" data-act="profile" tabindex="-1" aria-hidden="true">${identity(p, 'sm')}</button>
           <div class="mm-who-text">
@@ -209,6 +211,7 @@ export class MenuView {
       if (act === 'ranked-retry') this.loadRanked(true);
       if (act === 'profile') this.host.openProfile();
       if (act === 'settings') this.host.openSettings();
+      if (act === 'shop') this.host.openShop();
       if (act === 'exit') {
         if (exitApp()) return;
         window.close();

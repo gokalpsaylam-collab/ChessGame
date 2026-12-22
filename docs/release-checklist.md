@@ -54,6 +54,16 @@ Yavaş ağın kendisi otomatik olarak sınanıyor: `npm run test:e2e:network` ik
 - [ ] Hesap silme bir onay sorusuyla yapılır; rakibin arşivinde maç "Silinmiş oyuncu" olarak kalır.
 - [ ] Sunucu günlüklerinde e-posta, sağlayıcı kimliği ya da kod yok (`journalctl -u chess-civ | grep -E "@|state=|code="` boş).
 
+## 2b. Mağaza (iPhone, TestFlight: Sandbox, para çekilmez)
+
+- [ ] App Store Connect: Paid Apps sözleşmesi, banka ve vergi bilgileri tamam; ürün `com.chesscivilizations.game.civchange` var ve fiyatı 2,99 USD.
+- [ ] Mağaza ekranı fiyatı kendi para biriminde gösteriyor.
+- [ ] Misafirken satın al: medeniyet değişiyor; ad, ilerleme ve puan aynı.
+- [ ] Apple ekranında vazgeç: hiçbir şey değişmiyor.
+- [ ] Ödemeden hemen sonra uçak modu, sonra oyunu yeniden aç: hak geliyor.
+- [ ] Hesapla satın al: ikinci cihazda ve web'de yeni medeniyet görünüyor.
+- [ ] Kullanılmamış hakla misafirken giriş yap: hak hesapta duruyor.
+
 ## 3. Bir sürecin çökmesi (maç sürerken)
 
 - [ ] A ve B maçtayken süreçlerden birini `kill -9` ile öldürün. O süreçteki oyuncu birkaç saniye içinde diğer sürece yeniden bağlanır, maç aynı konumdan sürer.

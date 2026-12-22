@@ -3837,3 +3837,43 @@ body.no-anim .phrase-bubble.is-in { animation: none; }
 .col-civ-note { margin: 8px 0 0; font: italic 500 14px/1.35 var(--f-name); color: var(--w-muted); }
 .col-studio .pf-civ-text { gap: 2px; }
 .col-studio .pf-civ-text b { font-size: 14px; }
+
+/* ═════════ The shop: one pack (civilization change), what it does, and the new civilization ═════════ */
+.shop-window { width: min(1040px, 100%); }
+.shop-body { padding: clamp(16px, 2.6vw, 30px); display: flex; flex-direction: column; gap: 18px; }
+.shop-body[aria-busy="true"] { cursor: progress; }
+.shop-pack { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: clamp(14px, 2.4vw, 30px); padding: clamp(14px, 2vw, 22px);
+  border: 1px solid rgba(216, 180, 108, 0.45); background: linear-gradient(180deg, rgba(255, 236, 200, 0.05), rgba(0, 0, 0, 0.28)), var(--w-well);
+  box-shadow: inset 0 0 0 3px rgba(0, 0, 0, 0.4), inset 0 0 0 4px rgba(216, 180, 108, 0.14); }
+.shop-banners { display: flex; align-self: stretch; align-items: center; }
+.shop-banners img { width: clamp(38px, 4.6vw, 56px); height: auto; margin-left: -12px; filter: drop-shadow(-4px 5px 7px rgba(0, 0, 0, 0.6)); }
+.shop-banners img:first-child { margin-left: 0; }
+.shop-pack-text { min-width: 0; }
+.shop-pack-text > p { margin: 4px 0 10px; font: 500 16px/1.4 var(--f-name); color: var(--w-ivory); }
+.shop-points { list-style: none; margin: 0; padding: 0; display: grid; gap: 5px; font: 500 14.5px/1.4 var(--f-name); color: var(--w-muted); }
+.shop-points li { display: grid; grid-template-columns: 16px minmax(0, 1fr); gap: 8px; align-items: start; }
+.shop-points .icon { width: 15px; height: 15px; margin-top: 3px; color: var(--w-gold); }
+.shop-price { display: grid; justify-items: center; gap: 4px; padding-inline: clamp(6px, 1.4vw, 18px); text-align: center; }
+.shop-price b { font: 700 clamp(28px, 3vw, 38px)/1 var(--f-display); color: var(--w-gold-hi); }
+.shop-price span { font: 500 13.5px/1.2 var(--f-name); color: var(--w-muted); }
+.shop-own { display: flex; align-items: center; gap: 10px; margin: 0; padding: 10px 14px; font: 500 15px/1.4 var(--f-name); color: var(--w-muted); background: rgba(0, 0, 0, 0.28); border: 1px solid rgba(216, 180, 108, 0.18); }
+.shop-own .icon { width: 18px; height: 18px; flex: none; color: var(--w-gold); }
+.shop-has { color: var(--w-gold-hi); border-color: rgba(216, 180, 108, 0.55); }
+.shop-problem, .shop-err { color: #f0a08f; }
+.shop-civs .civ-choice:disabled { cursor: default; opacity: 0.55; transform: none; }
+.shop-window .piece-row { margin: -4px auto 0; }
+@media (max-width: 760px) {
+  .shop-pack { grid-template-columns: minmax(0, 1fr) auto; }
+  .shop-pack-text { grid-area: 2 / 1 / 3 / 3; }
+  .shop-window .w-foot-actions { flex-wrap: wrap; }
+}
+.col-civ-shop { margin-top: 8px; }
+
+/* the shop's way in on the main menu: a small gold-rimmed tablet in the top bar */
+.mm3 .mm-shop { flex: none; display: inline-flex; align-items: center; gap: 8px; margin-left: auto; height: 40px; padding: 0 16px; cursor: pointer; border: 1px solid rgba(226, 186, 116, 0.6); border-radius: 4px;
+  background: linear-gradient(180deg, rgba(255, 224, 160, 0.12), rgba(0, 0, 0, 0.35)); color: var(--w-gold-hi); font: 600 clamp(12px, 0.9vw, 14px)/1 var(--f-display); letter-spacing: 0.12em; text-transform: uppercase; }
+.mm3 .mm-shop .icon { width: 18px; height: 18px; }
+.mm3 .mm-shop:hover { filter: brightness(1.2); }
+.mm3 .mm-shop:focus-visible { outline: 2px solid var(--w-gold-hi); outline-offset: 2px; }
+.mm3 .mm-shop + .mm-who { margin-left: 0; }
+@media (max-width: 900px) { .mm3 .mm-shop { padding: 0; width: 44px; height: 44px; justify-content: center; } .mm3 .mm-shop > span { display: none; } }
