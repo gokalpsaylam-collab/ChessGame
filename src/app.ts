@@ -36,7 +36,7 @@ async function boot(): Promise<void> {
   cloud.start();
   const ui = new UIManager(document.getElementById('app')!, game);
   ui.onScreen = (id) => {
-    hall.setMode(id === 'menu' ? 'covered' : 'dim');
+    hall.setMode(id === 'menu' || id === 'welcome' ? 'covered' : 'dim');
     syncMotion();
   };
   ui.start();

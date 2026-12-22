@@ -2,9 +2,16 @@
 // profile whose highest MMR opens every civilization cosmetic, with a chosen look.
 export const PROFILE_KEY = 'chess-civilizations.profile.v1';
 
+/** First launch: past the sign-in screen as a guest (a build without a game server opens on the profile form). */
+export async function enterAsGuest(page) {
+  await page.waitForSelector('.welcome [data-act="guest"], .setup-flow #profile-username');
+  if (await page.locator('.welcome').count()) await page.click('.welcome [data-act="guest"]');
+  await page.waitForSelector('.setup-flow #profile-username');
+}
+
 /** Name-only onboarding: the ready screen, then the main menu. */
 export async function onboard(page, name) {
-  await page.waitForSelector('.setup-flow #profile-username');
+  await enterAsGuest(page);
   await page.fill('#profile-username', name);
   await page.click('[data-act="create"]');
   await page.waitForSelector('.sf-ready');

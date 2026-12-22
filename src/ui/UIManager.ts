@@ -38,6 +38,8 @@ import { icon } from './icons';
 import { h, esc, btn, iconBtn, sceneVar, bannerImg, heading, civStyle } from './kit';
 import { ProfileView, type ProfileTab } from './ProfileView';
 import { SetupView } from './SetupView';
+import { WelcomeView } from './WelcomeView';
+import { providerName } from './signIn';
 import { installUiArt, appBar, windowHead, footBar, plate, toolButton } from './window';
 import { profiles, cleanUsername, civRank } from '../profile/ProfileStore';
 import { exitApp } from '../platform/native';
@@ -53,7 +55,7 @@ import { moveStats, nextUnlock, recordOf, type Report, type ResultEvent } from '
 import { rankedEvent } from '../progress/matchEvents';
 import { tierFor as tierMmr, type CosmeticCategory } from '../core/balance';
 
-type ScreenId = 'menu' | 'setup' | 'game' | 'settings' | 'profile' | 'onboarding' | 'lobby' | 'account';
+type ScreenId = 'menu' | 'welcome' | 'setup' | 'game' | 'settings' | 'profile' | 'onboarding' | 'lobby' | 'account';
 /** Same-device clock choices (minutes + increment seconds); null = no clock. */
 /** Clock choices of a local game (same device or against the computer): none, 5+0, 10+5. */
 const CLOCKS: ({ minutes: number; increment: number } | null)[] = [null, { minutes: 5, increment: 0 }, { minutes: 10, increment: 5 }];
@@ -219,17 +221,38 @@ export class UIManager {
       }
   }
 
+  private setupName: string | undefined;
+
   start(): void {
     // a share link opened while the app is already running
     window.addEventListener('hashchange', () => this.takeJoinLink());
     if (this.takeJoinLink()) return;
-    this.show(profiles.isOnboarded() ? 'menu' : 'onboarding');
+    this.show(this.homeScreen());
     if (profiles.isOnboarded()) this.offerLocalResume();
     this.resumeOnline();
     // the clocks are saved when the page is hidden or closed, too
     const keep = () => this.screen === 'game' && this.saveLocalGame();
     window.addEventListener('pagehide', keep);
     document.addEventListener('visibilitychange', () => document.visibilityState === 'hidden' && keep());
+  }
+
+  /** The main menu; before there is a profile, how to enter (account or guest) – or the profile form alone where there is no game server. */
+  private homeScreen(): ScreenId {
+    return profiles.isOnboarded() ? 'menu' : online.available ? 'welcome' : 'onboarding';
+  }
+
+  private welcomeScreen(): HTMLElement {
+    const view = new WelcomeView({
+      client: online,
+      profile: (name) => {
+        this.setupName = name;
+        this.show('onboarding');
+      },
+      menu: () => this.show('menu'),
+      toast: (m) => this.toast(m),
+    });
+    this.screenCleanup = () => view.dispose();
+    return view.render();
   }
 
   /** A share link (#join=CODE) opens the friend lobby and joins right away; the code leaves the address bar. */
@@ -243,7 +266,7 @@ export class UIManager {
     if (w) {
       // a watch link (#watch=CODE): the game opens read-only, a few seconds behind
       history.replaceState(null, '', location.pathname + location.search);
-      if (!this.app.firstElementChild) this.show(profiles.isOnboarded() ? 'menu' : 'onboarding');
+      if (!this.app.firstElementChild) this.show(this.homeScreen());
       void this.startWatching(w[1]);
       return true;
     }
@@ -326,7 +349,7 @@ export class UIManager {
       autoSearch: this.lobbyAutoSearch,
       play: (v) => this.enterOnline(v),
       watch: (code) => void this.startWatching(code),
-      menu: () => this.show(profiles.isOnboarded() ? 'menu' : 'onboarding'),
+      menu: () => this.show(this.homeScreen()),
       account: () => this.openAccount('account'),
       toast: (m) => this.toast(m),
     });
@@ -791,6 +814,7 @@ export class UIManager {
           back: () => this.show(this.previousScreen === 'game' && this.game.gameResult === null ? 'game' : 'menu'),
         }),
       profile: () => this.profileScreen(),
+      welcome: () => this.welcomeScreen(),
       onboarding: () => this.onboardingScreen(),
       lobby: () => this.lobbyScreen(),
       account: () => this.accountScreen(),
@@ -804,7 +828,17 @@ export class UIManager {
   }
 
   private onboardingScreen(): HTMLElement {
+    const name = this.setupName;
+    this.setupName = undefined;
     return new SetupView({
+      name,
+      ...(online.account ? { provider: providerName(online.account.provider) } : {}),
+      ...(online.available ? { back: () => this.show('welcome') } : {}),
+      // a session made on the sign-in screen has no name of its own yet
+      created: () => {
+        const p = profiles.get();
+        if (online.me) void online.nameSession(cleanUsername(p.username), p.civ, p.avatarId);
+      },
       play: () => this.startMode('local'),
       lesson: () => void this.startLesson('castle'),
       customize: () => this.openProfile('appearance'),
@@ -817,7 +851,7 @@ export class UIManager {
       {
         confirm: (m) => this.confirm(m),
         exit: () => this.show('menu'),
-        afterReset: () => this.show('onboarding'),
+        afterReset: () => this.show(online.account ? 'onboarding' : this.homeScreen()),
         toast: (m) => this.toast(m),
         play: () => this.startMode('local'),
         ...(online.available ? { account: () => this.openAccount('account') } : {}),
@@ -2346,13 +2380,13 @@ export class UIManager {
       void this.profileView?.requestClose();
       return true;
     }
-    if (this.screen === 'menu' || this.screen === 'onboarding') {
+    if (this.screen === 'menu' || this.screen === 'onboarding' || this.screen === 'welcome') {
       if (await this.confirm(t('menu.exitAsk'))) exitApp();
       return true;
     }
     const back = inScreen('[data-act="back"]') ?? inScreen('[data-act="close"]');
     if (back) back.click();
-    else this.show(profiles.isOnboarded() ? 'menu' : 'onboarding');
+    else this.show(this.homeScreen());
     return true;
   }
 

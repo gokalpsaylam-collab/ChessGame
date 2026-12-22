@@ -231,38 +231,7 @@ export class OnlineClient {
   private async doConnect(): Promise<boolean> {
     this.setStatus(this.status === 'idle' || this.status === 'unavailable' ? 'connecting' : 'reconnecting');
     try {
-      // the app without an online server address in its build: no online play
-      if (this.tokenAuth && !this.base) throw new Error('no_server');
-      const headers: Record<string, string> = { 'content-type': 'application/json' };
-      const token = this.tokenAuth ? this.token : null;
-      if (token) headers.authorization = `Bearer ${token}`;
-      const res = await fetch(`${this.base}/api/session`, {
-        method: 'POST',
-        credentials: this.tokenAuth ? 'omit' : 'same-origin',
-        headers,
-        body: JSON.stringify(this.profile),
-      });
-      if (res.status === 403) {
-        const err = await res.json().catch(() => null);
-        if (err?.error === 'banned') {
-          // no retry loop: asking again only gets the same answer (the next visit asks once more)
-          this.banned = true;
-          this.setStatus('unavailable');
-          this.emit({ type: 'status', status: 'unavailable' });
-          return false;
-        }
-      }
-      if (!res.ok) throw new Error(String(res.status));
-      this.banned = false;
-      const body = await res.json();
-      this.me = body.player;
-      this.noSession = false;
-      if (this.tokenAuth && typeof body.token === 'string') this.token = body.token;
-      const acc = validAccount(body.account);
-      if (JSON.stringify(acc) !== JSON.stringify(this.account)) {
-        this.account = acc;
-        this.emit({ type: 'account', account: acc });
-      }
+      if (!(await this.openSession())) return false;
     } catch {
       this.setStatus('unavailable');
       this.scheduleReconnect();
@@ -270,6 +239,69 @@ export class OnlineClient {
     }
     this.open();
     return true;
+  }
+
+  /** Creates or refreshes this device's session with the profile's name (throws when the server cannot be reached; false: banned). */
+  private async openSession(): Promise<boolean> {
+    // the app without an online server address in its build: no online play
+    if (this.tokenAuth && !this.base) throw new Error('no_server');
+    const headers: Record<string, string> = { 'content-type': 'application/json' };
+    const token = this.tokenAuth ? this.token : null;
+    if (token) headers.authorization = `Bearer ${token}`;
+    const res = await fetch(`${this.base}/api/session`, {
+      method: 'POST',
+      credentials: this.tokenAuth ? 'omit' : 'same-origin',
+      headers,
+      body: JSON.stringify(this.profile),
+    });
+    if (res.status === 403) {
+      const err = await res.json().catch(() => null);
+      if (err?.error === 'banned') {
+        // no retry loop: asking again only gets the same answer (the next visit asks once more)
+        this.banned = true;
+        this.setStatus('unavailable');
+        this.emit({ type: 'status', status: 'unavailable' });
+        return false;
+      }
+    }
+    if (!res.ok) throw new Error(String(res.status));
+    this.banned = false;
+    const body = await res.json();
+    this.me = body.player;
+    this.noSession = false;
+    if (this.tokenAuth && typeof body.token === 'string') this.token = body.token;
+    const acc = validAccount(body.account);
+    if (JSON.stringify(acc) !== JSON.stringify(this.account)) {
+      this.account = acc;
+      this.emit({ type: 'account', account: acc });
+    }
+    return true;
+  }
+
+  /** Who this device's session belongs to, without creating one or renaming the player. */
+  async checkSession(): Promise<boolean> {
+    if (this.tokenAuth && !this.token) return false;
+    const r = await this.call<{ player?: PlayerInfo; account?: unknown }>('GET', '/api/session');
+    if (!r.ok || !r.body.player) return false;
+    this.me = r.body.player;
+    this.noSession = false;
+    const acc = validAccount(r.body.account);
+    if (JSON.stringify(acc) !== JSON.stringify(this.account)) {
+      this.account = acc;
+      this.emit({ type: 'account', account: acc });
+    }
+    return true;
+  }
+
+  /** The session alone, without the socket: a guest's for signing in before there is a profile, and the profile's
+   *  name once it is made. False when the server cannot be reached. */
+  async nameSession(name: string, civ: string, avatar: string | null = null): Promise<boolean> {
+    this.profile = { name, civ, avatar };
+    try {
+      return await this.openSession();
+    } catch {
+      return false;
+    }
   }
 
   /** The main menu's boards from the server (null while it cannot be reached). */

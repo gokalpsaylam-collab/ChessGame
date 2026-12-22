@@ -876,6 +876,7 @@ async System.Threading.Tasks.Task OnlineIntegration(string url)
     Check("integration: first run, a new identity has no profile yet", newcomer == "account_created" && nr.Ok && ns == null, newcomer + " " + nr.Error);
     var n2 = Fresh(tokN, _ => { });
     Check("integration: closed before the profile was made, the next launch knows the account", await n2.CheckSession() && n2.Account?.Provider == "apple" && n2.Me?.Id != null);
+    Check("integration: the profile made next names the session", await n2.NameSession("Newcomer", "roman", "roman-2") && n2.Me?.Name == "Newcomer" && n2.Account?.Provider == "apple");
     var known = Fresh("", t => tokK = t);
     var back = await SignInWith(known, "google", "a" + stamp);
     var (kr, ks) = await known.LoadSave();

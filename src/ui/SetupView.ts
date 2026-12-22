@@ -30,6 +30,14 @@ export interface SetupDeps {
   customize(): void;
   menu(): void;
   store?: ProfileStore;
+  /** The signed-in account the profile is made for (none: a guest). */
+  provider?: string;
+  /** The name to start from (an account that has a name but no profile yet). */
+  name?: string;
+  /** Back to the sign-in screen (guests). */
+  back?(): void;
+  /** The profile was saved. */
+  created?(): void;
 }
 
 type Step = 0 | 1 | 2; // 2 = done
@@ -48,6 +56,7 @@ export class SetupView {
   constructor(private deps: SetupDeps) {
     this.store = deps.store ?? profiles;
     this.draft = this.store.draft();
+    if (deps.name && !this.draft.username) this.draft.username = deps.name;
   }
 
   render(): HTMLElement {
@@ -70,7 +79,7 @@ export class SetupView {
       <div class="w-window sf-window">
         ${windowHead(kicker, titles[this.step], this.step < 2 ? this.langSwitchHTML() : '')}
         <div class="w-body sf-body" data-step="${this.step}">${[() => this.civStep(), () => this.identityStep(), () => this.readyStep()][this.step]()}</div>
-        ${this.step < 2 ? footBar(`<b>${esc(t('onboard.title'))}</b><span>${esc(t(this.step === 0 ? 'win.onboard.civNote' : 'win.onboard.idNote'))}</span>`, this.actionsHTML()) : ''}
+        ${this.step < 2 ? footBar(this.statusHTML(), this.actionsHTML()) : ''}
       </div>
       <p class="w-tagline">${esc(t('pw.tagline'))}</p>`;
     if (this.step === 0) this.mountPreview();
@@ -109,9 +118,18 @@ export class SetupView {
       .join('<li class="sf-sep" aria-hidden="true"></li>')}</ol>`;
   }
 
+  /** Who the profile is for: the account, or this device's guest. */
+  private statusHTML(): string {
+    const { provider, back } = this.deps;
+    if (provider) return `<b>${esc(t('setup.signedInWith', { provider }))}</b><span>${esc(t('setup.accountNote'))}</span>`;
+    if (back) return `<b>${esc(t('setup.asGuest'))}</b><span>${esc(t('setup.guestNote'))}</span>`;
+    return `<b>${esc(t('onboard.title'))}</b><span>${esc(t(this.step === 0 ? 'win.onboard.civNote' : 'win.onboard.idNote'))}</span>`;
+  }
+
   private actionsHTML(): string {
     if (this.step === 0) return plate(t('setup.continue'), { act: 'next', icon: 'next', gold: true });
-    return plate(t('setup.create'), { act: 'create', icon: 'crown', gold: true, attrs: this.creating ? 'disabled' : '' });
+    const back = this.deps.back && !this.deps.provider ? plate(t('common.back'), { act: 'sign-in-screen', icon: 'back' }) : '';
+    return back + plate(t('setup.create'), { act: 'create', icon: 'crown', gold: true, attrs: this.creating ? 'disabled' : '' });
   }
 
   private civStep(): string {
@@ -336,11 +354,14 @@ export class SetupView {
         (el as HTMLButtonElement).disabled = true;
         // a new profile keeps the classic look (board, hall, pieces); civilization looks open with MMR
         this.store.save({ ...this.draft, onboarded: true });
+        this.deps.created?.();
         this.step = 2;
         this.paint();
         this.el.querySelector<HTMLElement>('[data-act="play"]')?.focus();
         return;
       }
+      case 'sign-in-screen':
+        return this.deps.back?.();
       case 'play':
         return this.deps.play();
       case 'lesson':

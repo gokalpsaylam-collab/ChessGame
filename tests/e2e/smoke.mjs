@@ -6,6 +6,7 @@ import { mkdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
 const { chromium } = createRequire(import.meta.url)('playwright');
 
+import { enterAsGuest } from './lib.mjs';
 const PORT = 4179;
 const URL = `http://localhost:${PORT}/`;
 const OUT = 'test-results';
@@ -38,7 +39,19 @@ try {
 
   // ── First-time player: name, civilization and photo on one form → ready. The first match is classic ──
   await page.goto(URL);
-  await page.waitForSelector('.setup-flow #profile-username');
+  // the first launch opens on the sign-in screen: Apple, Google or guest (no game server here: only the guest works)
+  await page.waitForSelector('.welcome .wl-problem');
+  const wl = await page.evaluate(() => ({
+    ways: [...document.querySelectorAll('.welcome .sso-btn')].map((b) => `${b.dataset.provider ?? b.dataset.act}:${b.disabled ? 'off' : 'on'}`).join(' '),
+    legal: [...document.querySelectorAll('.welcome [data-legal]')].map((a) => a.dataset.legal).join(' '),
+  }));
+  check('first launch: Apple, Google and guest are offered; without a server only the guest can go on', wl.ways === 'apple:off google:off guest:on' && wl.legal === 'terms privacy', JSON.stringify(wl));
+  await page.click('.welcome [data-lang="tr"]');
+  const wlTr = await page.locator('.wl-guest').textContent();
+  await page.click('.welcome [data-lang="en"]');
+  check('the sign-in screen switches between Turkish and English', /Misafir/.test(wlTr) && /guest/.test(await page.locator('.wl-guest').textContent()), wlTr.trim());
+  await enterAsGuest(page);
+  check('a guest is told where the profile is kept and can go back', /stays on this device/.test(await page.locator('.setup-flow .w-foot-status').textContent()) && (await page.locator('[data-act="sign-in-screen"]').count()) === 1);
   const civForm = await page.evaluate(() => ({
     civs: [...document.querySelectorAll('.sf-civs [data-civ-pick]')].map((b) => b.dataset.civPick),
     on: [...document.querySelectorAll('.sf-civs [data-civ-pick][aria-checked="true"]')].map((b) => b.dataset.civPick),
@@ -612,6 +625,7 @@ try {
   // mobile ready screen: the three set cards stack (full width) instead of shrinking
   const mready = await browser.newPage({ viewport: { width: 375, height: 812 }, deviceScaleFactor: 1 });
   await mready.goto(URL);
+  await enterAsGuest(mready);
   await mready.fill('#profile-username', 'Phone');
   await mready.click('[data-act="create"]');
   await mready.waitForSelector('.sf-sets-grid');
@@ -678,7 +692,7 @@ try {
   await page.click('.mm-avatar');
   await page.click('[data-act="reset"]');
   await page.click('.modal [data-v="1"]');
-  await page.waitForSelector('.setup-flow');
+  await enterAsGuest(page);
   check('reset returns to profile creation', true);
   await page.fill('#profile-username', 'Tester');
   await page.click('[data-act="create"]');

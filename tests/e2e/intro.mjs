@@ -5,6 +5,8 @@ import { extname, join, normalize, resolve } from 'node:path';
 import { createRequire } from 'node:module';
 const { chromium, devices } = createRequire(import.meta.url)('playwright');
 
+// under the film: the first launch's sign-in screen (Apple, Google, guest)
+const GUEST = '.welcome [data-act="guest"]';
 const ROOT = resolve('dist');
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.webp': 'image/webp', '.png': 'image/png', '.woff2': 'font/woff2', '.mp4': 'video/mp4', '.webmanifest': 'application/manifest+json' };
 let introRequests = 0;
@@ -61,7 +63,7 @@ try {
     page.on('pageerror', (e) => errors.push(String(e)));
     await page.addInitScript(tr);
     await page.goto(BASE + 'index.html');
-    await page.waitForSelector('#profile-username');
+    await page.waitForSelector(GUEST);
     check('an automated browser opens straight into the game (no film)', (await page.locator('.intro').count()) === 0);
 
     await page.goto(BASE + '?intro');
@@ -71,19 +73,19 @@ try {
     check('the film plays full screen over the game, with its sound', f && !f.paused && !f.muted && !f.sound && f.w === 1280 && f.dur === 36, JSON.stringify(f));
     const box = await page.locator('.intro').boundingBox();
     check('it covers the whole window', box.width === 1280 && box.height === 720, JSON.stringify(box));
-    check('the game loads underneath it meanwhile', (await page.locator('#profile-username').count()) === 1);
+    check('the game loads underneath it meanwhile', (await page.locator(GUEST).count()) === 1);
     const skip = await page.locator('[data-intro="skip"]').textContent();
     check('a "Skip" button is offered (Esc / Enter / Space skip without it)', /Geç/.test(skip), skip.trim());
     await page.click('[data-intro="skip"]');
     await page.waitForSelector('.intro', { state: 'detached', timeout: 2000 });
-    check('"Skip" ends it and the game is there', await page.locator('#profile-username').isVisible());
+    check('"Skip" ends it and the game is there', await page.locator(GUEST).isVisible());
 
     // the end of the film fades into the game
     await page.goto(BASE + '?intro');
     await page.waitForFunction(() => document.querySelector('.intro video')?.readyState >= 2, null, { timeout: 10000 });
     await page.evaluate(() => { const v = document.querySelector('.intro video'); v.currentTime = v.duration - 0.3; });
     await page.waitForSelector('.intro', { state: 'detached', timeout: 5000 });
-    check('at its end the film gives way to the game', await page.locator('#profile-username').isVisible());
+    check('at its end the film gives way to the game', await page.locator(GUEST).isVisible());
 
     // Escape skips too
     await page.goto(BASE + '?intro');
@@ -98,7 +100,7 @@ try {
       localStorage.setItem('chess-civilizations.settings.v1', JSON.stringify({ ...s, introVideo: false }));
     });
     await page.goto(BASE + '?intro');
-    await page.waitForSelector('#profile-username');
+    await page.waitForSelector(GUEST);
     await page.waitForTimeout(300);
     check('"Opening film" off in Settings: no film', (await page.locator('.intro').count()) === 0);
     check('no page errors', errors.length === 0, errors.slice(0, 2).join(' | '));
@@ -150,7 +152,7 @@ try {
     check('a tap on the film turns the sound on (and hides the button)', f && !f.muted && !f.sound && !f.paused, JSON.stringify(f));
     await page.tap('[data-intro="skip"]');
     await page.waitForSelector('.intro', { state: 'detached', timeout: 2000 });
-    check('phone: "Skip" opens the game', await page.locator('#profile-username').isVisible());
+    check('phone: "Skip" opens the game', await page.locator(GUEST).isVisible());
     await ctx.close();
   }
 
@@ -172,9 +174,9 @@ try {
     await page.addInitScript(tr);
     await page.route('**/intro.mp4', (r) => r.abort());
     await page.goto(BASE + '?intro');
-    await page.waitForSelector('#profile-username');
+    await page.waitForSelector(GUEST);
     await page.waitForSelector('.intro', { state: 'detached', timeout: 3000 });
-    check('when the film cannot load, the game opens at once', await page.locator('#profile-username').isVisible());
+    check('when the film cannot load, the game opens at once', await page.locator(GUEST).isVisible());
     await ctx.close();
   }
 

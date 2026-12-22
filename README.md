@@ -281,9 +281,11 @@ public/assets/
 ## Ana menü ve oyuncu profili (v2.0)
 
 - **Ana menü:** Play ve Ranked sekmeleri; Play'de ince cam şeritte beş mod, altında ortada Play düğmesi, solda Profil, sağda Ayarlar; medeniyet seçicisi sağ üstte oyuncu adının altında, iki yanda Ranked ve Achievement sıralamaları (ayrıntılar yukarıda, "Ana menü (panoramik)").
-- **İlk kurulum** (`src/ui/SetupView.ts`, iki adım):
-  1. *Choose your civilization*: dört eşit kart (sancak, ad, tek satırlık slogan). Altta ortak bir detay alanı seçili medeniyetin gerçek oyun taşlarını açık ve koyu karelerde, küçük bir tahta önizlemesiyle gösterir. Symbol, Architecture ve Colours isteğe bağlı açılır bölümdedir.
-  2. *Create your identity*: üstte kullanıcı adı (hata ve yardım alanın altında, yer kaydırmadan), altta avatarlar, sağda canlı kompakt profil kartı.
+- **İlk açılış** (`src/ui/WelcomeView.ts`): açılış filminden sonra "Nasıl girmek istersin?" ekranı gelir: Apple, Google veya misafir.
+  - Misafir ve yeni hesap profil formuna geçer. Profili olan hesap profilini ve ilerlemesini yükleyip doğrudan ana menüye girer.
+  - Sunucuya ulaşılamazsa hesap düğmeleri kapalı kalır, "Tekrar dene" çıkar; misafir girişi yine çalışır. Oyun sunucusu olmayan kopyalar (GitHub Pages) doğrudan profil formuyla açılır.
+  - Giriş yapıp profili oluşturmadan çıkan oyuncu, bir sonraki açılışta kaldığı yerden sürer. Giriş mantığı `src/ui/signIn.ts` dosyasında, hesap ekranıyla ortaktır.
+- **Profil formu** (`src/ui/SetupView.ts`): kullanıcı adı, medeniyet ve avatar tek formda, yanda canlı önizleme. Altta profilin hesaba mı bu cihaza mı kaydedileceği yazar; misafir buradan giriş ekranına dönebilir.
   - "Create profile" profili bir kez kaydeder (çift tıklama tek kayıt yapar). Ardından *Start a match* veya *Customize appearance* seçilir. Taş, tahta ve salon varsayılan değerlerle gelir.
   - Geri dönüldüğünde ad ve seçimler korunur. Medeniyet değişince uyumsuz avatar o medeniyetin ilk avatarıyla değiştirilir ve kullanıcıya bildirilir. Kaydetmeden önce hiçbir şey saklanmaz. Mevcut profiller kurulumu tekrar görmez.
 - **Görünüm editörü** (`src/ui/AppearanceEditor.ts`): Pieces, Board, Hall ve Profile adornments kategorileri.

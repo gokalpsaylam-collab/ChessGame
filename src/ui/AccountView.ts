@@ -20,8 +20,8 @@ import { boardLook } from '../profile/boardLook';
 import type { PieceStyle } from '../board/pieceArt';
 import { ChessEngine, type Square } from '../core/ChessEngine';
 import { AnalysisPanel } from './AnalysisView';
-import type { AccountInfo, ApiResult, ArchivedGame, OnlineClient, SignInProvider } from '../online/OnlineClient';
-import { isNative } from '../platform/native';
+import type { AccountInfo, ApiResult, ArchivedGame, OAuthPoll, OnlineClient, SignInProvider } from '../online/OnlineClient';
+import { MARK, providerName, signInError, SignInFlow } from './signIn';
 import { legalLinks, signUpConsent } from './legal';
 
 export type AccountTab = 'account' | 'games' | 'blocked';
@@ -46,22 +46,11 @@ export interface AccountDeps {
 type GamesView = { at: 'list' } | { at: 'game'; game: ArchivedGame; ply: number } | { at: 'report'; game: ArchivedGame; ply: number };
 
 const REPORT_REASONS = ['cheating', 'abuse', 'name', 'other'] as const;
-/** How long a sign-in attempt is waited for, and how often it is asked about. */
-const SIGN_IN_WAIT_MS = 10 * 60_000;
-const POLL_MS = 1500;
-
-/** The providers' marks, as their sign-in button guidelines ask (Google's four-colour G, Apple's logo). */
-const GOOGLE_MARK = `<svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>`;
-const APPLE_MARK = `<svg viewBox="0 0 384 512" aria-hidden="true"><path fill="currentColor" d="M318.7 268.7c-.2-36.7 16.4-64.4 50-84.8-18.8-26.9-47.2-41.7-84.7-44.6-35.5-2.8-74.3 20.7-88.5 20.7-15 0-49.4-19.7-76.4-19.7C63.3 141.2 4 184.8 4 273.5q0 39.3 14.4 81.2c12.8 36.7 59 126.7 107.2 125.2 25.2-.6 43-17.9 75.8-17.9 31.8 0 48.3 17.9 76.4 17.9 48.6-.7 90.4-82.5 102.6-119.3-65.2-30.7-61.7-90-61.7-91.9zm-56.6-164.2c27.3-32.4 24.8-61.9 24-72.5-24.1 1.4-52 16.4-67.9 34.9-17.5 19.8-27.8 44.3-25.6 71.9 26.1 2 49.9-11.4 69.5-34.3z"/></svg>`;
-const MARK: Record<SignInProvider, string> = { google: GOOGLE_MARK, apple: APPLE_MARK };
-
 export class AccountView {
   private el!: HTMLElement;
   private tab: AccountTab;
-  private providers: ApiResult<Record<SignInProvider, boolean>> | null = null;
+  private flow: SignInFlow;
   private checkingProviders = false;
-  /** A sign-in under way on the provider's page. */
-  private pending: { provider: SignInProvider; id: string; popup: Window | null; until: number; timer: number } | null = null;
   private error = '';
   private busy = false;
   private games: ArchivedGame[] = [];
@@ -77,6 +66,7 @@ export class AccountView {
 
   constructor(private deps: AccountDeps) {
     this.tab = deps.tab;
+    this.flow = new SignInFlow(deps.client, { paint: () => this.paint(), ended: (r) => this.signInEnded(r) });
   }
 
   render(): HTMLElement {
@@ -108,7 +98,7 @@ export class AccountView {
 
   dispose(): void {
     this.off?.();
-    this.stopWaiting();
+    this.flow.dispose();
   }
 
   // ───────────────────────── input ─────────────────────────
@@ -150,7 +140,7 @@ export class AccountView {
       case 'sign-in':
         return this.signInWith(el!.dataset.provider as SignInProvider);
       case 'sign-in-cancel':
-        this.stopWaiting();
+        this.flow.stop();
         return this.paint();
       case 'delete':
         if (!(await this.deps.confirm(t('account.deleteConfirm')))) return;
@@ -196,21 +186,21 @@ export class AccountView {
     this.tab = tab;
     this.error = '';
     this.paint();
-    if (tab === 'account' && !this.deps.client.account && !this.pending) await this.loadProviders();
+    if (tab === 'account' && !this.deps.client.account && !this.flow.pending) await this.loadProviders();
     if (tab === 'games' && !this.gamesLoaded) await this.loadGames(false);
     if (tab === 'blocked') await this.loadBlocked();
   }
 
   private async loadProviders(retry = false): Promise<void> {
-    if (this.checkingProviders || this.busy || this.pending) return;
+    if (this.checkingProviders || this.busy || this.flow.pending) return;
     this.checkingProviders = true;
-    this.providers = null;
+    this.flow.providers = null;
     this.error = '';
     this.paint();
     try {
       const { client, name, civ, avatar } = this.deps;
       if (retry) await client.ensureSession(name, civ, avatar);
-      this.providers = await client.providers();
+      this.flow.providers = await client.providers();
     } finally {
       this.checkingProviders = false;
       this.paint();
@@ -232,9 +222,7 @@ export class AccountView {
   }
 
   private errorText(code: string): string {
-    const key = `account.err.${code}`;
-    const text = t(key);
-    return text === key ? t('account.err.generic') : text;
+    return signInError(code);
   }
 
   private home(): void {
@@ -250,61 +238,26 @@ export class AccountView {
     this.paint();
   }
 
-  /** Opens the provider's page (a popup on the web, the system browser in the apps) and waits for its answer. */
   private async signInWith(provider: SignInProvider): Promise<void> {
-    if (this.busy || this.pending || !this.providers?.ok || !this.providers.body[provider]) return;
-    const app = isNative();
-    // the popup opens on the click itself (browsers block one opened later), then goes to the provider
-    const popup = app ? null : window.open('', 'cc-signin', 'popup,width=480,height=680');
-    if (!app && !popup) {
-      this.error = t('account.err.popup_blocked');
-      return this.paint();
-    }
-    const r = await this.run(this.deps.client.startSignIn(provider, app ? 'app' : 'web', getLanguage() === 'tr' ? 'tr' : 'en'));
-    if (!r.ok) {
-      popup?.close();
-      return;
-    }
-    if (popup) popup.location.href = r.body.url;
-    else window.open(r.body.url, '_blank');
-    this.pending = { provider, id: r.body.id, popup, until: Date.now() + SIGN_IN_WAIT_MS, timer: 0 };
+    if (this.busy || !this.flow.canUse(provider)) return;
+    const err = await this.flow.start(provider, (p) => this.run(p));
+    if (err === null) return;
+    this.error = this.errorText(err);
     this.paint();
-    this.pending.timer = window.setTimeout(() => void this.poll(), POLL_MS);
   }
 
-  private async poll(closedOnce = false): Promise<void> {
-    const p = this.pending;
-    if (!p) return;
-    const r = await this.deps.client.pollSignIn(p.id);
-    if (this.pending !== p) return;
+  private signInEnded(r: ApiResult<OAuthPoll>): void {
     if (!r.ok) {
-      this.stopWaiting();
       if (r.error !== 'cancelled') this.error = this.errorText(r.error);
       return this.paint();
     }
-    if (r.body.result !== 'pending') {
-      this.stopWaiting();
-      this.error = '';
-      this.deps.toast(t(r.body.result === 'account_created' ? 'account.done.account_created' : 'account.done.signed_in'));
-      // a new player on this device: its games and blocks are someone else's now
-      this.gamesLoaded = false;
-      this.games = [];
-      this.blocked = null;
-      return this.paint();
-    }
-    // the popup was closed before the provider answered: one more look, then stop waiting
-    const closed = !!p.popup && p.popup.closed;
-    if ((closed && closedOnce) || Date.now() > p.until) {
-      this.stopWaiting();
-      return this.paint();
-    }
-    p.timer = window.setTimeout(() => void this.poll(closed), closed ? 1200 : POLL_MS);
-  }
-
-  private stopWaiting(): void {
-    if (!this.pending) return;
-    clearTimeout(this.pending.timer);
-    this.pending = null;
+    this.error = '';
+    this.deps.toast(t(r.body.result === 'account_created' ? 'account.done.account_created' : 'account.done.signed_in'));
+    // a new player on this device: its games and blocks are someone else's now
+    this.gamesLoaded = false;
+    this.games = [];
+    this.blocked = null;
+    this.paint();
   }
 
   private async exportData(): Promise<void> {
@@ -535,7 +488,7 @@ export class AccountView {
     const dis = this.busy || this.deps.client.status === 'unavailable' ? 'disabled' : '';
     if (acc) {
       const since = new Date(acc.since).toLocaleDateString(getLanguage() === 'tr' ? 'tr-TR' : 'en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
-      const via = `<span class="acc-via acc-via-${acc.provider}">${MARK[acc.provider]}<span>${acc.provider === 'google' ? 'Google' : 'Apple'}</span></span>`;
+      const via = `<span class="acc-via acc-via-${acc.provider}">${MARK[acc.provider]}<span>${providerName(acc.provider)}</span></span>`;
       return `<div class="acc-grid">
           <div class="lb-card acc-card w-well">
             <h3 class="lb-h">${icon('shield')}<span>${esc(t('account.yours'))}</span></h3>
@@ -559,21 +512,12 @@ export class AccountView {
         </div>`;
     }
     // a guest: sign in with Google or Apple
-    const p = this.pending;
-    const methods = this.providers?.ok ? this.providers.body : null;
-    const availability = this.providers === null ? t('account.loading')
-      : !this.providers.ok ? this.errorText(this.providers.error)
-      : !methods?.apple && !methods?.google ? t('account.err.accounts_unavailable')
-      : !methods?.apple ? t('account.appleUnavailable')
-      : !methods.google ? t('account.googleUnavailable') : '';
-    const buttons = p
-      ? `<div class="sso-wait" role="status"><span class="sso-spin" aria-hidden="true"></span><p>${esc(t(p.popup ? 'account.waitPopup' : 'account.waitBrowser').replace('{provider}', p.provider === 'google' ? 'Google' : 'Apple'))}</p>
-          <button class="w-link" data-act="sign-in-cancel">${icon('close')}<span>${esc(t('common.cancel'))}</span></button></div>`
-      : `<div class="sso">${(['apple', 'google'] as const)
-          .map((x) => `<button class="sso-btn sso-${x}" data-act="sign-in" data-provider="${x}" ${methods?.[x] ? dis : 'disabled'}>${MARK[x]}<span>${esc(t(`account.continueWith.${x}`))}</span></button>`)
-          .join('')}</div>
+    const availability = this.flow.statusText();
+    const buttons = this.flow.pending
+      ? this.flow.waitHTML()
+      : `${this.flow.buttonsHTML(!!dis)}
         ${availability ? `<p class="lb-hint" role="status">${esc(availability)}
-          ${this.providers ? `<button class="w-link" data-act="retry-providers" ${this.busy ? 'disabled' : ''}>${esc(t('menu.retry'))}</button>` : ''}</p>` : ''}`;
+          ${this.flow.providers ? `<button class="w-link" data-act="retry-providers" ${this.busy ? 'disabled' : ''}>${esc(t('menu.retry'))}</button>` : ''}</p>` : ''}`;
     return `<div class="acc-grid">
         <div class="lb-card acc-card w-well">
           <h3 class="lb-h">${esc(t('account.signInTitle'))}</h3>

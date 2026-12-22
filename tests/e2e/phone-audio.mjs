@@ -84,10 +84,10 @@ try {
       localStorage.getItem('chess-civilizations.settings.v1') || localStorage.setItem('chess-civilizations.settings.v1', JSON.stringify({ language: 'en' }));
     });
     await page.goto(URL_);
-    await page.waitForSelector('#profile-username');
+    await page.waitForSelector('.welcome [data-act="guest"]');
     const state = () => page.evaluate(() => window.__chess.audio.ctx?.state ?? 'none');
 
-    await page.tap('#profile-username');
+    await page.tap('.welcome [data-act="guest"]');
     check(`${label}: the first tap turns the sound on`, (await state()) === 'running', await state());
 
     const before = await page.evaluate(() => window.__started);

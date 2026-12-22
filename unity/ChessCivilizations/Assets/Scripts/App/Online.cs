@@ -51,6 +51,15 @@ namespace ChessCiv.App
             _ = Client.Connect(p.DisplayName.Length > 0 ? p.DisplayName : "Guest", key, p.avatar > 0 ? key + "-" + p.avatar : null);
         }
 
+        /// <summary>A profile was just made: a session opened on the sign-in screen has no name of its own yet.</summary>
+        public static void NameSession()
+        {
+            if (!Configured) return;
+            var p = Store.Profile;
+            var key = Catalog.Get(p.Civ).Key;
+            _ = Client.NameSession(p.DisplayName, key, p.avatar > 0 ? key + "-" + p.avatar : null);
+        }
+
         /// <summary>The server's rating for this player: the local mirror, MMR cosmetics and MMR achievements follow it.</summary>
         public static void SyncRating(OnlineRating r)
         {

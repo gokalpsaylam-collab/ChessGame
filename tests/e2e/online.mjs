@@ -489,6 +489,49 @@ try {
   await D.page.waitForFunction(() => JSON.parse(localStorage.getItem('chess-civilizations.profile.v1')).username === 'Dora', null, { timeout: 10000 });
   check('signing out gives the device its guest profile back', (await prof(D)).civ === 'japanese');
 
+  // ── The first launch: signing in before there is a profile ──
+  const first = async (name, viewport) => {
+    const ctx = await browser.newContext({ viewport, locale: 'tr-TR' });
+    await ctx.route(/^https:\/\/(accounts\.google\.com|appleid\.apple\.com)\//, (route) => signInPage(route, name));
+    const page = await ctx.newPage();
+    page.on('pageerror', (e) => errors.push(`${name}: ${e}`));
+    await page.goto(URL);
+    await page.waitForSelector('.welcome .sso-google:not([disabled])');
+    return { ctx, page, name };
+  };
+  chooses.Known = identityOf('Alice');
+  const K = await first('Known', { width: 1366, height: 860 });
+  await K.page.screenshot({ path: `${OUT}/online-welcome.png` });
+  await K.page.click('.sso-google');
+  await K.page.waitForSelector('.screen-menu', { timeout: 15000 });
+  const kp = await prof(K);
+  check('first launch: an account with a profile goes straight to the menu with it', kp.username === 'Alice' && kp.onboarded && kp.progress.points.vs === aPoints.vs, kp.username);
+  await K.ctx.close();
+  const N = await first('Newcomer', { width: 390, height: 844 });
+  await N.page.screenshot({ path: `${OUT}/online-welcome-phone.png` });
+  chooses.Newcomer = { ...identityOf('Newcomer'), cancel: true };
+  await N.page.click('.sso-apple');
+  await N.page.waitForSelector('.sso-wait');
+  await N.page.waitForSelector('.welcome .sso-apple:not([disabled])', { timeout: 15000 });
+  check('first launch: cancelling on the provider\'s page comes back to the choice', (await N.page.locator('.wl-problem').count()) === 0);
+  delete chooses.Newcomer;
+  await N.page.click('.sso-apple');
+  await N.page.waitForSelector('.setup-flow #profile-username', { timeout: 15000 });
+  check('first launch: a new account makes its profile next, saved to the account', /Apple/.test(await N.page.locator('.w-foot-status').textContent()) && (await N.page.locator('[data-act="sign-in-screen"]').count()) === 0);
+  await N.page.screenshot({ path: `${OUT}/online-welcome-profile.png` });
+  // left before the profile was made: the next visit knows the account
+  await N.page.goto(URL);
+  await N.page.waitForSelector('.setup-flow #profile-username', { timeout: 15000 });
+  check('first launch: a player who left before making the profile goes on from there', /Apple/.test(await N.page.locator('.w-foot-status').textContent()));
+  await N.page.fill('#profile-username', 'Yenigelen');
+  await N.page.click('[data-act="create"]');
+  await N.page.waitForSelector('.sf-ready');
+  const me = async () => N.page.evaluate(async () => ({ s: await (await fetch('/api/session')).json(), save: (await (await fetch('/api/account/save')).json()).save }));
+  let nm = await me();
+  for (let i = 0; i < 30 && !nm.save; i++) { await N.page.waitForTimeout(250); nm = await me(); }
+  check('first launch: the server has the new name and the profile', nm.s.player.name === 'Yenigelen' && nm.save?.profile?.username === 'Yenigelen', JSON.stringify([nm.s.player?.name, nm.save?.profile?.username]));
+  await N.ctx.close();
+
   const leaked = logs.join('').match(new RegExp(code.replace('-', ''), 'g'));
   check('server log never contains the invite code', !leaked);
   check('no page errors', errors.length === 0, errors.slice(0, 3).join(' | '));

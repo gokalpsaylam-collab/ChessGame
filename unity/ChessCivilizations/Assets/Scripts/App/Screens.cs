@@ -211,6 +211,7 @@ namespace ChessCiv.App
             // a new profile starts with the classic look (board, hall) and the Ivory & Ebony pieces
             p.look = new Look();
             Store.SaveProfile();
+            Net.NameSession();
             app.MatchPlayerCiv = civ;
             app.MatchAiCiv = civ == Civ.Roman ? Civ.Turkish : Civ.Roman;
             app.Show(ScreenId.Menu);

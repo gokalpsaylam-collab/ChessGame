@@ -202,6 +202,14 @@ namespace ChessCiv.Core
             return true;
         }
 
+        /// <summary>Gives this device's session the profile just made (its name, civilization and portrait), without the socket.
+        /// Nothing to do where there is no session yet: it is made with them later.</summary>
+        public Task<bool> NameSession(string playerName, string playerCiv, string playerAvatar)
+        {
+            name = playerName; civ = playerCiv; avatar = playerAvatar;
+            return string.IsNullOrEmpty(loadToken?.Invoke()) ? Task.FromResult(false) : EnsureSession();
+        }
+
         /// <summary>Creates the guest session (without the socket) when there is none yet.</summary>
         public async Task<bool> EnsureSession()
         {
@@ -210,7 +218,7 @@ namespace ChessCiv.Core
             {
                 var req = new HttpRequestMessage(HttpMethod.Post, BaseUrl + "/api/session")
                 {
-                    Content = new StringContent(Json.Write(new Dictionary<string, object> { ["name"] = name, ["civ"] = civ }), Encoding.UTF8, "application/json"),
+                    Content = new StringContent(Json.Write(avatar == null ? new Dictionary<string, object> { ["name"] = name, ["civ"] = civ } : new Dictionary<string, object> { ["name"] = name, ["civ"] = civ, ["avatar"] = avatar }), Encoding.UTF8, "application/json"),
                 };
                 req.Headers.TryAddWithoutValidation("Origin", AppOrigin);
                 var old = loadToken?.Invoke();

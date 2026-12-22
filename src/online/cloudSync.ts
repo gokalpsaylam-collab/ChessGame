@@ -7,6 +7,8 @@
  *   while signed in  every change is sent a few seconds later; the server joins it with what other
  *                  devices sent and answers with the result, which this device takes over
  *   app start      a signed-in device sends its progress once (changes made offline get through)
+ *   first launch   signed in before there is a profile (WelcomeView): the account's profile and progress come down;
+ *                  an account without one makes it next (nothing blank is ever sent)
  *   sign out       the account's progress leaves the device; the guest's comes back (or a fresh start
  *                  with the same name and look)
  */
@@ -85,6 +87,10 @@ export class CloudSync {
   private async onAccount(account: boolean, signedInNow: boolean): Promise<void> {
     const was = this.signedIn;
     this.signedIn = account;
+    if (!this.profiles.isOnboarded()) {
+      if (account) await this.loadFirst();
+      return;
+    }
     if (account && signedInNow) return this.loadAccount();
     if (account && was === undefined) return this.send(); // app start, already signed in
     if (!account && was === true) return this.restoreGuest();
@@ -101,6 +107,22 @@ export class CloudSync {
     if (save) this.apply(save, true);
     // an account with nothing stored yet keeps what this device has, and stores it
     else await this.send();
+  }
+
+  private first: Promise<'restored' | 'no_profile' | 'failed'> | null = null;
+
+  /** First launch, signed in before a profile was made: takes the account's profile and progress over (restored), or
+   *  finds that it has none yet (no_profile: the player makes one). There is no guest progress to put aside. */
+  loadFirst(): Promise<'restored' | 'no_profile' | 'failed'> {
+    this.first ??= (async () => {
+      store.set(STASH_KEY, null);
+      const r = await this.client.loadSave();
+      if (!r.ok) return 'failed' as const;
+      const save = normalizeCloudSave(r.body.save);
+      if (save) this.apply(save, true);
+      return this.profiles.isOnboarded() ? ('restored' as const) : ('no_profile' as const);
+    })().finally(() => (this.first = null));
+    return this.first;
   }
 
   private restoreGuest(): void {
@@ -155,6 +177,7 @@ export class CloudSync {
   /** Sends this device's progress and takes over the joined result. */
   async send(replace = false): Promise<void> {
     if (!this.client.account) return;
+    if (!replace && !this.profiles.isOnboarded()) return; // no profile yet: nothing worth sending
     if (this.sending) {
       this.again = true;
       return;
