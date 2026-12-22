@@ -407,6 +407,7 @@ export const tr: Record<string, string> = {
   'board.joinAchievement': 'Burada yer almak için başarım kazan.',
   'board.games': '{n} maç',
   'board.game': '1 maç',
+  'setup.civFixed': 'Hesabında kayıtlı, değişmez.',
   'civ.fixed': 'Medeniyetin, profilini oluştururken belirlendi.',
   'menu.activeCiv': 'Etkin Medeniyet',
   'menu.level': 'Seviye {n}',

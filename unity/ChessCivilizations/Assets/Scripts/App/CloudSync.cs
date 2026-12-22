@@ -85,6 +85,23 @@ namespace ChessCiv.App
             else await SendNow();   // an account with nothing stored yet keeps what this device has
         }
 
+        /// <summary>The account's profile was reset: the civilization it was made with stays for the next one (the server keeps it too).</summary>
+        public static bool CivFixed;
+
+        /// <summary>A profile reset, then the screen it goes on with. An account's progress starts over on the server too.</summary>
+        public static async void ResetProfile(Boot app)
+        {
+            // a game that has not been online yet does not know its account; and a save on its way must not bring the old profile back
+            if (Net.Configured && Net.Client.Account == null) await Net.Client.CheckSession();
+            while (sending) await Task.Delay(50);
+            timer++;
+            CivFixed = Net.Configured && Net.Client.Account != null;
+            Store.ResetProfile(CivFixed);
+            Send(replace: true);
+            // signed in: straight to the form (the sign-in screen would load the old profile back while the reset is being sent)
+            app.Show(CivFixed ? ScreenId.Onboarding : Boot.FirstScreen);
+        }
+
         public enum First { Restored, NoProfile, Failed }
 
         /// <summary>First run, signed in before a profile was made: takes the account's profile and progress over
@@ -96,6 +113,7 @@ namespace ChessCiv.App
             PlayerPrefs.DeleteKey(StashKey + ".puzzles");
             var (r, save) = await client.LoadSave();
             if (!r.Ok) return First.Failed;
+            CivFixed = save != null;
             if (save == null) return First.NoProfile;
             Apply(save, true);
             if (Net.Rating != null) Net.SyncRating(Net.Rating);

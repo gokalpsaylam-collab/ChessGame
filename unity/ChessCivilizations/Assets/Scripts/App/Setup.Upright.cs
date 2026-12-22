@@ -170,9 +170,10 @@ namespace ChessCiv.App
                 var cn = Ui.Label(card.transform, "Name", Lang.T(cc.Name), Theme.Display, L.Min, Win.Ivory, TextAnchor.MiddleCenter);
                 cn.rectTransform.At(0, 10, tw - 8, 28, 0.5f, 0);
                 if (on) Win.Check(card.transform, -6, -6, 24);
+                else if (CivFixed) Win.Locked(card, -8, -8, 20);
             }
             var def = Catalog.Get(civ);
-            y = Win.Para(c, "CivNote", $"{Lang.T(def.Tag)}  ·  {Lang.T("It changes the look, never the rules.")}", Pad, y - 160, Inner, L.Min, Win.Muted, FontStyle.Italic);
+            y = Win.Para(c, "CivNote", $"{Lang.T(def.Tag)}  ·  {CivNote}", Pad, y - 160, Inner, L.Min, Win.Muted, FontStyle.Italic);
 
             y = Win.PSection(c, Lang.T("Avatar"), y - 10);
             float aw = (Inner - 4 * 10) / 5;

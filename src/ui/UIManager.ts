@@ -38,6 +38,7 @@ import { icon } from './icons';
 import { h, esc, btn, iconBtn, sceneVar, bannerImg, heading, civStyle } from './kit';
 import { ProfileView, type ProfileTab } from './ProfileView';
 import { SetupView } from './SetupView';
+import { cloud } from '../online/cloudSync';
 import { WelcomeView } from './WelcomeView';
 import { providerName } from './signIn';
 import { installUiArt, appBar, windowHead, footBar, plate, toolButton } from './window';
@@ -832,7 +833,7 @@ export class UIManager {
     this.setupName = undefined;
     return new SetupView({
       name,
-      ...(online.account ? { provider: providerName(online.account.provider) } : {}),
+      ...(online.account ? { provider: providerName(online.account.provider), civFixed: cloud.civFixed } : {}),
       ...(online.available ? { back: () => this.show('welcome') } : {}),
       // a session made on the sign-in screen has no name of its own yet
       created: () => {

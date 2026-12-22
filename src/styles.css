@@ -3828,11 +3828,12 @@ body.no-anim .phrase-bubble.is-in { animation: none; }
 }
 
 /* the other civilizations: chosen once, with the profile */
-.pf-civ:disabled, .su-window .civ-card:disabled { cursor: default; opacity: 0.45; filter: grayscale(0.7); transform: none; }
+.pf-civ:disabled, .su-window .civ-card:disabled, .sf-civs .civ-choice:disabled { cursor: default; opacity: 0.45; filter: grayscale(0.7); transform: none; }
 .pf-civ:disabled { position: relative; }
 .pf-civ:disabled > .icon { position: absolute; top: 8px; right: 8px; width: 14px; height: 14px; }
 .su-window .setup-armies .civ-card:disabled .civ-check { opacity: 1; background: none; box-shadow: none; color: var(--w-ivory); }
 .screen-setup .su-window .setup-armies .civ-card:disabled .civ-check .icon { width: 14px; height: 14px; }
+.sf-civs .civ-choice:disabled .choice-check { opacity: 1; transform: none; background: none; box-shadow: none; color: var(--w-ivory); }
 .col-civ-note { margin: 8px 0 0; font: italic 500 14px/1.35 var(--f-name); color: var(--w-muted); }
 .col-studio .pf-civ-text { gap: 2px; }
 .col-studio .pf-civ-text b { font-size: 14px; }

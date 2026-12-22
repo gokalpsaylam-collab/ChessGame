@@ -254,6 +254,7 @@ export const en: Record<string, string> = {
   'board.games': '{n} games',
   'board.games.one': '{n} game',
   'board.game': '1 game',
+  'setup.civFixed': 'Saved with your account; it stays the same.',
   'civ.fixed': 'Your civilization was chosen when you made this profile.',
   'menu.activeCiv': 'Active Civilization',
   'menu.level': 'Level {n}',

@@ -524,12 +524,27 @@ try {
   await N.page.waitForSelector('.setup-flow #profile-username', { timeout: 15000 });
   check('first launch: a player who left before making the profile goes on from there', /Apple/.test(await N.page.locator('.w-foot-status').textContent()));
   await N.page.fill('#profile-username', 'Yenigelen');
+  await N.page.click('[data-civ-pick="japanese"]');
   await N.page.click('[data-act="create"]');
   await N.page.waitForSelector('.sf-ready');
   const me = async () => N.page.evaluate(async () => ({ s: await (await fetch('/api/session')).json(), save: (await (await fetch('/api/account/save')).json()).save }));
   let nm = await me();
   for (let i = 0; i < 30 && !nm.save; i++) { await N.page.waitForTimeout(250); nm = await me(); }
   check('first launch: the server has the new name and the profile', nm.s.player.name === 'Yenigelen' && nm.save?.profile?.username === 'Yenigelen', JSON.stringify([nm.s.player?.name, nm.save?.profile?.username]));
+  // a reset on an account starts the progress over but keeps the civilization
+  await N.page.goto(URL);
+  await N.page.click('.mm-avatar');
+  await N.page.click('[data-act="reset"]');
+  await N.page.click('.modal [data-v="1"]');
+  await N.page.waitForSelector('.setup-flow #profile-username');
+  const locks = () => N.page.evaluate(() => [...document.querySelectorAll('.sf-civs [data-civ-pick]')].map((b) => `${b.dataset.civPick}:${b.disabled ? 'locked' : 'open'}`).join(' '));
+  const L1 = await locks();
+  await N.page.screenshot({ path: `${OUT}/online-reset-civ.png`, fullPage: true });
+  await N.page.waitForTimeout(600);
+  await N.page.goto(URL);
+  await N.page.waitForSelector('.setup-flow #profile-username', { timeout: 15000 });
+  const L2 = await locks();
+  check('a reset on an account keeps its civilization locked, also after a restart', L1 === L2 && L1 === 'turkish:locked japanese:open egyptian:locked roman:locked', `${L1} / ${L2}`);
   await N.ctx.close();
 
   const leaked = logs.join('').match(new RegExp(code.replace('-', ''), 'g'));

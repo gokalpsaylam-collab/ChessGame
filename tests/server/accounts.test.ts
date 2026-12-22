@@ -278,6 +278,20 @@ describe('cloud save', () => {
   });
 });
 
+describe('the civilization of an account', () => {
+  it('stays the one of its first save: in later saves, a reset and the session', async () => {
+    const g = await client('Samurai', true);
+    const withCiv = (civ: string, at: number) => { const s = save({ updatedAt: at }); return { ...s, profile: { ...s.profile, civ } }; };
+    expect((await g.api('POST', '/api/account/save', { save: withCiv('japanese', 1000) })).body.save.profile.civ).toBe('japanese');
+    expect((await g.api('POST', '/api/account/save', { save: withCiv('roman', 2000) })).body.save.profile.civ).toBe('japanese');
+    expect((await g.api('POST', '/api/account/save', { save: withCiv('roman', 3000), replace: true })).body.save.profile.civ).toBe('japanese');
+    expect((await g.api('POST', '/api/session', { name: 'Samurai', civ: 'roman', avatar: 'roman-2' })).body.player.civ).toBe('japanese');
+    // a guest is free
+    const free = await client('Guest1');
+    expect((await free.api('POST', '/api/session', { name: 'Guest1', civ: 'roman' })).body.player.civ).toBe('roman');
+  });
+});
+
 describe('signing out, deleting', () => {
   it('signs out this device, or every device (their sockets close)', async () => {
     const a = await client('A', true);

@@ -271,6 +271,7 @@ namespace ChessCiv.Core
             ["Dawn over the Steppe"] = "Bozkırda Şafak",
             ["Defeat"] = "Mağlubiyet",
             ["Defeats"] = "Mağlubiyet",
+            ["Saved with your account; it stays the same."] = "Hesabında kayıtlı, değişmez.",
             ["Delete this profile and start again?"] = "Bu profil silinip baştan başlansın mı?",
             ["Discard"] = "Vazgeç",
             ["Discard your unsaved changes?"] = "Kaydedilmemiş değişiklikler silinsin mi?",

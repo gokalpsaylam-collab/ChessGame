@@ -109,6 +109,20 @@ export class CloudSync {
     else await this.send();
   }
 
+  /** The account's profile was reset: the civilization it was made with stays for the next one (the server keeps it too). */
+  civFixed = false;
+
+  /** A profile reset. Signed in, the account's progress starts over too (not joined back from the server). */
+  async resetProfile(): Promise<void> {
+    // a page that has not been online yet does not know its account; and a save on its way must not bring the old profile back
+    if (this.client.available && !this.client.account) await this.client.checkSession();
+    while (this.sending) await new Promise((r) => setTimeout(r, 50));
+    clearTimeout(this.timer);
+    this.civFixed = this.client.account !== null;
+    this.profiles.reset(this.civFixed ? this.profiles.get().civ : undefined);
+    void this.send(true);
+  }
+
   private first: Promise<'restored' | 'no_profile' | 'failed'> | null = null;
 
   /** First launch, signed in before a profile was made: takes the account's profile and progress over (restored), or
@@ -119,6 +133,7 @@ export class CloudSync {
       const r = await this.client.loadSave();
       if (!r.ok) return 'failed' as const;
       const save = normalizeCloudSave(r.body.save);
+      this.civFixed = save !== null;
       if (save) this.apply(save, true);
       return this.profiles.isOnboarded() ? ('restored' as const) : ('no_profile' as const);
     })().finally(() => (this.first = null));

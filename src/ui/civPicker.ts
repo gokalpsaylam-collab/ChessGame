@@ -15,17 +15,17 @@ import { esc, civStyle, icon } from './kit';
 
 const PIECES: PieceType[] = ['k', 'q', 'b', 'n', 'r', 'p'];
 
-export function civCardsHTML(selected: CivilizationId): string {
+export function civCardsHTML(selected: CivilizationId, fixed = false): string {
   return `<div class="civ-cards-v2" role="radiogroup" aria-label="${esc(t('setup.civTitle'))}">${civilizations
     .all()
     .map((c) => {
       const sel = c.id === selected;
       const art = assets.civImage(c.id, 'cloth') ?? assets.civImage(c.id, 'banner');
-      return `<button class="civ-choice ${sel ? 'selected' : ''}" role="radio" aria-checked="${sel}" data-civ-pick="${c.id}" style="${civStyle(c.id)}">
+      return `<button class="civ-choice ${sel ? 'selected' : ''}" role="radio" aria-checked="${sel}" data-civ-pick="${c.id}" ${fixed && !sel ? 'disabled' : ''} style="${civStyle(c.id)}">
           ${art ? `<img class="civ-choice-art" src="${art}" alt="" draggable="false">` : ''}
           <span class="civ-choice-name">${esc(t(c.nameKey))}</span>
           <span class="civ-choice-tag">${esc(t(`${c.nameKey}.tag`))}</span>
-          <span class="choice-check" aria-hidden="true">${icon('check')}</span>
+          <span class="choice-check" aria-hidden="true">${icon(fixed && !sel ? 'lock' : 'check')}</span>
         </button>`;
     })
     .join('')}</div>`;

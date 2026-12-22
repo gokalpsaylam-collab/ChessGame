@@ -335,7 +335,7 @@ public/assets/
   - Roma: Forum by Moonlight, The Colosseum.
   - Mısır: Moonlit Nile Terrace, Sands of Giza.
   - Eskiden ortak olan tablolar (Celestial Throne Hall vb.) artık ana menü temalarıdır (`public/assets/wallpapers/`).
-  - **Medeniyet bir kez, profil oluşturulurken seçilir.** Sonra profilde ve maç hazırlığında yalnızca oyuncunun medeniyeti açıktır, diğer üçü kilitli görünür; rakibin medeniyeti serbestçe seçilir. Kural `ProfileStore.save` içindedir. Profil sıfırlanınca yeniden seçilir. Değişiklik ileride oyun içi paketlerle açılacak; paketler gelince hak sunucuda da denetlenmelidir (bugün `/api/session` gelen medeniyeti kabul eder).
+  - **Medeniyet bir kez, profil oluşturulurken seçilir.** Sonra profilde ve maç hazırlığında yalnızca oyuncunun medeniyeti açıktır, diğer üçü kilitli görünür; rakibin medeniyeti serbestçe seçilir. Kural `ProfileStore.save` içindedir. Misafir, profilini sıfırlarsa yeniden seçer. Hesapta medeniyet sıfırlamadan sonra da kalır: sunucu hesabın ilk kaydındaki medeniyeti korur (`putSave`, `updatePlayer`), istemci ne gönderirse göndersin. Değişiklik ileride oyun içi paketlerle açılacak; paketin hakkı da orada denetlenmelidir.
   - Kaynaklar `art/backgrounds/`, oyun dosyaları `python3 -I scripts/build-backgrounds.py` ile üretilir (tablo görseli + bulanık, karartılmış `-soft` kopyası). Yeni salon için `catalog.ts` içindeki `BACKGROUNDS` listesine bir kayıt eklemek yeterlidir.
 - **Ek tahtalar:** `catalog.ts` içindeki `BOARDS` listesine eklenir.
 

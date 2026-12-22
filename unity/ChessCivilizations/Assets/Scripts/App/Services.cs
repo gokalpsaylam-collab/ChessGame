@@ -136,13 +136,14 @@ namespace ChessCiv.App
             PlayerPrefs.Save();
         }
 
-        public static void ResetProfile()
+        /// <summary>Erases the profile; an account keeps its civilization, a guest chooses again (see CloudSync.ResetProfile).</summary>
+        public static void ResetProfile(bool keepCiv)
         {
+            var civ = Profile.civ;
             Profile = new Profile();
+            if (keepCiv) Profile.civ = civ;
             PlayerPrefs.DeleteKey(ProfileKey);
             PlayerPrefs.Save();
-            // a signed-in player's reset also clears the account's progress on the server
-            CloudSync.Send(replace: true);
         }
     }
 

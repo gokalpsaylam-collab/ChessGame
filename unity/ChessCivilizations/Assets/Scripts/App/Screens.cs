@@ -107,8 +107,13 @@ namespace ChessCiv.App
         public override void Build()
         {
             if (Prefill != null) { username = Prefill; Prefill = null; }
+            if (CivFixed) civ = Store.Profile.Civ;
             Paint();
         }
+
+        /// <summary>The account had a profile before (reset): its civilization stays.</summary>
+        static bool CivFixed => CloudSync.CivFixed && Net.Configured && Net.Client.Account != null;
+        static string CivNote => Lang.T(CivFixed ? "Saved with your account; it stays the same." : "It changes the look, never the rules.");
 
         /// <summary>The foot bar: who the profile is for (account or guest), Create, and for a guest the way back to the sign-in screen.</summary>
         void Foot(Win.Frame f)
@@ -163,9 +168,10 @@ namespace ChessCiv.App
                 var cn = Ui.Label(card.transform, "Name", Lang.T(cc.Name), Theme.Display, 19, Win.Ivory, TextAnchor.MiddleCenter);
                 cn.rectTransform.At(0, 8, 168, 28, 0.5f, 0);
                 if (on) Win.Check(card.transform);
+                else if (CivFixed) Win.Locked(card, -10, -10, 20);
             }
             var c = Catalog.Get(civ);
-            var civNote = Ui.Label(f.Body, "CivNote", $"{Lang.T(c.Tag)}  ·  {Lang.T("It changes the look, never the rules.")}", Theme.Name, 16, Win.Muted, TextAnchor.MiddleLeft, FontStyle.Italic);
+            var civNote = Ui.Label(f.Body, "CivNote", $"{Lang.T(c.Tag)}  ·  {CivNote}", Theme.Name, 16, Win.Muted, TextAnchor.MiddleLeft, FontStyle.Italic);
             civNote.rectTransform.At(44, -350, 780, 24, 0, 1);
 
             Win.Caption(f.Body, "AvatarLabel", Lang.T("Avatar"), 44, -388, 400);

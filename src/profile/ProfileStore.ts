@@ -247,9 +247,9 @@ export class ProfileStore {
     return this.saved;
   }
 
-  /** Erases the profile (name, cosmetics, progress, statistics). */
-  reset(): Profile {
-    this.saved = defaultProfile();
+  /** Erases the profile (name, cosmetics, progress, statistics); an account's reset keeps its civilization. */
+  reset(civ?: CivilizationId): Profile {
+    this.saved = civ ? normalize({ ...defaultProfile(), civ }) : defaultProfile();
     try {
       this.storage?.removeItem(KEY);
     } catch {

@@ -315,7 +315,7 @@ sent as a bearer token; the server's rules are in [docs/online.md](../docs/onlin
   picked piece); Tab / Shift+Tab move between controls with a gold focus ring.
 - The same engine (Kale) as the web game on every platform, iOS included (see Rules and AI).
 - Main menu (`App/MenuDesk.cs`), the web menu at 1920 × 1080: a 64-unit top bar (pawn mark, Play / Ranked tabs,
-  exit, and the nameplate: avatar, name and the civilization (chosen once, with the profile; nothing opens there),
+  exit, and the nameplate: avatar, name and the civilization (chosen once, with the profile; an account keeps it through a reset, a guest chooses again; nothing opens there),
   a gold cornice, and two leaderboards on worn cloth banners hanging straight from it
   (Ranked by MMR on crimson, 2.6–31.6 % of the width; Achievement by points on blue, 68.4–97.4 %; no side pennants).
   The cloth (`Resources/Art/Ui/banner-cloth-*.png`, rendered from the web's `banner-cloth-*.svg`) is see-through,

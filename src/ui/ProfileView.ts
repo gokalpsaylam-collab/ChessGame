@@ -656,9 +656,7 @@ export class ProfileView {
         return;
       case 'reset':
         if (!(await this.deps.confirm(t('profile.confirmReset')))) return;
-        this.store.reset();
-        // signed in: the account's progress starts over too (not joined back from the server)
-        void cloud.send(true);
+        await cloud.resetProfile();
         this.deps.afterReset();
         return;
       case 'account':

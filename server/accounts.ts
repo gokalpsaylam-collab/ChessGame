@@ -263,6 +263,8 @@ export class Accounts {
       if (!r.rows[0]?.account_at) throw new AccountError('account_required', 403);
       const stored = r.rows[0].cloud_save ? normalizeCloudSave(r.rows[0].cloud_save) : null;
       const save = stored && body.replace !== true ? mergeCloudSaves(stored, incoming) : incoming;
+      // an account keeps the civilization of its first save, also through a profile reset
+      if (stored) save.profile = { ...save.profile, civ: stored.profile.civ };
       if (body.replace === true) await tx.query('UPDATE players SET ach_points = 0 WHERE id = $1', [playerId]);
       await this.writeSave(tx, playerId, save);
       return { save, savedAt: this.now() };

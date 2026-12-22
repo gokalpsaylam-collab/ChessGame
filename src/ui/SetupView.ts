@@ -32,6 +32,8 @@ export interface SetupDeps {
   store?: ProfileStore;
   /** The signed-in account the profile is made for (none: a guest). */
   provider?: string;
+  /** The account had a profile before (reset): its civilization stays. */
+  civFixed?: boolean;
   /** The name to start from (an account that has a name but no profile yet). */
   name?: string;
   /** Back to the sign-in screen (guests). */
@@ -166,8 +168,8 @@ export class SetupView {
             <span id="username-msg" class="field-msg ${this.error ? 'is-error' : ''}" role="${this.error ? 'alert' : 'status'}">${esc(this.error || t('profile.usernameHint'))}</span>
           </label>
           <div class="field-label" id="sf-civ-label">${esc(t('setup.civLabel'))}</div>
-          <div class="sf-civs">${civCardsHTML(this.draft.civ)}</div>
-          <p class="sf-civ-note">${esc(t(`${civilizations.get(this.draft.civ).nameKey}.tag`))} · ${esc(t('setup.civNote'))}</p>
+          <div class="sf-civs">${civCardsHTML(this.draft.civ, this.deps.civFixed)}</div>
+          <p class="sf-civ-note">${esc(t(`${civilizations.get(this.draft.civ).nameKey}.tag`))} · ${esc(t(this.deps.civFixed ? 'setup.civFixed' : 'setup.civNote'))}</p>
           <div class="field-label">${esc(t('setup.avatar'))}</div>
           ${this.notice ? `<p class="sf-notice" role="status">${icon('sparkle')}<span>${esc(this.notice)}</span></p>` : ''}
           ${avatarGridHTML(this.draft.civ, this.draft.avatarId)}
