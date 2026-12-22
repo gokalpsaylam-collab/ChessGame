@@ -41,7 +41,7 @@ namespace ChessCiv.App
             var c = Win.BodyScroll(f, out uprightScroll, top);
             float y = -12;
             if (!Net.Configured)
-                y = UCentre(c, y, Lang.T("Online play is off"), Lang.T("Set the game server in Settings to use an account."));
+                y = UCentre(c, y, Lang.T("Online play is off"), Lang.T("Online play is unavailable. Check your connection and try again."));
             else if (tab == Tab.Account) y = UAccount(c, y, acc);
             else if (tab == Tab.Games) y = UGames(c, y);
             else y = UBlocked(c, y);
@@ -98,18 +98,20 @@ namespace ChessCiv.App
                 }
                 else
                 {
-                    var offered = Offered();
-                    if (providers == null) y = Win.Para(c, "Loading", Lang.T("Loading…"), Pad, y, Inner, L.Small, Win.Muted);
-                    else if (offered.Count == 0) y = Win.Para(c, "Off", Lang.T("Signing in is not available on this server right now."), Pad, y, Inner, L.Small, Theme.Danger, FontStyle.Bold);
-                    foreach (var p in offered) { SsoButton(c, p, Pad, y, Inner, L.Touch + 8, L.Body); y -= L.Touch + 22; }
+                    foreach (var p in SignInAvailability.Methods) { SsoButton(c, p, Pad, y, Inner, L.Touch + 8, L.Body); y -= L.Touch + 22; }
+                    var status = ProviderStatus();
+                    if (status != null)
+                    {
+                        y = Win.Para(c, "Availability", status, Pad, y, Inner, L.Small, providers == null ? Win.Muted : Theme.Danger) - 8;
+                        if (providers != null) { UPlate(c, "Retry", Lang.T("Try again"), false, LoadProviders, y); y -= L.Touch + 10; }
+                    }
                 }
                 y = UError(c, y);
                 y = Win.Para(c, "Consent", Lang.T(Consent), Pad, y - 4, Inner, L.Min, Win.Muted, FontStyle.Italic);
                 y = Win.Para(c, "Note", Lang.T(SsoNote), Pad, y, Inner, L.Min, Win.Muted, FontStyle.Italic) - 20;
 
-                y = Win.PSection(c, Lang.T("Why an account?"), y);
-                string[] lines = { "Ranked games and the ranked board", "Your progress, rating and game archive on every device", "Block or report players", "Offline modes need no account" };
-                for (int i = 0; i < lines.Length; i++) y = Win.Para(c, "Why" + i, "✓  " + Lang.T(lines[i]), Pad, y, Inner, L.Small, Win.Text);
+                y = Win.PSection(c, Lang.T("Game access"), y);
+                for (int i = 0; i < AccessNotes.Length; i++) y = Win.Para(c, "Access" + i, "✓  " + Lang.T(AccessNotes[i]), Pad, y, Inner, L.Small, Win.Text);
                 y -= 8;
                 UPlate(c, "Export", Lang.T("Download my data"), false, Export, y); y -= L.Touch + 10;
                 UPlate(c, "DelGuest", Lang.T("Delete my guest record on the server"), false, () =>

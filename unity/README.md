@@ -181,7 +181,7 @@ unblock, the data export, the account's cloud save, a second device signing in w
 ### Account (`App/AccountScreen.cs`, `Core/Accounts.cs`)
 
 Opened from Profile → "Account & games", or from the lobby when a guest tries a ranked game. It is the web's
-account window: "Continue with Google" and "Continue with Apple" on the stone plate, each mark in a gold-ringed medallion (G on white, Apple logo on black), only those the server offers
+account window. "Continue with Apple" and "Continue with Google" stay visible on both layouts. Unavailable methods are disabled with a reason and a retry action
 (`/api/auth/providers`). The button opens the provider's page in the system browser (`Application.OpenURL`); the
 screen asks the server every 2 s (`NetClient.PollSignIn`) until the player is back, at once when the sign-in page's
 `chesscivilizations://signin` link brings the app forward (`Application.deepLinkActivated`; the iOS URL scheme is set

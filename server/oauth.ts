@@ -10,7 +10,7 @@
  *                                            return URL: <PUBLIC_URL>/auth/apple/callback
  *   PUBLIC_URL                               the site, e.g. https://chesscivilization.com
  *
- * A provider without its settings is off (its button is hidden). The ID token comes straight from the provider's
+ * A provider without its settings is unavailable (its button stays visible). The ID token comes straight from the provider's
  * token endpoint over TLS, so its claims are trusted without checking the signature (OpenID Connect Core 3.1.3.7);
  * the issuer, audience, expiry and our nonce are still checked. Codes, tokens and addresses never reach the log.
  */

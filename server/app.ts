@@ -9,7 +9,7 @@
  *   GET  /ws            WebSocket; authenticated by the session cookie, Origin-checked
  *
  * Accounts (server/accounts.ts; every call needs the session, changes need the page's own origin):
- *   GET  /api/auth/providers   {google, apple} → which sign-in buttons to show
+ *   GET  /api/auth/providers   {google, apple} → current sign-in availability
  *   POST /api/auth/oauth/start {provider, client: 'web'|'app', lang} → {id, url}: open the url (a popup, or the
  *                              system browser), then poll with the id
  *   POST /api/auth/oauth/poll  {id} → {result: 'pending'} | the error | {result: 'account_created', account}

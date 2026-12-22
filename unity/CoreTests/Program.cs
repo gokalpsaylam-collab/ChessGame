@@ -16,6 +16,21 @@ long Perft(ChessBoard b, int d)
     return n;
 }
 
+// Server availability must never change which sign-in methods players can see.
+foreach (bool apple in new[] { false, true })
+foreach (bool google in new[] { false, true })
+{
+    var service = new SignInAvailability(new ApiResult { Ok = true, Body = new Dictionary<string, object> { ["apple"] = apple, ["google"] = google } });
+    Check($"sign-in availability: Apple {apple}, Google {google}",
+        SignInAvailability.Methods.SequenceEqual(new[] { "apple", "google" }) && service.Error == null
+        && service.CanUse("apple") == apple && service.CanUse("google") == google && !service.CanUse("unknown"));
+}
+var offlineSignIn = new SignInAvailability(ApiResult.Fail("network"));
+Check("sign-in: connection failure is distinct from providers being disabled",
+    offlineSignIn.Error == "network" && !offlineSignIn.Apple && !offlineSignIn.Google);
+var badSignIn = new SignInAvailability(new ApiResult { Ok = true, Body = new Dictionary<string, object> { ["apple"] = "false" } });
+Check("sign-in: malformed responses cannot enable sign-in", badSignIn.Error != null && !badSignIn.Apple && !badSignIn.Google);
+
 // standard perft positions
 var cases = new (string fen, int depth, long nodes)[] {
     (ChessBoard.StartFen, 4, 197281),
@@ -767,8 +782,8 @@ async System.Threading.Tasks.Task OnlineIntegration(string url)
         return pr.Ok ? state : "poll: " + pr.Error;
     }
     {
-    var (prOk, offered) = (true, await a.Providers());
-    Check("integration: the server offers Google and Apple", prOk && offered.google && offered.apple);
+    var offered = await a.Providers();
+    Check("integration: the server offers Google and Apple", offered.Error == null && offered.Google && offered.Apple);
     var (s0, st0) = await a.StartSignIn("google", "en");
     Check("integration: signing in starts with Google's page (https, PKCE, the server's callback)", s0.Ok && st0.Url.StartsWith("https://accounts.google.com/") && st0.Url.Contains("code_challenge_method=S256") && st0.Url.Contains("%2Fauth%2Fgoogle%2Fcallback"), s0.Error);
     var (p0, pending0) = await a.PollSignIn(st0.Id);

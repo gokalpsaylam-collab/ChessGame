@@ -356,10 +356,13 @@ export class OnlineClient {
     return this.connect(name, civ, avatar);
   }
 
-  /** Which sign-in buttons this server offers. */
-  async providers(): Promise<Record<SignInProvider, boolean>> {
+  /** A failed availability check is distinct from a disabled method. */
+  async providers(): Promise<ApiResult<Record<SignInProvider, boolean>>> {
     const r = await this.call<{ google?: unknown; apple?: unknown }>('GET', '/api/auth/providers');
-    return { google: r.ok && r.body.google === true, apple: r.ok && r.body.apple === true };
+    if (!r.ok) return r;
+    const { apple, google } = r.body ?? {};
+    if (typeof apple !== 'boolean' || typeof google !== 'boolean') return { ok: false, error: 'generic' };
+    return { ok: true, body: { apple, google } };
   }
 
   /** Starts signing in with Google or Apple: the provider's page to open, and the id to poll with.

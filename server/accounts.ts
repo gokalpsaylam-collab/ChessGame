@@ -81,7 +81,7 @@ export class Accounts {
     this.reportLimit = new SharedRateLimiter(o.db, o.secret, 'report', 20, 20 / 86_400);
   }
 
-  /** Which sign-in buttons the clients show. */
+  /** Which sign-in methods are currently enabled. */
   providers(): Record<Provider, boolean> {
     return this.o.oauth?.providers() ?? { google: false, apple: false };
   }

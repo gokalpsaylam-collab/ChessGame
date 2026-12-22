@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { detectLanguage } from '../../src/settings/SettingsManager';
 
 describe('first-run language', () => {
@@ -13,6 +13,14 @@ describe('first-run language', () => {
   it('falls back to English', () => {
     expect(detectLanguage({ languages: ['de-DE', 'ja'], language: 'de-DE' })).toBe('en');
     expect(detectLanguage({})).toBe('en');
-    expect(detectLanguage(undefined)).toBe('en');
+  });
+  it('falls back to English when there is no browser language', () => {
+    // Node also exposes the host OS locale via navigator.
+    vi.stubGlobal('navigator', undefined);
+    try {
+      expect(detectLanguage()).toBe('en');
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

@@ -106,128 +106,100 @@ No ads. No tracking. English and Turkish.
 
 ## App Store
 
-**Ad – Türkçe** (19/30 karakter)
+### Türkçe
+
+**Ad** (19/30)
 
 ```
 Chess Civilizations
 ```
 
-**Ad – English** (19/30 karakter)
+**Alt başlık** (29/30)
+
+```
+Satranç, bulmaca ve canlı maç
+```
+
+**Tanıtım metni** (130/170)
+
+```
+Bir arkadaşınla oda kur, dereceli maçta rakip bul veya çevrimdışı satranç oyna. Türk, Japon, Mısır ve Roma taşlarından birini seç.
+```
+
+**Açıklama** (1368/4000)
+
+```
+Şahını hangi ordu koruyacak? Türk, Japon, Mısır ve Roma taşlarıyla klasik satranç oyna. Seçtiğin medeniyet taşların görünümünü değiştirir. Her oyuncu aynı kurallarla oynar.
+
+Çevrimdışı oyna
+Bilgisayara karşı sekiz zorluk seviyesinden birini seç veya aynı cihazda bir arkadaşınla sırayla hamle yap. Derslerle kuralları öğren, bulmacalarda en iyi hamleyi bul ve kendi konumunu kurarak farklı devam yollarını dene. Bu modlarda hesap gerekmez.
+
+Arkadaşınla çevrimiçi oyna
+Özel oda oluştur ve kodunu arkadaşınla paylaş. Başka bir oyuncunun maçını izlemek için izleme kodunu kullan. Oda kurmak, odaya katılmak, izin verilen maçları izlemek ve sıralamalara bakmak için internet gerekir. Bunların hepsini misafir olarak yapabilirsin.
+
+Dereceli maçlara katıl
+Apple veya Google ile giriş yaparak aynı süreyi seçen rakiplerle eşleş ve dereceni takip et. Hesabınla ilerlemeni cihazların arasında eşitleyebilirsin.
+
+Hamlelerini incele
+Maç arşivinden bitmiş bir çevrimiçi oyunu aç, hamleleri yeniden oynat ve kritik konumları analiz et.
+
+Oyuncular birbirlerine yalnızca hazır mesajlar gönderebilir. Rakip mesajlarını ayarlardan kapatabilir, maç sonunda veya arşivden bir oyuncuyu bildirebilir ya da engelleyebilirsin. Profilindeki Hesap ve maçlar bölümünden verilerini indirebilir ve hesabını silebilirsin.
+
+Türkçe ve İngilizce oynanabilir. Reklam ve uygulama içi satın alma yoktur.
+```
+
+**Anahtar kelimeler** (81/100 UTF-8 bytes)
+
+```
+satranç,şah,mat,strateji,tahta,dereceli,ders,analiz,çevrimdışı,arkadaş,oda
+```
+
+### English (U.S.)
+
+**Name** (19/30)
 
 ```
 Chess Civilizations
 ```
 
-**Alt başlık – Türkçe** (29/30 karakter)
+**Subtitle** (28/30)
 
 ```
-Medeniyetlerin satranç savaşı
+Play chess online or offline
 ```
 
-**Alt başlık – English** (28/30 karakter)
+**Promotional text** (138/170)
 
 ```
-Lead an army of four empires
+Challenge a friend with a room code, find a ranked opponent, or solve puzzles offline. Choose Turkish, Japanese, Egyptian or Roman pieces.
 ```
 
-**Tanıtım metni (istediğin zaman değişir) – Türkçe** (138/170 karakter)
+**Description** (1249/4000)
 
 ```
-Dört medeniyet, tek satranç. Bilgisayara karşı 8 seviye, sıralı çevrimiçi maçlar, 12 ders, 44 bulmaca ve her gün yeni bir günün bulmacası.
+Which army will defend your king? Choose Turkish, Japanese, Egyptian or Roman pieces and play classic chess. Each civilization gives the board a different look. Everyone plays by the same rules.
+
+Play offline
+Choose from eight computer levels or pass one device between two players. Learn the rules in guided lessons, find the best move in a puzzle, or set up a position and try different continuations. All these modes work without an account.
+
+Invite a friend
+Create a private room and share its code. Use a watch code to follow a game when the players allow spectators. Guests can create and join rooms, spectate and view leaderboards with an internet connection.
+
+Play Ranked
+Sign in with Apple or Google to find a ranked opponent using the same time control. Track your rating and sync your progress across devices.
+
+Review your moves
+Open a finished online match in your game archive to replay the moves and analyse key positions.
+
+Players can exchange preset messages during a game. You can turn off incoming messages in Settings and report or block an opponent after a match or from the archive. Open Account & games in your profile to download your data or delete your account.
+
+Available in English and Turkish. No ads or in-app purchases.
 ```
 
-**Tanıtım metni (istediğin zaman değişir) – English** (139/170 karakter)
+**Keywords** (97/100 UTF-8 bytes)
 
 ```
-Four civilizations, one game of chess. Eight computer levels, ranked online games, 12 lessons, 44 puzzles and a new daily puzzle every day.
-```
-
-**Açıklama – Türkçe** (1656/4000 karakter)
-
-```
-Satrancın kuralları aynı, savaş alanı bambaşka. Chess Civilizations'ta Türk, Japon, Mısır ve Roma ordularından birini seç; el yapımı taşlarla, sancaklarla ve sinematik salonlarda oyna.
-
-Medeniyetler yalnızca görünüşü değiştirir: kurallar ve güç dengesi herkes için aynıdır. Kazanan her zaman daha iyi oynayan olur.
-
-◆ BİLGİSAYARA KARŞI
-• Kolay, Normal ve Zor altında 1'den 8'e kadar seviye
-• Oyunun kendi satranç motoru Kale: internet olmadan da çalışır
-• İsteğe bağlı saat, ipucu ve hamle geri alma
-• Yarım kalan maç kaydedilir; kaldığın yerden devam edersin
-
-◆ ÇEVRİMİÇİ
-• Sıralı maçlarda MMR puanı kazan, Şampiyonlar Salonu'nda yüksel
-• Arkadaşınla davet bağlantısı ya da kodla oyna
-• Maçları izleyici olarak takip et
-• Güvenli sohbet: serbest metin yok, yalnızca hızlı mesajlar
-• Adil oyun: ağ gecikmesi saatinden düşülmez, kopan rakibe karşı galibiyet hakkı
-
-◆ ÖĞREN VE GELİŞ
-• 12 ders: rok, geçerken alma, terfi, çatal, açmaz, şiş ve daha fazlası
-• 44 bulmaca: 1, 2 ve 3 hamlede mat ile malzeme kazanma
-• Her gün yeni bir günün bulmacası ve art arda gün serisi
-• Maç sonu analizi: isabet yüzdesi, hatalar, kazanma şansı grafiği ve daha iyi hamleler
-• 160'a yakın açılışın adı maç sırasında görünür
-
-◆ İLERLEME VE KOLEKSİYON
-• Oyun puanı, seviyeler ve 54 başarım
-• Medeniyet tahtaları, salonları ve taş setleri sıralı puanınla açılır
-• Aynı cihazda iki kişilik maç ve özel pozisyondan başlama
-
-◆ HESAP İSTEĞE BAĞLI
-Hesapsız hemen oynayabilirsin. Hesap açarsan ilerlemen ve MMR'n telefon, tablet, bilgisayar ve web arasında seninle gelir. Verilerini oyundan indirebilir, hesabını oyun içinden silebilirsin.
-
-Reklam yok. İzleme yok. Türkçe ve İngilizce.
-```
-
-**Açıklama – English** (1645/4000 karakter)
-
-```
-The rules of chess, a whole new battlefield. In Chess Civilizations you lead the Turkish, Japanese, Egyptian or Roman army, with hand-crafted pieces, banners and cinematic halls.
-
-Civilizations change the look, never the game: the rules and balance are the same for everyone. The better player always wins.
-
-◆ PLAY THE COMPUTER
-• Levels 1 to 8 across Easy, Normal and Hard
-• Kale, the game's own chess engine, works fully offline
-• Optional clock, hints and take-backs
-• Unfinished games are saved, so you can pick up where you left off
-
-◆ PLAY ONLINE
-• Earn MMR in ranked games and climb the Hall of Champions
-• Invite a friend with a link or a code
-• Watch games as a spectator
-• Safe chat: no free text, only quick messages
-• Fair play: network lag is not charged to your clock, and you can claim the win when an opponent disconnects
-
-◆ LEARN AND IMPROVE
-• 12 lessons: castling, en passant, promotion, forks, pins, skewers and more
-• 44 puzzles: mate in 1, 2 and 3, and winning material
-• A new daily puzzle every day, with a streak for consecutive days
-• Post-game analysis: accuracy, mistakes, a win-chance graph and better moves
-• The names of about 160 openings appear as you play
-
-◆ PROGRESS AND COLLECTION
-• Game points, levels and 54 achievements
-• Civilization boards, halls and piece sets unlock with your ranked rating
-• Two players on one device, or start from your own position
-
-◆ ACCOUNT OPTIONAL
-Play straight away without an account. With one, your progress and MMR follow you across phone, tablet, computer and the web. Download your data or delete your account from inside the game.
-
-No ads. No tracking. English and Turkish.
-```
-
-**Anahtar kelimeler (virgülle, boşluksuz) – Türkçe** (91/100 bayt)
-
-```
-satranç,şah,mat,bulmaca,strateji,tahta,türk,samuray,roma,mısır,çevrimiçi,ders,analiz
-```
-
-**Anahtar kelimeler (virgülle, boşluksuz) – English** (94/100 bayt)
-
-```
-chess,checkmate,puzzle,strategy,board,samurai,roman,egypt,turkish,online,ranked,lesson,offline
+strategy,board,checkmate,puzzle,tactics,lessons,ranked,analysis,practice,friend,local,two players
 ```
 
 ## Microsoft Store
@@ -364,7 +336,7 @@ Bu yanıtlar oyunun bugünkü koduna göre. Sunucuya yeni bir hizmet eklerseniz 
 - Kumar, korku, cinsellik, uyuşturucu, küfür: yok.
 - Kullanıcılar etkileşebilir: **evet** (çevrimiçi maç). Serbest metin sohbeti yok, yalnızca sekiz hazır mesaj var. Kullanıcı adları dil filtresinden geçiyor.
 - Konum paylaşımı: yok. Sınırsız web erişimi: yok.
-- Beklenen sonuç: PEGI 3 / ESRB Herkes / App Store 4+. Gizlilik politikanızdaki yaş sınırıyla (önerim 13) uyumlu olsun diye Play'de hedef kitleyi **13 yaş ve üstü** seçin. 13 altını seçerseniz Google'ın "Aileler" kuralları devreye girer.
+- Uygulamanın gerçek özelliklerini yaş anketinde belirtin. Sonucu App Store Connect her bölge için hesaplar. Hesap oluşturma ve çevrimiçi oyun için gizlilik metnindeki yaş veya ebeveyn izni koşulunu ayrıca açıklayın.
 
 **Google Play → Veri güvenliği**
 - Veri toplanıyor mu: evet. Hepsi **isteğe bağlı** (Google ya da Apple ile giriş yapan oyuncu için).
@@ -394,49 +366,43 @@ Bu yanıtlar oyunun bugünkü koduna göre. Sunucuya yeni bir hizmet eklerseniz 
 
 **App Store inceleme notu (App Review Information → Notes)**
 
-Menü yolları ve ifadeler uygulamadaki düğme adlarıyla aynıdır; ekran kaydı bu sırayı izlemeli.
+Bu metin, giriş seçeneklerini görünür tutan düzeltmeyi içeren **yeni paket** için hazırlandı. İncelemeye göndermeden önce aşağıdaki adımları yeni pakette doğrulayın.
+
+- App Store Connect’te seçilen sürüm ve paket numarasını TestFlight ile eşleştirin. Kaydı aynı paketin fiziksel cihazdaki açılışından başlatın. Yalnızca doğrulanmış cihaz ve işletim sistemi bilgilerini ekleyin.
+- Gerçek iPhone ve iPad’de temiz kurulum ve güncelleme sonrası çevrimdışı oyunu, misafir odasını, seyirci modunu, iki giriş sağlayıcısını, dereceli eşleşmeyi, hazır mesajları, arşivi, bildirim ve engellemeyi deneyin. Hesap silmeyi son adımda ayrı bir test hesabında doğrulayın.
+- Bağlantıyı kesip hesap ekranını açın. Her iki düğme de görünür ve pasif kalmalı. Bağlantı dönünce **Tekrar dene** çalışmalı. Sağlayıcı kesintisini yalnızca yalıtılmış test ortamında sınayın.
+- Apple’ın istediği güncel videoyu başvuruya ekleyin. Video bilgilerini ve inceleme erişimini Apple’ın [tam inceleme rehberine](https://developer.apple.com/help/app-review/before-submitting-for-review/complete-review) göre tamamlayın. Dereceli eşleşme için iki ayrı test kimliği hazırlayın. Test erişimi bilgilerini yalnızca App Store Connect’teki ilgili alanlara girin. Depoya parola veya kişisel hesap bilgileri koymayın.
+- App Privacy yanıtlarını hem misafir hem giriş yapmış kullanıcılar için kontrol edin. Telefon numarası dahil tüm veri türlerini yayındaki sunucu, uygulama, SDK’lar ve gizlilik metniyle karşılaştırın.
 
 ```
-Chess Civilizations – Build 1.0 (22.1)
+Chess Civilizations is a classic chess game for learners and experienced players. The four civilizations change the artwork. They use the same rules. The game supports English and Turkish. Players must be at least 13 or have parental permission to create an account or play online.
 
-1. Screen recording
-Recorded on a physical iPhone 15 running iOS 26.2. It begins with launching the app and shows: playing against the computer without signing in, Sign in with Apple and Sign in with Google, the main menu, a game, Ranked matchmaking, Play a Friend, the predefined quick messages, reporting and blocking a player, and account deletion.
-Video: [VIDEO LINK]
+Access and connectivity
 
-2. Purpose and target audience
-Chess Civilizations is a civilization-themed chess game for players of all ages and skill levels. Players choose a civilization (Turkish, Japan, Egypt, Rome) and play against the computer at eight difficulty levels, against a friend on the same device, against a friend online with a private room code, or against other players in Ranked games. Lessons and puzzles help beginners learn; leaderboards and achievements add long-term motivation. Creating an account and playing online requires the player to be at least 13 or to have a parent's permission.
+The phone layout is portrait by default. Tablets normally use landscape. Both have the same game modes and account requirements. There are no region-specific modes or review-only unlocks. No purchases, subscriptions or ads are offered.
 
-3. How to access the main features
-- No sign-in is needed for: Play vs Computer, Local Match, Lessons, Custom Position, Play a Friend and viewing the leaderboards. They are available right after launch. Play vs Computer, Local Match, Lessons and Custom Position also work offline.
-- Sign-in is needed only for Ranked games and for saving progress across devices: Profile > "Account & games" > "Continue with Apple" or "Continue with Google". No demo account is needed; the reviewer can sign in with any Apple ID.
-- Ranked: Main menu > "Ranked" tab > "Find Match".
-- Play a Friend: Main menu > "Play" tab > "Play a Friend" > "Play". This creates a private room with a code; a second device joins with the code.
-- Report a player: when an online game ends, tap "Report or block" in the result window, choose a reason (cheating, abuse, inappropriate name, other) and send. Finished games can also be reported later from Profile > "Account & games" > "Game archive" > the game > "Report". We review reports within 24 hours: objectionable names are removed and players who break the rules are removed from online play.
-- Block a player: the same "Report or block" window, or Profile > "Account & games" > "Game archive" > the game > "Block". A blocked player is never paired with you, cannot join your rooms or watch your games, and their quick messages do not reach you. Blocked players are listed and can be unblocked in Profile > "Account & games" > "Blocked".
-- Delete account: Profile > "Account & games" > "Delete account". After one confirmation the account and all its data are deleted from our server at once. "Download my data" is on the same screen.
+1. On first launch, complete the local player profile if prompted. Choosing a display name does not require signing in. In Play, select Play vs Computer, Local Match, Lessons or Custom Position, then tap Play. These modes work offline. The computer opponent and analysis run on the device.
 
-4. External services
-- Our own game server (chesscivilization.com): online matchmaking, real-time moves, ratings, leaderboards and account data.
-- Sign in with Apple and Google Sign-In: authentication only.
-No payment processors, advertising, analytics, third-party data providers or AI services are used. The computer opponent runs entirely on the device.
+2. With internet access, guests can view both leaderboards on the main menu. For a private match, choose Play > Play a Friend > Play > Create room. Use a second device to open the same lobby, enter the 8-character room code under Join a room, then tap Join. Both players tap "I'm ready". No provider sign-in is required.
 
-5. Regional differences
-The app works the same in all regions. There are no region-specific features or content.
+3. During an online game, use the match menu to allow spectators and copy the 10-character watch code. On another device, open Play > Play a Friend > Play > Watch a game, enter the code and tap Watch. Spectators cannot play or message the players.
 
-6. Regulated industry / third-party material
-The app does not operate in a regulated industry and does not include protected third-party material. Chess is a public-domain game, and all artwork, characters, music and assets are original or properly licensed.
+4. Ranked games and cross-device saves require sign-in. Open Profile > Account & games > Continue with Apple or Continue with Google. Finish authentication in the browser and return to the app. The first sign-in with a new identity creates an account from the guest profile. The game does not issue its own password. Open Ranked > Find Match. Matching needs another signed-in player using the same time control. For a two-device test, use different accounts.
 
-7. In-App Purchases
-The app does not offer any In-App Purchases and shows no ads. All features are free.
+5. Online players can choose a filtered display name and a built-in avatar. The speech bubble offers preset messages only. Incoming messages can be disabled in Settings. After an online game, tap Report or block on the results screen. You can also open Profile > Account & games > Game archive, select a finished game, then choose Report or Block. Open Blocked to unblock a player.
 
-8. User-generated content
-There is no free-text chat or messaging. During online games players can only send a fixed set of predefined quick messages built into the app; they cannot type their own text, and the quick messages can be turned off in Settings. Avatars are chosen from built-in images; users cannot upload photos. The only user-entered content is the display name, which is filtered for offensive words. Players can report and block other players as described above.
+6. To delete the signed-in game account, open Profile > Account & games > Account > Delete account and confirm. Past games may remain in opponents' archives under Deleted player. Download my data is on the same tab. Guests can delete their guest record separately.
 
-Terms of Use: https://chesscivilization.com/legal/terms.html
-Privacy Policy: https://chesscivilization.com/legal/privacy.html
-Support: https://chesscivilization.com/legal/support.html
+Services and changes
+
+The game uses chesscivilization.com for guest sessions, real-time online play, matchmaking, leaderboards, ratings, cloud saves, game archives and moderation. Apple and Google provide authentication. There is no external chess AI service.
+
+This update keeps both sign-in choices visible on the guest account screen when checking service availability. If a service cannot be used, its button is disabled with an explanation and a retry action. The account screen and Ranked tab explain guest access. These changes apply to all players.
+
+Support https://chesscivilization.com/legal/support.html
+Privacy https://chesscivilization.com/legal/privacy.html
+Terms https://chesscivilization.com/legal/terms.html
 ```
-İnceleme sırasında sunucunuz açık olmalı.
 
 ## Ekran görüntüleri hakkında
 - Ana menüdeki sıralama tablolarında görünen oyuncu adları (SteppeRider, Kitsune vb.) **örnek veridir**. Ekran görüntüsü sunucusuz alındığı için tablo betikle dolduruldu. Gerçek oyuncular gelince isterseniz gerçek sunucudan yeniden çekebilirim.

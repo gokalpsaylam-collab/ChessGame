@@ -58,8 +58,8 @@ const MARK: Record<SignInProvider, string> = { google: GOOGLE_MARK, apple: APPLE
 export class AccountView {
   private el!: HTMLElement;
   private tab: AccountTab;
-  /** The sign-in buttons the server offers (null until asked). */
-  private providers: Record<SignInProvider, boolean> | null = null;
+  private providers: ApiResult<Record<SignInProvider, boolean>> | null = null;
+  private checkingProviders = false;
   /** A sign-in under way on the provider's page. */
   private pending: { provider: SignInProvider; id: string; popup: Window | null; until: number; timer: number } | null = null;
   private error = '';
@@ -145,6 +145,8 @@ export class AccountView {
       case 'close':
       case 'back':
         return this.deps.menu();
+      case 'retry-providers':
+        return this.loadProviders(true);
       case 'sign-in':
         return this.signInWith(el!.dataset.provider as SignInProvider);
       case 'sign-in-cancel':
@@ -194,12 +196,25 @@ export class AccountView {
     this.tab = tab;
     this.error = '';
     this.paint();
-    if (tab === 'account' && !this.providers?.google && !this.providers?.apple && !this.deps.client.account) {
-      this.providers = await this.deps.client.providers();
-      this.paint();
-    }
+    if (tab === 'account' && !this.deps.client.account && !this.pending) await this.loadProviders();
     if (tab === 'games' && !this.gamesLoaded) await this.loadGames(false);
     if (tab === 'blocked') await this.loadBlocked();
+  }
+
+  private async loadProviders(retry = false): Promise<void> {
+    if (this.checkingProviders || this.busy || this.pending) return;
+    this.checkingProviders = true;
+    this.providers = null;
+    this.error = '';
+    this.paint();
+    try {
+      const { client, name, civ, avatar } = this.deps;
+      if (retry) await client.ensureSession(name, civ, avatar);
+      this.providers = await client.providers();
+    } finally {
+      this.checkingProviders = false;
+      this.paint();
+    }
   }
 
   private async run<T>(p: Promise<ApiResult<T>>): Promise<ApiResult<T>> {
@@ -230,13 +245,14 @@ export class AccountView {
     if (r.ok) {
       this.home();
       ok();
+      if (!this.deps.client.account && this.tab === 'account') void this.loadProviders(true);
     } else this.error = this.errorText(r.error);
     this.paint();
   }
 
   /** Opens the provider's page (a popup on the web, the system browser in the apps) and waits for its answer. */
   private async signInWith(provider: SignInProvider): Promise<void> {
-    if (this.busy || this.pending) return;
+    if (this.busy || this.pending || !this.providers?.ok || !this.providers.body[provider]) return;
     const app = isNative();
     // the popup opens on the click itself (browsers block one opened later), then goes to the provider
     const popup = app ? null : window.open('', 'cc-signin', 'popup,width=480,height=680');
@@ -544,17 +560,20 @@ export class AccountView {
     }
     // a guest: sign in with Google or Apple
     const p = this.pending;
-    const offered = (['google', 'apple'] as const).filter((x) => this.providers?.[x]);
+    const methods = this.providers?.ok ? this.providers.body : null;
+    const availability = this.providers === null ? t('account.loading')
+      : !this.providers.ok ? this.errorText(this.providers.error)
+      : !methods?.apple && !methods?.google ? t('account.err.accounts_unavailable')
+      : !methods?.apple ? t('account.appleUnavailable')
+      : !methods.google ? t('account.googleUnavailable') : '';
     const buttons = p
       ? `<div class="sso-wait" role="status"><span class="sso-spin" aria-hidden="true"></span><p>${esc(t(p.popup ? 'account.waitPopup' : 'account.waitBrowser').replace('{provider}', p.provider === 'google' ? 'Google' : 'Apple'))}</p>
           <button class="w-link" data-act="sign-in-cancel">${icon('close')}<span>${esc(t('common.cancel'))}</span></button></div>`
-      : this.providers === null
-        ? `<p class="lb-hint">${esc(t('account.loading'))}</p>`
-        : offered.length
-          ? `<div class="sso">${offered
-              .map((x) => `<button class="sso-btn sso-${x}" data-act="sign-in" data-provider="${x}" ${dis}>${MARK[x]}<span>${esc(t(`account.continueWith.${x}`))}</span></button>`)
-              .join('')}</div>`
-          : `<p class="acc-error" role="alert">${icon('shield')}<span>${esc(t('account.err.accounts_unavailable'))}</span></p>`;
+      : `<div class="sso">${(['apple', 'google'] as const)
+          .map((x) => `<button class="sso-btn sso-${x}" data-act="sign-in" data-provider="${x}" ${methods?.[x] ? dis : 'disabled'}>${MARK[x]}<span>${esc(t(`account.continueWith.${x}`))}</span></button>`)
+          .join('')}</div>
+        ${availability ? `<p class="lb-hint" role="status">${esc(availability)}
+          ${this.providers ? `<button class="w-link" data-act="retry-providers" ${this.busy ? 'disabled' : ''}>${esc(t('menu.retry'))}</button>` : ''}</p>` : ''}`;
     return `<div class="acc-grid">
         <div class="lb-card acc-card w-well">
           <h3 class="lb-h">${esc(t('account.signInTitle'))}</h3>

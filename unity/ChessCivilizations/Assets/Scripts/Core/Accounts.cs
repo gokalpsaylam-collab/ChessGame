@@ -29,6 +29,29 @@ namespace ChessCiv.Core
         }
     }
 
+    /// <summary>The sign-in methods are part of the client. Only their availability comes from the server.</summary>
+    public sealed class SignInAvailability
+    {
+        public static readonly IReadOnlyList<string> Methods = Array.AsReadOnly(new[] { "apple", "google" });
+        public readonly string Error;
+        public readonly bool Apple, Google;
+
+        public SignInAvailability(ApiResult response)
+        {
+            if (!response.Ok) { Error = response.Error ?? "generic"; return; }
+            if (response.Body == null || !response.Body.TryGetValue("apple", out var a) || !(a is bool apple)
+                || !response.Body.TryGetValue("google", out var g) || !(g is bool google))
+            {
+                Error = "generic";
+                return;
+            }
+            Apple = apple;
+            Google = google;
+        }
+
+        public bool CanUse(string method) => method == "apple" ? Apple : method == "google" && Google;
+    }
+
     /// <summary>A sign-in under way: its id to poll with and the provider's page to open.</summary>
     public class SignInStart { public string Id, Url; }
 
@@ -194,11 +217,18 @@ namespace ChessCiv.Core
             catch { return false; }
         }
 
-        /// <summary>Which sign-in buttons this server offers (google, apple).</summary>
-        public async Task<(bool google, bool apple)> Providers()
+        public async Task<SignInAvailability> Providers()
         {
-            var r = await Call(HttpMethod.Get, "/api/auth/providers");
-            return r.Ok ? (Json.Bool(r.Body, "google"), Json.Bool(r.Body, "apple")) : (false, false);
+            // Opening the account screen also connects the lobby. Reuse that initial guest session.
+            var connecting = pending;
+            if (connecting != null && string.IsNullOrEmpty(loadToken?.Invoke()))
+            {
+                // A stalled WebSocket must not block HTTP sign-in after the guest token arrives.
+                await Task.WhenAny(connecting, Task.Delay(TimeSpan.FromSeconds(12)));
+                if (string.IsNullOrEmpty(loadToken?.Invoke()))
+                    return new SignInAvailability(ApiResult.Fail(Banned ? "banned" : "network"));
+            }
+            return new SignInAvailability(await Call(HttpMethod.Get, "/api/auth/providers"));
         }
 
         /// <summary>Starts signing in with "google" or "apple": open the page (Application.OpenURL), then PollSignIn.</summary>

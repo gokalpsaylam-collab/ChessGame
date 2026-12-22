@@ -443,6 +443,7 @@ export class MenuView {
     const note =
       loading ? t('menu.rankedLoading')
       : state === 'offline' && !sum ? t('menu.rankedOffline')
+      : state === 'ready' && !online.account ? t('menu.rankedSignIn')
       : !sum || sum.games === 0 ? t('menu.rankedNone')
       : state === 'offline' ? t('menu.rankedCached')
       : '';

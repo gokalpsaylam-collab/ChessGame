@@ -78,7 +78,7 @@ Uçlar (hepsi oturum ister; web'de yazma istekleri aynı origin'den gelmelidir):
 
 | Uç | İş |
 |---|---|
-| `GET /api/auth/providers` | `{google, apple}`: hangi düğmeler gösterilir |
+| `GET /api/auth/providers` | `{google, apple}` alanları hangi giriş seçeneklerinin etkin olduğunu bildirir. İki düğme de görünür kalır. |
 | `POST /api/auth/oauth/start` | `{provider, client, lang}` → `{id, url}` |
 | `POST /api/auth/oauth/poll` | `{id}` → `{result: 'pending'}` \| `{result: 'account_created', account}` \| `{result: 'signed_in', player, account}` (yeni oturum; uygulamaya `token`) |
 | `GET /auth/google/callback`, `POST /auth/apple/callback` | sağlayıcının dönüşü (oturum gerekmez; kısa bir sayfa) |

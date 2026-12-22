@@ -253,6 +253,7 @@ namespace ChessCiv.App
             const string dash = "–";
             string note = loading ? Lang.T("Loading your ranked record…")
                 : !live && !has ? Lang.T("The ranked server cannot be reached right now.")
+                : live && Net.Client.Account == null ? Lang.T("Ranked requires sign-in. Guests can play a friend.")
                 : games == 0 ? Lang.T("No ranked games yet – Find Match starts your first rated game.")
                 : !live ? Lang.T("Offline – showing your last known record.") : "";
             bool showRecord = has && record && games > 0;

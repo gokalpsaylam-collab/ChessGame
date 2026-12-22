@@ -254,7 +254,7 @@ Bunları doldurduktan sonra metni bir hukukçuya göstermeniz önerilir: taslak,
 
 Oyuncular ayrı bir e-posta, telefon ya da şifreyle hesap açmaz: Hesap ekranında **Google ile devam et** ya da **Apple ile devam et** düğmesine basar, sağlayıcının kendi sayfasında (web'de küçük bir pencere, uygulamalarda tarayıcı) cihazındaki hesabı seçer ve oyuna döner. İlk girişte o cihazdaki misafir ilerlemesi hesaba geçer; başka bir cihazda aynı hesapla giriş yapınca aynı ilerleme gelir. Şifre değiştirme ve hesap kurtarma Google'ın ya da Apple'ın kendi işidir; oyunda "şifremi unuttum" yoktur.
 
-Sunucu yalnızca sağlayıcının verdiği değişmeyen hesap numarasını ve paylaşılan e-posta adresini tutar. Ayarlanmış sağlayıcının düğmesi görünür; hiçbiri ayarlı değilse oyun yalnızca misafirlerle çalışır. Eski şifreli hesaplar (bu sürümden önce açılanlar) silinmez; girişleri kapanır ve hâlâ açık olan cihazlarda misafir gibi devam eder. O cihazdan Google ya da Apple ile giriş yapılırsa ilerleme o hesaba geçer.
+Sunucu yalnızca sağlayıcının verdiği değişmeyen hesap numarasını ve paylaşılan e-posta adresini tutar. Her iki düğme de görünür. Yalnızca çalışan sağlayıcılarla giriş yapılabilir. İkisi de devre dışıysa misafir özellikleri kullanılabilir. Eski şifreli hesaplar (bu sürümden önce açılanlar) silinmez; girişleri kapanır ve hâlâ açık olan cihazlarda misafir gibi devam eder. O cihazdan Google ya da Apple ile giriş yapılırsa ilerleme o hesaba geçer.
 
 Aşağıdaki anahtarları sohbete ya da depoya **yapıştırmayın**; yalnızca sunucudaki `/etc/chess.env` dosyasına yazın.
 
@@ -295,7 +295,7 @@ Deneme:
    tr '\0' '\n' < /proc/$(systemctl show -p MainPID --value chess-civ)/environ | grep -cE '^(PUBLIC_URL|GOOGLE_CLIENT_ID|GOOGLE_CLIENT_SECRET|APPLE_CLIENT_ID|APPLE_TEAM_ID|APPLE_KEY_ID|APPLE_PRIVATE_KEY_FILE)='
    ```
    Eksikse bir satır yazılmamış, yanlış dosyaya yazılmış ya da servis yeniden başlatılmamıştır.
-2. `/api/auth/providers` yalnızca oturumu olan tarayıcıya cevap verir: `curl` ile sorulunca **401 vermesi normaldir** (oturum açarak denemeyin; canlı veritabanında boş bir misafir oyuncu oluşur). Hangi düğmelerin açık olduğunu oyunun kendisinde görün: kapalı sağlayıcının düğmesi gösterilmez.
+2. `/api/auth/providers` oturum gerektirir. Oturumsuz isteğin **401** alması beklenir. Oyunda **Profil → Hesap ve maçlar** bölümüne girin. Kullanılamayan sağlayıcının düğmesi pasif görünür. Hizmeti yeniden açtıktan sonra **Tekrar dene** ile durumu güncelleyin.
 
 Oyunda Profil → Hesap → **Google ile devam et**. Giriş sayfası "redirect_uri_mismatch" derse Google'daki dönüş adresi yukarıdakiyle birebir aynı değildir. Hata günlüğü: `journalctl -u chess-civ -n 50` (`oauth_failed` satırları yalnızca hata kodunu içerir; adres ya da kimlik yazılmaz).
 
