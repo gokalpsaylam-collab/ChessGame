@@ -35,7 +35,7 @@ import { voice, CIV_VOICES, primeSpeech } from '../audio/voice';
 import { settings } from '../settings/SettingsManager';
 import { getLanguage, t } from '../i18n/i18n';
 import { icon } from './icons';
-import { h, esc, btn, iconBtn, sceneVar, bannerImg, heading, civStyle } from './kit';
+import { h, esc, btn, iconBtn, sceneVar, bannerImg, heading, civStyle, ringPortrait } from './kit';
 import { ProfileView, type ProfileTab } from './ProfileView';
 import { SetupView } from './SetupView';
 import { cloud } from '../online/cloudSync';
@@ -548,7 +548,7 @@ export class UIManager {
     this.phraseTimer = window.setTimeout(() => opts.forEach((b) => (b.disabled = false)), Math.max(0, om.phraseReadyAt - performance.now()));
   }
 
-  /** A phrase in a bubble by that side's banner, for four seconds (the text in this game's own language). */
+  /** A phrase in a speech bubble out of that side's portrait, for four seconds (the text in this game's own language). */
   private showBubble(who: 'ai' | 'player', p: QuickPhrase): void {
     if (this.screen !== 'game' || this.matchMode !== 'online') return;
     const el = document.querySelector<HTMLElement>(`[data-role="bubble-${who}"]`);
@@ -1258,7 +1258,7 @@ export class UIManager {
             <span class="mb-banner" aria-hidden="true"></span>
             <div class="mb-content">
               <img class="mb-symbol" src="${symbol}" alt="" draggable="false">
-              <span class="mb-portrait-wrap"><span class="strip-avatar mb-portrait" data-role="avatar-${who}"></span></span>
+              <span class="mb-portrait-wrap"><span class="strip-avatar mb-portrait" data-role="avatar-${who}"></span><img class="mb-badge" src="${assets.civImage(civId, 'emblem') ?? symbol}" alt="" draggable="false">${onlineMode && !this.spectating ? `<span class="phrase-bubble" data-role="bubble-${who}" role="status" aria-live="polite" hidden></span>` : ''}</span>
               <span class="strip-text">
                 <span class="strip-name uname" title="${esc(name)}">${esc(name)}</span>
                 <span class="strip-meta"><span class="side-chip side-chip-${color === 'w' ? 'white' : 'black'}" aria-hidden="true"></span>${meta.map(esc).join(' · ')}${who === 'ai' && !onlineMode && !hotseat && !lessonMode ? `<span class="sr-only"> · ${esc(t('game.aiLevel', { level: t('setup.levelName', { n: aiLevel, tier: t(`difficulty.${cfg.difficulty}`) }) }))}</span>` : ''}</span>
@@ -1268,7 +1268,6 @@ export class UIManager {
               <span class="turn-flag" data-role="turn-${who}">${icon('play')}<span>${esc(t('game.toMoveShort'))}</span></span>
             </div>
           </div>
-          ${onlineMode && !this.spectating ? `<p class="phrase-bubble" data-role="bubble-${who}" role="status" aria-live="polite" hidden></p>` : ''}
         </div>`;
     };
     // the hall around the match is the profile's chosen hall: classic (neutral dock, no cloaks) or a civilization's
@@ -1351,7 +1350,7 @@ export class UIManager {
                 ? toolButton(t('watch.leave'), { act: 'leave-watch', icon: 'leave', attrs: 'data-role="leave-watch"' })
                 : onlineMode
                 ? toolButton(t('online.resign'), { act: 'resign', icon: 'flag', attrs: 'data-role="resign"' }) +
-                  toolButton(t('online.offerDraw'), { act: 'offer-draw', icon: 'half', attrs: 'data-role="offer-draw"' })
+                  toolButton(t('online.drawShort'), { act: 'offer-draw', icon: 'half', full: t('online.offerDraw'), attrs: 'data-role="offer-draw"' })
                 : lessonMode
                   ? toolButton(t('game.hint'), { act: 'hint', icon: 'bulb', attrs: 'data-role="hint"' })
                   : toolButton(t('game.takeBack'), { act: 'takeback', icon: 'undo', attrs: 'data-role="takeback"' }) +
@@ -1370,18 +1369,19 @@ export class UIManager {
       el.querySelector('.mp-moves')!.classList.add('collapsed');
       el.querySelector('[data-act="toggle-moves"]')!.setAttribute('aria-expanded', 'false');
     }
-    // Banners: the opponent's civilization portrait in its laurel oval; your side your own picture in the same ring.
-    const portrait = (civ: CivilizationId, g: 'man' | 'woman', alt: string) => `<img class="mb-face" src="${art(`civilizations/${civ}/portrait-${g}.webp`)}" alt="${esc(alt)}" draggable="false">`;
+    // Banners: the opponent's civilization portrait and your own picture, both in the same engraved ring.
+    // (the civilization portraits come with an oval ring of their own: `is-oval` shows only the picture inside it)
+    const portrait = (civ: CivilizationId, g: 'man' | 'woman', alt: string) => ringPortrait(art(`civilizations/${civ}/portrait-${g}.webp`), civ, { cls: 'is-oval', alt });
     el.querySelector('[data-role="avatar-ai"]')!.innerHTML = portrait(cfg.aiCiv, 'man', t(civilizations.get(cfg.aiCiv).nameKey));
     // your own side shows your profile picture – the chosen avatar of the civilization you play, else that
-    // civilization's emblem – inside the same laurel ring as the opponent's portrait
+    // civilization's emblem
     const own = profiles.get();
     const ownAvatar = findById(AVATARS, own.avatarId);
     const ownUrl = (ownAvatar && ownAvatar.civ === cfg.playerCiv ? assets.avatar(ownAvatar.id) : null) ?? assets.civImage(cfg.playerCiv, 'emblem');
  el.querySelector('[data-role="avatar-player"]')!.innerHTML = this.spectating
       ? portrait(cfg.playerCiv, 'woman', t(civilizations.get(cfg.playerCiv).nameKey))
       : ownUrl
-      ? `<span class="mb-medal ${ownAvatar && ownAvatar.civ === cfg.playerCiv ? 'is-avatar' : 'is-emblem'}"><img class="mb-face mb-face-own" src="${ownUrl}" alt="" draggable="false"><img class="mb-ring" src="${art('ui/match/portrait-ring.webp')}" alt="" draggable="false"></span>`
+      ? ringPortrait(ownUrl, cfg.playerCiv, { cls: ownAvatar && ownAvatar.civ === cfg.playerCiv ? 'is-avatar' : 'is-emblem' })
       : portrait(cfg.playerCiv, 'woman', '');
     const q = (r: string) => el.querySelector<HTMLElement>(`[data-role="${r}"]`)!;
     this.gameEls = {
@@ -1851,7 +1851,8 @@ export class UIManager {
     const watchTurn = this.spectating && !over ? eng.turn() : null;
     // the banners follow the live game (whose clock runs), not the position under review
     const liveTurn = this.game.isPlayerTurn();
-    for (const [who, active] of [['ai', aiThinking || guestTurn || watchTurn === 'b'], ['player', (!over && liveTurn && !guestTurn) || watchTurn === 'w']] as [string, boolean][]) {
+    const theirTurn = this.matchMode === 'online' && !this.spectating && !over && !liveTurn;
+    for (const [who, active] of [['ai', aiThinking || guestTurn || theirTurn || watchTurn === 'b'], ['player', (!over && liveTurn && !guestTurn) || watchTurn === 'w']] as [string, boolean][]) {
       this.gameEls[who].classList.toggle('active', active);
       this.gameEls[who].setAttribute('aria-current', active ? 'true' : 'false');
     }
@@ -1965,7 +1966,10 @@ export class UIManager {
       const btnDraw = this.gameEls.offerDraw as HTMLButtonElement;
       btnDraw.disabled = !live || mine;
       btnDraw.setAttribute('aria-pressed', String(mine));
-      btnDraw.querySelector('.tool-label')!.textContent = t(mine ? 'online.drawPending' : om.view.drawOffer ? 'online.acceptDraw' : 'online.offerDraw');
+      const drawKey = mine ? 'online.drawPending' : om.view.drawOffer ? 'online.acceptDraw' : 'online.offerDraw';
+      btnDraw.querySelector('.tool-label')!.textContent = t(drawKey === 'online.offerDraw' ? 'online.drawShort' : drawKey === 'online.acceptDraw' ? 'online.acceptShort' : drawKey);
+      btnDraw.setAttribute('aria-label', t(drawKey));
+      btnDraw.title = t(drawKey);
       this.refreshOnline();
     }
     this.gameEls.ai.classList.toggle('thinking', aiThinking);
@@ -2265,8 +2269,21 @@ export class UIManager {
       : '';
     const analyse = moves.length >= 2 ? plate(t('analysis.open'), { act: 'analysis', icon: 'target' }) : '';
     const watching = this.spectating;
-    const seatName = (c: Color) => this.onlineMatch?.seat(c)?.name ?? t(c === 'w' ? 'setup.white' : 'setup.black');
-    const heading = watching ? (r.winner === null ? t('result.draw') : t('watch.wins', { name: seatName(r.winner) })) : t(`result.${r.outcome}`);
+    // who won, not "victory" or "defeat": the winner's name under their civilization's king (a draw: both kings)
+    const sideText = (c: Color) => t(c === 'w' ? 'setup.white' : 'setup.black');
+    const nameOf = (c: Color) => {
+      if (watching) return this.onlineMatch?.seat(c)?.name ?? sideText(c);
+      // the names as the banners show them
+      return this.gameEls[c === this.setup.playerColor ? 'player' : 'ai'].querySelector('.strip-name')?.textContent || sideText(c);
+    };
+    const heading = r.winner === null ? t('result.draw') : nameOf(r.winner);
+    const seal = (c: Color) => {
+      const civ = this.civFor(c);
+      return ringPortrait(pieceAsset(civ, 'k', c), civ, { cls: `is-king side-${c === 'w' ? 'white' : 'black'}` });
+    };
+    const kings = r.winner === null
+      ? [this.setup.playerColor, this.setup.playerColor === 'w' ? 'b' as Color : 'w' as Color].map((c) => `<figure class="result-seal">${seal(c)}<figcaption class="uname">${esc(nameOf(c))}</figcaption></figure>`).join('')
+      : `<figure class="result-seal">${seal(r.winner)}</figure>`;
     const buttons = watching
       ? `${analyse}
          ${plate(t('online.downloadPgn'), { act: 'download-pgn', icon: 'history' })}
@@ -2275,8 +2292,8 @@ export class UIManager {
       ? `${plate(t('online.rematch'), { act: 'rematch', icon: 'swords', gold: true, attrs: 'data-role="rematch"' })}
          ${analyse}
          ${plate(t('online.downloadPgn'), { act: 'download-pgn', icon: 'history' })}
-         ${this.onlineMatch?.opponent ? plate(t('result.report'), { act: 'report', icon: 'shield' }) : ''}
-         ${plate(t('result.mainMenu'), { act: 'menu', icon: 'home' })}`
+         ${plate(t('result.mainMenu'), { act: 'menu', icon: 'home' })}
+         ${this.onlineMatch?.opponent ? plate(t('result.report'), { act: 'report', icon: 'shield' }) : ''}`
       : `${plate(t('result.playAgain'), { act: 'again', icon: 'restart', gold: true })}
          ${plate(t('result.rematchSwap', { side: t(this.setup.playerColor === 'w' ? 'setup.black' : 'setup.white') }), { act: 'swap', icon: 'swords' })}
          ${analyse}
@@ -2285,12 +2302,11 @@ export class UIManager {
       'div',
       `result result-${watching ? (r.winner === null ? 'draw' : 'victory') : r.outcome}`,
       `<div class="result-rays" aria-hidden="true"></div>
-       <div class="result-figure" aria-hidden="true"><span class="result-glow"></span><img alt=""></div>
-       <p class="result-kicker">${esc(t(watching ? 'watch.kicker' : 'game.over'))}</p>
-       <h2 style="--len:${[...heading].length}">${esc(heading)}</h2>
-       <div class="result-divider" aria-hidden="true"></div>
-       <p class="result-reason">${esc(t(`reason.${r.reason}`, { who }))}</p>
-       <p class="result-moves">${esc(t('result.moves', { n: r.fullMoves }))}</p>
+       <div class="result-seals">${kings}</div>
+       ${r.winner === null ? '' : `<p class="result-kicker"><span>${esc(t('result.winner'))}</span></p>`}
+       <h2 class="uname" style="--len:${[...heading].length}">${esc(heading)}</h2>
+       ${r.winner === null ? '' : `<p class="result-civ">${esc(t(civilizations.get(this.civFor(r.winner)).nameKey))} · ${esc(sideText(r.winner))}</p>`}
+       <p class="result-how"><span class="result-reason">${esc(t(`reason.${r.reason}`, { who }))}</span><i aria-hidden="true">·</i><span class="result-moves">${esc(t('result.moves', { n: r.fullMoves }))}</span></p>
        ${moveList}
        ${this.resultRewards()}
        <p class="result-rematch" data-role="rematch-note" role="status" aria-live="polite"></p>
@@ -2298,14 +2314,6 @@ export class UIManager {
          ${buttons}
        </div>`,
     );
-    const winnerColor = r.winner ?? this.setup.playerColor;
-    const winCiv = this.civFor(winnerColor);
-    const set = this.pieceStyle();
-    const fig = content.querySelector<HTMLElement>('.result-figure')!;
-    fig.style.cssText = civStyle(winCiv);
-    fig.querySelector('img')!.src = pieceAsset(set, 'k', winnerColor);
-    fig.style.setProperty('--fig', `url("${new URL(pieceAsset(set, 'k', winnerColor), document.baseURI).href}")`);
-    fig.classList.toggle('side-black', winnerColor === 'b');
     content.addEventListener('click', (e) => {
       const act = (e.target as HTMLElement).closest<HTMLElement>('[data-act]')?.dataset.act;
       if (act === 'again') {

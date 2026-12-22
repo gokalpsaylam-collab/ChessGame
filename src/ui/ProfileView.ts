@@ -18,13 +18,14 @@ import { assets } from '../assets/AssetManager';
 import { getLanguage, t } from '../i18n/i18n';
 import { profiles, normalize, cleanUsername, usernameError, winRate, type Profile, type ProfileStore } from '../profile/ProfileStore';
 import { rankInsignia } from './ranks';
-import { TITLES, FRAMES, BACKGROUNDS, BOARDS, findById, avatarsFor } from '../profile/catalog';
+import { AVATARS, TITLES, FRAMES, BACKGROUNDS, BOARDS, findById, avatarsFor } from '../profile/catalog';
 import { levelProgress } from '../profile/progression';
 import { CHOICES, CLASSIC, isChoiceOpen, pieceSetName, pieceStyle, visibleChoices, type Look, type LookChoice } from '../profile/looks';
 import { ACHIEVEMENTS, FAMILY_ORDER } from '../progress/achievements';
 import { achievementState, nextUnlock } from '../progress/progress';
 import { tierFor, type CosmeticCategory } from '../core/balance';
-import { h, esc, icon, hangingBanner, bannerImg, identity, civStyle } from './kit';
+import type { CivilizationId } from '../civ/CivilizationManager';
+import { h, esc, icon, hangingBanner, bannerImg, civStyle, ringPortrait } from './kit';
 import { appBar, toggle, plate, footBar, sectionHead } from './window';
 import { pieceAsset, type PieceStyle } from '../board/pieceArt';
 import { MatchPreview } from './preview';
@@ -152,6 +153,13 @@ export class ProfileView {
       </div>`;
   }
 
+  /** The profile picture in the ring of its frame's metal. */
+  private ringed(p: { civ: CivilizationId; avatarId: string | null; frameId: string }): string {
+    const avatar = findById(AVATARS, p.avatarId);
+    const own = avatar && avatar.civ === p.civ ? assets.avatar(avatar.id) : null;
+    return ringPortrait(own ?? assets.civImage(p.civ, 'emblem') ?? '', p.civ, { metal: (findById(FRAMES, p.frameId) ?? FRAMES[0]).className, cls: own ? 'is-avatar' : 'is-emblem' });
+  }
+
   private paintIdentity(): void {
     const box = this.el.querySelector<HTMLElement>('[data-role="identity"]')!;
     const d = this.draft;
@@ -159,14 +167,16 @@ export class ProfileView {
     const title = findById(TITLES, d.titleId) ?? TITLES[0];
     const two = (n: number) => String(n).padStart(2, '0');
     box.innerHTML = `
+      <div class="pf-idcard" data-civ="${d.civ}">
       <div class="pf-avatar">
-        <button class="pf-avatar-btn" data-act="edit-avatar" aria-expanded="${this.avatarOpen}" aria-label="${esc(t('pw.changeAvatar'))}" title="${esc(t('pw.changeAvatar'))}">${identity(d, 'xl')}</button>
+        <button class="pf-avatar-btn" data-act="edit-avatar" aria-expanded="${this.avatarOpen}" aria-label="${esc(t('pw.changeAvatar'))}" title="${esc(t('pw.changeAvatar'))}">${this.ringed(d)}</button>
         <button class="pf-edit pf-edit-avatar" data-act="edit-avatar" tabindex="-1" aria-hidden="true" title="${esc(t('pw.changeAvatar'))}">${icon('edit')}</button>
         ${this.avatarOpen ? this.avatarHTML() : ''}
       </div>
       <label class="pf-name-field"><span class="w-label">${esc(t('pw.player'))}</span>
         <span class="pf-name-row"><input id="profile-username" class="pf-name-input" type="text" maxlength="18" autocomplete="nickname" spellcheck="false" value="${esc(this.draft.username)}" aria-label="${esc(t('profile.username'))}" placeholder="${esc(t('profile.username'))}"><button type="button" class="pf-edit pf-edit-name" data-act="edit-name" aria-label="${esc(t('pw.editName'))}" title="${esc(t('pw.editName'))}">${icon('edit')}</button></span>
         <small>${esc(t('profile.usernameHint'))}</small></label>
+      </div>
       <div class="pf-rank">
         <div class="pf-rank-head">${rankInsignia(title.id, 42)}<div><span class="pf-rank-kicker">${esc(t('pw.currentRank'))}</span><b>${esc(title.name)}</b></div></div>
         <div class="pf-rank-level"><span><small>${esc(t('pw.level'))}</small><b>${two(lp.level)}</b></span><span class="pf-rank-xp" title="${esc(t('pts.game'))}"><b>${lp.into}</b> / ${lp.needed}</span></div>
@@ -388,7 +398,7 @@ export class ProfileView {
     const lvl = levelProgress(this.draft.xp).level;
     const option = (kind: 'title' | 'frame', item: { id: string; name: string; unlockLevel: number }, selected: boolean, art: string) => {
       const locked = item.unlockLevel > lvl;
-      return `<button class="pf-opt pf-opt-${kind} ${selected ? 'selected' : ''} ${locked ? 'locked' : ''}" role="radio" aria-checked="${selected}" data-${kind}-pick="${item.id}" ${locked ? `disabled title="${esc(t('profile.locked', { n: item.unlockLevel }))}"` : ''}>
+      return `<button class="plate pf-opt pf-opt-${kind} ${selected ? 'gold' : ''} ${selected ? 'selected' : ''} ${locked ? 'locked' : ''}" role="radio" aria-checked="${selected}" data-${kind}-pick="${item.id}" ${locked ? `disabled title="${esc(t('profile.locked', { n: item.unlockLevel }))}"` : ''}>
           <span class="pf-opt-art">${art}</span>
           <span class="pf-opt-name">${esc(item.name)}</span>
           <span class="pf-opt-state">${locked ? `${icon('lock')}<small>${esc(t('pw.lv', { n: item.unlockLevel }))}</small>` : selected ? icon('check') : ''}</span>
@@ -399,7 +409,7 @@ export class ProfileView {
       <div class="pf-grid">
         <section class="pf-card">
           <span class="w-label">${esc(t('profile.frame'))}</span>
-          <div class="pf-opts pf-frames" role="radiogroup" aria-label="${esc(t('profile.frame'))}">${FRAMES.map((f) => option('frame', f, f.id === this.draft.frameId, identity({ ...this.draft, frameId: f.id }, 'sm'))).join('')}</div>
+          <div class="pf-opts pf-frames" role="radiogroup" aria-label="${esc(t('profile.frame'))}">${FRAMES.map((f) => option('frame', f, f.id === this.draft.frameId, this.ringed({ ...this.draft, frameId: f.id }))).join('')}</div>
         </section>
         <section class="pf-card">
           <span class="w-label">${esc(t('profile.title.label'))}</span>
