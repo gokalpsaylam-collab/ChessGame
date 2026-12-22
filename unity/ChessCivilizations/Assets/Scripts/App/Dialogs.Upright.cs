@@ -54,7 +54,7 @@ namespace ChessCiv.App
             return y - h - 8;
         }
 
-        /// <summary>One row of plates across the dialog (the gold one a little wider); returns the y below it.</summary>
+        /// <summary>One row of equal plates across the dialog; returns the y below it.</summary>
         public static float Row(RectTransform d, float y, params (string label, bool gold, UnityAction act)[] items)
         {
             Win.PlateRow(d, Pad, y, Inner, L.Touch, L.Min, items);

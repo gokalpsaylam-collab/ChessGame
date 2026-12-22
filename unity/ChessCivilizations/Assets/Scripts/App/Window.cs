@@ -236,21 +236,23 @@ namespace ChessCiv.App
         public static RectTransform BodyScroll(Frame f, out ScrollRect scroll, float top = 0)
         {
             float h = BodyHeight(f) - top;
-            return Scroll(f.Body, "BodyScroll", 0, -top, Boot.PortraitW, h, out scroll);
+            var content = Scroll(f.Body, "BodyScroll", 0, -top, Boot.PortraitW, h, out scroll);
+            // the whole width, so the content lines up with the head and the foot; the thin bar lies over the gutter
+            content.sizeDelta = new Vector2(0, h);
+            scroll.verticalScrollbarVisibility = ScrollRect.ScrollbarVisibility.AutoHide;
+            ((RectTransform)scroll.verticalScrollbar.transform).sizeDelta = new Vector2(5, 0);
+            return content;
         }
 
         public static void EndScroll(RectTransform content, float y) => content.sizeDelta = new Vector2(content.sizeDelta.x, -y + 32);
 
-        /// <summary>Plates in a row of equal widths (a gold one a little wider), filling <paramref name="w"/> from x.</summary>
+        /// <summary>Plates in a row of equal widths, filling <paramref name="w"/> from x.</summary>
         public static List<Button> PlateRow(Transform parent, float x, float y, float w, float h, int size, params (string label, bool gold, UnityAction act)[] items)
         {
             var list = new List<Button>();
-            float weight = 0;
-            foreach (var it in items) weight += it.gold ? 1.35f : 1f;
-            float gap = 10, unit = (w - (items.Length - 1) * gap) / weight, px = x;
+            float gap = 10, pw = (w - (items.Length - 1) * gap) / items.Length, px = x;
             foreach (var it in items)
             {
-                float pw = unit * (it.gold ? 1.35f : 1f);
                 var b = Plate(parent, it.label, it.label, it.gold, it.act, size);
                 b.GetComponent<RectTransform>().At(px, y, pw, h, 0, 1);
                 px += pw + gap;
@@ -386,9 +388,9 @@ namespace ChessCiv.App
         {
             if (Boot.ScreenCompact)
             {
-                var pt = Ui.Label(f.Foot, "StatusTitle", title, Theme.Name, L.Small, titleColor ?? Ivory, TextAnchor.MiddleLeft, FontStyle.Bold);
+                var pt = Ui.Label(f.Foot, "StatusTitle", title, Theme.Name, L.Small, titleColor ?? Ivory, TextAnchor.MiddleCenter, FontStyle.Bold);
                 pt.rectTransform.Place(new Vector2(0, 1), new Vector2(1, 1), new Vector2(0, 1), new Vector2(PPad, -14), new Vector2(-2 * PPad, 28));
-                var pn = Ui.Label(f.Foot, "StatusNote", note, Theme.Name, L.Min, Muted, TextAnchor.MiddleLeft);
+                var pn = Ui.Label(f.Foot, "StatusNote", note, Theme.Name, L.Min, Muted, TextAnchor.MiddleCenter);
                 pn.rectTransform.Place(new Vector2(0, 1), new Vector2(1, 1), new Vector2(0, 1), new Vector2(PPad, -42), new Vector2(-2 * PPad, 26));
                 return;
             }

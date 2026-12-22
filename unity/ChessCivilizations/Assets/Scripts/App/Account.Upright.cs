@@ -38,6 +38,7 @@ namespace ChessCiv.App
                 b.GetComponent<RectTransform>().At(Pad + i * (tw + 10), -14, tw, 64, 0, 1);
             }
             const float top = 90;
+            bodyH = Win.BodyHeight(f) - top;
             var c = Win.BodyScroll(f, out uprightScroll, top);
             float y = -12;
             if (!Net.Configured)
@@ -198,26 +199,35 @@ namespace ChessCiv.App
             return y;
         }
 
+        float bodyH;   // the scrolled area's visible height
+
         float UReplay(RectTransform c, float y)
         {
-            var head = Ui.Label(c, "Head", (game.OpponentDeleted ? Lang.T("Deleted player") : game.Opponent.Name) + "  ·  " + ResultWord(game), Theme.Name, 28, Win.Ivory, TextAnchor.MiddleLeft, FontStyle.Bold);
+            var head = Ui.Label(c, "Head", (game.OpponentDeleted ? Lang.T("Deleted player") : game.Opponent.Name) + "  ·  " + ResultWord(game), Theme.Name, 28, Win.Ivory, TextAnchor.MiddleCenter, FontStyle.Bold);
             head.rectTransform.At(Pad, y, Inner, 40, 0, 1);
-            var meta = Ui.Label(c, "Meta", Meta(game), Theme.BodyBold, L.Min - 2, Win.Muted, TextAnchor.MiddleLeft);
-            meta.rectTransform.At(Pad, y - 42, Inner, 28, 0, 1);
-            y -= 80;
+            var meta = Ui.Label(c, "Meta", Meta(game), Theme.BodyBold, L.Min - 2, Win.Muted, TextAnchor.MiddleCenter);
+            meta.rectTransform.At(Pad, y - 40, Inner, 28, 0, 1);
+            y -= 74;
 
-            var holder = Ui.Rect("BoardHolder", c).At(Pad, y, Inner, Inner, 0, 1);
+            // the board leaves room for its step row above the foot, so both are seen at once
+            float side = Mathf.Clamp(bodyH + y - 10 - L.Touch - 12, 360, Inner);
+            var holder = Ui.Rect("BoardHolder", c).At(0, y, side, side, 0.5f, 1);
             var look = Store.Profile.look;
-            view = BoardView.Create(holder, Inner, look.board, Looks.PieceSet(look), game.You == "b" ? Side.Black : Side.White);
+            view = BoardView.Create(holder, side, look.board, Looks.PieceSet(look), game.You == "b" ? Side.Black : Side.White);
             view.SetInteractive(false);
-            y -= Inner + 14;
+            y -= side + 10;
 
-            float bw = 92;
+            // five equal places: first, back, the move, on, last
+            const float gap = 10;
+            float bw = (Inner - 4 * gap) / 5;
             UPlate(c, "First", "«", false, () => Show(0), y, Pad, bw, 26);
-            UPlate(c, "Prev", "‹", false, () => Show(ply - 1), y, Pad + bw + 8, bw, 26);
-            plyLabel = Ui.Label(c, "Ply", "", Theme.BodyBold, L.Small, Win.Muted, TextAnchor.MiddleCenter);
-            plyLabel.rectTransform.At(Pad + 2 * (bw + 8), y, Inner - 4 * (bw + 8) + 8, L.Touch, 0, 1);
-            UPlate(c, "Next", "›", false, () => Show(ply + 1), y, Pad + Inner - 2 * bw - 8, bw, 26);
+            UPlate(c, "Prev", "‹", false, () => Show(ply - 1), y, Pad + bw + gap, bw, 26);
+            plyLabel = Ui.Label(c, "Ply", "", Theme.BodyBold, L.Small, Win.GoldHi, TextAnchor.MiddleCenter);
+            var plyWell = Win.Well(c, "PlyWell");
+            plyWell.rectTransform.At(Pad + 2 * (bw + gap), y - 5, bw, L.Touch - 10, 0, 1);
+            plyLabel.transform.SetAsLastSibling();
+            plyLabel.rectTransform.At(Pad + 2 * (bw + gap), y, bw, L.Touch, 0, 1);
+            UPlate(c, "Next", "›", false, () => Show(ply + 1), y, Pad + Inner - 2 * bw - gap, bw, 26);
             UPlate(c, "Last", "»", false, () => Show(positions.Count - 1), y, Pad + Inner - bw, bw, 26);
             y -= L.Touch + 12;
 

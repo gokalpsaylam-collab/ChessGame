@@ -243,7 +243,7 @@ sent as a bearer token; the server's rules are in [docs/online.md](../docs/onlin
 - **Quick messages** (online) – the speech-bubble button (top bar; in the phone tool row) opens eight fixed
   phrases (Hello!, Good luck!, Nice move!, Thanks!, Oops!, Let me think…, Well played!, Rematch?). Only the
   phrase id is sent (`match.say`), never text; the server passes it to the opponent alone, at most one per
-  3 s per player. It shows for 4 s in a bubble on the sender's banner (strip on a phone), in each game's own
+  3 s per player. It shows for 4 s in a speech bubble that comes out of the sender's portrait, in each game's own
   language. Settings → Opponent messages hides the opponent's.
 - **Server processes** (online) – the server may run as several processes behind a load balancer (see
   `docs/online.md` → "Birden fazla süreç"). The app needs nothing for it: it reconnects to whichever process answers

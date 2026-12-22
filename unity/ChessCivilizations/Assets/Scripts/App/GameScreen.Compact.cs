@@ -18,13 +18,26 @@ namespace ChessCiv.App
         const float PW = Boot.PortraitW, CBoard = 576, ColW = CBoard, StripH = 84, TopH = 84, WellH = 92, ToolH = 76, Gap = 10, SW = PW - 24;
         RectTransform column, movesScrim;
         float stripH, topStripY, bottomStripY;
+        UnityEngine.UI.Image aiEdge, playerEdge, aiHalo, playerHalo;
+
+        /// <summary>The frame of the side to move is lit: a bright gold edge and a glow behind the portrait.</summary>
+        void LightFrames(bool aiTurn, bool playerTurn)
+        {
+            void Lit(UnityEngine.UI.Image edge, UnityEngine.UI.Image halo, bool on)
+            {
+                if (edge != null) edge.color = on ? Theme.Hex("#f2cd7c") : Theme.Hex("#8f6b34");
+                if (halo != null) halo.gameObject.SetActive(on);
+            }
+            Lit(aiEdge, aiHalo, aiTurn);
+            Lit(playerEdge, playerHalo, playerTurn);
+        }
         UnityEngine.UI.Text movesPeek;
 
         /// <summary>Places the board and works out the rows for the screen's height.</summary>
         void CompactFrame()
         {
             float H = Boot.Canvas.y;
-            stripH = Mathf.Clamp((H - TopH - CBoard - WellH - ToolH - 6 * Gap - 12) / 2, 80, 140);
+            stripH = Mathf.Clamp((H - TopH - CBoard - WellH - ToolH - 6 * Gap - 12) / 2, 62, 140);
             topStripY = -(TopH + Gap);
             float boardY = topStripY - stripH - Gap;
             bottomStripY = boardY - CBoard - Gap;
@@ -71,16 +84,15 @@ namespace ChessCiv.App
             // draw claims just above the well, at the left
             claimRow = Ui.Rect("Claims", root).At(12, wellY + WellH + 6, SW, 44, 0, 0);
 
-            // the tools: stone plates with icon and name
-            var t = root;
-            takeBackBtn = Spectating ? Win.Plate(t, "LeaveWatch", Lang.T("Leave"), false, LeaveToMenu, 16, "exit")
-                : Online ? Win.Plate(t, "Resign", Lang.T("Resign"), false, Resign, L.Min, "exit") : Win.Plate(t, "TakeBack", Lang.T("Undo"), false, TakeBack, L.Min, "undo");
-            redoBtn = Online ? Win.Plate(t, "Draw", Lang.T("Offer draw"), false, DrawButton, L.Min, "swap") : Win.Plate(t, "Redo", Lang.T("Redo"), false, Redo, L.Min, "undo");
+            // the tools: equal stone plates, the icon over the name, both on the plate's middle
+            takeBackBtn = Spectating ? ToolPlate("LeaveWatch", Lang.T("Leave"), LeaveToMenu, "exit")
+                : Online ? ToolPlate("Resign", Lang.T("Resign"), Resign, "exit") : ToolPlate("TakeBack", Lang.T("Undo"), TakeBack, "undo");
+            redoBtn = Online ? ToolPlate("Draw", Lang.T("Draw"), DrawButton, "swap") : ToolPlate("Redo", Lang.T("Redo"), Redo, "undo");
             if (!Online) redoBtn.transform.Find("Icon").localScale = new Vector3(-1, 1, 1);
-            hintBtn = Win.Plate(t, "Hint", Lang.T("Hint"), false, Hint, L.Min, "bulb");
+            hintBtn = ToolPlate("Hint", Lang.T("Hint"), Hint, "bulb");
             hintBtn.gameObject.SetActive(!Hotseat && !Online);
-            var flip = Win.Plate(t, "Flip", Lang.T("Flip"), false, () => { view.SetBottom(Piece.Other(view.Bottom)); PlaceBanners(); }, 16, "flip");
-            var say = Online && !Spectating ? Win.Plate(t, "Phrases", Lang.T("Say"), false, TogglePhrases, 16, "chat") : null;
+            var flip = ToolPlate("Flip", Lang.T("Flip"), () => { view.SetBottom(Piece.Other(view.Bottom)); PlaceBanners(); }, "flip");
+            var say = Online && !Spectating ? ToolPlate("Phrases", Lang.T("Say"), TogglePhrases, "chat") : null;
             if (Spectating) redoBtn.gameObject.SetActive(false);
             toolRow = Spectating ? new[] { takeBackBtn, flip }
                 : Online ? new[] { takeBackBtn, redoBtn, say, flip } : Hotseat ? new[] { takeBackBtn, redoBtn, flip } : new[] { takeBackBtn, redoBtn, hintBtn, flip };
@@ -164,43 +176,57 @@ namespace ChessCiv.App
             var civ = ai ? aiCiv : playerCiv;
             var side = ai ? Piece.Other(playerSide) : playerSide;
             var def = Catalog.Get(civ);
-            var strip = Ui.Image(root, ai ? "AiStrip" : "PlayerStrip", Theme.Hex("#1c1511", 0.88f), Theme.Rounded, true);
+            var strip = Ui.Image(root, ai ? "AiStrip" : "PlayerStrip", new Color(0, 0, 0, 0.001f), null, true);
             strip.rectTransform.At(0, 0, SW, stripH, 0.5f, 1);
-            var so = strip.gameObject.AddComponent<UnityEngine.UI.Outline>();
-            so.effectColor = Theme.Hex("#c99a4e", 0.35f); so.effectDistance = new Vector2(1, -1);
-            var flag = Ui.Picture(strip.transform, "Flag", Theme.Banner(civ));
-            flag.rectTransform.At(8, 0, 48, stripH - 10, 0, 0.5f);
-            float ring = Mathf.Min(76, stripH - 12);
-            var rg = Ui.Image(strip.transform, "Ring", Theme.Hex("#c9a35a"), Theme.Circle);
-            rg.rectTransform.At(62, 0, ring, ring, 0, 0.5f);
-            var mask = Ui.Image(rg.transform, "Mask", Theme.Hex("#241614"), Theme.Circle);
-            mask.rectTransform.Fill(3, 3, 3, 3);
-            mask.gameObject.AddComponent<UnityEngine.UI.Mask>().showMaskGraphic = true;
-            var face = Ui.Image(mask.transform, "Face", Color.white, ai || Spectating || Store.Profile.avatar == 0 || Store.Profile.Civ != civ ? Theme.Piece(civ, side, PieceType.King, "bust/") : Theme.Avatar(civ, Store.Profile.avatar));
-            face.rectTransform.Fill();
-            float tx = 62 + ring + 14;
+            var primary = Theme.Hex(def.Primary);
+            var edge = PlayerFrame.Plate(strip.rectTransform, primary);
+            // the portrait in its engraved ring, the civilization's emblem as a seal on its lower edge
+            float ring = Mathf.Min(116, stripH - (stripH < 90 ? 12 : 18));
+            var art = ai || Spectating || Store.Profile.avatar == 0 || Store.Profile.Civ != civ ? Theme.Piece(civ, side, PieceType.King, "bust/") : Theme.Avatar(civ, Store.Profile.avatar);
+            var halo = Ui.Image(strip.transform, "Halo", Theme.Hex("#ffd98a", 0.85f), Theme.Art("Ui/soft-light"));
+            halo.rectTransform.At(14 + ring / 2, 0, ring * 1.5f, ring * 1.5f, 0, 0.5f);
+            halo.rectTransform.pivot = new Vector2(0.5f, 0.5f);
+            halo.gameObject.SetActive(false);
+            var frame = PlayerFrame.Round(strip.transform, "Portrait", art, ring, PlayerFrame.GoldHi, PlayerFrame.GoldLo, primary);
+            frame.At(14, 0, ring, ring, 0, 0.5f);
+            float seal = ring * 0.34f;
+            var sealEdge = Ui.Image(frame, "Seal", PlayerFrame.GoldHi, Theme.Circle);
+            sealEdge.rectTransform.At(2, -1, seal, seal, 1, 0);
+            var sealMask = Ui.Image(sealEdge.transform, "Mask", Theme.Hex("#241614"), Theme.Circle);
+            sealMask.rectTransform.Fill(2, 2, 2, 2);
+            sealMask.gameObject.AddComponent<UnityEngine.UI.Mask>().showMaskGraphic = true;
+            var em = Ui.Image(sealMask.transform, "Emblem", Color.white, Theme.Emblem(civ));
+            em.rectTransform.Fill();
+            if (ai) { aiEdge = edge; aiHalo = halo; } else { playerEdge = edge; playerHalo = halo; }
+            float tx = 14 + ring + 18;
 
-            // right column: the clock on top (clocked games), the turn tag beside it or alone at the top right
-            var clk = Ui.Label(strip.transform, "Clock", "", Theme.Display, 32, Win.Ivory, TextAnchor.MiddleRight);
-            clk.rectTransform.At(-14, -6, 120, 42, 1, 1);
-            clk.gameObject.SetActive(clocked);
+            // right column: the clock in its own well (clocked games), the turn tag under it (beside it on a low strip)
+            bool tall = stripH >= 118;
+            var clockBox = Ui.Image(strip.transform, "ClockBox", Theme.Hex("#8a6a34"), Theme.Rounded);
+            clockBox.rectTransform.At(-16, tall ? -16 : -(stripH - 46) / 2, 122, 46, 1, 1);
+            var clockFace = Ui.Image(clockBox.transform, "Face", Theme.Hex("#0d0907"), Theme.Rounded);
+            clockFace.rectTransform.Fill(1.5f, 1.5f, 1.5f, 1.5f);
+            var clk = Ui.Label(clockBox.transform, "Clock", "", Theme.Display, 32, Win.Ivory, TextAnchor.MiddleCenter);
+            clk.rectTransform.Fill(6, 0, 6, 0);
+            clockBox.gameObject.SetActive(clocked);
             if (ai) aiClock = clk; else playerClock = clk;
-            var turn = Ui.Label(strip.transform, "Turn", "", Theme.BodyBold, L.Min, Win.GoldHi, TextAnchor.MiddleRight);
-            turn.rectTransform.At(clocked ? -142 : -14, -14, 130, 26, 1, 1);
+            bool under = tall && clocked;
+            var turn = Ui.Label(strip.transform, "Turn", "", Theme.BodyBold, L.Min, Win.GoldHi, under ? TextAnchor.MiddleCenter : TextAnchor.MiddleRight);
+            turn.rectTransform.At(under ? -12 : clocked ? -146 : -16, under ? -65 : tall ? -16 : -(stripH - 26) / 2, 130, 26, 1, 1);
             if (ai) aiFlag = turn; else playerFlag = turn;
-            float rightW = clocked ? 286 : 150;
+            float rightW = under ? 150 : clocked ? 290 : 156;
 
             string name = !ai ? BottomName
                 : Online ? OpponentName : Hotseat ? Lang.T("Guest") : mode == MatchMode.Lesson ? Lang.T(puzzle != null ? "Defender" : "Lesson") : Lang.T(def.AiNames[(int)level]);
             bool three = stripH >= 96;
-            float line = three ? 27 : 32, y0 = three ? line : line / 2;
+            float line = tall ? 34 : three ? 27 : Mathf.Min(32, stripH * 0.4f), y0 = three ? line : line / 2;
             var n = Ui.Label(strip.transform, "Name", Ui.Track(Lang.Upper(name), 0.06f), Theme.Display, L.Small, Win.Ivory, TextAnchor.MiddleLeft);
             n.rectTransform.At(tx, y0, SW - tx - rightW, 30, 0, 0.5f);
             string meta = $"{Lang.T(def.Name)} · {Lang.T(side == Side.White ? "White" : "Black")}";
             if (Hotseat) meta = Lang.T(ai ? "Guest" : "Profile") + " · " + meta;
             else if (ai && VsAi) meta += " · " + Lang.F("Lv {0}", aiLevel);
             var m = Ui.Label(strip.transform, "Meta", meta, Theme.Name, L.Min, Win.Muted, TextAnchor.MiddleLeft);
-            m.rectTransform.At(tx, y0 - line, SW - tx - 16, 26, 0, 0.5f);
+            m.rectTransform.At(tx, y0 - line, SW - tx - rightW, 26, 0, 0.5f);
 
             // last line: rank and the pieces this side took (+ the material lead)
             float y3 = three ? -line : -line / 2 - 30;
@@ -230,6 +256,20 @@ namespace ChessCiv.App
             bool playerBottom = view.Bottom == playerSide;
             aiBanner.anchoredPosition = new Vector2(0, playerBottom ? topStripY : bottomStripY);
             playerBanner.anchoredPosition = new Vector2(0, playerBottom ? bottomStripY : topStripY);
+        }
+
+        /// <summary>A tool of the bottom row: the icon over the name, centred (a side-by-side pair does not fit a quarter of
+        /// the row in every language).</summary>
+        UnityEngine.UI.Button ToolPlate(string name, string label, UnityEngine.Events.UnityAction act, string icon)
+        {
+            var b = Win.Plate(root, name, label, false, act, 17);
+            var l = (RectTransform)b.transform.Find("Label");
+            l.At(0, -15, 100, 26);
+            l.anchorMin = new Vector2(0, 0.5f); l.anchorMax = new Vector2(1, 0.5f); l.sizeDelta = new Vector2(-16, 26);
+            var ic = Ui.Picture(b.transform, "Icon", Theme.Icon(icon));
+            ic.color = Win.GoldHi;
+            ic.rectTransform.At(0, 13, 26, 26);
+            return b;
         }
 
         /// <summary>The shown tools share the row's width.</summary>

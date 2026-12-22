@@ -588,6 +588,8 @@ namespace ChessCiv.Core
             ["Decline"] = "Reddet",
             ["Draw agreed"] = "Anlaşmalı beraberlik",
             ["Draw offered"] = "Teklif edildi",
+            ["Offered"] = "Önerildi",
+            ["Winner"] = "Kazanan",
             ["Draw offered – waiting for your opponent."] = "Beraberlik teklif edildi – rakibin bekleniyor.",
             ["Every civilization cosmetic is open."] = "Bütün medeniyet kozmetikleri açık.",
             ["Find opponent"] = "Rakip bul",

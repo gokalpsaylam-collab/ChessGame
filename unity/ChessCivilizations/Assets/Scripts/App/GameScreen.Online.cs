@@ -214,41 +214,49 @@ namespace ChessCiv.App
             ShowBubble(true, id);
         }
 
-        /// <summary>The phrase in a bubble by that side's banner (strip on a phone) for four seconds, in this game's language.</summary>
+        /// <summary>The phrase in a speech bubble that comes out of that side's portrait, for four seconds, in this game's
+        /// language: to the right of the portrait on a phone's strip, under it on the desktop's cloth.</summary>
         void ShowBubble(bool ai, string id)
         {
             var banner = ai ? aiBanner : playerBanner;
             if (banner == null) return;
-            // on the desktop the bubble hangs on the cloth itself (the holder also carries the small flag)
             if (!Compact && banner.Find("Cloth") is RectTransform cloth) banner = cloth;
-            var t = banner.Find("Bubble");
+            var portrait = banner.Find("Portrait") as RectTransform;
+            var rt = banner.Find("Bubble") as RectTransform;
             UnityEngine.UI.Text label;
-            if (t == null)
-            {
-                var bg = Ui.Image(banner, "Bubble", Theme.Hex("#f6e6bd"), Theme.Rounded);
-                var o = bg.gameObject.AddComponent<UnityEngine.UI.Outline>();
-                o.effectColor = Theme.Hex("#8a6328"); o.effectDistance = new Vector2(1.5f, -1.5f);
-                label = Ui.Label(bg.transform, "Text", "", Theme.Name, Compact ? 24 : 20, Theme.Hex("#2a1a06"), TextAnchor.MiddleCenter, FontStyle.Bold);
-                label.rectTransform.Fill(14, 6, 14, 6);
-                label.horizontalOverflow = UnityEngine.HorizontalWrapMode.Overflow;
-                t = bg.transform;
-            }
-            else label = t.Find("Text").GetComponent<UnityEngine.UI.Text>();
+            if (rt == null) rt = PlayerFrame.Bubble(banner, !Compact, Compact ? 26 : 20, out label);
+            else label = rt.Find("Text").GetComponent<UnityEngine.UI.Text>();
             label.text = QuickPhrases.Text(id);
-            var rt = (RectTransform)t;
-            float w = Mathf.Min(label.preferredWidth + 32, Compact ? 360 : 300), hgt = Compact ? 48 : 42;
-            if (Compact) rt.Place(new Vector2(1, 0.5f), new Vector2(1, 0.5f), new Vector2(1, 0.5f), new Vector2(-180, 0), new Vector2(w, hgt));
-            else rt.Place(new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -58), new Vector2(w, hgt));
-            t.SetAsLastSibling();
-            t.gameObject.SetActive(true);
+            float w = Mathf.Clamp(label.preferredWidth + 48, 110, Compact ? 290 : 240);
+            if (Compact)
+            {
+                // over the name lines, level with the face; the clock and the rank stay in view
+                float px = portrait != null ? portrait.anchoredPosition.x + portrait.sizeDelta.x : 120;
+                rt.At(px + 22, stripH >= 118 ? 18 : 0, w, 62, 0, 0.5f);
+            }
+            else rt.At(0, -72 - 210 - 14, w, 46, 0.5f, 1);
+            rt.SetAsLastSibling();
+            rt.gameObject.SetActive(true);
             int k = ai ? 0 : 1, my = ++bubbleIds[k];
-            app.StartCoroutine(HideBubble(t.gameObject, k, my));
+            app.StartCoroutine(PopBubble(rt, k, my));
         }
 
-        System.Collections.IEnumerator HideBubble(GameObject go, int k, int id)
+        /// <summary>The bubble grows out of the portrait, stays and goes.</summary>
+        System.Collections.IEnumerator PopBubble(RectTransform rt, int k, int id)
         {
+            // it grows from its tail: scaled about the edge the tail is on
+            rt.pivot = Compact ? new Vector2(0, 0.5f) : new Vector2(0.5f, 1);
+            for (float t = 0; t < 1; t += Time.unscaledDeltaTime / 0.18f)
+            {
+                if (rt == null || bubbleIds[k] != id) yield break;
+                float e = 1 - (1 - t) * (1 - t) * (1 - t);
+                rt.localScale = Vector3.one * Mathf.Lerp(0.3f, 1, e);
+                yield return null;
+            }
+            if (rt == null) yield break;
+            rt.localScale = Vector3.one;
             yield return new WaitForSeconds(4f);
-            if (go != null && bubbleIds[k] == id) go.SetActive(false);
+            if (rt != null && bubbleIds[k] == id) rt.gameObject.SetActive(false);
         }
 
         void OnNetStatus(NetStatus s)
@@ -543,25 +551,13 @@ namespace ChessCiv.App
             yield return new WaitForSeconds(0.9f);
             if (root == null) yield break;
             if (Compact) { OnlineResultUpright(outcome, report); yield break; }
-            var d = app.OpenModal(720, CanReport ? 790 : 720);
+            var d = app.OpenModal(720, CanReport ? 860 : 790);
             resultDialog = d;
             rematchPlate = false;
-            var winSide = winner ?? playerSide;
-            var winCiv = winSide == playerSide ? playerCiv : aiCiv;
-            var glow = Ui.Image(d, "Glow", Theme.Hex(Catalog.Get(winCiv).Primary, 0.5f), Theme.Circle);
-            glow.rectTransform.At(0, -140, 280, 240, 0.5f, 1);
-            var king = Ui.Picture(d, "King", Theme.Piece(pieceSet, winSide, PieceType.King));
-            king.rectTransform.At(0, -24, 210, 210, 0.5f, 1);
-            // watching: the winner by name (nobody here won or lost)
-            string heading = OnlineHeading(outcome);
-            var title = Ui.Label(d, "Title", Lang.Upper(heading), Theme.Display, Spectating ? 48 : 60, outcome == Outcome.Victory || (Spectating && winner != null) ? Theme.Gold : Theme.White, TextAnchor.MiddleCenter, FontStyle.Bold);
-            title.resizeTextForBestFit = true; title.resizeTextMinSize = 28; title.resizeTextMaxSize = Spectating ? 48 : 60;
-            title.rectTransform.At(0, -270, 660, 76, 0.5f, 1);
-            var reason = Ui.Label(d, "Reason", Lang.Upper(ReasonText()) + "   ·   " + Lang.F("Total moves: {0}", (ov.Moves.Count + 1) / 2), Theme.BodyBold, 20, Theme.Text, TextAnchor.MiddleCenter);
-            reason.rectTransform.At(0, -330, 660, 30, 0.5f, 1);
+            float hy = ResultHead(d, (ov.Moves.Count + 1) / 2);
 
             var t = Ui.Label(d, "Rewards", string.Join("\n", OnlineResultLines(report)), Theme.Name, 21, Theme.Hex("#e6d6b8"), TextAnchor.UpperCenter);
-            t.rectTransform.At(0, -376, 640, CanReport ? 236 : 200, 0.5f, 1);
+            t.rectTransform.At(0, hy - 4, 640, CanReport ? 236 : 200, 0.5f, 1);
             t.horizontalOverflow = HorizontalWrapMode.Wrap;
             t.lineSpacing = 1.15f;
 
@@ -570,11 +566,11 @@ namespace ChessCiv.App
             if (Spectating) { Object.Destroy(rematchBtn.gameObject); rematchBtn = null; }
             var board = Ui.Button(d, "Board", Lang.T("Return to match"), Ui.ButtonKind.Secondary, app.CloseModal);
             board.GetComponent<RectTransform>().At(150, 110, 270, 60, 0.5f, 0);
-            var menu = Ui.Button(d, "Menu", Lang.T("Main menu"), Ui.ButtonKind.Ghost, () => app.Show(ScreenId.Menu));
-            menu.GetComponent<RectTransform>().At(CanAnalyse ? -150 : 0, 36, 220, 54, 0.5f, 0);
+            var menu = Ui.Button(d, "Menu", Lang.T("Main menu"), Ui.ButtonKind.Secondary, () => app.Show(ScreenId.Menu));
+            menu.GetComponent<RectTransform>().At(CanAnalyse ? -150 : 0, 36, 270, 54, 0.5f, 0);
             if (CanAnalyse)
             {
-                var an = Ui.Button(d, "Analyse", Lang.T("Analyse the game"), Ui.ButtonKind.Quiet, OpenAnalysis);
+                var an = Ui.Button(d, "Analyse", Lang.T("Analyse the game"), Ui.ButtonKind.Secondary, OpenAnalysis);
                 an.GetComponent<RectTransform>().At(150, 36, 270, 54, 0.5f, 0);
             }
             if (CanReport)
@@ -602,16 +598,12 @@ namespace ChessCiv.App
         /// <summary>Whether <see cref="rematchBtn"/> is a window plate (its label spaced capitals), not a regular button.</summary>
         bool rematchPlate;
 
-        string OnlineHeading(Outcome outcome) => Spectating
-            ? (winner == null ? Lang.T("Draw") : Lang.F("{0} wins", ov.Seat(winner.Value)?.Name ?? Lang.T(winner == Side.White ? "White" : "Black")))
-            : Lang.T(outcome == Outcome.Victory ? "Victory" : outcome == Outcome.Defeat ? "Defeat" : "Draw");
-
         /// <summary>The online result window in the upright form (unity/PHONE-LAYOUT.md).</summary>
         void OnlineResultUpright(Outcome outcome, Report report)
         {
             var d = PDialog.Open(app);
             resultDialog = d;
-            float y = ResultHead(d, OnlineHeading(outcome), outcome == Outcome.Victory || (Spectating && winner != null), (ov.Moves.Count + 1) / 2);
+            float y = ResultHead(d, (ov.Moves.Count + 1) / 2);
             y = PDialog.Text(d, "Rewards", string.Join("\n", OnlineResultLines(report)), y - 4, L.Small, Theme.Hex("#e6d6b8"), lineSpacing: 1.15f);
             y -= 8;
             if (Spectating) { rematchBtn = null; y = PDialog.Row(d, y, (Lang.T("Return to match"), true, app.CloseModal)); }

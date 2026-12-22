@@ -50,7 +50,7 @@ would reset the game.
 - the window head (kicker + title at 38), 128 tall, with the old side slot (`Aside`) as a strip at its foot;
 - the body: usually one vertical scroll (`Win.BodyScroll` … `Win.EndScroll`);
 - the stone foot, 168 tall, with the gold line and gem: status lines (`Win.Status`) and one row of plates
-  (`Win.Actions` → `Win.PlateRow`, the gold plate a little wider).
+  (`Win.Actions` → `Win.PlateRow`, all plates equally wide; the status lines are centred over them).
 
 Helpers for the body: `Win.PSection` (gold spaced caption with a hairline), `Win.Para` (wrapped paragraph that
 returns the y below it), `Win.PlateRow`.
@@ -72,11 +72,11 @@ No text in the upright files is set below `L.Min`; a one-line label that does no
 | Match | `GameScreen.Compact.cs` | top bar, opponent strip, board 576 wide, own strip, status well with a "Moves" peek (opens the move sheet), material bar, tool plates (Undo / Redo / Hint / Flip; online Resign / Draw / Say / Flip; watching Leave / Flip), hint bar and review bar over them |
 | Match setup | `Setup.Upright.cs` | face-off line, your civilization and the opponent as the same four tiles in a row, side, AI tier and level 1–8, clock, Begin battle in the foot |
 | Onboarding | `Setup.Upright.cs` | name, civilization banners, avatars, preview, Create profile |
-| Profile | `Profile.Upright.cs` | head with the banner, 2 × 2 tab plates, then Profile / Appearance / Achievements / Army in one scroll |
+| Profile | `Profile.Upright.cs` | head with the banner, 2 × 2 tab plates, the player card (portrait in its frame, name under it, all on the middle axis), frames and titles as plates (gold = chosen, dimmed with a lock and level = locked), then Profile / Appearance / Achievements / Army in one scroll |
 | Settings | `Settings.Upright.cs` | Audio (sound on/off, effects and music volume, menu music ‹ track ›: shared tracks plus the civilization's two, locked until levels 6 and 12) and Gameplay sections, on/off rows, language, phone layout (with a note on what *Off* does) |
 | Lessons | `Lessons.Upright.cs` | Lessons / Puzzles plates, the daily puzzle card, one card per lesson or puzzle |
 | Lobby | `Lobby.Upright.cs` | connection line, time-control plates, rating, create / join / watch sections, the room seats and invite code |
-| Account | `Account.Upright.cs` | three tab plates, sign up / sign in, account facts, password / contact / delete steps, game archive with replay, report, blocked players |
+| Account | `Account.Upright.cs` | three tab plates, sign up / sign in, account facts, password / contact / delete steps, game archive with replay (the board shrinks so its five equal step plates stay above the foot), report, blocked players |
 
 ## Checks on real devices
 
@@ -85,3 +85,17 @@ No text in the upright files is set below `L.Min`; a one-line label that does no
 
 Development aid: Settings → Phone layout → On forces the upright form in the Editor Game view
 (use a portrait Game view size such as 1080 × 2340).
+
+## Player frames, speech bubbles and results
+
+- **Player frame** (`PlayerFrame.cs`): `Round` draws a portrait in an engraved metal ring (`Art/Ui/frame-ring`, a grey
+  ring tinted by the frame's colour) with a band in the civilization's colour; `Plate` is the gold-edged plate of the
+  match strips and the profile card. In a match `LightFrames` lights the frame of the side to move.
+- **Speech bubble** (`PlayerFrame.Bubble`, `GameScreen.ShowBubble`): a quick phrase grows out of the sender's portrait,
+  its tail pointing at it, over the name lines; it stays for 4 s. The clock and the rank stay in view. On the desktop it
+  hangs under the portrait on the cloth.
+- **Result windows** (`GameScreen.ResultHead`, phone and desktop, local and online): the winner's name and the king of the
+  winner's civilization (whatever set is on the board) take the place of Victory / Defeat; a draw shows both kings.
+- **Match tools**: the icon over a one-word name, equal plates (`ToolPlate`); the draw plate reads Draw, Offered or Accept.
+- **Ranked record**: the rating on the middle axis, wins, losses and win rate in three equal columns under it.
+- Low screens (16:9): the player strips go down to 62 units, so they no longer slide under the status well.

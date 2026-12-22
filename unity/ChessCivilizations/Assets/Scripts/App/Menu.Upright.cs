@@ -78,29 +78,34 @@ namespace ChessCiv.App
             tabRanked = UprightTab(bar.rectTransform, "TabRanked", Lang.T("Ranked"), ref x, () => { rankedTab = true; PaintTab(); });
 
             // the portrait (opens the profile), the name above the civilization selector
-            const float Av = 72;
+            const float Av = 84;
             var avatar = Ui.Image(bar.transform, "Avatar", new Color(0, 0, 0, 0.001f), null, true);
             avatar.rectTransform.At(-UPad, 0, Av, Av, 1, 0.5f);
-            Medallion(avatar.transform, "Ring", Theme.Avatar(p.Civ, p.avatar), Av).Fill();
+            PlayerFrame.Round(avatar.transform, "Ring", Theme.Avatar(p.Civ, p.avatar), Av, PlayerFrame.GoldHi, PlayerFrame.GoldLo, Theme.Hex(Catalog.Get(p.Civ).Primary)).Fill();
             var ab = avatar.gameObject.AddComponent<Button>();
             ab.targetGraphic = avatar;
             ab.onClick.AddListener(() => { Sfx.Play(SoundName.Select); app.Show(ScreenId.Profile); });
-            float textR = UPad + Av + 12, textW = UW - textR - x - 4;
-            var name = Ui.Label(bar.transform, "Name", p.DisplayName, Theme.Name, L.Small, WIvory, TextAnchor.MiddleRight, FontStyle.Bold);
-            name.rectTransform.At(-textR, 16, textW, 30, 1, 0.5f);
+            // one block beside the portrait: the name centred over the civilization's pill
+            float textR = UPad + Av + 12, blockW = Mathf.Min(UW - textR - x - 4, 190);
+            var name = Ui.Label(bar.transform, "Name", p.DisplayName, Theme.Name, L.Small, WIvory, TextAnchor.MiddleCenter, FontStyle.Bold);
+            name.rectTransform.At(-textR, 21, blockW, 32, 1, 0.5f);
             var nb = name.gameObject.AddComponent<Button>();
             name.raycastTarget = true; nb.targetGraphic = name;
             nb.onClick.AddListener(() => { Sfx.Play(SoundName.Select); app.Show(ScreenId.Profile); });
 
             var sel = Ui.Image(bar.transform, "Civilization", new Color(0, 0, 0, 0.001f), null, true);
-            sel.rectTransform.At(-textR + 8, -18, Mathf.Min(textW, 220), 44, 1, 0.5f);
+            sel.rectTransform.At(-textR, -19, blockW, 48, 1, 0.5f);
+            var rim0 = Ui.Image(sel.transform, "PillEdge", Theme.Hex("#8a6a34"), Theme.Rounded);
+            rim0.rectTransform.Fill(0, 5, 0, 5);
+            var pill = Ui.Image(sel.transform, "Pill", Theme.Hex("#1a1310"), Theme.Rounded);
+            pill.rectTransform.Fill(1.5f, 6.5f, 1.5f, 6.5f);
+            var em = Ui.Picture(sel.transform, "Emblem", Theme.Emblem(p.Civ));
+            em.rectTransform.At(9, 0, 26, 26, 0, 0.5f);
+            var civName = Ui.Label(sel.transform, "Name", Lang.T(Catalog.Get(p.Civ).Name), Theme.Name, L.Min, Theme.Hex("#e6d2a8"), TextAnchor.MiddleCenter);
+            civName.rectTransform.At(0, 0, blockW - 80, 30, 0.5f, 0.5f);
             var chevron = Ui.Picture(sel.transform, "Chevron", Chevron(false));
             chevron.color = WGoldHi;
-            chevron.rectTransform.At(-8, 0, 16, 16, 1, 0.5f);
-            var civName = Ui.Label(sel.transform, "Name", Lang.T(Catalog.Get(p.Civ).Name), Theme.Name, L.Min, Theme.Hex("#d9c39a"), TextAnchor.MiddleRight);
-            civName.rectTransform.At(-30, 0, Mathf.Min(textW, 220) - 70, 30, 1, 0.5f);
-            var em = Ui.Picture(sel.transform, "Emblem", Theme.Emblem(p.Civ));
-            em.rectTransform.At(-36 - Mathf.Min(civName.preferredWidth, Mathf.Min(textW, 220) - 70) - 6, 0, 26, 26, 1, 0.5f);
+            chevron.rectTransform.At(-14, 0, 16, 16, 1, 0.5f);
             var sb = sel.gameObject.AddComponent<Button>();
             sb.targetGraphic = sel;
             sb.onClick.AddListener(() => { Sfx.Play(SoundName.Select); ToggleCivMenu(); });
@@ -260,22 +265,43 @@ namespace ChessCiv.App
             int played = wins + losses + draws;
             string rate = played > 0 ? (System.Math.Round(1000.0 * wins / played) / 10).ToString(System.Globalization.CultureInfo.InvariantCulture) + "%" : dash;
 
-            var lab = Ui.Label(body, "RatingLabel", Ui.Track(Lang.Upper(Lang.T("MMR")), 0.18f), Theme.Display, L.Min, Theme.Hex("#e9d9b8"), TextAnchor.MiddleLeft);
-            lab.rectTransform.At(16, -10, 120, 30, 0, 1);
-            var val = Ui.Label(body, "Rating", loading ? "…" : has ? mmr.ToString() : dash, Theme.Name, 44, Amber, TextAnchor.MiddleLeft);
-            val.rectTransform.At(16, -40, 220, 60, 0, 1);
+            // the rating on the middle axis, the record in three equal columns under it, the note below; the block sits in
+            // the middle of the well whether or not there is a note
+            float bw = UW - 2 * UPad - 16, bh = (Modes.Length + 1) / 2 * (UModeH + 8) - 8;
+            float noteH = note.Length > 0 ? 58 : 0;
+            float top = -Mathf.Max(4, (bh - (28 + 54 + 14 + 26 + 40 + noteH)) / 2);
+            var lab = Ui.Label(body, "RatingLabel", Ui.Track(Lang.Upper(Lang.T("MMR")), 0.18f), Theme.Display, L.Min, Theme.Hex("#e9d9b8"), TextAnchor.MiddleCenter);
+            lab.rectTransform.At(0, top, 160, 28, 0.5f, 1);
+            var val = Ui.Label(body, "Rating", loading ? "…" : has ? mmr.ToString() : dash, Theme.Name, 46, Amber, TextAnchor.MiddleCenter);
+            val.rectTransform.At(0, top - 24, 260, 58, 0.5f, 1);
             Shade(val, 0.5f, 2);
+            foreach (int s in new[] { -1, 1 })
+            {
+                var g0 = Theme.Hex("#c99a4e", 0); var g1 = Theme.Hex("#c99a4e", 0.7f);
+                var wing = Ui.Image(body, s < 0 ? "WingL" : "WingR", Color.white, s < 0 ? Theme.Gradient(false, 0, g0, g1) : Theme.Gradient(false, 0, g1, g0));
+                wing.rectTransform.At(s * 170, top - 54, 150, 1.5f, 0.5f, 1);
+            }
             string[] heads = { Lang.T("Wins"), Lang.T("Losses"), Lang.T("Win Rate") };
             string[] vals = { showRecord ? wins.ToString() : loading || !has ? dash : "0", showRecord ? losses.ToString() : loading || !has ? dash : "0", showRecord ? rate : dash };
-            float cx = 220, cw = (UW - 2 * UPad - 16 - cx) / 3;
+            float cw = bw / 3, y3 = top - 28 - 54 - 14;
             for (int i = 0; i < 3; i++)
             {
-                var h = Ui.Label(body, "Head" + i, Ui.Track(Lang.Upper(heads[i]), 0.12f), Theme.Display, L.Min, Theme.Hex("#e3d2b0"), TextAnchor.MiddleCenter);
-                h.rectTransform.At(cx + i * cw, -14, cw, 26, 0, 1);
+                var h = Ui.Label(body, "Head" + i, Ui.Track(Lang.Upper(heads[i]), 0.04f), Theme.Display, 16, Theme.Hex("#e3d2b0"), TextAnchor.MiddleCenter);
+                h.rectTransform.At(i * cw + 4, y3, cw - 8, 26, 0, 1);
                 var v = Ui.Label(body, "Value" + i, vals[i], Theme.Display, 30, WIvory, TextAnchor.MiddleCenter);
-                v.rectTransform.At(cx + i * cw, -44, cw, 44, 0, 1);
+                v.rectTransform.At(i * cw + 4, y3 - 24, cw - 8, 40, 0, 1);
+                if (i > 0)
+                {
+                    var split = Ui.Image(body, "Split" + i, Theme.Hex("#c99a4e", 0.35f));
+                    split.rectTransform.At(i * cw - 0.75f, y3 - 6, 1.5f, 54, 0, 1);
+                }
             }
-            if (note.Length > 0) Win.Para(body, "Note", note, 16, -112, UW - 2 * UPad - 48, L.Min, Theme.Hex("#f1e2c2"));
+            if (note.Length > 0)
+            {
+                var n = Ui.Label(body, "Note", note, Theme.Name, L.Min, Theme.Hex("#f1e2c2"), TextAnchor.MiddleCenter);
+                n.horizontalOverflow = HorizontalWrapMode.Wrap;
+                n.rectTransform.At(0, y3 - 68, bw - 32, 56, 0.5f, 1);
+            }
         }
     }
 }

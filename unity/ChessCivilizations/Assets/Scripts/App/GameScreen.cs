@@ -400,7 +400,7 @@ namespace ChessCiv.App
             // online: Resign and the draw offer in place of Undo and Redo (no take-backs, no engine help)
             takeBackBtn = Spectating ? Win.Plate(t, "LeaveWatch", Lang.T("Leave"), false, LeaveToMenu, 16, "exit")
                 : Online ? Win.Plate(t, "Resign", Lang.T("Resign"), false, Resign, 16, "exit") : Win.Plate(t, "TakeBack", Lang.T("Undo"), false, TakeBack, 16, "undo");
-            redoBtn = Online ? Win.Plate(t, "Draw", Lang.T("Offer draw"), false, DrawButton, 16, "swap") : Win.Plate(t, "Redo", Lang.T("Redo"), false, Redo, 16, "undo");
+            redoBtn = Online ? Win.Plate(t, "Draw", Lang.T("Draw"), false, DrawButton, 16, "swap") : Win.Plate(t, "Redo", Lang.T("Redo"), false, Redo, 16, "undo");
             if (!Online) redoBtn.transform.Find("Icon").localScale = new Vector3(-1, 1, 1);   // the undo arrow, mirrored
             hintBtn = Win.Plate(t, "Hint", Lang.T("Hint"), false, Hint, 16, "bulb");
             var flip = Win.Plate(t, "Flip", Lang.T("Flip"), false, () => { view.SetBottom(Piece.Other(view.Bottom)); PlaceBanners(); }, 16, "flip");
@@ -871,6 +871,7 @@ namespace ChessCiv.App
             if (Online && !over && !oppOnline) aiFlag.text = Lang.Upper(Lang.T("Offline"));
             playerFlag.text = !over && (playerTurn || Online) && board.Turn == playerSide ? Lang.Upper(Lang.T("To move")) : "";
             ShowPill(aiFlag); ShowPill(playerFlag);
+            if (Compact) LightFrames(!over && board.Turn == guestSide, !over && board.Turn == playerSide);
             bool tools = !clocked && !Tutor;   // no take-backs in lessons or clocked games
             takeBackBtn.interactable = tools && !over && timeline.CanTakeBack;
             redoBtn.interactable = tools && !over && aiTask == null && timeline.CanRedo;
@@ -879,7 +880,8 @@ namespace ChessCiv.App
             {
                 takeBackBtn.interactable = !over && ov.Active;
                 redoBtn.interactable = !over && ov.Active && !OfferedByMe;
-                redoBtn.SetLabel(Lang.T(OfferedToMe ? "Accept draw" : OfferedByMe ? "Draw offered" : "Offer draw"));
+                // one word: the plate is a quarter of the row and the icon says what it is about
+                redoBtn.SetLabel(Ui.Spaced(Lang.Upper(Lang.T(OfferedToMe ? "Accept" : OfferedByMe ? "Offered" : "Draw")), 1));
             }
             hintBtn.interactable = canMove && hintTask == null;
             // Redo only shows while there is a move to bring back (as the web); online it is the draw offer and stays
@@ -1402,9 +1404,7 @@ namespace ChessCiv.App
         void ResultUpright(string outcome, Report report)
         {
             var d = PDialog.Open(app);
-            float y = ResultHead(d, Hotseat
-                ? (winner == null ? Lang.T("Draw") : Lang.F("{0} wins", Lang.T(winner == Side.White ? "White" : "Black")))
-                : Lang.T(outcome == "victory" ? "Victory" : outcome == "defeat" ? "Defeat" : "Draw"), outcome == "victory", board.FullmoveNumber);
+            float y = ResultHead(d, board.FullmoveNumber);
             y = PDialog.Text(d, "Rewards", string.Join("\n", RewardTexts(report, Hotseat ? Mode.Vs : Mode.Single)), y - 4, L.Small, Theme.Hex("#e6d6b8"), lineSpacing: 1.15f);
             bool swap = mode != MatchMode.Training || startFen == ChessBoard.StartFen && startMoves.Count == 0;
             string other = Lang.T(playerSide == Side.White ? "Black" : "White");
@@ -1416,17 +1416,79 @@ namespace ChessCiv.App
             PDialog.Finish(d, y);
         }
 
-        /// <summary>The top of an upright result window: glow and king of the winning side, heading, reason line.</summary>
-        float ResultHead(RectTransform d, string heading, bool gold, int moves)
+        /// <summary>The name shown for a side in this match.</summary>
+        string SideName(Side side) => side == playerSide ? BottomName
+            : Online ? OpponentName : Hotseat ? Lang.T("Guest") : mode == MatchMode.Lesson ? Lang.T(puzzle != null ? "Defender" : "Lesson") : Lang.T(Catalog.Get(aiCiv).AiNames[(int)level]);
+
+        /// <summary>The top of a result window (phone and desktop): the winner's king – their civilization's own piece – in a
+        /// laurel seal, WINNER, their name, civilization and colour, then how the game ended. A draw shows both kings.
+        /// Returns the y below it.</summary>
+        float ResultHead(RectTransform d, int moves)
         {
-            var winSide = winner ?? playerSide;
-            var winCiv = winSide == playerSide ? playerCiv : aiCiv;
-            var glow = Ui.Image(d, "Glow", Theme.Hex(Catalog.Get(winCiv).Primary, 0.5f), Theme.Circle);
-            glow.rectTransform.At(0, -96, 220, 190, 0.5f, 1);
-            var king = Ui.Picture(d, "King", Theme.Piece(pieceSet, winSide, PieceType.King));
-            king.rectTransform.At(0, -16, 170, 170, 0.5f, 1);
-            float y = PDialog.Title(d, Lang.Upper(heading), -196, 52, gold ? Theme.Gold : Theme.White);
-            return PDialog.Text(d, "Reason", Lang.Upper(ReasonText()) + "   ·   " + Lang.F("Total moves: {0}", moves), y, L.Min, Theme.Text);
+            float w = Compact ? PDialog.Inner : 640;
+            float y;
+            if (winner == null)
+            {
+                foreach (var side in new[] { playerSide, Piece.Other(playerSide) })
+                {
+                    float x = (side == playerSide ? -1 : 1) * 118;
+                    KingSeal(d, side, x, -20, 176);
+                    var n = Ui.Label(d, "Name", SideName(side), Theme.Display, L.Small, Win.Ivory, TextAnchor.MiddleCenter);
+                    n.rectTransform.At(x, -204, 226, 30, 0.5f, 1);
+                }
+                y = -238;
+            }
+            else
+            {
+                KingSeal(d, winner.Value, 0, -20, 224);
+                var k = Ui.Label(d, "Kicker", Ui.Spaced(Lang.Upper(Lang.T("Winner")), 2), Theme.BodyBold, L.Min, Win.Gold, TextAnchor.MiddleCenter);
+                k.rectTransform.At(0, -254, 200, 28, 0.5f, 1);
+                var g0 = Theme.Hex("#c99a4e", 0); var g1 = Theme.Hex("#e3c287", 0.8f);
+                foreach (int s in new[] { -1, 1 })
+                {
+                    var wing = Ui.Image(d, s < 0 ? "WingL" : "WingR", Color.white, s < 0 ? Theme.Gradient(false, 0, g0, g1) : Theme.Gradient(false, 0, g1, g0));
+                    wing.rectTransform.At(s * 170, -268, 150, 1.5f, 0.5f, 1);
+                }
+                y = -282;
+            }
+            string head = winner == null ? Lang.T("Draw") : SideName(winner.Value);
+            var t = Ui.Label(d, "Title", Lang.Upper(head), Theme.Display, 50, Win.GoldHi, TextAnchor.MiddleCenter, FontStyle.Bold);
+            t.resizeTextForBestFit = true; t.resizeTextMinSize = 26; t.resizeTextMaxSize = 50;
+            t.rectTransform.At(0, y, w, 62, 0.5f, 1);
+            var ts = t.gameObject.AddComponent<UnityEngine.UI.Shadow>();
+            ts.effectColor = new Color(0, 0, 0, 0.6f); ts.effectDistance = new Vector2(0, -3);
+            y -= 62;
+            if (winner != null)
+            {
+                var civ = Catalog.Get(winner.Value == playerSide ? playerCiv : aiCiv);
+                var c = Ui.Label(d, "Civ", $"{Lang.T(civ.Name)} · {Lang.T(winner == Side.White ? "White" : "Black")}", Theme.Name, L.Small, Theme.Hex("#cdb48c"), TextAnchor.MiddleCenter);
+                c.rectTransform.At(0, y, w, 28, 0.5f, 1);
+                y -= 32;
+            }
+            var r = Ui.Label(d, "Reason", Lang.Upper(ReasonText()) + "   ·   " + Lang.F("Total moves: {0}", moves), Theme.BodyBold, L.Min, Theme.Text, TextAnchor.MiddleCenter);
+            r.rectTransform.At(0, y - 4, w, 28, 0.5f, 1);
+            return y - 42;
+        }
+
+        /// <summary>A side's king – the piece of its civilization, whatever set is on the board – before a disc in the
+        /// civilization's colour inside a laurel ring.</summary>
+        void KingSeal(RectTransform d, Side side, float x, float y, float size)
+        {
+            var civ = side == playerSide ? playerCiv : aiCiv;
+            var primary = Theme.Hex(Catalog.Get(civ).Primary);
+            var seal = Ui.Rect("Seal", d).At(x, y, size, size, 0.5f, 1);
+            var light = Ui.Image(seal, "Light", Color.Lerp(primary, Theme.Hex("#ffd98a"), 0.45f), Theme.Art("Ui/soft-light"));
+            light.rectTransform.At(0, 0, size * 1.75f, size * 1.6f);
+            var lo = Ui.Image(seal, "Rim", PlayerFrame.GoldLo, Theme.Circle);
+            lo.rectTransform.Fill(size * 0.09f, size * 0.09f, size * 0.09f, size * 0.09f);
+            var disc = Ui.Image(seal, "Disc", Color.Lerp(primary, Color.black, 0.3f), Theme.Circle);
+            disc.rectTransform.Fill(size * 0.1f, size * 0.1f, size * 0.1f, size * 0.1f);
+            var core = Ui.Image(seal, "Core", new Color(1, 0.9f, 0.7f, 0.55f), Theme.Art("Ui/soft-light"));
+            core.rectTransform.At(0, size * 0.05f, size * 0.8f, size * 0.8f);
+            var laurel = Ui.Picture(seal, "Laurel", Theme.Art("Ui/laurel-ring"));
+            laurel.rectTransform.Fill();
+            var king = Ui.Picture(seal, "King", Theme.Piece(civ, side, PieceType.King));
+            king.rectTransform.At(0, 0, size * 0.94f, size * 0.94f);
         }
 
         static string Roman(int n) => n switch { 1 => "I", 2 => "II", 3 => "III", 4 => "IV", 5 => "V", _ => n.ToString() };
@@ -1435,29 +1497,17 @@ namespace ChessCiv.App
         {
             yield return new WaitForSeconds(0.9f);
             if (Compact) { ResultUpright(outcome, report); yield break; }
-            var d = app.OpenModal(720, 720);
-            var winSide = winner ?? playerSide;
-            var winCiv = winSide == playerSide ? playerCiv : aiCiv;
-            var glow = Ui.Image(d, "Glow", Theme.Hex(Catalog.Get(winCiv).Primary, 0.5f), Theme.Circle);
-            glow.rectTransform.At(0, -140, 280, 240, 0.5f, 1);
-            var king = Ui.Picture(d, "King", Theme.Piece(pieceSet, winSide, PieceType.King));
-            king.rectTransform.At(0, -24, 210, 210, 0.5f, 1);
-            string head = Hotseat
-                ? (winner == null ? Lang.T("Draw") : Lang.F("{0} wins", Lang.T(winner == Side.White ? "White" : "Black")))
-                : Lang.T(outcome == "victory" ? "Victory" : outcome == "defeat" ? "Defeat" : "Draw");
-            var title = Ui.Label(d, "Title", Lang.Upper(head), Theme.Display, 60, outcome == "victory" ? Theme.Gold : Theme.White, TextAnchor.MiddleCenter, FontStyle.Bold);
-            title.rectTransform.At(0, -270, 660, 76, 0.5f, 1);
-            var reason = Ui.Label(d, "Reason", Lang.Upper(ReasonText()) + "   ·   " + Lang.F("Total moves: {0}", board.FullmoveNumber), Theme.BodyBold, 20, Theme.Text, TextAnchor.MiddleCenter);
-            reason.rectTransform.At(0, -330, 660, 30, 0.5f, 1);
-            RewardLines(d, report, -376, Hotseat ? Mode.Vs : Mode.Single);
+            var d = app.OpenModal(720, 790);
+            float hy = ResultHead(d, board.FullmoveNumber);
+            RewardLines(d, report, hy - 4, Hotseat ? Mode.Vs : Mode.Single);
             var again = Ui.Button(d, "Again", Lang.T("Play again"), Ui.ButtonKind.Primary, () => { app.CloseModal(); NewGame(); });
             again.GetComponent<RectTransform>().At(-150, 110, 270, 60, 0.5f, 0);
             string other = Lang.T(playerSide == Side.White ? "Black" : "White");
             var swap = Ui.Button(d, "Swap", Lang.F("Rematch as {0}", other), Ui.ButtonKind.Secondary, () => { app.CloseModal(); app.MatchPlayerSide = Piece.Other(playerSide); app.Show(ScreenId.Game); });
             swap.GetComponent<RectTransform>().At(150, 110, 270, 60, 0.5f, 0);
             swap.gameObject.SetActive(mode != MatchMode.Training || startFen == ChessBoard.StartFen && startMoves.Count == 0);
-            var menu = Ui.Button(d, "Menu", Lang.T("Main menu"), Ui.ButtonKind.Ghost, () => app.Show(ScreenId.Menu));
-            menu.GetComponent<RectTransform>().At(CanAnalyse ? -150 : 0, 36, 220, 54, 0.5f, 0);
+            var menu = Ui.Button(d, "Menu", Lang.T("Main menu"), Ui.ButtonKind.Secondary, () => app.Show(ScreenId.Menu));
+            menu.GetComponent<RectTransform>().At(CanAnalyse ? -150 : 0, 36, 270, 54, 0.5f, 0);
             if (CanAnalyse)
             {
                 var an = Ui.Button(d, "Analyse", Lang.T("Analyse the game"), Ui.ButtonKind.Secondary, OpenAnalysis);

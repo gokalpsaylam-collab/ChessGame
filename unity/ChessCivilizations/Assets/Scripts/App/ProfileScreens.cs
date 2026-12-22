@@ -428,40 +428,44 @@ namespace ChessCiv.App
             v.rectTransform.At(-14, 8, 120, 20, 1, 0);
         }
 
-        /// <summary>A selectable row (art slot on the left, name, then a check or a lock with its level).</summary>
+        /// <summary>A choice as a plate of the game's buttons: gold when chosen, stone when open, dimmed stone with a lock and
+        /// its level while locked. The art slot is on the left, the name in the middle.</summary>
         RectTransform OptionRow(Transform parent, string name, string label, int unlockLevel, bool selected, float x, float y, float w, UnityEngine.Events.UnityAction pick)
         {
             bool locked = unlockLevel > draft.Level;
-            float h = Compact ? 72 : 56;
-            var bg = Ui.Image(parent, name, selected ? Theme.Hex("#5a4220", 0.55f) : Theme.Hex("#1c140f", 0.6f), Theme.Rounded, !locked);
-            bg.rectTransform.At(x, y, w, h, 0, 1);
-            var o = bg.gameObject.AddComponent<Outline>();
-            o.effectColor = selected ? Win.GoldHi : Win.LineSoft; o.effectDistance = new Vector2(1, -1);
-            var l = Ui.Label(bg.transform, "Name", Ui.Spaced(Lang.Upper(label), 1), Theme.Display, Compact ? L.Min : 16, locked ? Win.Muted : Win.Ivory, TextAnchor.MiddleLeft);
-            l.rectTransform.At(Compact ? 80 : 68, 0, w - 160, 30, 0, 0.5f);
+            float h = Compact ? 76 : 58, side = Compact ? 104 : 84;
+            var b = Win.Plate(parent, name, label, selected, pick, Compact ? L.Small : 16);
+            b.GetComponent<RectTransform>().At(x, y, w, h, 0, 1);
+            var l = b.transform.Find("Label").GetComponent<Text>();
+            l.rectTransform.Fill(side, 0, side, 0);
             if (locked)
             {
-                var lk = Ui.Picture(bg.transform, "Lock", Theme.Icon("lock"));
-                lk.color = Win.Muted;
-                lk.rectTransform.At(Compact ? -70 : -56, 0, 18, 18, 1, 0.5f);
-                var lv = Ui.Label(bg.transform, "Level", Lang.F("Lv {0}", unlockLevel), Theme.Display, Compact ? 16 : 12, Win.Muted, TextAnchor.MiddleRight);
-                lv.rectTransform.At(-14, 0, Compact ? 54 : 44, 24, 1, 0.5f);
+                b.interactable = false;
+                l.color = Theme.Hex("#a99c88");
+                var lk = Ui.Picture(b.transform, "Lock", Theme.Icon("lock"));
+                lk.color = Win.Gold;
+                lk.rectTransform.At(Compact ? -78 : -62, 0, Compact ? 20 : 16, Compact ? 20 : 16, 1, 0.5f);
+                var lv = Ui.Label(b.transform, "Level", Lang.F("Lv {0}", unlockLevel), Theme.BodyBold, Compact ? L.Min : 13, Win.GoldHi, TextAnchor.MiddleRight);
+                lv.rectTransform.At(Compact ? -22 : -18, 0, Compact ? 54 : 42, 26, 1, 0.5f);
             }
-            else
+            else if (selected)
             {
-                if (selected) Win.Check(bg.transform, -14, -(h - 22) / 2, 22);
-                var b = bg.gameObject.AddComponent<Button>();
-                b.targetGraphic = bg;
-                b.onClick.AddListener(() => { Sfx.Play(SoundName.Select); pick(); });
+                float cs = Compact ? 30 : 24;
+                var c = Ui.Image(b.transform, "Check", Theme.Hex("#2f1f0b"), Theme.Circle);
+                c.rectTransform.At(Compact ? -26 : -20, 0, cs, cs, 1, 0.5f);
+                var tick = Ui.Picture(c.transform, "Tick", Theme.Icon("check"));
+                tick.color = Theme.Hex("#ffdf9a");
+                tick.rectTransform.Fill(cs * 0.2f, cs * 0.2f, cs * 0.2f, cs * 0.2f);
             }
-            return bg.rectTransform;
+            return b.GetComponent<RectTransform>();
         }
 
         /// <summary>A small round gold button with a pencil: shows that the portrait and the name can be changed.</summary>
         static void EditBadge(RectTransform parent, string name, float x, float y, float size, UnityEngine.Events.UnityAction onClick)
         {
-            var b = Ui.Image(parent, name, Color.white, Theme.Gradient(true, 0, Theme.Hex("#f0d79c"), Theme.Hex("#b0843c"), Theme.Hex("#7a5622")));
-            b.sprite = Theme.Circle;
+            var b = Ui.Image(parent, name, Theme.Hex("#5a3d14"), Theme.Circle, true);
+            var gold = Ui.Image(b.transform, "Gold", Theme.Hex("#e8c27a"), Theme.Circle);
+            gold.rectTransform.Fill(2.5f, 2.5f, 2.5f, 2.5f);
             b.rectTransform.At(x, y, size, size, 0.5f, 1);
             var sh = b.gameObject.AddComponent<Shadow>();
             sh.effectColor = new Color(0, 0, 0, 0.5f); sh.effectDistance = new Vector2(0, -3);
