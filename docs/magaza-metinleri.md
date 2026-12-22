@@ -351,7 +351,7 @@ Bu yanıtlar oyunun bugünkü koduna göre. Sunucuya yeni bir hizmet eklerseniz 
 | Review Screenshot | iPhone'daki Mağaza ekranı (TestFlight'taki gerçek ekran) |
 | Review Notes | `chesscivilizations-ios-build` deposundaki `shop-product.yml` içindeki `NOTE` metni |
 
-Ürünü, iki dildeki metinlerini, fiyatını ve ülkelerini o depodaki **Shop product in App Store Connect** iş akışı oluşturur (`create`). Elle kalanlar: Business bölümünde **Paid Apps** sözleşmesi, banka ve vergi bilgileri; inceleme ekran görüntüsü; ürünü gönderilecek sürüme eklemek (ilk uygulama içi satın alma yeni bir sürümle birlikte incelenir). İade bildirimi için App Information → App Store Server Notifications alanına (Production ve Sandbox, Version 2) `https://chesscivilization.com/api/shop/apple/notifications` yazın.
+Ürünü, iki dildeki metinlerini, fiyatını ve ülkelerini o depodaki **Shop product in App Store Connect** iş akışı oluşturur (`create`). Elle kalanlar: Business bölümünde **Paid Apps** sözleşmesi, banka ve vergi bilgileri; inceleme ekran görüntüsü; ürünü gönderilecek sürüme eklemek (ilk uygulama içi satın alma yeni bir sürümle birlikte incelenir). İade bildirimi adresi (App Information → App Store Server Notifications; Production ve Sandbox, Version 2) `https://chesscivilization.com/api/shop/apple/notifications` olarak **ayarlandı**. Alan adı değişirse adres de değişmelidir (aynı iş akışı, `notifications`).
 
 **Yaş derecelendirmesi (Play'de IARC anketi, App Store'da yaş anketi)**
 - Şiddet: yok. Taşlar savaşçı figürleri ama kan, yaralanma ya da çatışma sahnesi yok.
