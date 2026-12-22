@@ -116,7 +116,7 @@ namespace ChessCiv.App
                 y -= 8;
                 UPlate(c, "Export", Lang.T("Download my data"), false, Export, y); y -= L.Touch + 10;
                 UPlate(c, "DelGuest", Lang.T("Delete my guest record on the server"), false, () =>
-                    app.Confirm(Lang.T("Delete your guest record (name, games, rating) from the server? This device starts as a new guest."), Lang.T("Delete"), DeleteGuest), y, size: 15);
+                    app.Confirm(Lang.T("Delete your guest record (name, games, rating) from the server? An unused civilization change is lost. This device starts as a new guest."), Lang.T("Delete"), DeleteGuest), y, size: 15);
                 y -= L.Touch + 10;
                 // privacy, support, terms: one size, one column
                 UPlate(c, "Privacy", Lang.T("Privacy policy"), false, () => app.OpenLegal(LegalPage.Privacy), y, Pad, Inner, L.Min);

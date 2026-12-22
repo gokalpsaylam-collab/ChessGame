@@ -234,7 +234,7 @@ namespace ChessCiv.App
                 for (int i = 0; i < AccessNotes.Length; i++) Para(why.transform, "Access" + i, "✓  " + Lang.T(AccessNotes[i]), 26, -66 - i * 40, rw - 52, 36, 18);
                 Plate(why.transform, "Export", Lang.T("Download my data"), false, Export, 26, -252, rw - 52);
                 Plate(why.transform, "DelGuest", Lang.T("Delete my guest record on the server"), false, () =>
-                    app.Confirm(Lang.T("Delete your guest record (name, games, rating) from the server? This device starts as a new guest."), Lang.T("Delete"), DeleteGuest), 26, -318, rw - 52, 54, 14);
+                    app.Confirm(Lang.T("Delete your guest record (name, games, rating) from the server? An unused civilization change is lost. This device starts as a new guest."), Lang.T("Delete"), DeleteGuest), 26, -318, rw - 52, 54, 14);
                 // privacy, support, terms: one size, one column
                 Plate(why.transform, "Privacy", Lang.T("Privacy policy"), false, () => app.OpenLegal(LegalPage.Privacy), 26, -384, rw - 52, 54, 14);
                 Plate(why.transform, "Support", Lang.T("Support and contact"), false, () => app.OpenLegal(LegalPage.Support), 26, -448, rw - 52, 54, 14);
@@ -257,7 +257,7 @@ namespace ChessCiv.App
 
         const string LogoutQuestion = "Sign out on this device? The account's progress leaves this device; sign in again with the same Google or Apple account to get it back.";
 
-        void AskDelete() => app.Confirm(Lang.T("Delete your account? Your progress, rating and sessions are erased and you leave the boards. Past games stay in your opponents' archives as \"Deleted player\". This cannot be undone."), Lang.T("Delete"), DeleteNow);
+        void AskDelete() => app.Confirm(Lang.T("Delete your account? Your progress, rating and sessions are erased and you leave the boards. An unused civilization change is lost. Past games stay in your opponents' archives as \"Deleted player\". This cannot be undone."), Lang.T("Delete"), DeleteNow);
 
         static string SinceText(AccountInfo acc) => acc.Since > 0
             ? System.DateTimeOffset.FromUnixTimeMilliseconds(acc.Since).LocalDateTime.ToString("d MMMM yyyy", Lang.Tr ? new System.Globalization.CultureInfo("tr-TR") : System.Globalization.CultureInfo.InvariantCulture)

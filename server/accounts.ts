@@ -233,6 +233,8 @@ export class Accounts {
       await tx.query('DELETE FROM blocks WHERE player_id = $1', [playerId]);
       await tx.query('DELETE FROM oauth_identities WHERE player_id = $1', [playerId]);
       await tx.query('DELETE FROM oauth_states WHERE player_id = $1', [playerId]);
+      // the store's transaction stays (so it cannot be used again, and for refunds), without the player
+      await tx.query('UPDATE purchases SET player_id = NULL WHERE player_id = $1', [playerId]);
     });
     await this.o.service.forget(playerId);
     this.o.service.endSessions(playerId);

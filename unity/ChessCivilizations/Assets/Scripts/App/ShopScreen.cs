@@ -195,7 +195,7 @@ namespace ChessCiv.App
                 : credits > 0 ? Lang.F("Unused changes: {0}. Choose a civilization and apply it.", credits)
                 : noStore ? Lang.T("The App Store did not answer.")
                 : Iap.Supported ? Lang.T("Choose a civilization, then buy. The App Store takes the payment; the change is applied at once.")
-                : Lang.T("The pack is sold in the iPhone app. A change you bought there on this account can be used here too.");
+                : Lang.T("The pack is sold in the iPhone and iPad app. A change you bought there on this account can be used here too.");
             var color = error != null || offline || noStore ? Theme.Danger : credits > 0 ? Win.GoldHi : Win.Text;
             y = Flow(c, "Own", text, x, y, w, Compact ? L.Min : 19, color);
             if (error == null && (offline || noStore))

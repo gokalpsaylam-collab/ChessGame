@@ -163,4 +163,22 @@ describe('the civilization change', () => {
     expect((await notice('REFUND_REVERSED')).status).toBe(200);
     expect((await g.api('GET', '/api/shop')).body.credits).toBe(1);
   });
+
+  it('deleting the account keeps the transaction, without the player', async () => {
+    const a = await client('Ada', true);
+    const jwsText = purchase();
+    await a.api('POST', '/api/shop/redeem', { jws: jwsText });
+    expect((await a.api('POST', '/api/account/delete')).status).toBe(200);
+    expect((await db.query('SELECT player_id FROM purchases')).rows).toEqual([{ player_id: null }]);
+    const g = await client('G');
+    expect((await g.api('POST', '/api/shop/redeem', { jws: jwsText })).body).toMatchObject({ granted: false, credits: 0 });
+  });
+
+  it('a player whose online play is closed can still use what was paid for', async () => {
+    const g = await client('G');
+    await db.query('UPDATE players SET banned_at = now()');
+    expect((await g.api('POST', '/api/shop/redeem', { jws: purchase() })).body.credits).toBe(1);
+    expect((await g.api('POST', '/api/shop/use', { civ: 'japanese' })).body).toMatchObject({ civ: 'japanese', credits: 0 });
+    expect((await g.api('GET', '/api/blocks')).status).toBe(403);
+  });
 });

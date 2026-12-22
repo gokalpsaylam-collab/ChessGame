@@ -455,8 +455,8 @@ export function createApp(opts: AppOptions): App {
     const ip = clientIp(req);
     const route = `${req.method} ${url.pathname.replace(/\/[0-9a-f-]{36}$/, '/:id')}`;
     const idParam = url.pathname.split('/').pop() ?? '';
-    // a banned player may still sign out, take their data and delete the account; nothing else
-    const stillAllowed = ['POST /api/auth/logout', 'GET /api/account/export', 'POST /api/account/delete'];
+    // a banned player may still sign out, take their data, delete the account and use what they paid for; nothing else
+    const stillAllowed = ['POST /api/auth/logout', 'GET /api/account/export', 'POST /api/account/delete', 'GET /api/shop', 'POST /api/shop/redeem', 'POST /api/shop/use'];
     if (!stillAllowed.includes(route) && (await service.isBanned(me.id))) return json(res, 403, { error: 'banned' }, cors);
     try {
       switch (route) {
