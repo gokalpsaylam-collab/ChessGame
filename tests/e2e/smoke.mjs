@@ -210,7 +210,7 @@ try {
   }));
   check('profile window: PROFILE / STATISTICS / COLLECTION / ACHIEVEMENTS tabs (no Your army), name under the avatar, rank card, foot bar', /Player Profile/i.test(win.title) && win.toggle.join() === 'profile*,stats,appearance,achievements' && win.name === 'Commander Ada' && win.rank && win.foot, JSON.stringify(win));
   check('Save Changes is disabled while nothing changed', await page.locator('[data-role="save"]').isDisabled());
-  const profOnly = await page.evaluate(() => ({ frames: document.querySelectorAll('[data-frame-pick] .pframe').length, titles: document.querySelectorAll('[data-title-pick] img.rank-insignia').length, stats: document.querySelectorAll('.pf-stat, .pts-grid, .history-table, .pf-empty').length }));
+  const profOnly = await page.evaluate(() => ({ frames: document.querySelectorAll('[data-frame-pick] .mring').length, titles: document.querySelectorAll('[data-title-pick] img.rank-insignia').length, stats: document.querySelectorAll('.pf-stat, .pts-grid, .history-table, .pf-empty').length }));
   check('Profile tab holds the frame and title choices only (statistics moved out)', profOnly.frames === 4 && profOnly.titles === 6 && profOnly.stats === 0, JSON.stringify(profOnly));
   await page.waitForTimeout(400);
   await page.screenshot({ path: `${OUT}/08-profile.png` });
@@ -449,7 +449,7 @@ try {
     return {
       // no small repeated flags or seals next to the long banners any more
       flags: [ai, me].every((b) => !b.querySelector('.mb-flag, .mb-seal')),
-      emblems: [ai, me].every((b) => loaded(b.querySelector('.mb-symbol')) && /civilizations\/\w+\/symbol\.webp$/.test(b.querySelector('.mb-symbol').getAttribute('src')) && loaded(b.querySelector('.mb-face'))),
+      emblems: [ai, me].every((b) => loaded(b.querySelector('.mb-symbol')) && /civilizations\/\w+\/symbol\.webp$/.test(b.querySelector('.mb-symbol').getAttribute('src')) && loaded(b.querySelector('.mring img'))),
       // both banners mirror each other: same size, same heights for every part
       mirror: (() => {
         const fr = document.querySelector('.board-frame').getBoundingClientRect();
@@ -601,7 +601,7 @@ try {
   await page.click('.promotion-option[data-piece="q"]');
   await page.waitForSelector('.modal .result', { timeout: 15000 });
   const resultText = await page.locator('.modal .result h2').textContent();
-  check('promotion to queen delivers mate → Victory screen', resultText === 'Victory', resultText);
+  check('promotion to queen delivers mate → the result names the winner', resultText === (await page.locator('.strip-player .strip-name').textContent()), resultText);
   check('result shows reason + move count', /Checkmate/.test(await page.locator('.result-reason').textContent()) && /Total moves/.test(await page.locator('.result-moves').textContent()));
   const shortRw = await page.locator('.modal .reward-list').textContent();
   check('a one-move win gives no game points (too short), and says so', /Too short for game points/.test(shortRw), shortRw);
@@ -648,11 +648,11 @@ try {
       starter: pieces.filter((i) => i.closest('.piece').classList.contains('starter') && i.getAttribute('src').includes(`/pieces/${SET}/`) && loaded(i)).length,
       kings: [...document.querySelectorAll('.board .piece')].filter((e) => /king/.test(e.querySelector('img').getAttribute('src'))).map((e) => e.querySelector('img').getAttribute('src')),
       knights: [...new Set([...document.querySelectorAll('.board .piece img')].map((i) => i.getAttribute('src')).filter((s) => /knight/.test(s)))],
-      portraits: [...document.querySelectorAll('.strip-avatar img.mb-face, .strip-avatar img:not(.mb-ring)')].filter((i) => /\/(civilizations\/\w+\/(portrait-(man|woman)|emblem)|avatars\/[\w-]+)\.webp$/.test(i.getAttribute('src')) && loaded(i)).length,
-      ring: [...document.querySelectorAll('.strip-avatar img.mb-ring')].filter(loaded).length,
+      portraits: [...document.querySelectorAll('.strip-avatar .mring img')].filter((i) => /\/(civilizations\/\w+\/(portrait-(man|woman)|emblem)|avatars\/[\w-]+)\.webp$/.test(i.getAttribute('src')) && loaded(i)).length,
+      ring: [...document.querySelectorAll('.strip-avatar .mring')].filter((r) => /frame-ring/.test(getComputedStyle(r, '::after').backgroundImage)).length,
     };
   }, SET);
-  check('board uses the chosen starter set on all 32 pieces; both banners show a portrait (yours in the laurel ring)', art.pieces === 32 && art.starter === 32 && art.portraits === 2 && art.ring === 1, JSON.stringify(art));
+  check('board uses the chosen starter set on all 32 pieces; both banners show a portrait in the engraved ring', art.pieces === 32 && art.starter === 32 && art.portraits === 2 && art.ring === 2, JSON.stringify(art));
   check('match king and knight are the same images as the picker preview (both colours)', art.kings.includes(pickerArt.wk) && art.kings.includes(pickerArt.bk) && art.knights.includes(pickerArt.wn) && art.knights.includes(pickerArt.bn), JSON.stringify({ art, pickerArt }));
   // Statistics come from the real result above (abandoned games are not counted).
   await page.evaluate(() => window.__chess.game.abandon());

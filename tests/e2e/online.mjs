@@ -277,7 +277,7 @@ try {
   await Promise.all([A.page.waitForSelector('.modal .result', { timeout: 10000 }), B.page.waitForSelector('.modal .result', { timeout: 10000 })]);
   const ra = await A.page.locator('.modal .result').textContent();
   const rb = await B.page.locator('.modal .result').textContent();
-  check('result screen on both: victory / defeat by checkmate, with the move list', /Victory/.test(ra) && /Defeat/.test(rb) && /Checkmate/.test(ra) && /Qxf7#/.test(ra), ra.replace(/\s+/g, ' ').slice(0, 120));
+  check('result screen on both: the winner by name (no victory / defeat) by checkmate, with the move list', /Winner\s*Alice/.test(ra) && /Winner\s*Alice/.test(rb) && !/Victory|Defeat/.test(ra + rb) && /Checkmate/.test(ra) && /Qxf7#/.test(ra), ra.replace(/\s+/g, ' ').slice(0, 120));
   sa = await state(A);
   sb = await state(B);
   check('both sides end with identical move lists and clocks', sa.moves.join(' ') === sb.moves.join(' ') && sa.mine === sb.theirs && sa.theirs === sb.mine, `${sa.mine}/${sb.theirs} ${sa.theirs}/${sb.mine}`);
@@ -288,7 +288,7 @@ try {
   await A.page.screenshot({ path: `${OUT}/online-result.png` });
   await C.page.waitForSelector('.modal .result', { timeout: 10000 });
   const rc = await C.page.locator('.modal .result').textContent();
-  check('the spectator sees the result: the winner by name, no rematch, no rewards', /Alice wins/.test(rc) && /Checkmate/.test(rc) && (await C.page.locator('.modal [data-act="rematch"]').count()) === 0, rc.replace(/\s+/g, ' ').slice(0, 100));
+  check('the spectator sees the result: the winner by name, no rematch, no rewards', /Winner\s*Alice/.test(rc) && /Checkmate/.test(rc) && (await C.page.locator('.modal [data-act="rematch"]').count()) === 0, rc.replace(/\s+/g, ' ').slice(0, 100));
   await C.page.screenshot({ path: `${OUT}/online-spectator-result.png` });
 
   // ── rematch: both confirm → colours swap ──
@@ -320,7 +320,7 @@ try {
   await A.page.click('[data-act="resign"]');
   await A.page.click('.confirm [data-v="1"]');
   await Promise.all([A.page.waitForSelector('.modal .result'), B.page.waitForSelector('.modal .result')]);
-  check('resignation ends the game for both', /Resignation/.test(await B.page.locator('.modal .result').textContent()) && /Victory/.test(await B.page.locator('.modal .result').textContent()));
+  check('resignation ends the game for both', /Resignation/.test(await B.page.locator('.modal .result').textContent()) && /Winner\s*Bora/.test(await B.page.locator('.modal .result').textContent()));
   await A.page.click('.modal [data-act="menu"]');
   await B.page.click('.modal [data-act="menu"]');
 
@@ -463,7 +463,7 @@ try {
   await A.page.click('[data-act="claim-win"]');
   await A.page.waitForSelector('.modal .result', { timeout: 10000 });
   const ab = await A.page.locator('.modal .result').textContent();
-  check('claiming ends the game as a win: "The opponent left the game"', /Victory/.test(ab) && /opponent left the game/.test(ab), ab.replace(/\s+/g, ' ').slice(0, 160));
+  check('claiming ends the game as a win: "The opponent left the game"', /Winner/.test(ab) && /opponent left the game/.test(ab), ab.replace(/\s+/g, ' ').slice(0, 160));
   await A.page.click('.modal [data-act="menu"]');
 
   // ── The account's progress on another device: sign in with the same Google account, sign out again ──

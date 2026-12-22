@@ -86,7 +86,7 @@ try {
   await page.click('.square[data-square="g6"]');
   await page.click('.square[data-square="g7"]');
   await page.waitForSelector('.modal .result', { timeout: 10000 });
-  check('mate from the loaded position ends the game', /Victory/.test(await page.locator('.modal .result').textContent()));
+  check('mate from the loaded position ends the game', /Winner/.test(await page.locator('.modal .result').textContent()));
   await page.click('.modal [data-act="menu"]');
 
   // a PGN: the moves appear in the history; undo takes back the last own move

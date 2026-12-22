@@ -118,8 +118,8 @@ try {
   await page.click('.square[data-square="e1"]');
   await page.click('.square[data-square="e8"]');
   await page.waitForSelector('.modal .result', { timeout: 15000 });
-  const fig = await page.evaluate(() => ({ img: document.querySelector('.result-figure img')?.getAttribute('src'), badge: document.querySelectorAll('.modal .badge').length }));
-  check('result shows the winning king figure (no portrait badge)', /turkish\/white\/king\.webp$/.test(fig.img) && fig.badge === 0, JSON.stringify(fig));
+  const fig = await page.evaluate(() => ({ img: document.querySelector('.result-seal img')?.getAttribute('src'), seals: document.querySelectorAll('.result-seal').length, badge: document.querySelectorAll('.modal .badge').length }));
+  check('result shows one seal with the winning king (no portrait badge)', /turkish\/white\/king\.webp$/.test(fig.img) && fig.seals === 1 && fig.badge === 0, JSON.stringify(fig));
   await page.waitForTimeout(1000);
   await page.screenshot({ path: `${OUT}/features-02-result.png` });
   await page.click('[data-act="swap"]');

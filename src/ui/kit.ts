@@ -78,6 +78,14 @@ export function identity(p: { civ: CivilizationId; avatarId: string | null; fram
   return `<span class="pframe pframe-${size} ${frame.className} ${kind}" data-civ="${p.civ}"><img src="${url}" alt="" draggable="false"></span>`;
 }
 
+/**
+ * A round picture in an engraved metal ring with a band in the civilization's colour (frames.css). `src` is the picture,
+ * `metal` a profile frame's class (gold when left out), `cls` how the picture sits in the ring.
+ */
+export function ringPortrait(src: string, civ: CivilizationId, opts: { metal?: string; cls?: string; alt?: string } = {}): string {
+  return `<span class="mring ${opts.metal ?? 'frame-gold'} ${opts.cls ?? ''}" data-civ="${civ}"><span class="mring-pic"><img src="${src}" alt="${esc(opts.alt ?? '')}" draggable="false"></span></span>`;
+}
+
 export function civStyle(civ: CivilizationId): string {
   const c = civilizations.get(civ);
   return `--civ-primary:${c.palette.primary};--civ-secondary:${c.palette.secondary};--civ-accent:${c.palette.accent}`;
