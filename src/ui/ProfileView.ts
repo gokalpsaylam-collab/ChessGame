@@ -13,12 +13,12 @@
  * for an open choice.
  */
 import { cloud } from '../online/cloudSync';
-import { civilizations, type CivilizationId } from '../civ/CivilizationManager';
+import { civilizations } from '../civ/CivilizationManager';
 import { assets } from '../assets/AssetManager';
 import { getLanguage, t } from '../i18n/i18n';
 import { profiles, normalize, cleanUsername, usernameError, winRate, type Profile, type ProfileStore } from '../profile/ProfileStore';
 import { rankInsignia } from './ranks';
-import { TITLES, FRAMES, AVATARS, BACKGROUNDS, BOARDS, findById, avatarsFor } from '../profile/catalog';
+import { TITLES, FRAMES, BACKGROUNDS, BOARDS, findById, avatarsFor } from '../profile/catalog';
 import { levelProgress } from '../profile/progression';
 import { CHOICES, CLASSIC, isChoiceOpen, pieceSetName, pieceStyle, visibleChoices, type Look, type LookChoice } from '../profile/looks';
 import { ACHIEVEMENTS, FAMILY_ORDER } from '../progress/achievements';
@@ -26,7 +26,6 @@ import { achievementState, nextUnlock } from '../progress/progress';
 import { tierFor, type CosmeticCategory } from '../core/balance';
 import { h, esc, icon, hangingBanner, bannerImg, identity, civStyle } from './kit';
 import { appBar, toggle, plate, footBar, sectionHead } from './window';
-import { avatarForCiv } from './civPicker';
 import { pieceAsset, type PieceStyle } from '../board/pieceArt';
 import { MatchPreview } from './preview';
 import { STARTER_THEMES, findTheme, themeImage, themeState, type MenuTheme } from '../profile/menuThemes';
@@ -250,12 +249,13 @@ export class ProfileView {
         .all()
         .map((c) => {
           const sel = c.id === d.civ;
-          return `<button class="plate pf-civ ${sel ? 'gold' : ''}" role="radio" aria-checked="${sel}" data-civ-pick="${c.id}">
+          return `<button class="plate pf-civ ${sel ? 'gold' : ''}" role="radio" aria-checked="${sel}" data-civ-pick="${c.id}" ${sel ? '' : `disabled title="${esc(t('civ.fixed'))}"`}>
               ${bannerImg(c.id, 'pf-civ-flag')}
-              <span class="pf-civ-text"><b>${esc(t(c.nameKey))}</b><small>${esc(t(`${c.nameKey}.tag`))}</small></span>
+              <span class="pf-civ-text"><b>${esc(t(c.nameKey))}</b><small>${esc(t(`${c.nameKey}.tag`))}</small></span>${sel ? '' : icon('lock')}
             </button>`;
         })
         .join('')}</div>
+      <p class="col-civ-note">${esc(t('civ.fixed'))}</p>
           </div>
           <div class="col-tabs" role="tablist" aria-label="${esc(t('col.title'))}">${COL_TABS.map((c) => {
             const on = c === this.colCat;
@@ -564,23 +564,8 @@ export class ProfileView {
     return false;
   }
 
-  private pickCiv(civ: CivilizationId): void {
-    if (civ === this.draft.civ) return;
-    const civName = t(civilizations.get(civ).nameKey);
-    // the civilization is the player's identity (banner, avatar, battle cry) and owns its cosmetics:
-    // free items stay as chosen, the previous civilization's board/hall/pieces fall back
-    const avatar = avatarForCiv(civ, this.draft.avatarId);
-    const before = JSON.stringify(this.draft.look);
-    const prevName = t(civilizations.get(this.draft.civ).nameKey);
-    this.previewLook = null;
-    this.setDraft({ civ, avatarId: avatar.avatarId });
-    if (JSON.stringify(this.draft.look) !== before) this.deps.toast(t('col.civReset', { civ: prevName, next: civName }));
-    else if (avatar.changed) this.deps.toast(t('setup.avatarSwitched', { avatar: findById(AVATARS, avatar.avatarId)?.name ?? t('setup.emblemAvatar'), civ: civName }));
-    this.el.querySelector<HTMLElement>(`[data-civ-pick="${civ}"]`)?.focus({ preventScroll: true });
-  }
-
   private async onClick(e: Event): Promise<void> {
-    const el = (e.target as HTMLElement).closest<HTMLElement>('[data-mode],[data-col-cat],[data-civ-pick],[data-avatar],[data-title-pick],[data-frame-pick],[data-act]');
+    const el = (e.target as HTMLElement).closest<HTMLElement>('[data-mode],[data-col-cat],[data-avatar],[data-title-pick],[data-frame-pick],[data-act]');
     if (!el || (el as HTMLButtonElement).disabled) return;
     const ds = el.dataset;
     if (ds.mode) {
@@ -601,7 +586,6 @@ export class ProfileView {
       this.el.querySelector<HTMLElement>(`[data-col-cat="${this.colCat}"]`)?.focus({ preventScroll: true });
       return;
     }
-    if (ds.civPick) return this.pickCiv(ds.civPick as CivilizationId);
     if (ds.avatar !== undefined) {
       this.avatarOpen = false;
       this.setDraft({ avatarId: ds.avatar || null });

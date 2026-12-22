@@ -100,7 +100,6 @@ try {
   await unlockLook(page, { pieces: 'roman' }, URL);
   await page.click('.mm-band [data-act="play"]');
   await page.waitForSelector('.screen-setup');
-  await page.click('.civ-card[data-group="playerCiv"][data-civ="roman"]');
   await page.click('.civ-card[data-group="aiCiv"][data-civ="turkish"]');
   await page.click('[data-seg="color"][data-value="w"]');
   await page.click('[data-seg="difficulty"][data-value="easy"]');

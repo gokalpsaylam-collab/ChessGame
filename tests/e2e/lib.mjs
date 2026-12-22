@@ -51,3 +51,13 @@ export const civLook = (civ) => ({ board: BOARD[civ], hall: HALL[civ], pieces: c
 const CIVS = ['turkish', 'japanese', 'egyptian', 'roman'];
 /** The civilization a look's civilization items belong to (null for a look of free items). */
 export const civOfLook = (look) => (CIVS.includes(look.pieces) ? look.pieces : CIVS.find((c) => BOARD[c] === look.board || HALL[c] === look.hall) ?? null);
+
+/** Gives the stored profile another civilization (the game itself lets a player choose it only once, with the profile). */
+export async function playAs(page, civ, url) {
+  await page.evaluate(({ key, civ }) => {
+    const p = JSON.parse(localStorage.getItem(key));
+    localStorage.setItem(key, JSON.stringify({ ...p, civ, avatarId: null }));
+  }, { key: PROFILE_KEY, civ });
+  await page.goto(url);
+  await page.waitForSelector('.screen-menu .mm-modes');
+}

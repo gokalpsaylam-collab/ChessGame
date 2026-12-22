@@ -40,7 +40,6 @@ async function match(civ, ai, name = 'Tester', viewport = { width: 1672, height:
   await onboard(page, name);
   await unlockLook(page, civLook(civ), URL);
   await page.click('.mm-band [data-act="play"]');
-  await page.click(`.civ-card[data-group="playerCiv"][data-civ="${civ}"]`);
   await page.waitForSelector('.screen-setup');
   await page.click(`.civ-card[data-group="aiCiv"][data-civ="${ai}"]`);
   await page.click('[data-seg="color"][data-value="w"]');

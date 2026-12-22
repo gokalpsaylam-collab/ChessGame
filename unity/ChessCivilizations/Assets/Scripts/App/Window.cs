@@ -438,6 +438,17 @@ namespace ChessCiv.App
         }
 
         /// <summary>Small gold check badge in a corner.</summary>
+        /// <summary>A choice that is not open: dimmed, not pressable, a lock where the check would be.</summary>
+        public static void Locked(Button b, float x, float y, float size, float anchorY = 1)
+        {
+            b.interactable = false;
+            var g = b.gameObject.AddComponent<CanvasGroup>();
+            g.alpha = 0.45f;
+            var l = Ui.Picture(b.transform, "Lock", Theme.Icon("lock"));
+            l.color = Ivory;
+            l.rectTransform.At(x, y, size, size, 1, anchorY);
+        }
+
         public static void Check(Transform parent, float x = -12, float y = -12, float size = 24)
         {
             var c = Ui.Image(parent, "Check", GoldHi, Theme.Circle);

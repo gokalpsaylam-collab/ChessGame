@@ -877,6 +877,8 @@ export class UIManager {
 
   private setupScreen(): HTMLElement {
     const el = h('section');
+    // you lead the civilization of your profile (a resumed older game may have had another)
+    this.setup.playerCiv = profiles.get().civ;
     const aiColor: Color = this.setup.playerColor === 'w' ? 'b' : 'w';
     const training = this.matchMode === 'training';
     const hotseat = this.matchMode === 'hotseat';
@@ -894,14 +896,15 @@ export class UIManager {
         .all()
         .map((c) => {
           const sel = this.setup[group] === c.id;
-          return `<button class="civ-card ${sel ? 'selected' : ''}" data-group="${group}" data-civ="${c.id}" aria-pressed="${sel}"
+          const locked = group === 'playerCiv' && !sel;
+          return `<button class="civ-card ${sel ? 'selected' : ''}" data-group="${group}" data-civ="${c.id}" aria-pressed="${sel}" ${locked ? `disabled title="${esc(t('civ.fixed'))}"` : ''}
                      style="--civ-primary:${c.palette.primary};--civ-secondary:${c.palette.secondary};--civ-accent:${c.palette.accent};${sceneVar(c.id)}">
                     <span class="civ-scene" aria-hidden="true"></span>
                     ${bannerImg(c.id, 'civ-flag')}
                     <span class="civ-portrait medallion" data-portrait="${c.id}"></span>
                     <span class="civ-name">${esc(t(c.nameKey))}</span>
                     <span class="civ-tag">${esc(t(`${c.nameKey}.tag`))}</span>
-                    <span class="civ-check">${icon('check')}</span>
+                    <span class="civ-check">${icon(locked ? 'lock' : 'check')}</span>
                   </button>`;
         })
         .join('');

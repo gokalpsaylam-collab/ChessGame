@@ -77,7 +77,7 @@ namespace ChessCiv.App
             tabPlay = UprightTab(bar.rectTransform, "TabPlay", Lang.T("Play"), ref x, () => { rankedTab = false; PaintTab(); });
             tabRanked = UprightTab(bar.rectTransform, "TabRanked", Lang.T("Ranked"), ref x, () => { rankedTab = true; PaintTab(); });
 
-            // the portrait (opens the profile), the name above the civilization selector
+            // the portrait (opens the profile), the name above the civilization
             const float Av = 84;
             var avatar = Ui.Image(bar.transform, "Avatar", new Color(0, 0, 0, 0.001f), null, true);
             avatar.rectTransform.At(-UPad, 0, Av, Av, 1, 0.5f);
@@ -93,7 +93,7 @@ namespace ChessCiv.App
             name.raycastTarget = true; nb.targetGraphic = name;
             nb.onClick.AddListener(() => { Sfx.Play(SoundName.Select); app.Show(ScreenId.Profile); });
 
-            var sel = Ui.Image(bar.transform, "Civilization", new Color(0, 0, 0, 0.001f), null, true);
+            var sel = Ui.Image(bar.transform, "Civilization", new Color(0, 0, 0, 0));
             sel.rectTransform.At(-textR, -19, blockW, 48, 1, 0.5f);
             var rim0 = Ui.Image(sel.transform, "PillEdge", Theme.Hex("#8a6a34"), Theme.Rounded);
             rim0.rectTransform.Fill(0, 5, 0, 5);
@@ -102,36 +102,7 @@ namespace ChessCiv.App
             var em = Ui.Picture(sel.transform, "Emblem", Theme.Emblem(p.Civ));
             em.rectTransform.At(9, 0, 26, 26, 0, 0.5f);
             var civName = Ui.Label(sel.transform, "Name", Lang.T(Catalog.Get(p.Civ).Name), Theme.Name, L.Min, Theme.Hex("#e6d2a8"), TextAnchor.MiddleCenter);
-            civName.rectTransform.At(0, 0, blockW - 80, 30, 0.5f, 0.5f);
-            var chevron = Ui.Picture(sel.transform, "Chevron", Chevron(false));
-            chevron.color = WGoldHi;
-            chevron.rectTransform.At(-14, 0, 16, 16, 1, 0.5f);
-            var sb = sel.gameObject.AddComponent<Button>();
-            sb.targetGraphic = sel;
-            sb.onClick.AddListener(() => { Sfx.Play(SoundName.Select); ToggleCivMenu(); });
-
-            // the list: the four civilizations, thumb-sized rows under the bar at the right
-            var layer = Ui.Rect("CivMenuLayer", root);
-            layer.Fill();
-            var catcher = Ui.Image(layer, "Outside", new Color(0, 0, 0, 0.35f), null, true);
-            catcher.rectTransform.Fill();
-            catcher.Bleed();
-            var cb = catcher.gameObject.AddComponent<Button>();
-            cb.transition = Selectable.Transition.None;
-            cb.onClick.AddListener(() => ToggleCivMenu(false));
-            const float Pad = 8, Row = L.Touch, W = 340;
-            int n = Catalog.Civs.Length;
-            var panel = Ui.Image(layer, "List", Theme.Hex("#2c241e"), Theme.Rounded, true);
-            panel.rectTransform.At(-UPad, -UBar + 4, W, Pad * 2 + n * Row + (n - 1) * 4, 1, 1);
-            var tex = Win.Tiled(panel.transform, "Texture", Win.PanelTile, new Color(1, 1, 1, 0.35f));
-            tex.rectTransform.Fill(2, 2, 2, 2);
-            var rim = panel.gameObject.AddComponent<Outline>();
-            rim.effectColor = Theme.Hex("#c99a4e", 0.55f); rim.effectDistance = new Vector2(1, -1);
-            for (int i = 0; i < n; i++)
-                CivRow(panel.transform, Catalog.Civs[i], p, 1.5f).At(0, -Pad - i * (Row + 4), W - 2 * Pad, Row, 0.5f, 1);
-            civMenu = layer;
-            civChevron = chevron;
-            layer.gameObject.SetActive(false);
+            civName.rectTransform.At(12, 0, blockW - 60, 30, 0.5f, 0.5f);
         }
 
         Text UprightTab(RectTransform bar, string name, string text, ref float x, UnityEngine.Events.UnityAction act)

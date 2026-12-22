@@ -1,22 +1,19 @@
 /**
- * The main menu screen: the theme wallpaper, the top bar (tabs, player, civilization selector),
+ * The main menu screen: the theme wallpaper, the top bar (tabs, player, civilization),
  * the two halls of champions and the dock with the play modes or the ranked record.
  * Long-lived (owned by UIManager): the open tab and the ranked state stay across visits.
  */
 import { exitApp, isNativeIOS } from '../platform/native';
 import { online, type Boards, type Rating } from '../online/OnlineClient';
 import { hallMarkup, paintHall, type HallState } from './hallOfChampions';
-import { civilizations, type CivilizationId } from '../civ/CivilizationManager';
 import { assets } from '../assets/AssetManager';
 import { settings } from '../settings/SettingsManager';
 import { DEFAULT_THEME, findTheme, themeImage } from '../profile/menuThemes';
 import { prefersReducedMotion, showWallpaper, wallpaperMotion } from './wallpaper';
 import { getLanguage, t } from '../i18n/i18n';
 import { icon, type IconName } from './icons';
-import { h, esc, isDesktopShell, identity, civStyle, civFlag, civFlagHtml } from './kit';
-import { avatarForCiv } from './civPicker';
-import { profiles, normalize, cleanUsername, rankedSummary } from '../profile/ProfileStore';
-import { AVATARS, findById } from '../profile/catalog';
+import { h, esc, isDesktopShell, identity, civStyle, civFlagHtml } from './kit';
+import { profiles, cleanUsername, rankedSummary } from '../profile/ProfileStore';
 
 /** The approved game icon cut out of its ground (public/assets/brand/piyon.png → piyon-mark.png, see scripts/build-brand-icons.py). */
 const BRAND_MARK = `${import.meta.env?.BASE_URL ?? './'}assets/brand/piyon-mark.png`;
@@ -86,8 +83,6 @@ export class MenuView {
     // the stage shows the profile's main-menu theme (a wallpaper)
     const theme = findTheme(p.menuThemeId) ?? findTheme(DEFAULT_THEME)!;
     const scene = themeImage(theme);
-    // the civilization's name and flag come from the catalog – the same source the boards use
-    const civName = civFlag(p.civ)?.name ?? '';
     const size = { width: 1672, height: 941 };
     el.dataset.civ = p.civ;
     el.dataset.theme = theme.id;
@@ -112,15 +107,7 @@ export class MenuView {
           <button class="mm-avatar" data-act="profile" tabindex="-1" aria-hidden="true">${identity(p, 'sm')}</button>
           <div class="mm-who-text">
             <button class="mm-player" data-act="profile" aria-label="${esc(t('menu.profile'))}: ${esc(name)}"><b class="uname">${esc(name)}</b></button>
-            <div class="mm-civwrap">
-              <button class="mm-civsel" data-act="change-civ" aria-haspopup="listbox" aria-expanded="false" aria-controls="mm-civmenu" aria-label="${esc(civName ? `${civName} – ${t('menu.changeCiv')}` : t('menu.changeCiv'))}" title="${esc(t('menu.changeCiv'))}">
-                ${civFlagHtml(p.civ, 'civ-flag mm-civsel-flag')}${icon('down')}
-              </button>
-              <ul class="mm-civmenu" id="mm-civmenu" role="listbox" aria-label="${esc(t('menu.changeCiv'))}" hidden>${civilizations
-                .all()
-                .map((c) => `<li role="option" class="mm-civopt" data-civ-choose="${c.id}" aria-selected="${c.id === p.civ}" tabindex="-1">${civFlagHtml(c.id, 'civ-flag')}<span class="mm-civopt-check">${c.id === p.civ ? icon('check') : ''}</span></li>`)
-                .join('')}</ul>
-            </div>
+            ${civFlagHtml(p.civ, 'civ-flag mm-civsel')}
           </div>
         </div>
         ${isNativeIOS() ? '' /* iOS apps have no quit button (Apple's guidelines) */ : `<i class="mm-sep" aria-hidden="true"></i><button class="mm-exit" data-act="exit" aria-label="${esc(t('menu.exitGame'))}" title="${esc(t('menu.exitGame'))}">${icon('exit')}</button>`}
@@ -221,9 +208,6 @@ export class MenuView {
       if (act === 'find-match') this.host.findMatch();
       if (act === 'ranked-retry') this.loadRanked(true);
       if (act === 'profile') this.host.openProfile();
-      if (act === 'change-civ') return this.toggleCivMenu();
-      const choose = target.closest<HTMLElement>('[data-civ-choose]')?.dataset.civChoose;
-      if (choose) return this.chooseCiv(choose as CivilizationId);
       if (act === 'settings') this.host.openSettings();
       if (act === 'exit') {
         if (exitApp()) return;
@@ -313,63 +297,6 @@ export class MenuView {
       body.innerHTML = '<div class="mm-rk"></div>';
       this.loadRanked();
     }
-  }
-
-  /** The top-right selector: a short list of the four civilizations right under it (flag, name, a tick on yours). */
-  private toggleCivMenu(open?: boolean): void {
-    const el = this.menuEl;
-    const btn = el?.querySelector<HTMLElement>('.mm-civsel');
-    const list = el?.querySelector<HTMLElement>('.mm-civmenu');
-    if (!btn || !list) return;
-    const show = open ?? list.hidden;
-    list.hidden = !show;
-    btn.setAttribute('aria-expanded', String(show));
-    if (!show) return;
-    list.onkeydown = (e) => {
-      const opts = [...list.querySelectorAll<HTMLElement>('[data-civ-choose]')];
-      const i = opts.indexOf(document.activeElement as HTMLElement);
-      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-        e.preventDefault();
-        opts[(i + (e.key === 'ArrowDown' ? 1 : opts.length - 1)) % opts.length]?.focus();
-      } else if (e.key === 'Home' || e.key === 'End') {
-        e.preventDefault();
-        opts[e.key === 'Home' ? 0 : opts.length - 1]?.focus();
-      } else if ((e.key === 'Enter' || e.key === ' ') && i >= 0) {
-        e.preventDefault();
-        this.chooseCiv(opts[i].dataset.civChoose as CivilizationId);
-      } else if (e.key === 'Tab') this.toggleCivMenu(false);
-    };
-    (list.querySelector<HTMLElement>('[aria-selected="true"]') ?? list.querySelector<HTMLElement>('[data-civ-choose]'))?.focus();
-    const close = (e: Event) => {
-      if (e instanceof KeyboardEvent ? e.key !== 'Escape' : (e.target as HTMLElement).closest('.mm-civwrap')) return;
-      document.removeEventListener('pointerdown', close, true);
-      document.removeEventListener('keydown', close, true);
-      if (!list.hidden) {
-        this.toggleCivMenu(false);
-        if (e instanceof KeyboardEvent) btn.focus();
-      }
-    };
-    document.addEventListener('pointerdown', close, true);
-    document.addEventListener('keydown', close, true);
-  }
-
-  /** Saves another civilization straight from the menu, with the same rules as the profile's choice
-   *  (an avatar of the old civilization falls back, the old civilization's items fall back to free ones). */
-  private chooseCiv(civ: CivilizationId): void {
-    this.toggleCivMenu(false);
-    const draft = profiles.draft();
-    if (civ === draft.civ) return void this.menuEl?.querySelector<HTMLElement>('.mm-civsel')?.focus();
-    const prevName = t(civilizations.get(draft.civ).nameKey);
-    const civName = t(civilizations.get(civ).nameKey);
-    const avatar = avatarForCiv(civ, draft.avatarId);
-    const next = normalize({ ...draft, civ, avatarId: avatar.avatarId });
-    const lookReset = JSON.stringify(next.look) !== JSON.stringify(draft.look);
-    profiles.save(next);
-    this.host.showMenu();
-    this.menuEl?.querySelector<HTMLElement>('.mm-civsel')?.focus();
-    if (lookReset) this.host.toast(t('col.civReset', { civ: prevName, next: civName }));
-    else if (avatar.changed) this.host.toast(t('setup.avatarSwitched', { avatar: findById(AVATARS, avatar.avatarId)?.name ?? t('setup.emblemAvatar'), civ: civName }));
-    else this.host.toast(t('menu.civChanged', { civ: civName }));
   }
 
   private pickMode(b: HTMLElement, focus = false): void {

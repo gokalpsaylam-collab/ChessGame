@@ -315,8 +315,8 @@ sent as a bearer token; the server's rules are in [docs/online.md](../docs/onlin
   picked piece); Tab / Shift+Tab move between controls with a gold focus ring.
 - The same engine (Kale) as the web game on every platform, iOS included (see Rules and AI).
 - Main menu (`App/MenuDesk.cs`), the web menu at 1920 × 1080: a 64-unit top bar (pawn mark, Play / Ranked tabs,
-  exit, and the nameplate: avatar, name and a civilization selector that opens a list of the four civilizations
-  with the current one ticked), a gold cornice, and two leaderboards on worn cloth banners hanging straight from it
+  exit, and the nameplate: avatar, name and the civilization (chosen once, with the profile; nothing opens there),
+  a gold cornice, and two leaderboards on worn cloth banners hanging straight from it
   (Ranked by MMR on crimson, 2.6–31.6 % of the width; Achievement by points on blue, 68.4–97.4 %; no side pennants).
   The cloth (`Resources/Art/Ui/banner-cloth-*.png`, rendered from the web's `banner-cloth-*.svg`) is see-through,
   faded and frayed with a swallow tail, and sways slowly from its top edge (`ClothSway`). Each board is a Hall of
@@ -330,13 +330,13 @@ sent as a bearer token; the server's rules are in [docs/online.md](../docs/onlin
   (`GET /api/leaderboard`, refreshed every 20 s; the achievement points are reported first with `POST /api/progress`
   when signed in) and show a note while loading, when unreachable or empty. The Ranked tab shows the MMR and record
   in the well and PLAY becomes Find Match. On phones the menu uses the upright form ([PHONE-LAYOUT.md](PHONE-LAYOUT.md)): the two leaderboard banners side by
-  side, the dock under them, and the civilization selector in the top bar opens the four civilizations in a list.
+  side, the dock under them, and the player's civilization in the top bar.
   In a WebGL build the exit button shows a notice to close the tab; on iOS it is hidden. The match screen's title
   carries the crown.
 - Wording as on the web: Lessons, Vs computer, Vs players, Ranked and MMR (no "Single", "Tutorial" or "Rating").
 - Disabled gold plates turn into dark plates with muted ivory text (`GoldPlateState`), so they stay readable;
   the selected square has a gold ring with a dark outline as well as its tint.
-- Onboarding is one step, as on the web: a name, the civilization (four banners, Turkish preselected; the avatars and the preview follow it) and a portrait.
+- Onboarding is one step, as on the web: a name, the civilization (four banners, Turkish preselected; the avatars and the preview follow it) and a portrait. The civilization stays with the profile: the profile and the match setup show the other three locked (`Win.Locked`); the opponent's stays free.
 - Text (`App/TextFit.cs`): every label made by `Ui.Label` is fitted once laid out. A one-line label gets a box at least
   one Spectral line (1.52 em) tall, never wraps and shrinks (down to 62 %) only when it is wider than its box; spaced
   capitals (`Ui.Spaced` / `Ui.Track`: thin and hair spaces, 0.15 em for labels, 0.075 em for titles of 26 pt and more,

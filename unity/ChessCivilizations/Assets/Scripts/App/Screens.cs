@@ -195,7 +195,7 @@ namespace ChessCiv.App
             input.onValueChanged.AddListener(v => { username = v; nm.text = v.Length > 0 ? v : Lang.T("Your name"); });
             var cv = Ui.Label(prev.transform, "Civ", $"{Lang.T(c.Name)}  ·  {Lang.T(c.Tag)}", Theme.Name, 19, Win.Muted, TextAnchor.MiddleCenter);
             cv.rectTransform.At(0, -274, 480, 28, 0.5f, 1);
-            var later = Ui.Label(prev.transform, "Later", Lang.T("You can change your name, civilization and avatar later in your profile."), Theme.Name, 16, Win.Muted, TextAnchor.MiddleCenter);
+            var later = Ui.Label(prev.transform, "Later", Lang.T("You can change your name and avatar later. Your civilization stays with this profile."), Theme.Name, 16, Win.Muted, TextAnchor.MiddleCenter);
             later.rectTransform.At(0, 26, 480, 44, 0.5f, 0);
 
             Foot(f);
@@ -224,7 +224,11 @@ namespace ChessCiv.App
     {
         string positionError = "";
 
-        public override void Build() => Paint();
+        public override void Build()
+        {
+            app.MatchPlayerCiv = Store.Profile.Civ;   // chosen with the profile (a resumed older game may have had another)
+            Paint();
+        }
 
         void Paint()
         {
@@ -249,7 +253,7 @@ namespace ChessCiv.App
             }
 
             float aw = (1680 - 88 - 40) / 2f;
-            Army(f.Body, Lang.T("Your civilization"), 44, aw, app.MatchPlayerCiv, app.MatchPlayerSide, c => { app.MatchPlayerCiv = c; Paint(); });
+            Army(f.Body, Lang.T("Your civilization"), 44, aw, app.MatchPlayerCiv, app.MatchPlayerSide, null);
             Army(f.Body, Lang.T(hotseat ? "Guest's civilization" : "Opponent"), 44 + aw + 40, aw, app.MatchAiCiv, aiSide, c => { app.MatchAiCiv = c; Paint(); });
             var vsGem = Ui.Image(f.Body, "VsGem", Theme.Hex("#3a2d1f"));
             vsGem.rectTransform.At(44 + aw + 20, -26 - ArmyH / 2, 40, 40, 0, 1);
@@ -367,6 +371,7 @@ namespace ChessCiv.App
         // one column of four civilization rows per army (same order and heights on both sides)
         const float ArmyH = 446, RowH = 82, RowGap = 10, RowTop = 72;
 
+        /// <summary>One side's four civilizations; without <paramref name="pick"/> only the chosen one is open (the player's own).</summary>
         static void Army(RectTransform body, string header, float x, float w, Civ selected, Side side, System.Action<Civ> pick)
         {
             var well = Win.Well(body, header);
@@ -383,7 +388,7 @@ namespace ChessCiv.App
                 var c = Catalog.Civs[i];
                 var id = c.Id;
                 bool sel = id == selected;
-                var row = Win.Choice(well.transform, "Row" + c.Key, sel, () => pick(id));
+                var row = Win.Choice(well.transform, "Row" + c.Key, sel, () => pick?.Invoke(id));
                 row.GetComponent<RectTransform>().At(26, -RowTop - i * (RowH + RowGap), cw, RowH, 0, 1);
                 var medal = Ui.Image(row.transform, "Medal", Theme.Hex(c.Primary), Theme.Circle);
                 medal.rectTransform.At(14, 0, 62, 62, 0, 0.5f);
@@ -394,6 +399,7 @@ namespace ChessCiv.App
                 var t = Ui.Label(row.transform, "Tag", Lang.T(c.Tag), Theme.Name, 18, Theme.Hex("#cdb994"), TextAnchor.UpperLeft);
                 t.rectTransform.Place(new Vector2(0, 0.5f), new Vector2(1, 0.5f), new Vector2(0, 1), new Vector2(96, -3), new Vector2(-160, 24));
                 if (sel) Win.Check(row.transform, -18, -(RowH - 26) / 2, 26);
+                else if (pick == null) Win.Locked(row, -20, 0, 22, 0.5f);
             }
         }
 

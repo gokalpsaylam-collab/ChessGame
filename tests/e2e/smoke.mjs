@@ -6,7 +6,7 @@ import { mkdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
 const { chromium } = createRequire(import.meta.url)('playwright');
 
-import { enterAsGuest } from './lib.mjs';
+import { enterAsGuest, playAs } from './lib.mjs';
 const PORT = 4179;
 const URL = `http://localhost:${PORT}/`;
 const OUT = 'test-results';
@@ -263,13 +263,18 @@ try {
   check('Save stores only the board (hall and pieces unchanged)', JSON.stringify((await prof()).look) === `{"board":"marble-walnut","hall":"classic","pieces":"${SET}"}`, JSON.stringify((await prof()).look));
   await page.waitForTimeout(300);
   await page.screenshot({ path: `${OUT}/08g-collection.png` });
-  // identity: choosing Japan shows Japan's collection instead of the Turkish one; free items stay
-  await page.click('.pf-civ[data-civ-pick="japanese"]');
+  // the civilization was chosen with the profile: the other three are locked
+  const civLock = await page.evaluate(() => [...document.querySelectorAll('.pf-civ')].map((b) => `${b.dataset.civPick}:${b.disabled ? 'locked' : 'open'}`).join(' '));
+  check('the profile shows the civilizations, only the chosen one open', civLock === 'turkish:open japanese:locked egyptian:locked roman:locked', civLock);
+  // a Japanese profile sees Japan's collection; free items stay
+  await playAs(page, 'japanese', URL);
+  await page.click('.mm-avatar');
+  await mode('appearance');
+  await colTab('board');
   const jp = await colItems('board');
-  check("choosing Japan shows Japan's board, not Turkey's or any other civilization's", jp.join() === 'classic,marble-walnut*,japanese-navy!', JSON.stringify(jp));
-  await saveNow();
+  check("a Japanese profile shows Japan's board, not Turkey's or any other civilization's", jp.join() === 'classic,marble-walnut*,japanese-navy!', JSON.stringify(jp));
   const idp = await prof();
-  check('changing the civilization keeps the free board, hall and pieces', idp.civ === 'japanese' && JSON.stringify(idp.look) === `{"board":"marble-walnut","hall":"classic","pieces":"${SET}"}`, JSON.stringify({ civ: idp.civ, look: idp.look }));
+  check('another civilization keeps the free board, hall and pieces', idp.civ === 'japanese' && JSON.stringify(idp.look) === `{"board":"marble-walnut","hall":"classic","pieces":"${SET}"}`, JSON.stringify({ civ: idp.civ, look: idp.look }));
   await page.click('[data-act="close"]');
   await page.waitForSelector('.screen-menu');
 
@@ -391,7 +396,8 @@ try {
   await page.click('[data-act="play"]');
   await page.waitForSelector('.screen-setup');
   check('setup shows 4+4 civilization cards', (await page.locator('.civ-card').count()) === 8);
-  await page.click('.civ-card[data-group="playerCiv"][data-civ="egyptian"]');
+  const own = await page.evaluate(() => { const c = [...document.querySelectorAll('.civ-card[data-group="playerCiv"]')]; return { open: c.filter((b) => !b.disabled).map((b) => b.dataset.civ).join(), sel: c.find((b) => b.classList.contains('selected'))?.dataset.civ, opp: document.querySelectorAll('.civ-card[data-group="aiCiv"]:disabled').length }; });
+  check("setup: the player leads the profile's civilization, the opponent's stays free", own.open === own.sel && own.sel === (await prof()).civ && own.opp === 0, JSON.stringify(own));
   await page.click('.civ-card[data-group="aiCiv"][data-civ="japanese"]');
   await page.click('[data-seg="difficulty"][data-value="easy"]');
   const setupLayout = await page.evaluate(() => {
@@ -411,7 +417,7 @@ try {
   check('difficulty: levels 1–8 under the three tiers, Easy picks level 2', lv.chips === '12345678' && lv.sel === '2' && /Level 2/.test(lv.now), JSON.stringify(lv));
   await page.click('[data-seg="level"][data-value="1"]');
   check('a level chip keeps its tier selected (level 1 → Easy)', (await page.locator('[data-seg="difficulty"][data-value="easy"].selected').count()) === 1 && (await page.locator('[data-seg="level"][data-value="1"].selected').count()) === 1);
-  check('selected civ is highlighted', await page.locator('.civ-card.selected[data-group="playerCiv"][data-civ="egyptian"]').isVisible());
+  check('selected civ is highlighted', await page.locator('.civ-card.selected[data-group="aiCiv"][data-civ="japanese"]').isVisible());
   await page.waitForTimeout(900);
   await page.screenshot({ path: `${OUT}/02-setup.png` });
   await page.click('[data-act="start"]');
@@ -520,8 +526,7 @@ try {
   await page.click('[data-act="play"]');
   await page.click('[data-seg="color"][data-value="b"]');
   await page.click('[data-seg="difficulty"][data-value="hard"]');
-  await page.click('.civ-card[data-group="playerCiv"][data-civ="roman"]');
-  await page.click('.civ-card[data-group="aiCiv"][data-civ="roman"]');
+  await page.click(`.civ-card[data-group="aiCiv"][data-civ="${(await prof()).civ}"]`);
   await page.click('[data-act="start"]');
   await page.waitForSelector('.screen-game .piece');
   check('board flipped for black (ranks 1→8 top-down)', (await page.locator('.coords-ranks span').allTextContents()).join('') === '12345678');
@@ -702,9 +707,9 @@ try {
   // All 16 player/opponent civilization combinations start a game with 32 real-portrait pieces.
   let combos = 0;
   for (const pc of ['turkish', 'japanese', 'egyptian', 'roman']) {
+    await playAs(page, pc, URL);
     for (const ac of ['turkish', 'japanese', 'egyptian', 'roman']) {
       await page.click('[data-act="play"]');
-      await page.click(`.civ-card[data-group="playerCiv"][data-civ="${pc}"]`);
       await page.click(`.civ-card[data-group="aiCiv"][data-civ="${ac}"]`);
       await page.click('[data-act="start"]');
       await page.waitForSelector('.screen-game .piece');

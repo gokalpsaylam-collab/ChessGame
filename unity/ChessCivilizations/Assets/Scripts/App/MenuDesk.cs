@@ -31,7 +31,7 @@ namespace ChessCiv.App
         /// <summary>The selected mode (kept while the game runs, as the web game keeps it).</summary>
         static int playMode;
         static bool rankedTab;
-        RectTransform modesBody, mainSlot, civMenu;
+        RectTransform modesBody, mainSlot;
         Text tabPlay, tabRanked;
         float lastClick = -1; int lastClickMode = -1;
 
@@ -120,7 +120,7 @@ namespace ChessCiv.App
             app.Toast(Lang.T(s.soundOn ? "Sound on" : "Sound off"));
         }
 
-        /// <summary>The avatar in a thin gold ring; beside it, on one left edge, the name and the civilization selector.</summary>
+        /// <summary>The avatar in a thin gold ring; beside it, on one left edge, the name and the civilization.</summary>
         void Nameplate(RectTransform bar, Profile p, float right)
         {
             const float Av = 48, Gap = 14;
@@ -130,7 +130,7 @@ namespace ChessCiv.App
             float nameW = Mathf.Min(220, name.preferredWidth + 2);
             var civName = Ui.Label(who, "CivName", Lang.T(Catalog.Get(p.Civ).Name), Theme.Name, 14, Theme.Hex("#d9c39a"), TextAnchor.MiddleLeft);
             civName.horizontalOverflow = HorizontalWrapMode.Overflow;
-            float civNameW = Mathf.Min(180, civName.preferredWidth + 2), civW = 18 + 6 + civNameW + 5 + 10 + 4;
+            float civNameW = Mathf.Min(180, civName.preferredWidth + 2), civW = 18 + 6 + civNameW + 4;
             float textW = Mathf.Max(nameW, civW), whoW = Av + Gap + textW;
             who.At(-right, 0, whoW, Av, 1, 0.5f);
 
@@ -148,116 +148,14 @@ namespace ChessCiv.App
             Hover(nb, WIvory, WGoldHi);
             nb.onClick.AddListener(() => { Sfx.Play(SoundName.Select); app.Show(ScreenId.Profile); });
 
-            // the selector: flag (the civilization's emblem tile), name and a small chevron
-            var sel = Ui.Image(who, "CivSelect", new Color(0, 0, 0, 0.001f), null, true);
+            // the civilization, chosen with the profile: flag (its emblem tile) and name
+            var sel = Ui.Image(who, "Civilization", new Color(0, 0, 0, 0));
             sel.rectTransform.At(Av + Gap - 2, -11.5f, civW, 22, 0, 0.5f);
             var flag = Ui.Picture(sel.transform, "Flag", Theme.Emblem(p.Civ));
             flag.rectTransform.At(2, 0, 18, 18, 0, 0.5f);
             civName.transform.SetParent(sel.transform, false);
             civName.raycastTarget = false;
             civName.rectTransform.At(2 + 18 + 6, 0, civNameW, 20, 0, 0.5f);
-            var chev = Ui.Image(sel.transform, "Chevron", WGold, Chevron(false));
-            chev.rectTransform.At(2 + 18 + 6 + civNameW + 5, -0.5f, 10, 10, 0, 0.5f);
-            var sb = sel.gameObject.AddComponent<Button>();
-            sb.targetGraphic = civName;
-            Hover(sb, Theme.Hex("#d9c39a"), WGoldHi);
-            sb.onClick.AddListener(() => { Sfx.Play(SoundName.Select); ToggleCivMenu(); });
-
-            // the list opens right under the selector, its right edge 6 units past the selector's
-            float selRight = right + whoW - (Av + Gap - 2 + civW);
-            CivMenu(p, selRight - 6, chev);
-        }
-
-        /// <summary>The four civilizations under the selector: flag, name, a tick on the current one. A click outside or
-        /// Esc closes it; choosing saves at once (as the profile does) and rebuilds the menu.</summary>
-        void CivMenu(Profile p, float right, Image chevron)
-        {
-            var layer = Ui.Rect("CivMenuLayer", root);
-            layer.Fill();
-            var catcher = Ui.Image(layer, "Outside", new Color(0, 0, 0, 0.001f), null, true);
-            catcher.rectTransform.Fill();
-            var cb = catcher.gameObject.AddComponent<Button>();
-            cb.transition = Selectable.Transition.None;
-            cb.onClick.AddListener(() => ToggleCivMenu(false));
-
-            const float W = 210, Row = 38, Pad = 7;
-            int n = Catalog.Civs.Length;
-            var panel = Ui.Image(layer, "List", Theme.Hex("#2c241e"), Theme.Rounded, true);
-            panel.rectTransform.At(-right, -TopH, W, Pad * 2 + n * Row + (n - 1) * 0.5f, 1, 1);
-            var tex = Win.Tiled(panel.transform, "Texture", Win.PanelTile, new Color(1, 1, 1, 0.35f));
-            tex.rectTransform.Fill(2, 2, 2, 2);
-            var rim = panel.gameObject.AddComponent<Outline>();
-            rim.effectColor = Theme.Hex("#c99a4e", 0.55f); rim.effectDistance = new Vector2(1, -1);
-            var drop = panel.gameObject.AddComponent<Shadow>();
-            drop.effectColor = new Color(0, 0, 0, 0.6f); drop.effectDistance = new Vector2(0, -10);
-            for (int i = 0; i < n; i++)
-                CivRow(panel.transform, Catalog.Civs[i], p, 1).At(0, -Pad - i * (Row + 0.5f), W - 2 * Pad, Row, 0.5f, 1);
-            civMenu = layer;
-            civChevron = chevron;
-            layer.gameObject.SetActive(false);
-        }
-
-        Image civChevron;
-
-        /// <summary>One civilization in the list: flag, name, a tick on the current one; <paramref name="k"/> scales it (phones).</summary>
-        RectTransform CivRow(Transform parent, CivDef def, Profile p, float k)
-        {
-            bool cur = def.Id == p.Civ;
-            var row = Ui.Image(parent, "Civ" + def.Key, new Color(1, 1, 1, 0), Theme.Rounded, true);
-            var fl = Ui.Picture(row.transform, "Flag", Theme.Emblem(def.Id));
-            fl.rectTransform.At(10 * k, 0, 22 * k, 22 * k, 0, 0.5f);
-            var nm = Ui.Label(row.transform, "Name", Lang.T(def.Name), Theme.BodyBold, Mathf.RoundToInt(14 * k), cur ? WGoldHi : WIvory, TextAnchor.MiddleLeft);
-            nm.rectTransform.Place(new Vector2(0, 0.5f), new Vector2(1, 0.5f), new Vector2(0, 0.5f), new Vector2(39 * k, 0), new Vector2(-(39 + 30) * k, 22 * k + 6));
-            if (cur)
-            {
-                var tick = Ui.Picture(row.transform, "Check", Theme.Icon("check"));
-                tick.color = WGoldHi;
-                tick.rectTransform.At(-10 * k, 0, 15 * k, 15 * k, 1, 0.5f);
-            }
-            var b = row.gameObject.AddComponent<Button>();
-            b.targetGraphic = row;
-            var c = b.colors; c.normalColor = new Color(1, 1, 1, 0); c.highlightedColor = new Color(1, 0.86f, 0.6f, 0.1f); c.selectedColor = new Color(1, 0.86f, 0.6f, 0.1f);
-            c.pressedColor = new Color(1, 0.86f, 0.6f, 0.16f); c.colorMultiplier = 1; c.fadeDuration = 0.08f; b.colors = c;
-            var civ = def.Id;
-            b.onClick.AddListener(() => ChooseCiv(civ));
-            return row.rectTransform;
-        }
-
-        void ToggleCivMenu(bool? open = null)
-        {
-            if (civMenu == null) return;
-            bool show = open ?? !civMenu.gameObject.activeSelf;
-            civMenu.gameObject.SetActive(show);
-            if (civChevron != null) civChevron.sprite = Chevron(show);
-        }
-
-        public override bool OnEscape()
-        {
-            if (civMenu == null || !civMenu.gameObject.activeSelf) return false;
-            ToggleCivMenu(false);
-            return true;
-        }
-
-        /// <summary>Saves another civilization straight from the menu, with the profile's rules: a photo avatar becomes the
-        /// new civilization's first photo, the old civilization's items fall back to the free ones.</summary>
-        void ChooseCiv(Civ civ)
-        {
-            ToggleCivMenu(false);
-            var p = Store.Profile;
-            if (civ == p.Civ) return;
-            var oldCiv = p.Civ;
-            var oldLook = JsonUtility.ToJson(p.look);
-            p.Civ = civ;
-            if (p.avatar > 0) p.avatar = 1;   // photos belong to their civilization
-            p.Normalize();
-            bool lookReset = JsonUtility.ToJson(p.look) != oldLook;
-            Store.SaveProfile();
-            Sfx.Play(SoundName.Select);
-            app.Show(ScreenId.Menu);
-            string prev = Lang.T(Catalog.Get(oldCiv).Name), next = Lang.T(Catalog.Get(civ).Name);
-            app.Toast(lookReset
-                ? Lang.F("{0} items stay with {0}. Your look now uses the free items; the {1} collection is shown.", prev, next)
-                : Lang.F("You now play {0}.", next));
         }
 
         Text DeskTab(RectTransform bar, string name, string text, ref float x, UnityEngine.Events.UnityAction act)

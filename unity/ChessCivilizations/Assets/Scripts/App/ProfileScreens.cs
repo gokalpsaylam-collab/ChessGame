@@ -211,7 +211,7 @@ namespace ChessCiv.App
                 var c = Catalog.Civs[i];
                 var id = c.Id;
                 bool sel = id == draft.Civ;
-                var p = Win.Plate(civs.transform, "Civ" + c.Key, "", sel, () => SetCiv(id));
+                var p = Win.Plate(civs.transform, "Civ" + c.Key, "", sel, null);
                 p.GetComponent<RectTransform>().At(8 + i * (pw + 10), 0, pw, 68, 0, 0.5f);
                 var flag = Ui.Picture(p.transform, "Flag", Theme.Banner(id));
                 flag.rectTransform.At(30, 0, 38, 60, 0, 0.5f);
@@ -227,11 +227,7 @@ namespace ChessCiv.App
                     tick.color = Win.Ink;
                     tick.rectTransform.At(-14, 0, 20, 20, 1, 0.5f);
                 }
-                else
-                {
-                    var mark = Ui.Label(p.transform, "Mark", "◇", Theme.Name, 20, Win.Gold, TextAnchor.MiddleCenter);
-                    mark.rectTransform.At(-14, 0, 24, 24, 1, 0.5f);
-                }
+                else Win.Locked(p, -14, 0, 20, 0.5f);
             }
 
             float top = y - 98;
@@ -529,20 +525,6 @@ namespace ChessCiv.App
                 var a = Ui.Label(parent, title + "Aside", aside, Theme.Name, 16, Win.Muted, TextAnchor.MiddleRight);
                 a.rectTransform.At(0, y, w, 28, 0, 1);
             }
-        }
-
-        void SetCiv(Civ civId)
-        {
-            if (civId == draft.Civ) return;
-            var oldCiv = draft.Civ;
-            var oldLook = JsonUtility.ToJson(draft.look);
-            draft.Civ = civId;
-            if (draft.avatar > 0) draft.avatar = 1;   // photos belong to their civilization
-            draft.Normalize();
-            // a civilization's items stay with it: the look falls back to the free items
-            if (JsonUtility.ToJson(draft.look) != oldLook)
-                app.Toast(Lang.F("{0} items stay with {0}. Your look now uses the free items; the {1} collection is shown.", Lang.T(Catalog.Get(oldCiv).Name), Lang.T(Catalog.Get(civId).Name)));
-            Paint();
         }
 
         // ───────────────────────── profile ─────────────────────────

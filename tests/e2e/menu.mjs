@@ -80,7 +80,7 @@ const state = (page) =>
       flags: document.querySelectorAll('.mm-flag').length, banners: [...document.querySelectorAll('.mm-boards .hc-hall')].map((h) => ({ cloth: getComputedStyle(h, '::before').backgroundImage, mask: getComputedStyle(h, '::before').maskImage || getComputedStyle(h, '::before').webkitMaskImage })),
       pennants: document.querySelectorAll('.mm-pennant-img').length,
       imgs: [...document.querySelectorAll('.screen-menu img')].filter((i) => !i.closest('.mm-boards, .mm-civmenu')).map((i) => i.getAttribute('src')),
-      civName: document.querySelector('.mm-civsel .civ-flag-name')?.textContent, civSub: document.querySelector('.mm-civsel')?.getAttribute('title'), top: r('.mm-top'),
+      civName: document.querySelector('.mm-civsel .civ-flag-name')?.textContent, civSub: document.querySelector('.mm-civsel')?.dataset.civ, top: r('.mm-top'),
       panel: r('.mm-panel'), main: r('.mm-main'), sub: r('.mm-band'), civsel: r('.mm-civsel'), stats: r('.mm-rk-stats'), body: r('.mm-panel-body'),
       cols: [...document.querySelectorAll('.mm-rk-stats > div')].map((d) => Math.round(d.getBoundingClientRect().width)),
       act: document.querySelector('.mm-main')?.dataset.act, mainText: document.querySelector('.mm-main > span:not(.sr-only)')?.textContent,
@@ -117,7 +117,7 @@ try {
         play.pennants === 0 && play.banners.length === 2 && ['ranked', 'achievement'].every((k, i) => play.banners[i].cloth.includes(`ui/menu/banner-cloth-${k}.svg`) && play.banners[i].mask.includes(`ui/menu/banner-cloth-mask-${k}.svg`)),
         JSON.stringify({ scene: play.scene, icon: play.icon, banners: play.banners }));
       check(`${tag}: nothing of another civilization on screen`, ![...play.imgs, ...ranked.imgs].some((s) => others.some((o) => s?.includes(`/${o}/`))), JSON.stringify(ranked.imgs));
-      check(`${tag}: selector reads "${NAMES[civ]}" / "Change civilization"`, play.civName === NAMES[civ] && play.civSub === 'Change civilization', `${play.civName} / ${play.civSub}`);
+      check(`${tag}: name plate reads "${NAMES[civ]}"`, play.civName === NAMES[civ] && play.civSub === civ, `${play.civName} / ${play.civSub}`);
       // phones in portrait list the cards, so there the dock is taller on Play; the actions never move
       const list = w <= 900 && h > 620;
       check(`${tag}: Play → Ranked → Play keeps ${list ? '' : 'the dock edge and '}the main button in place`, (list || (same(play.panel, ranked.panel) && same(play.panel, back.panel))) && same(play.main, ranked.main) && same(play.sub, ranked.sub) && same(play.main, back.main),
@@ -239,29 +239,18 @@ try {
     check('profile and settings: same page colour', setBg === profBg, `${setBg} / ${profBg}`);
     await page.click('[data-act="close"]');
     await page.waitForSelector('.screen-menu .mm-panel');
-    // the selector opens a short list right under it: four civilizations, yours ticked; Escape closes it again
-    await page.click('.mm-civsel');
-    await page.waitForSelector('.mm-civmenu:not([hidden])');
-    const menu = await page.evaluate(() => {
-      const r = (s) => document.querySelector(s).getBoundingClientRect();
-      return { n: document.querySelectorAll('.mm-civopt').length, sel: document.querySelector('.mm-civopt[aria-selected="true"]')?.dataset.civChoose, expanded: document.querySelector('.mm-civsel').getAttribute('aria-expanded'),
-        under: r('.mm-civmenu').top >= r('.mm-civsel').bottom - 1, inView: r('.mm-civmenu').right <= innerWidth && r('.mm-civmenu').left >= 0, focus: document.activeElement?.classList.contains('mm-civopt') };
-    });
-    check('the selector opens a list of the four civilizations right under it, the current one ticked and focused', menu.n === 4 && menu.sel === 'turkish' && menu.expanded === 'true' && menu.under && menu.inView && menu.focus, JSON.stringify(menu));
-    await page.keyboard.press('Escape');
-    check('Escape closes the list', await page.locator('.mm-civmenu').isHidden());
-    await page.click('.mm-civsel');
-    await page.click('.mm-civopt[data-civ-choose="egyptian"]');
-    await page.waitForSelector('.toast');
-    await page.waitForSelector('.screen-menu .mm-panel');
-    check('choosing from the list saves the civilization at once', await page.evaluate(() => JSON.parse(localStorage.getItem('chess-civilizations.profile.v1')).civ) === 'egyptian');
+    // the civilization beside the name is the profile's: nothing to choose there
+    check('the menu shows the civilization without a way to change it', (await page.locator('button.mm-civsel, .mm-civmenu, [data-act="change-civ"]').count()) === 0);
+    await setProfile(page, { civ: 'egyptian' });
+    await openMenu(page);
+    await tab(page, 'ranked');
     await page.waitForFunction(() => document.querySelector('.mm-rk')?.getAttribute('aria-busy') === 'false', null, { timeout: 15000 });
     const after = await state(page);
-    check('after the change: still on the Ranked tab', after.tab === 'ranked' && after.act === 'find-match');
-    check('after the change: emblem and name are Egypt; the menu theme stays the player\'s choice',
+    check('another civilization: the Ranked tab works the same', after.tab === 'ranked' && after.act === 'find-match');
+    check('another civilization: emblem and name are Egypt; the menu theme stays the player\'s choice',
       after.civ === 'egyptian' && after.icon.includes('/egyptian/') && after.civName === 'Egypt' && after.scene?.endsWith('wallpapers/main-menu-background-1.webp'));
-    check('after the change: nothing Turkish left on screen', !after.imgs.some((s) => s.includes('/turkish/')), JSON.stringify(after.imgs));
-    check('after the change: the ranked record is unchanged', after.rating === '1042' && same(after.values, ['4', '2', '57.1%']));
+    check('another civilization: nothing Turkish left on screen', !after.imgs.some((s) => s.includes('/turkish/')), JSON.stringify(after.imgs));
+    check('another civilization: the ranked record is unchanged', after.rating === '1042' && same(after.values, ['4', '2', '57.1%']));
     // keyboard: arrows move between the tabs
     await page.focus('.mm-tab[data-tab="ranked"]');
     await page.keyboard.press('ArrowLeft');
@@ -431,7 +420,7 @@ try {
           const flag = (el) => el && { src: el.querySelector('.civ-flag-img')?.getAttribute('src') ?? null, name: el.querySelector('.civ-flag-name')?.textContent ?? null, civ: el.dataset.civ ?? null, empty: el.classList.contains('is-empty') };
           const board = (k) => [...document.querySelectorAll(`.mm-board-${k} .hc-champ, .mm-board-${k} .hc-row`)].sort((a, b) => a.dataset.place - b.dataset.place)
             .map((el) => ({ rank: el.dataset.place, name: el.querySelector('.hc-name').textContent, score: Number(el.querySelector('.hc-num').textContent), flag: flag(el.querySelector('.civ-flag')) }));
-          return { sel: flag(document.querySelector('.mm-civsel .civ-flag')), ranked: board('ranked'), achievement: board('achievement'), heads: [...document.querySelectorAll('.mm-board-title')].map((h) => h.textContent) };
+          return { sel: flag(document.querySelector('.mm-civsel')), ranked: board('ranked'), achievement: board('achievement'), heads: [...document.querySelectorAll('.mm-board-title')].map((h) => h.textContent) };
         });
         const ok = (f, id) => f && f.src?.endsWith(`civilizations/${id}/emblem.webp`) && f.name === lang[lng][keys[id]];
         check(`${lng} ${civ}: the top-right selector shows the catalog name and flag`, ok(seen.sel, civ), JSON.stringify(seen.sel));
@@ -448,15 +437,14 @@ try {
         }
         if (lng === 'tr') await page.screenshot({ path: `${OUT}/menu-boards-tr.png` });
       }
-      // pick another civilization from the top-right selector: the selector follows the catalog, the boards keep each player's own
+      // another civilization: the name plate follows the catalog, the boards keep each player's own
       const pick = ids.find((id) => id !== ids[ids.length - 1]);
-      await page.click('.mm-civsel');
-      await page.click(`.mm-civopt[data-civ-choose="${pick}"]`);
-      await page.waitForSelector('.toast');
+      await setProfile(page, { civ: pick });
+      await openMenu(page);
       await page.waitForSelector('.mm-board-ranked[data-state="ready"]');
       const picked = await page.evaluate(() => {
         const f = (el) => ({ src: el?.querySelector('.civ-flag-img')?.getAttribute('src'), name: el?.querySelector('.civ-flag-name')?.textContent });
-        return { sel: f(document.querySelector('.mm-civsel .civ-flag')), rows: [...document.querySelectorAll('.mm-board .hc-champ, .mm-board .hc-row')].map((el) => ({ player: el.querySelector('.hc-name').textContent, ...f(el.querySelector('.civ-flag')) })) };
+        return { sel: f(document.querySelector('.mm-civsel')), rows: [...document.querySelectorAll('.mm-board .hc-champ, .mm-board .hc-row')].map((el) => ({ player: el.querySelector('.hc-name').textContent, ...f(el.querySelector('.civ-flag')) })) };
       });
       const civOf = (n) => data.ranked.find((r) => r.name === n)?.civ;
       check(`${lng}: after choosing ${pick} in the selector it shows the catalog name "${lang[lng][keys[pick]]}" and flag`, picked.sel.src?.endsWith(`civilizations/${pick}/emblem.webp`) && picked.sel.name === lang[lng][keys[pick]], JSON.stringify(picked.sel));

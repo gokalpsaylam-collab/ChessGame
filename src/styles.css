@@ -2717,11 +2717,8 @@ body[data-screen="menu"] { background-color: var(--w-page); }
 
 /* ── top bar: name, the civilization under it, a hairline, exit ── */
 .mm3 .mm-who .mm-player .pframe { width: var(--av); }
-/* the name sits in the upper half, the civilization selector under it */
+/* the name sits in the upper half, the civilization under it */
 .mm3 .mm-who .mm-player b { line-height: 1.15; }
-.mm3 .mm-civsel { z-index: 1; cursor: pointer; }
-.mm3 .mm-civsel:focus-visible { outline: 2px solid var(--w-gold-hi); outline-offset: 1px; }
-.mm3 .mm-civsel > .icon { flex: none; }
 .mm3 .mm-sep { flex: none; align-self: center; width: 1px; background: linear-gradient(180deg, transparent, rgba(201, 154, 78, 0.6), transparent); }
 
 /* a civilization's flag and name, as the catalog has them – the flag keeps its own square cloth, uncropped */
@@ -2961,10 +2958,7 @@ body[data-screen="menu"] { background-color: var(--w-page); }
 .mm3 .mm-who .mm-player:hover { color: var(--w-gold-hi); }
 .mm3 .mm-civsel { position: static; left: auto; top: auto; translate: none; display: inline-flex; align-items: center; gap: 5px; max-width: 22ch; margin: 0; padding: 1px 2px; border: 0; border-radius: 3px; background: none;
   color: #d9c39a; font: 500 clamp(12px, 0.86vw, 14px)/1.15 var(--f-name); }
-.mm3 .mm-civsel .civ-flag { gap: 6px; }
 .mm3 .mm-civsel .civ-flag-img { height: 1.25em; }
-.mm3 .mm-civsel > .icon { width: 10px; height: 10px; color: #c99a4e; translate: 0 1px; }
-.mm3 .mm-civsel:hover { color: var(--w-gold-hi); }
 .mm3 .mm-sep { height: 46%; margin-left: clamp(6px, 1vw, 18px); }
 @media (max-width: 900px) and (min-height: 621px) {
   .mm3 .mm-who { gap: 8px; min-width: 0; }
@@ -3031,20 +3025,6 @@ body[data-screen="menu"] { background-color: var(--w-page); }
 @media (max-width: 480px) {
   .mm3 .mm-band .mm-link.plate { padding-inline: 0; }
 }
-
-/* ═════════ v28 · Top right: the civilization selector opens a short list right under it ═════════ */
-.mm3 .mm-civwrap { position: relative; }
-.mm3 .mm-civmenu { position: absolute; z-index: 30; top: calc(100% + 8px); right: -6px; min-width: 210px; margin: 0; padding: 6px; list-style: none;
-  border: 1px solid #55432f; border-radius: 6px; background: linear-gradient(180deg, rgba(56, 46, 38, 0.6), rgba(30, 24, 20, 0.4)), var(--ui-panel) 0 0 / 256px 256px, var(--w-win);
-  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.6), 0 14px 30px rgba(0, 0, 0, 0.6); }
-.mm3 .mm-civmenu::before { content: ''; position: absolute; top: -6px; right: 22px; width: 10px; height: 10px; rotate: 45deg; background: #3a2f26; border-left: 1px solid #55432f; border-top: 1px solid #55432f; }
-.mm3 .mm-civopt { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 10px; border-radius: 4px; cursor: pointer; color: var(--w-ivory);
-  font: 600 14px/1.2 var(--f-name); }
-.mm3 .mm-civopt .civ-flag-img { height: 1.6em; }
-.mm3 .mm-civopt:hover, .mm3 .mm-civopt:focus-visible { outline: none; background: rgba(201, 154, 78, 0.16); box-shadow: inset 0 0 0 1px rgba(227, 194, 135, 0.5); }
-.mm3 .mm-civopt[aria-selected="true"] { color: var(--w-gold-hi); }
-.mm3 .mm-civopt-check .icon { width: 15px; height: 15px; color: var(--w-gold-hi); }
-.mm3 .mm-civsel[aria-expanded="true"] .icon { rotate: 180deg; }
 
 /* ═════════ v29 · Narrow screens keep the boards; scroll strips say they scroll ═════════
    Tablets and phones (portrait) get both boards in a sideways strip at the top of the hall: on a phone one
@@ -3846,3 +3826,13 @@ body.no-anim .phrase-bubble.is-in { animation: none; }
   .wl-dock { flex: 0 0 min(52vw, 460px); min-height: 100dvh; padding-top: 14px; }
   .wl-langs { right: auto; left: calc(16px + env(safe-area-inset-left)); }
 }
+
+/* the other civilizations: chosen once, with the profile */
+.pf-civ:disabled, .su-window .civ-card:disabled { cursor: default; opacity: 0.45; filter: grayscale(0.7); transform: none; }
+.pf-civ:disabled { position: relative; }
+.pf-civ:disabled > .icon { position: absolute; top: 8px; right: 8px; width: 14px; height: 14px; }
+.su-window .setup-armies .civ-card:disabled .civ-check { opacity: 1; background: none; box-shadow: none; color: var(--w-ivory); }
+.screen-setup .su-window .setup-armies .civ-card:disabled .civ-check .icon { width: 14px; height: 14px; }
+.col-civ-note { margin: 8px 0 0; font: italic 500 14px/1.35 var(--f-name); color: var(--w-muted); }
+.col-studio .pf-civ-text { gap: 2px; }
+.col-studio .pf-civ-text b { font-size: 14px; }

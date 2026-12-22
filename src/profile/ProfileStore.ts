@@ -232,7 +232,9 @@ export class ProfileStore {
   /** Commits a draft. Returns the normalized, saved profile. */
   save(draft: Profile): Profile {
     // Stats, progress and history are owned by the store – a draft can't rewrite them.
-    const merged = normalize({ ...draft, progress: this.saved.progress, stats: this.saved.stats, history: this.saved.history, createdAt: this.saved.createdAt });
+    // The civilization is chosen once, with the profile: later drafts keep it.
+    const civ = this.isOnboarded() ? this.saved.civ : draft.civ;
+    const merged = normalize({ ...draft, civ, progress: this.saved.progress, stats: this.saved.stats, history: this.saved.history, createdAt: this.saved.createdAt });
     this.saved = merged;
     this.persist();
     return merged;

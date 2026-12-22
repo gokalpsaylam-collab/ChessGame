@@ -377,3 +377,13 @@ describe('ranked menu summary', () => {
   });
 });
 
+
+describe('the civilization is chosen once', () => {
+  it('stays with the profile after it was made; a reset lets the player choose again', () => {
+    const store = new ProfileStore(new MemoryStorage());
+    store.save({ ...store.draft(), username: 'Atlas', civ: 'japanese', onboarded: true });
+    expect(store.save({ ...store.draft(), username: 'Nova', civ: 'roman' })).toMatchObject({ username: 'Nova', civ: 'japanese' });
+    store.reset();
+    expect(store.save({ ...store.draft(), username: 'Atlas', civ: 'roman', onboarded: true }).civ).toBe('roman');
+  });
+});

@@ -107,7 +107,7 @@ Oyunda üçüncü taraf bir satranç motoru yoktur; bilgisayar rakip, ipucu ve m
 - **Logo:** kabartmalı, cilalı çelik yüz, kademeli derinlik gölgesi, ince kenar yansıması ve yavaş bir parlama geçişi.
 - **Butonlar:** tüm butonlar mat, kabartmalı metal plakalardır: `primary` eskitilmiş altın, `secondary` gunmetal, `ghost` koyu gunmetal; ikon butonları da gunmetal. Oyma yazı, kalın bevel, parlama yok; üzerine gelince hafifçe yükselir, basınca çöker.
 - **Ana menü (panoramik):** salon görseli (profilin menü teması) tüm genişliğe yayılır, yüzen altın şah ve ışık halkaları ortada görünür kalır.
-  - **Üst çubuk** (ekranın ~%6'sı): piyon + CHESS CIVILIZATIONS, PLAY / RANKED sekmeleri. Sağda kimlik alanı: altın halkalı yuvarlak avatar, yanında aynı sol kenara hizalı iki satır — üstte kullanıcı adı, altta medeniyet seçicisi (katalogdaki bayrak, ad ve açılır ok). Seçiciye tıklanınca hemen altında dört medeniyetin kısa listesi açılır (bayrak, ad, seçili olanda tik; ok tuşları, Enter ve Esc ile de kullanılır). Seçim profilin medeniyet kuralıyla kaydedilir: eski medeniyetin avatarı ve öğeleri ücretsiz olanlara döner ve bir bildirim bunu söyler. Ardından ince ayraç ve çıkış düğmesi. Telefonda ad gizlenir, avatar ve bayrak kalır.
+  - **Üst çubuk** (ekranın ~%6'sı): piyon + CHESS CIVILIZATIONS, PLAY / RANKED sekmeleri. Sağda kimlik alanı: altın halkalı yuvarlak avatar, yanında aynı sol kenara hizalı iki satır — üstte kullanıcı adı, altta medeniyeti (katalogdaki bayrak ve ad). Medeniyet buradan değiştirilmez. Ardından ince ayraç ve çıkış düğmesi. Telefonda ad gizlenir, avatar ve bayrak kalır.
   - **Sıralama tabloları:** iki tablo, üst çubuğun altındaki kornişten doğrudan sarkan eskitilmiş birer sancaktır (yan flamalar yoktur): solda Ranked (güncel MMR, kızıl sancak, genişliğin %2,6–31,6'sı), sağda Achievement (toplanan başarım puanı, mavi sancak, %68,4–97,4); ikisi simetriktir. Sancak kumaşı yarı saydamdır (arkasındaki salonu hafif bulanık gösterir), solmuş dokuma, lekeler, yıpranmış kenarlar, birkaç güve deliği ve kırlangıç kuyruklu bir ucu vardır; yalnız yanlarda ve uçta altın sırma bulunur, üst kenarda çizgi yoktur. Kumaş yukarıdan hafifçe dalgalanır, kıvrımlarındaki ışık yavaşça kayar (`public/assets/ui/menu/banner-cloth-*.svg`).
     - Her tablo bir **Şampiyonlar Salonu**dur (`src/ui/hallOfChampions.ts`, stiller `src/styles.css` içindeki "v31–v32 · The Hall of Champions" bloğu): ilk üç oyuncu bir **kürsü**dedir (birinci altın madalyon, defne, taç ve yavaşça dönen ışık; ikinci gümüş; üçüncü bronz; madalyonların altında sıra sikkesi). Madalyonda oyuncunun avatarı, yoksa medeniyet simgesi medeniyetin renkleri üzerinde durur. Üçünün altındaki satırlar aynı taban çizgisindedir: ad, bayrak + medeniyet, puan; birinci yalnız madalyonuyla daha yüksekte durur ve üçünün altından tek bir altın iplik geçer. 4–10. sıralar plakasız, tek bir eşit ızgaradadır: sıra · profil fotoğrafı · kullanıcı adı · medeniyet simgesi · puan (Ranked'de puanın altında küçük maç sayısı); sütunlar her satırda hizalıdır, fotoğraf satıra sığar, sıralar arasında uçları solan ince altın iplik vardır. Oyuncunun kendi yeri iki tabloda da yumuşak altın bir parıltıyla vurgulanır ve "You" etiketi taşır. Oyuncu ilk 10'da değilse tablonun altında kendi sırası yazar ("Senin yerin: 40 oyuncu içinde 33. · 1097 MMR"); o tabloda henüz yoksa oraya nasıl gireceğini söyler (dereceli bir maç oyna / başarım kazan).
     - Medeniyet renkleri: Türkler kırmızı-beyaz, Japonya mavi (kırmızı ve beyaz ayrıntı), Mısır altın, kum, turkuaz ve beyaz, Roma mat siyah ve metalik gri.
@@ -251,7 +251,7 @@ python3 -I scripts/extract-civ-assets.py
 ```
 
 - Bir dosya eksikse arayüz düz bir yedek çizer (bayrak için renk bloğu); dosyayı aynı adla `.png` veya `.webp` olarak koymak yeterlidir, kod değişikliği gerekmez (`.png` önceliklidir).
-- Kullanım yerleri: ana menünün sağ üstteki medeniyet seçicisinde ve sıralama tablolarında bayrak (`emblem`, kırpılmadan); profildeki ve ilk açılıştaki medeniyet seçiminde bayrak; maçta sancaklar (kumaş, sembol) ve medeniyetin taş seti.
+- Kullanım yerleri: ana menünün sağ üstünde, oyuncu adının altında ve sıralama tablolarında bayrak (`emblem`, kırpılmadan); profildeki ve ilk açılıştaki medeniyet seçiminde bayrak; maçta sancaklar (kumaş, sembol) ve medeniyetin taş seti.
 - Medeniyet adları referanstaki gibidir: **Turkish, Japan, Egypt, Rome**.
 
 ### Diğer isteğe bağlı dosyalar
@@ -280,7 +280,7 @@ public/assets/
 
 ## Ana menü ve oyuncu profili (v2.0)
 
-- **Ana menü:** Play ve Ranked sekmeleri; Play'de ince cam şeritte beş mod, altında ortada Play düğmesi, solda Profil, sağda Ayarlar; medeniyet seçicisi sağ üstte oyuncu adının altında, iki yanda Ranked ve Achievement sıralamaları (ayrıntılar yukarıda, "Ana menü (panoramik)").
+- **Ana menü:** Play ve Ranked sekmeleri; Play'de ince cam şeritte beş mod, altında ortada Play düğmesi, solda Profil, sağda Ayarlar; medeniyeti sağ üstte oyuncu adının altında, iki yanda Ranked ve Achievement sıralamaları (ayrıntılar yukarıda, "Ana menü (panoramik)").
 - **İlk açılış** (`src/ui/WelcomeView.ts`): açılış filminden sonra "Nasıl girmek istersin?" ekranı gelir: Apple, Google veya misafir.
   - Misafir ve yeni hesap profil formuna geçer. Profili olan hesap profilini ve ilerlemesini yükleyip doğrudan ana menüye girer.
   - Sunucuya ulaşılamazsa hesap düğmeleri kapalı kalır, "Tekrar dene" çıkar; misafir girişi yine çalışır. Oyun sunucusu olmayan kopyalar (GitHub Pages) doğrudan profil formuyla açılır.
@@ -335,13 +335,13 @@ public/assets/
   - Roma: Forum by Moonlight, The Colosseum.
   - Mısır: Moonlit Nile Terrace, Sands of Giza.
   - Eskiden ortak olan tablolar (Celestial Throne Hall vb.) artık ana menü temalarıdır (`public/assets/wallpapers/`).
-  - Medeniyet değişince eski medeniyetin tahtası, salonu ve taş seti klasik seçime döner ve oyuncuya bildirilir; ücretsiz seçimler olduğu gibi kalır.
+  - **Medeniyet bir kez, profil oluşturulurken seçilir.** Sonra profilde ve maç hazırlığında yalnızca oyuncunun medeniyeti açıktır, diğer üçü kilitli görünür; rakibin medeniyeti serbestçe seçilir. Kural `ProfileStore.save` içindedir. Profil sıfırlanınca yeniden seçilir. Değişiklik ileride oyun içi paketlerle açılacak; paketler gelince hak sunucuda da denetlenmelidir (bugün `/api/session` gelen medeniyeti kabul eder).
   - Kaynaklar `art/backgrounds/`, oyun dosyaları `python3 -I scripts/build-backgrounds.py` ile üretilir (tablo görseli + bulanık, karartılmış `-soft` kopyası). Yeni salon için `catalog.ts` içindeki `BACKGROUNDS` listesine bir kayıt eklemek yeterlidir.
 - **Ek tahtalar:** `catalog.ts` içindeki `BOARDS` listesine eklenir.
 
 
 
-Medeniyet seçimi (profil ve ilk açılış), maç sancakları ve ana menüdeki medeniyet seçicisi medeniyet listesinden otomatik üretilir. Yeni bir medeniyet için:
+Medeniyet seçimi (profil ve ilk açılış), maç sancakları ve ana menüdeki medeniyet adı medeniyet listesinden otomatik üretilir. Yeni bir medeniyet için:
 
 1. `src/civ/CivilizationManager.ts` içinde `CivilizationId` türüne yeni kimliği ekle ve `CIVILIZATIONS` listesine bir kayıt yaz: `id`, `nameKey`, `palette`, `emblemPiece`.
 2. `src/i18n/en.ts` ve `src/i18n/tr.ts` içine `civ.<id>` (ad) ve `civ.<id>.tag` (kısa slogan) metinlerini ekle.

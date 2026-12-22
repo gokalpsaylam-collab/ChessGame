@@ -221,7 +221,7 @@ namespace ChessCiv.App
                 var cv = Catalog.Civs[i];
                 var id = cv.Id;
                 bool sel = id == draft.Civ;
-                var p = Win.Plate(c, "Civ" + cv.Key, "", sel, () => SetCiv(id));
+                var p = Win.Plate(c, "Civ" + cv.Key, "", sel, null);
                 p.GetComponent<RectTransform>().At(Pad + (i % 2) * (half + 10), y - (i / 2) * 92, half, 82, 0, 1);
                 var flag = Ui.Picture(p.transform, "Flag", Theme.Banner(id));
                 flag.rectTransform.At(16, 0, 44, 70, 0, 0.5f);
@@ -230,6 +230,7 @@ namespace ChessCiv.App
                 var tg = Ui.Label(p.transform, "Tag", Lang.T(cv.Tag), Theme.Name, L.Min, sel ? Theme.Hex("#4a3214") : Theme.Hex("#bfae92"), TextAnchor.MiddleLeft);
                 tg.rectTransform.At(70, -14, half - 90, 24, 0, 0.5f);
                 if (sel) { var tick = Ui.Picture(p.transform, "Mark", Theme.Icon("check")); tick.color = Win.Ink; tick.rectTransform.At(-14, 14, 22, 22, 1, 0.5f); }
+                else Win.Locked(p, -14, 14, 20, 0.5f);
             }
             y -= 2 * 92 + 10;
 

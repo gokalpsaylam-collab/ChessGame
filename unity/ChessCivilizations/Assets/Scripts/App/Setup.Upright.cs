@@ -8,7 +8,7 @@ namespace ChessCiv.App
     {
         const float PW = Boot.PortraitW, Pad = Win.PPad, Inner = PW - 2 * Pad;
 
-        /// <summary>Four civilization tiles in a row (medal over the name, a check on the chosen one).</summary>
+        /// <summary>Four civilization tiles in a row (medal over the name, a check on the chosen one); without <paramref name="pick"/> the others are locked.</summary>
         float CivTiles(Transform c, string key, float y, Civ chosen, System.Action<Civ> pick)
         {
             float tw = (Inner - 3 * 10) / 4;
@@ -17,7 +17,7 @@ namespace ChessCiv.App
                 var cv = Catalog.Civs[i];
                 var id = cv.Id;
                 bool sel = id == chosen;
-                var tile = Win.Choice(c, key + cv.Key, sel, () => { pick(id); Paint(); });
+                var tile = Win.Choice(c, key + cv.Key, sel, () => { if (pick == null) return; pick(id); Paint(); });
                 tile.GetComponent<RectTransform>().At(Pad + i * (tw + 10), y, tw, 126, 0, 1);
                 var medal = Ui.Image(tile.transform, "Medal", Theme.Hex(cv.Primary), Theme.Circle);
                 medal.rectTransform.At(0, -12, 60, 60, 0.5f, 1);
@@ -26,6 +26,7 @@ namespace ChessCiv.App
                 var n = Ui.Label(tile.transform, "Name", Lang.T(cv.Name), Theme.Display, L.Min, Win.Ivory, TextAnchor.MiddleCenter);
                 n.rectTransform.At(0, 12, tw - 8, 28, 0.5f, 0);
                 if (sel) Win.Check(tile.transform, -6, -6, 24);
+                else if (pick == null) Win.Locked(tile, -8, -8, 20);
             }
             return y - 142;
         }
@@ -66,7 +67,7 @@ namespace ChessCiv.App
 
             // your civilization and the opponent: the same four tiles in a row
             y = Win.PSection(c, Lang.T("Your civilization"), y, (app.MatchPlayerSide == Side.White ? "○  " : "●  ") + Lang.Upper(Lang.T(app.MatchPlayerSide == Side.White ? "White" : "Black")));
-            y = CivTiles(c, "Civ", y, app.MatchPlayerCiv, id => app.MatchPlayerCiv = id);
+            y = CivTiles(c, "Civ", y, app.MatchPlayerCiv, null);
             y = Win.PSection(c, Lang.T(hotseat ? "Guest's civilization" : "Opponent"), y - 8, (aiSide == Side.White ? "○  " : "●  ") + Lang.Upper(Lang.T(aiSide == Side.White ? "White" : "Black")));
             y = CivTiles(c, "Opp", y, app.MatchAiCiv, id => app.MatchAiCiv = id);
 
@@ -201,7 +202,7 @@ namespace ChessCiv.App
             var cv = Ui.Label(prev.transform, "Civ", $"{Lang.T(def.Name)}  ·  {Lang.T(def.Tag)}", Theme.Name, L.Min, Win.Muted, TextAnchor.MiddleLeft);
             cv.rectTransform.At(152, -18, Inner - 170, 28, 0, 0.5f);
             y -= 160;
-            y = Win.Para(c, "Later", Lang.T("You can change your name, civilization and avatar later in your profile."), Pad, y, Inner, L.Min, Win.Muted, FontStyle.Italic);
+            y = Win.Para(c, "Later", Lang.T("You can change your name and avatar later. Your civilization stays with this profile."), Pad, y, Inner, L.Min, Win.Muted, FontStyle.Italic);
             Win.EndScroll(c, y);
 
             Foot(f);
