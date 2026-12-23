@@ -1,7 +1,7 @@
 /** Friends, sportsmanship stars and what opponents see of each other (server/social.ts), against a real server. */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { freshDb, startApp, Client, FakeClock, startInviteMatch, play } from './helpers';
-import { earnedTitle } from '../../server/matchService';
+import { earnedFrame, earnedTitle } from '../../server/matchService';
 import type { Db } from '../../server/db';
 import type { App } from '../../server/app';
 
@@ -111,12 +111,16 @@ describe('what the opponent sees', () => {
   it("the player's portrait and rank travel with the match; no MMR before a rated game", async () => {
     const a = await client('A', false);
     const b = await client('B', false);
-    await b.api('POST', '/api/session', { name: 'B', civ: 'roman', avatar: 'roman-3', title: 'tactician' });
+    await b.api('POST', '/api/session', { name: 'B', civ: 'roman', avatar: 'roman-3', title: 'novice' });
     const g = await startInviteMatch(a, b);
-    expect(g.a.opponent).toMatchObject({ name: 'B', avatar: 'roman-3', title: 'tactician' });
+    expect(g.a.opponent).toMatchObject({ name: 'B', avatar: 'roman-3', title: 'novice' });
     expect(g.a.opponent.mmr).toBeUndefined();
     await b.api('POST', '/api/session', { name: 'B', civ: 'roman', title: '<b>king</b>' });
-    expect((await db.query("SELECT title FROM players WHERE name = 'B'")).rows[0].title).toBe('tactician');
+    expect((await db.query("SELECT title FROM players WHERE name = 'B'")).rows[0].title).toBe('novice');
+    // a rank its rating has not earned is not shown to anyone
+    const c = await client('C', false);
+    await c.api('POST', '/api/session', { name: 'C', civ: 'roman', title: 'sovereign' });
+    expect((await startInviteMatch(await client('D', false), c)).a.opponent.title).toBe('recruit');
   });
 
   it('a rated game shows the new MMR on both sides as soon as it ends', async () => {
@@ -139,11 +143,18 @@ describe('what the opponent sees', () => {
   });
 
   it('a rank the points do not reach is shown as the one they do', () => {
-    expect(earnedTitle('sovereign', { single: 0 })).toBe('recruit');
-    expect(earnedTitle('sovereign', { single: 100, vs: 50 })).toBe('novice'); // level 3 = 150 points
-    expect(earnedTitle('sovereign', { single: 749 })).toBe('novice');
-    expect(earnedTitle('sovereign', { single: 750 })).toBe('tactician'); // level 6
-    expect(earnedTitle('recruit', { single: 5000 })).toBe('recruit');
+    expect(earnedTitle('sovereign', { single: 0 }, 1000)).toBe('recruit');
+    expect(earnedTitle('sovereign', { single: 2000, vs: 249 }, 1199)).toBe('recruit');
+    expect(earnedTitle('sovereign', { single: 2000, vs: 250 }, 1199)).toBe('novice'); // level 10 = 2250 points
+    expect(earnedTitle('sovereign', { single: 0 }, 1200)).toBe('tactician');
+    expect(earnedTitle('sovereign', undefined, 1450)).toBe('sentinel');
+    expect(earnedTitle('sovereign', { single: 0 }, 1800)).toBe('sovereign');
+    expect(earnedTitle('recruit', { single: 5000 }, 1900)).toBe('recruit');
+  });
+
+  it('only the two finest frames are told to others, and only when the rating has earned them', () => {
+    expect(['iron', 'gold', 'laurel', 'crown', null].map((f) => earnedFrame(f, 2000))).toEqual([null, null, 'laurel', 'crown', null]);
+    expect([earnedFrame('laurel', 1599), earnedFrame('laurel', 1600), earnedFrame('crown', 1799)]).toEqual([null, 'laurel', null]);
   });
 });
 

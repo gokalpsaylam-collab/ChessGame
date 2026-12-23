@@ -94,6 +94,7 @@ export function fromCloud(save: CloudSave, current: Profile = defaultProfile(), 
     history: save.history.map((h) => ({ ...h, civ: h.civ as CivilizationId, opponentCiv: h.opponentCiv as CivilizationId }) as MatchRecord),
     createdAt: s.createdAt || current.createdAt,
     onboarded: s.onboarded || !!s.username,
+    ...(progress.rating ? {} : { ratingPending: true as const }),
   });
   return { profile, puzzles: { solved: { ...save.puzzles.solved } } };
 }

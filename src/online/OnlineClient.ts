@@ -25,6 +25,8 @@ export interface PlayerInfo {
    *  opponents gave (from five givers on; `place`: 1–10 on the sportsmanship board). */
   avatar?: string;
   title?: string;
+  /** The profile frame, when it is one of the two finest (laurel, crown). */
+  frame?: string;
   mmr?: number;
   fair?: Fair;
 }

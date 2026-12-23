@@ -10,7 +10,8 @@ import { nameProblem } from '../moderation/nameFilter';
 import type { CivilizationId } from '../civ/CivilizationManager';
 import type { Color, GameOverReason } from '../core/ChessEngine';
 import type { Difficulty } from '../ai/AIController';
-import { AVATARS, BOARDS, FRAMES, PIECE_SETS, TITLES, findById, pieceSetsFor } from './catalog';
+import { AVATARS, BOARDS, FRAMES, PIECE_SETS, TITLES, findById, pieceSetsFor, tierOf } from './catalog';
+import { RANK_TIERS, tierOpen, topTier } from '../core/balance';
 import { levelFromXp, titleFor, type Outcome } from './progression';
 import { applyResult, emptyProgress, normalizeProgress, syncRating, totalPoints, type Mode, type Progress, type RatingMirror, type Report, type ResultEvent } from '../progress/progress';
 import type { CosmeticCategory } from '../core/balance';
@@ -78,12 +79,14 @@ export interface Profile {
   history: MatchRecord[];
   createdAt: string;
   onboarded: boolean;
+  /** Taken from a cloud save on a device that does not know the account's rating yet. */
+  ratingPending?: true;
 }
 
 /** A draft whose active civilization shows this rank: below the highest open one it stays when the level rises. */
 export function withTitle(p: Profile, titleId: string): Profile {
   const { chosen: _, ...rank } = civRank(p);
-  const chosen = titleId !== titleFor(levelFromXp(p.xp)).id;
+  const chosen = titleId !== titleFor(levelFromXp(p.xp), p.progress.rating?.peak ?? 0).id;
   return { ...p, titleId, ranks: { ...p.ranks, [p.civ]: { ...rank, titleId, ...(chosen ? { chosen: true as const } : {}) } } };
 }
 
@@ -187,19 +190,23 @@ export function normalize(p: Profile): Profile {
     out.frameId = ranks[out.civ].frameId;
     out.rankCiv = out.civ;
   }
+  // steps asking for MMR are judged once the rating is known: a save opened on a new device comes before it
+  const peak = out.progress.rating?.peak ?? 0;
+  if (out.progress.rating) delete out.ratingPending;
+  const held = (tier: number) => !!out.ratingPending && RANK_TIERS[tier]?.mmr !== undefined;
   for (const c of CIVS) {
     const r = ranks[c];
     const lvl = levelFromXp(r.xp);
     const choose = c === out.civ;
     let titleId = choose ? out.titleId : r.titleId;
     let frameId = choose ? out.frameId : r.frameId;
-    const title = findById(TITLES, titleId);
-    // the rank rises with the level; only a lower one the player picked themselves stays
-    const top = titleFor(lvl);
-    const chosen = !!r.chosen && !!title && title.unlockLevel < top.unlockLevel;
-    if (!chosen) titleId = top.id;
-    const frame = findById(FRAMES, frameId);
-    if (!frame || frame.unlockLevel > lvl) frameId = FRAMES[0].id;
+    const title = tierOf(TITLES, titleId);
+    // the rank rises with the level and the rating; only a lower open one the player picked themselves stays
+    const top = topTier(lvl, peak);
+    const chosen = !!r.chosen && title >= 0 && (held(title) || (title < top && tierOpen(title, lvl, peak)));
+    if (!chosen && !held(title)) titleId = TITLES[top].id;
+    const frame = tierOf(FRAMES, frameId);
+    if (!held(frame) && !tierOpen(frame, lvl, peak)) frameId = FRAMES[0].id;
     ranks[c] = { xp: r.xp, titleId, frameId, ...(chosen ? { chosen: true as const } : {}) };
   }
   out.ranks = ranks;

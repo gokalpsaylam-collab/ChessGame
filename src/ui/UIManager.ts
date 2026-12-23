@@ -39,7 +39,7 @@ import { voice, CIV_VOICES, primeSpeech } from '../audio/voice';
 import { settings } from '../settings/SettingsManager';
 import { getLanguage, t } from '../i18n/i18n';
 import { icon } from './icons';
-import { h, esc, btn, iconBtn, sceneVar, bannerImg, heading, civStyle, ringPortrait } from './kit';
+import { h, esc, btn, iconBtn, sceneVar, bannerImg, heading, civStyle, ringPortrait, wornFrame } from './kit';
 import { ProfileView, type ProfileTab } from './ProfileView';
 import { SetupView } from './SetupView';
 import { cloud } from '../online/cloudSync';
@@ -1485,7 +1485,7 @@ export class UIManager {
     el.querySelector('[data-role="avatar-player"]')!.innerHTML = whiteInfo
       ? face(whiteInfo)
       : ownUrl && !this.spectating
-        ? `<span class="soc-face">${ringPortrait(ownUrl, cfg.playerCiv, { cls: ownAvatar && ownAvatar.civ === cfg.playerCiv ? 'is-avatar' : 'is-emblem' })}</span>`
+        ? `<span class="soc-face">${ringPortrait(ownUrl, cfg.playerCiv, { metal: wornFrame(own.ranks[cfg.playerCiv]?.frameId), cls: ownAvatar && ownAvatar.civ === cfg.playerCiv ? 'is-avatar' : 'is-emblem' })}</span>`
         : portrait(cfg.playerCiv, 'woman', '');
     const q = (r: string) => el.querySelector<HTMLElement>(`[data-role="${r}"]`)!;
     this.gameEls = {

@@ -3,11 +3,11 @@ import { ProfileStore, defaultProfile, normalize, winRate, cleanUsername, ranked
 import { aiAnswer } from '../../src/online/phrases';
 import { stampBlock } from '../../src/profile/cloudProfile';
 import { levelFromXp, levelProgress, xpForLevel } from '../../src/profile/progression';
-import { avatarsFor, AVATARS, BACKGROUNDS, BOARDS } from '../../src/profile/catalog';
+import { avatarsFor, AVATARS, BACKGROUNDS, BOARDS, FRAMES, TITLES } from '../../src/profile/catalog';
 import { visibleChoices, CLASSIC_LOOK } from '../../src/profile/looks';
 import { STARTER_SETS } from '../../src/board/pieceArt';
-import { STARTER_SET_LEVELS } from '../../src/core/balance';
-import { moveStats, recordOf, type ResultEvent } from '../../src/progress/progress';
+import { RANK_TIERS, STARTER_SET_LEVELS, topTier } from '../../src/core/balance';
+import { emptyProgress, moveStats, recordOf, type ResultEvent } from '../../src/progress/progress';
 import { BOARD_ART } from '../../src/profile/boardArt';
 
 class MemoryStorage implements Storage {
@@ -248,7 +248,28 @@ describe('ProfileStore', () => {
     expect(levelFromXp(p.xp)).toBe(levelFromXp(350));
     expect(p.look).toEqual(CLASSIC_LOOK);
     expect(p.menuThemeId).toBe('endless-observatory'); // the old menu hall moves to the first starter theme
-    expect(p.titleId).toBe('novice'); // level 3 (350 pts): the highest open rank – tactician needs level 6
+    expect(p.titleId).toBe('recruit'); // level 4 (350 pts): Novice needs level 10, Tactician 1200 MMR
+  });
+
+  it('the road of ranks: level 10 opens the second step, the highest MMR the later ones', () => {
+    expect([1, 9, 10, 99].map((l) => topTier(l, 0))).toEqual([0, 0, 1, 1]);
+    expect([1199, 1200, 1400, 1600, 1800, 2400].map((m) => topTier(1, m))).toEqual([0, 2, 3, 4, 5, 5]);
+    expect(FRAMES).toHaveLength(RANK_TIERS.length);
+    expect(TITLES).toHaveLength(RANK_TIERS.length);
+    const rated = (peak: number, mmr = peak) => ({ ...emptyProgress(), rating: { mmr, peak, games: 30 } });
+    const at = (frameId: string, peak: number, mmr?: number) => normalize({ ...defaultProfile(), frameId, progress: rated(peak, mmr) });
+    expect(at('crown', 1799).frameId).toBe('iron');
+    expect(at('crown', 1810, 1300).frameId).toBe('crown'); // a later loss never closes it
+    expect(at('silver', 1810).frameId).toBe('iron'); // silver asks for level 10, not for MMR
+    expect(at('iron', 1650).titleId).toBe('regent');
+  });
+
+  it('a save opened on a new device keeps its frame and title until the rating is known', () => {
+    const { ranks: _r, ...rest } = { ...defaultProfile(), frameId: 'laurel', titleId: 'regent', ratingPending: true as const };
+    const p = normalize({ ...rest, ranks: { turkish: { xp: 0, titleId: 'regent', frameId: 'laurel' } } } as never);
+    expect([p.frameId, p.titleId]).toEqual(['laurel', 'regent']);
+    const known = normalize({ ...p, progress: { ...p.progress, rating: { mmr: 1100, peak: 1250, games: 9 } } });
+    expect([known.frameId, known.titleId, known.ratingPending]).toEqual(['iron', 'tactician', undefined]);
   });
 
   it('locks frames and titles above the player level', () => {
@@ -259,19 +280,22 @@ describe('ProfileStore', () => {
 
   it('an older save shows the highest rank its level opens, whatever title it held', () => {
     const { ranks: _r, progress: _p, ...rest } = { ...defaultProfile(), titleId: 'squire', xp: 100000 };
-    expect(normalize(rest as never).titleId).toBe('sovereign');
+    expect(normalize(rest as never).titleId).toBe('novice'); // the later ones ask for MMR
   });
 
   it('every civilization shares the same level (game points are per player, not per civilization)', () => {
     const s = new ProfileStore(new MemoryStorage());
     for (let i = 0; i < 6; i++) s.applyResult(...match('victory', 'checkmate', 'hard'));
     expect(s.get().xp).toBe(240);
-    // level 3: the rank has risen to the highest open one, for every civilization
+    for (let i = 0; i < 60; i++) s.applyResult(...match('victory', 'checkmate', 'hard'));
+    const xp = s.get().xp;
+    expect(levelFromXp(xp)).toBeGreaterThanOrEqual(10);
+    // level 10: the rank has risen to the highest open one, for every civilization
     expect(s.get().titleId).toBe('novice');
     const j = s.draft();
     j.civ = 'japanese';
     s.save(j);
-    expect(s.get().xp).toBe(240);
+    expect(s.get().xp).toBe(xp);
     expect(s.get().ranks.turkish.titleId).toBe('novice');
     expect(s.get().titleId).toBe('novice');
   });
@@ -279,16 +303,17 @@ describe('ProfileStore', () => {
   it('a rank rises with the level unless a lower one was chosen', () => {
     const storage = new MemoryStorage();
     const s = new ProfileStore(storage);
-    for (let i = 0; i < 6; i++) s.applyResult(...match('victory', 'checkmate', 'hard'));
+    for (let i = 0; i < 66; i++) s.applyResult(...match('victory', 'checkmate', 'hard'));
+    expect(s.get().titleId).toBe('novice');
     s.save(withTitle(s.draft(), 'recruit'));
     expect(s.get().titleId).toBe('recruit');
     for (let i = 0; i < 20; i++) s.applyResult(...match('victory', 'checkmate', 'hard'));
-    expect(levelFromXp(s.get().xp)).toBeGreaterThanOrEqual(6);
+    expect(levelFromXp(s.get().xp)).toBeGreaterThanOrEqual(10);
     expect(s.get().titleId).toBe('recruit');
     expect(new ProfileStore(storage).get().titleId).toBe('recruit'); // also after a restart
-    expect(s.get().ranks.roman.titleId).toBe('tactician');
+    expect(s.get().ranks.roman.titleId).toBe('novice');
     // the highest one again: it goes on rising
-    s.save(withTitle(s.draft(), 'tactician'));
+    s.save(withTitle(s.draft(), 'novice'));
     expect(s.get().ranks.turkish.chosen).toBeUndefined();
   });
 

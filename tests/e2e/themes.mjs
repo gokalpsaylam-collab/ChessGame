@@ -48,10 +48,8 @@ const menu = async (page) => {
 const gallery = async (page) => {
   await page.click('.mm-avatar');
   await page.click('[data-mode="appearance"]');
-  await page.waitForSelector('.screen-profile .col-tabs');
-  await page.click('[data-col-cat="theme"]');
   await page.waitForSelector('.col-area[data-area="theme"]');
-  return page.evaluate(() => [...document.querySelectorAll('.col-theme')].map((b) => ({ id: b.dataset.theme, group: b.closest('[data-group]').dataset.group, open: !b.classList.contains('locked'), sel: b.classList.contains('selected'), name: b.querySelector('.col-name').textContent, cond: b.querySelector('.col-card-cond')?.textContent.trim() ?? '', prog: b.querySelector('.col-card-prog')?.textContent.trim() ?? '', img: b.querySelector('img').getAttribute('src') })));
+  return page.evaluate(() => [...document.querySelectorAll('.col-theme')].map((b) => ({ id: b.dataset.theme, open: !b.classList.contains('locked'), sel: b.classList.contains('selected'), name: b.querySelector('.cx-name').textContent, cond: b.querySelector('.cx-need')?.textContent.trim() ?? '', img: b.querySelector('img').getAttribute('src') })));
 };
 
 try {
@@ -61,12 +59,12 @@ try {
     const m = await menu(page);
     check('new profile: the menu opens on Endless Observatory (main-menu-background-1)', m.theme === 'endless-observatory' && m.src.endsWith('wallpapers/main-menu-background-1.webp') && m.flags === 0 && m.hall === 'endless-observatory', JSON.stringify(m));
     const g = await gallery(page);
-    const starters = g.filter((c) => c.group === 'starter');
-    check('gallery: "Starter Themes" lists the five wallpapers in order', starters.map((c) => c.id).join() === STARTERS.join() && starters.map((c) => c.name).join('|') === 'Endless Observatory|Heart of the Board|Before the Storm|Echo of the Move|The Last Stand' && starters.every((c, i) => c.img.endsWith(`main-menu-background-${i + 1}.webp`)), JSON.stringify(starters.map((c) => c.name)));
+    const starters = g;
+    check('gallery: the menu themes list the five wallpapers in order', starters.map((c) => c.id).join() === STARTERS.join() && starters.map((c) => c.name).join('|') === 'Endless Observatory|Heart of the Board|Before the Storm|Echo of the Move|The Last Stand' && starters.every((c, i) => c.img.endsWith(`main-menu-background-${i + 1}.webp`)), JSON.stringify(starters.map((c) => c.name)));
     check('gallery: no scene twice (every picture once)', new Set(g.map((c) => c.img)).size === g.length);
     check('new profile: only Endless Observatory is open and selected', starters.filter((c) => c.open).map((c) => c.id).join() === 'endless-observatory' && starters[0].sel);
-    check('locked starters name their level (5, 10, 15, 20) and the player\'s level', starters.slice(1).map((c) => c.cond).join('|') === 'Opens at level 5|Opens at level 10|Opens at level 15|Opens at level 20' && starters.slice(1).every((c) => c.prog === `Your level 1 / ${c.cond.match(/\d+/)[0]}`), JSON.stringify(starters.map((c) => [c.cond, c.prog])));
-    check('the gallery has only the starter themes (no civilization themes)', g.length === 5 && g.every((c) => c.group === 'starter') && (await page.locator('.col-theme-grid').count()) === 1, JSON.stringify(g.map((c) => c.id)));
+    check('locked starters name their level (5, 10, 15, 20)', starters.slice(1).map((c) => c.cond).join('|') === 'Level 5|Level 10|Level 15|Level 20', JSON.stringify(starters.map((c) => c.cond)));
+    check('the gallery has only the starter themes (no civilization themes)', g.length === 5, JSON.stringify(g.map((c) => c.id)));
     // a locked card only previews; nothing is saved
     await page.click('.col-theme[data-theme="last-stand"]');
     const prev = await page.evaluate(() => ({ stage: document.querySelector('.pf-theme-stage')?.dataset.theme, dirty: !document.querySelector('[data-role="save"]').disabled }));
@@ -82,7 +80,7 @@ try {
     await menu(page);
     let g = await gallery(page);
     const heart = () => g.find((c) => c.id === 'heart-of-the-board');
-    check('Heart of the Board stays locked one point short of level 5, showing the player\'s level', !heart().open && heart().cond === 'Opens at level 5' && heart().prog === 'Your level 4 / 5', JSON.stringify(heart()));
+    check('Heart of the Board stays locked one point short of level 5, naming the level', !heart().open && heart().cond === 'Level 5', JSON.stringify(heart()));
     await patchProfile(page, `p.progress.points.single = ${LEVEL5};`);
     const m1 = await menu(page);
     check('reaching the threshold does not change the active theme', m1.theme === 'endless-observatory', m1.theme);

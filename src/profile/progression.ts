@@ -3,6 +3,7 @@
  * the rating (MMR). The names keep "xp" for the profile field that mirrors the game points.
  */
 import { TITLES, type TitleDef } from './catalog';
+import { topTier } from '../core/balance';
 import { levelFromPoints, pointsForLevel } from '../progress/progress';
 
 export type Outcome = 'victory' | 'defeat' | 'draw';
@@ -11,8 +12,8 @@ export type Outcome = 'victory' | 'defeat' | 'draw';
 export const xpForLevel = pointsForLevel;
 export const levelFromXp = levelFromPoints;
 
-/** The highest rank open at a level. */
-export const titleFor = (level: number): TitleDef => TITLES.filter((x) => x.unlockLevel <= level).pop() ?? TITLES[0];
+/** The highest rank open at a level and a highest MMR. */
+export const titleFor = (level: number, peak: number): TitleDef => TITLES[topTier(level, peak)];
 
 /** Progress inside the current level, 0..1, plus the absolute numbers for display. */
 export function levelProgress(xp: number): { level: number; into: number; needed: number; ratio: number } {

@@ -69,6 +69,19 @@ Seviye: L. seviye 25·(L−1)·L toplam oyun puanı ister (50, 150, 300, 500 …
 - Durumlar ayrıdır: sunucu yanıtı bekleniyor (yükleniyor), sunucuya ulaşılamıyor (kayıt yoksa "ulaşılamıyor" + Yeniden dene; varsa bilinen son kayıt), henüz sıralı maç yok.
 - Find Match sıralı kuyruğu açar ve aramayı varsayılan süreyle (5+3) hemen başlatır; sekmeyi açmak eşleştirme başlatmaz.
 
+## Rütbe yolu: çerçeveler ve unvanlar (`RANK_TIERS`)
+
+| Basamak | Koşul | Çerçeve | Unvan |
+| --- | --- | --- | --- |
+| 1 | Seviye 1 | Demir Halka | Acemi Er |
+| 2 | Seviye 10 (2250 oyun puanı) | İmparatorluk Gümüşü | Çırak |
+| 3 | 1200 MMR | Titanyum Arma | Taktisyen |
+| 4 | 1400 MMR | Antik Altın | Nöbetçi |
+| 5 | 1600 MMR | Fatihin Defnesi | Naip |
+| 6 | 1800 MMR | Hükümdarın Tacı | Hükümdar |
+
+MMR basamakları ulaşılan en yüksek MMR'ye bakar; sonraki yenilgiler açılmış basamağı kapatmaz. Basamaklar birbirinden bağımsızdır (1200 MMR'ye 10. seviyeden önce ulaşan oyuncu Titanyum Arma'yı takar). Unvan en yüksek açık basamağa kendiliğinden yükselir; oyuncu daha düşüğünü seçtiyse o kalır. Eski seviye kuralıyla açılmış çerçeve ve unvanlar yeni koşul sağlanana kadar kapanır. Yeni cihazda bulut kaydı MMR'den önce gelirse seçim, puan öğrenilene kadar korunur (`ratingPending`). Sunucu, başkalarına gösterdiği unvanı ve çerçeveyi aynı koşullarla denetler (`earnedTitle`, `earnedFrame`).
+
 ## MMR ile açılan kozmetikler (`COSMETIC_TIERS`)
 
 | Kademe | Kategori | En yüksek MMR | Öğeler |

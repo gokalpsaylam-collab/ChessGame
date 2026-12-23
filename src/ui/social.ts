@@ -8,7 +8,7 @@ import { t } from '../i18n/i18n';
 import { online, type ApiResult, type Fair, type PlayerInfo } from '../online/OnlineClient';
 import { social } from '../online/social';
 import { AVATARS, TITLES, findById } from '../profile/catalog';
-import { esc, h, icon, ringPortrait } from './kit';
+import { esc, h, icon, ringPortrait, wornFrame } from './kit';
 import { plate } from './window';
 
 export const civOf = (id: string): CivilizationId => (civilizations.isValid(id) ? id : 'turkish');
@@ -28,7 +28,7 @@ export function face(p: PlayerInfo, extra = ''): string {
   const civ = civOf(p.civ);
   const a = findById(AVATARS, p.avatar ?? null);
   const own = a && a.civ === civ ? assets.avatar(a.id) : null;
-  return `<span class="soc-face">${ringPortrait(own ?? assets.civImage(civ, 'emblem') ?? '', civ, { cls: own ? 'is-avatar' : 'is-emblem' })}${extra}</span>`;
+  return `<span class="soc-face">${ringPortrait(own ?? assets.civImage(civ, 'emblem') ?? '', civ, { metal: wornFrame(p.frame), cls: own ? 'is-avatar' : 'is-emblem' })}${extra}</span>`;
 }
 
 /** Five stars with the score filled in (tenths too). */

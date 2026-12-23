@@ -45,9 +45,7 @@ async function run(w, h, phone) {
     settings: () => page.click('.mm-settings'),
     profile: () => profile('profile'),
     achievements: () => profile('achievements'),
-    'collection, boards': () => profile('appearance'),
-    'collection, pieces': async () => { await profile('appearance'); await page.click('[data-col-cat="pieces"]'); },
-    'collection, themes': async () => { await profile('appearance'); await page.click('[data-col-cat="theme"]'); },
+    collection: () => profile('appearance'),
   };
   for (const [name, open] of Object.entries(screens)) {
     await page.goto(URL);
@@ -75,16 +73,16 @@ async function run(w, h, phone) {
     }
     check(`${w}×${h} ${name}: ${used} choices, the screen stays where it is`, used > 1 && !moved.length, moved.join(' · '));
   }
-  // the collection's tabs, scrolled up to the top edge: the longest way down, and the contents differ in length
+  // the achievement families, scrolled up to the top edge: the longest way down, and the contents differ in length
   await page.goto(URL);
   await page.waitForSelector('.screen-menu');
-  await profile('appearance');
+  await profile('achievements');
   const jumps = [];
-  const cats = ['board', 'hall', 'pieces', 'theme'];
+  const cats = ['tutorial', 'vs', 'skill', 'collection'];
   for (const from of cats) for (const to of cats) if (from !== to) {
     const by = await page.evaluate(async ([from, to]) => {
       const frame = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-      const tab = (c) => document.querySelector(`[data-col-cat="${c}"]`);
+      const tab = (c) => document.querySelector(`[data-ach-family="${c}"]`);
       tab(from).click();
       await frame();
       tab(to).scrollIntoView({ block: 'start' });

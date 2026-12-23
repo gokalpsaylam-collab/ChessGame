@@ -134,7 +134,7 @@ try {
     check('a long player name steps down and stays on its banner (layout unchanged)', before.right.nameFits && before.right.name.x >= before.right.box.x && before.right.name.x + before.right.name.w <= before.right.box.x + before.right.box.w + 0.5 && before.right.name.y + before.right.name.h <= before.right.column[2].y + 0.5 && before.right.column.every((p, i) => near(p.y, before.left.column[i].y, 1.5)), JSON.stringify(before.right.name));
     // the player's ranks come from the profile, the AI's from its difficulty (not fixed values)
     const ranks = await page.evaluate(() => [...document.querySelectorAll('.mb-rank-name')].map((e) => e.textContent));
-    check('ranks are the real ones: AI by difficulty (Tactician), new player Recruit', ranks[0] === 'Tactician' && ranks[1] === 'Recruit', ranks.join());
+    check('ranks are the real ones: AI by difficulty (Tactician), the player by a highest MMR of 1200 (Tactician)', ranks[0] === 'Tactician' && ranks[1] === 'Tactician', ranks.join());
     // play a long game: the dock keeps its size, the history scrolls inside it
     const play = async (n) => {
       for (let i = 0; i < n; i++) {

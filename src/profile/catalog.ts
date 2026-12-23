@@ -116,34 +116,36 @@ export const BACKGROUNDS: BackgroundDef[] = [
   bg('giza-dusk', 'egyptian', 'Sands of Giza', 'The pyramids at sunset across the dunes.'),
 ];
 
-/* ── profile frames & titles: unlocked by level ── */
+/* ── profile frames & titles: the n-th of each opens with the n-th step of the road of ranks (RANK_TIERS in core/balance.ts) ── */
 export interface FrameDef {
   id: string;
   name: string;
-  unlockLevel: number;
   className: string;
 }
 export const FRAMES: FrameDef[] = [
-  { id: 'iron', name: 'Iron Ring', unlockLevel: 1, className: 'frame-iron' },
-  { id: 'silver', name: 'Imperial Silver', unlockLevel: 3, className: 'frame-silver' },
-  { id: 'titanium', name: 'Titanium Crest', unlockLevel: 6, className: 'frame-titanium' },
-  { id: 'gold', name: 'Antique Gold', unlockLevel: 10, className: 'frame-gold' },
+  { id: 'iron', name: 'Iron Ring', className: 'frame-iron' },
+  { id: 'silver', name: 'Imperial Silver', className: 'frame-silver' },
+  { id: 'titanium', name: 'Titanium Crest', className: 'frame-titanium' },
+  { id: 'gold', name: 'Antique Gold', className: 'frame-gold' },
+  { id: 'laurel', name: "Conqueror's Laurel", className: 'frame-laurel' },
+  { id: 'crown', name: "Sovereign's Crown", className: 'frame-crown' },
 ];
 
 /** Ranks (titles): each has its own gold insignia (public/assets/ranks/<id>.webp). */
 export interface TitleDef {
   id: string;
   name: string;
-  unlockLevel: number;
 }
 export const TITLES: TitleDef[] = [
-  { id: 'recruit', name: 'Recruit', unlockLevel: 1 },
-  { id: 'novice', name: 'Novice', unlockLevel: 3 },
-  { id: 'tactician', name: 'Tactician', unlockLevel: 6 },
-  { id: 'sentinel', name: 'Sentinel', unlockLevel: 10 },
-  { id: 'regent', name: 'Regent', unlockLevel: 15 },
-  { id: 'sovereign', name: 'Sovereign', unlockLevel: 20 },
+  { id: 'recruit', name: 'Recruit' },
+  { id: 'novice', name: 'Novice' },
+  { id: 'tactician', name: 'Tactician' },
+  { id: 'sentinel', name: 'Sentinel' },
+  { id: 'regent', name: 'Regent' },
+  { id: 'sovereign', name: 'Sovereign' },
 ];
+/** Its step on the road of ranks; an unknown id is no step (-1). */
+export const tierOf = (list: { id: string }[], id: string | null | undefined): number => list.findIndex((x) => x.id === id);
 
 export const findById = <T extends { id: string }>(list: T[], id: string | null | undefined): T | undefined => list.find((x) => x.id === id);
 

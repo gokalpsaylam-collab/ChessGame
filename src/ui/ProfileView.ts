@@ -18,15 +18,15 @@ import { assets } from '../assets/AssetManager';
 import { getLanguage, t } from '../i18n/i18n';
 import { profiles, normalize, withTitle, cleanUsername, usernameError, winRate, type Profile, type ProfileStore } from '../profile/ProfileStore';
 import { rankInsignia } from './ranks';
-import { AVATARS, TITLES, FRAMES, BACKGROUNDS, BOARDS, findById, avatarsFor } from '../profile/catalog';
+import { AVATARS, TITLES, FRAMES, BACKGROUNDS, BOARDS, findById, tierOf, avatarsFor } from '../profile/catalog';
 import { levelProgress } from '../profile/progression';
-import { CHOICES, CLASSIC, isChoiceOpen, pieceSetName, pieceStyle, visibleChoices, type Look, type LookChoice } from '../profile/looks';
-import { ACHIEVEMENTS, FAMILY_ORDER } from '../progress/achievements';
+import { CHOICES, CLASSIC, isChoiceOpen, pieceSetName, pieceStyle, visibleChoices, type Look } from '../profile/looks';
+import { ACHIEVEMENTS, FAMILY_ORDER, type Family } from '../progress/achievements';
 import { achievementState, nextUnlock } from '../progress/progress';
-import { tierFor, type CosmeticCategory } from '../core/balance';
+import { RANK_TIERS, RATING, tierFor, tierOpen, topTier, type CosmeticCategory } from '../core/balance';
 import type { CivilizationId } from '../civ/CivilizationManager';
-import { h, esc, icon, hangingBanner, bannerImg, civStyle, ringPortrait } from './kit';
-import { appBar, toggle, plate, footBar, sectionHead } from './window';
+import { h, esc, icon, type IconName, hangingBanner, bannerImg, civStyle, ringPortrait } from './kit';
+import { appBar, toggle, plate, footBar } from './window';
 import { fairText, rosette, stars } from './social';
 import { online } from '../online/OnlineClient';
 import { pieceAsset, type PieceStyle } from '../board/pieceArt';
@@ -55,9 +55,9 @@ export interface ProfileViewDeps {
 /** Fields a draft edits (stats/xp/history are owned by the store). */
 const EDITABLE: (keyof Profile)[] = ['username', 'civ', 'avatarId', 'pieceSetId', 'boardId', 'menuThemeId', 'frameId', 'titleId'];
 const CATEGORIES: CosmeticCategory[] = ['board', 'hall', 'pieces'];
-/** Collection tabs: the three match looks, then the main-menu theme gallery. */
+/** The lines of the collection: the three match looks, then the main-menu theme. */
 type ColTab = CosmeticCategory | 'theme';
-const COL_TABS: ColTab[] = [...CATEGORIES, 'theme'];
+const FAMILY_ICON: Record<Family, IconName> = { tutorial: 'book', single: 'cpu', vs: 'swords', skill: 'star', points: 'rank', collection: 'shield' };
 /** The white king of a piece set, as its swatch. */
 const pieceAssetFor = (id: string) => pieceAsset(id as PieceStyle, 'k', 'w', true);
 
@@ -72,8 +72,12 @@ export class ProfileView {
   private avatarOpen = false;
   /** The look on the preview stage (the draft's, or one being previewed – never saved by itself). */
   private previewLook: Look | null = null;
-  /** The collection category on show (board, hall, pieces or the menu theme). */
+  /** The collection line used last: the stage shows the match for the looks and the main menu for the theme. */
   private colCat: ColTab = 'board';
+  /** A frame not won yet, tried on the player's own picture (it changes nothing). */
+  private tryFrame: string | null = null;
+  /** The achievement family on show. */
+  private achFamily: Family = FAMILY_ORDER[0];
   /** A locked menu theme shown on the stage (never saved by itself). */
   private previewTheme: string | null = null;
 
@@ -86,6 +90,7 @@ export class ProfileView {
 
   render(): HTMLElement {
     this.el = h('section', 'w-screen profile-screen');
+    this.el.dataset.view = this.mode;
     this.el.style.cssText = civStyle(this.draft.civ);
     this.el.addEventListener('click', (e) => void this.onClick(e));
     this.el.addEventListener('input', (e) => this.onInput(e));
@@ -165,21 +170,29 @@ export class ProfileView {
     return ringPortrait(own ?? assets.civImage(p.civ, 'emblem') ?? '', p.civ, { metal: (findById(FRAMES, p.frameId) ?? FRAMES[0]).className, cls: own ? 'is-avatar' : 'is-emblem' });
   }
 
+  /** What a step of the road of ranks asks for. */
+  private needOf(tier: number): string {
+    const { mmr, level } = RANK_TIERS[tier];
+    return mmr ? t('road.mmr', { n: mmr }) : t('road.level', { n: level! });
+  }
+
   private paintIdentity(): void {
     keepScroll(this.el, () => {
       const box = this.el.querySelector<HTMLElement>('[data-role="identity"]')!;
       const d = this.draft;
       const lp = levelProgress(d.xp);
       const title = findById(TITLES, d.titleId) ?? TITLES[0];
+      const tried = this.mode === 'profile' ? findById(FRAMES, this.tryFrame) : null;
       const two = (n: number) => String(n).padStart(2, '0');
       const mark = rosette(online.card?.fair);
       box.innerHTML = `
         <div class="pf-idcard" data-civ="${d.civ}">
         <div class="pf-avatar">
-          <button class="pf-avatar-btn" data-act="edit-avatar" aria-expanded="${this.avatarOpen}" aria-label="${esc(t('pw.changeAvatar'))}" title="${esc(t('pw.changeAvatar'))}">${this.ringed(d)}</button>
+          <button class="pf-avatar-btn" data-act="edit-avatar" aria-expanded="${this.avatarOpen}" aria-label="${esc(t('pw.changeAvatar'))}" title="${esc(t('pw.changeAvatar'))}">${this.ringed(tried ? { ...d, frameId: tried.id } : d)}</button>
           <button class="pf-edit pf-edit-avatar" data-act="edit-avatar" tabindex="-1" aria-hidden="true" title="${esc(t('pw.changeAvatar'))}">${icon('edit')}</button>
           ${this.avatarOpen ? this.avatarHTML() : ''}
         </div>
+        ${tried ? `<p class="pf-try" role="status"><b>${esc(tried.name)}</b><span>${icon('lock')}${esc(this.needOf(tierOf(FRAMES, tried.id)))}</span></p>` : ''}
         <label class="pf-name-field"><span class="w-label">${esc(t('pw.player'))}</span>
           <span class="pf-name-row">${mark ? `<span class="pf-name-mark" aria-hidden="true">${mark}<span>${esc(d.username)}</span></span>` : ''}<input id="profile-username" class="pf-name-input" type="text" maxlength="18" autocomplete="nickname" spellcheck="false" value="${esc(this.draft.username)}" aria-label="${esc(t('profile.username'))}" placeholder="${esc(t('profile.username'))}"><button type="button" class="pf-edit pf-edit-name" data-act="edit-name" aria-label="${esc(t('pw.editName'))}" title="${esc(t('pw.editName'))}">${icon('edit')}</button></span>
           <small>${esc(t('profile.usernameHint'))}</small></label>
@@ -255,47 +268,47 @@ export class ProfileView {
 
   private appearanceHTML(): string {
     const d = this.draft;
-    const look = this.previewLook ?? d.look;
-    const previewing = !!this.previewLook && JSON.stringify(this.previewLook) !== JSON.stringify(d.look);
-    const hallName = look.hall === CLASSIC ? t('look.classic.hall') : (findById(BACKGROUNDS, look.hall)?.name ?? '');
-    const hallImg = look.hall === CLASSIC ? null : findById(BACKGROUNDS, look.hall)?.preview;
-    const civName = t(civilizations.get(d.civ).nameKey);
+    const theme = this.colCat === 'theme';
+    const stage = (c: ColTab, on: boolean) => `<button class="cx-view ${on ? 'is-on' : ''}" role="tab" aria-selected="${on}" data-col-cat="${c}">${esc(t(c === 'theme' ? 'cx.viewMenu' : 'cx.viewMatch'))}</button>`;
     return `
-      <div class="pf-studio col-studio">
-        <section class="pf-pick pf-stage-col">
-        ${this.colCat === 'theme' ? this.themeStageHTML() : `<figure class="pf-stage ${previewing ? 'is-preview' : ''}" ${hallImg ? `style="--hall:url('${new URL(hallImg, document.baseURI).href}')"` : ''} data-role="stage">
-          <figcaption class="pf-stage-head"><small class="w-kicker">${esc(t(previewing ? 'col.previewing' : 'pw.livePreview'))}</small><b>${esc(hallName)}</b></figcaption>
-          <div class="pf-stage-board" data-role="preview-board"></div>
-          <div class="pf-stage-foot"><span>${esc(this.choiceName('pieces', look.pieces))}</span><span>◇ ${esc(this.choiceName('board', look.board))}</span></div>
-        </figure>
-        ${previewing ? `<p class="col-preview-note">${esc(t('col.previewNote'))} ${plate(t('col.backToSelection'), { act: 'end-preview', icon: 'back' })}</p>` : ''}`}
+      <div class="cx">
+        <section class="cx-stage">
+          <div class="cx-views" role="tablist" aria-label="${esc(t('pw.livePreview'))}">${stage('board', !theme)}${stage('theme', theme)}</div>
+          ${theme ? this.themeStageHTML() : this.matchStageHTML()}
+          ${this.deps.shop ? `<div class="cx-civ">${bannerImg(d.civ, 'cx-civ-flag')}<span>${esc(t(civilizations.get(d.civ).nameKey))}<small>${esc(t('cx.civNote'))}</small></span>${plate(t('shop.open'), { act: 'shop', icon: 'shop' })}</div>` : ''}
         </section>
-        <section class="col-panel" aria-label="${esc(t('col.title'))}">
-          <div class="col-intro">
-      ${sectionHead(t('pw.studio'), t('col.title'), t('col.note2', { civ: civName }))}
-      <div class="w-well pf-civs col-civs" role="radiogroup" aria-label="${esc(t('setup.civTitle'))}">${civilizations
-        .all()
-        .map((c) => {
-          const sel = c.id === d.civ;
-          return `<button class="plate pf-civ ${sel ? 'gold' : ''}" role="radio" aria-checked="${sel}" data-civ-pick="${c.id}" ${sel ? '' : `disabled title="${esc(t('civ.fixed'))}"`}>
-              ${bannerImg(c.id, 'pf-civ-flag')}
-              <span class="pf-civ-text"><b>${esc(t(c.nameKey))}</b><small>${esc(t(`${c.nameKey}.tag`))}</small></span>${sel ? '' : icon('lock')}
-            </button>`;
-        })
-        .join('')}</div>
-      <p class="col-civ-note">${esc(t('civ.fixed'))}</p>
-      ${this.deps.shop ? plate(t('shop.open'), { act: 'shop', icon: 'swap', cls: 'col-civ-shop' }) : ''}
-          </div>
-          <div class="col-tabs" role="tablist" aria-label="${esc(t('col.title'))}">${COL_TABS.map((c) => {
-            const on = c === this.colCat;
-            const current = c === 'theme' ? t(findTheme(d.menuThemeId)?.nameKey ?? '') : this.choiceName(c, d.look[c]);
-            return `<button class="col-tab ${on ? 'is-on' : ''}" role="tab" id="col-tab-${c}" aria-selected="${on}" aria-controls="col-tabpanel" tabindex="${on ? 0 : -1}" data-col-cat="${c}">
-                <span>${esc(t(`col.${c}`))}</span><small>${esc(current)}</small>
-              </button>`;
-          }).join('')}</div>
-          <div class="col-tabpanel" id="col-tabpanel" role="tabpanel" aria-labelledby="col-tab-${this.colCat}">${this.colCat === 'theme' ? this.themesHTML() : this.categoryHTML(this.colCat)}</div>
-        </section>
+        <div class="cx-rows">${CATEGORIES.map((c) => this.categoryHTML(c)).join('')}${this.themesHTML()}</div>
       </div>`;
+  }
+
+  /** The stage: the board, the pieces and the hall together (the draft's, or a locked one being looked at). */
+  private matchStageHTML(): string {
+    const look = this.previewLook ?? this.draft.look;
+    const previewing = !!this.previewLook && JSON.stringify(this.previewLook) !== JSON.stringify(this.draft.look);
+    const hallImg = look.hall === CLASSIC ? null : findById(BACKGROUNDS, look.hall)?.preview;
+    return `<figure class="pf-stage ${previewing ? 'is-preview' : ''}" ${hallImg ? `style="--hall:url('${new URL(hallImg, document.baseURI).href}')"` : ''} data-role="stage">
+          <div class="pf-stage-board" data-role="preview-board"></div>
+        </figure>
+        ${previewing ? this.previewNote() : ''}`;
+  }
+
+  private previewNote = () => `<p class="col-preview-note"><span>${esc(t('cx.trying'))}</span>${plate(t('col.backToSelection'), { act: 'end-preview', icon: 'back' })}</p>`;
+
+  /** One line of the collection: its name, what is chosen, and every choice as a tile. */
+  private rowHTML(cat: ColTab, chosen: string, cond: string, tiles: string[]): string {
+    const n = tiles.length;
+    return `<section class="cx-row col-area" data-area="${cat}">
+        <h4 class="cx-row-head"><b>${esc(t(`col.${cat}`))}</b><span>${esc(chosen)}</span>${cond}</h4>
+        <div class="cx-tiles" style="--n:${n}" role="group" aria-label="${esc(t(`col.${cat}`))}">${tiles.join('')}</div>
+      </section>`;
+  }
+
+  private tileHTML(o: { attrs: string; cls?: string; name: string; art: string; selected: boolean; open: boolean; shown: boolean; need: string }): string {
+    const label = o.selected ? t('col.selectedItem', { name: o.name }) : o.open ? t('col.selectItem', { name: o.name }) : `${t('col.previewItem', { name: o.name })} – ${o.need}`;
+    return `<button class="cx-tile col-card col-item ${o.cls ?? ''} ${o.selected ? 'selected' : ''} ${o.open ? '' : 'locked'} ${o.shown ? 'previewed' : ''}" ${o.attrs} aria-pressed="${o.selected || o.shown}" aria-label="${esc(label)}" title="${esc(o.open ? o.name : `${o.name} – ${o.need}`)}">
+          <span class="cx-art">${o.art}</span><span class="cx-name">${esc(o.name)}</span>
+          ${o.selected ? `<span class="cx-mark">${icon('check')}</span>` : o.open ? '' : `<span class="cx-need">${icon('lock')}${esc(o.need)}</span>`}
+        </button>`;
   }
 
   private choiceName(cat: CosmeticCategory, id: string): string {
@@ -305,89 +318,56 @@ export class ProfileView {
     return pieceSetName(id as PieceStyle);
   }
 
-  /**
-   * One category of the collection: the free choices, then the player's civilization's own
-   * (another civilization's items are not shown). An open card selects on click; a locked one
-   * previews on the stage. The civilization group names its MMR condition once.
-   */
+  /** The free choices, then the player's civilization's own. An open tile selects; a locked one is only shown on the stage. */
   private categoryHTML(cat: CosmeticCategory): string {
     const progress = this.store.get().progress;
-    const peak = progress.rating?.peak ?? 0;
     const selected = this.draft.look[cat];
-    const previewed = this.previewLook?.[cat];
-    const choices = visibleChoices(cat, this.draft.civ);
-    const card = (c: LookChoice) => {
-      const open = isChoiceOpen(c, progress);
-      const sel = c.id === selected;
-      const name = this.choiceName(cat, c.id);
-      const thumb = cat === 'pieces' ? `<img src="${pieceAssetFor(c.id)}" alt="">` : c.thumb ? `<img src="${c.thumb}" alt="" loading="lazy">` : `<i class="col-thumb-${cat}-classic"></i>`;
-      const badge = sel ? `<span class="col-badge is-sel" aria-hidden="true">${icon('check')}</span>` : open ? '' : `<span class="col-badge is-locked" aria-hidden="true">${icon('lock')}</span>`;
-      const label = sel ? t('col.selectedItem', { name }) : open ? t('col.selectItem', { name }) : t('col.previewItem', { name });
-      return `<button class="col-item col-card ${sel ? 'selected' : ''} ${open ? '' : 'locked'} ${previewed === c.id ? 'previewed' : ''}" data-act="${open ? 'select' : 'preview'}" data-cat="${cat}" data-choice="${c.id}" aria-pressed="${sel || previewed === c.id}" aria-label="${esc(label)}">
-          <span class="col-thumb">${thumb}</span><span class="col-name">${esc(name)}</span>${!open && c.level ? `<small class="col-card-cond">${icon('lock')}${esc(t('col.needsLevel', { n: c.level }))}</small>` : ''}${badge}
-        </button>`;
-    };
-    const free = choices.filter((c) => !c.civ);
-    const own = choices.filter((c) => c.civ);
     const need = tierFor(cat);
-    const open = peak >= need;
-    const civName = t(civilizations.get(this.draft.civ).nameKey);
-    const cond = open
-      ? `<small class="col-group-state is-open">${icon('check')}${esc(t('col.areaOpen'))}</small>`
-      : `<small class="col-group-state">${icon('lock')}${esc(t('col.needs', { n: need }))}</small>`;
-    const bar = open
-      ? ''
-      : `<div class="col-cond-row"><span class="col-progress" role="progressbar" aria-label="${esc(t('col.progress'))}" aria-valuemin="0" aria-valuemax="${need}" aria-valuenow="${Math.min(peak, need)}"><i style="width:${Math.min(100, (peak / need) * 100).toFixed(1)}%"></i></span><small class="col-cond">${esc(t('col.condition', { n: need, peak: peak || '—' }))}</small></div>`;
-    return `<section class="col-area" data-area="${cat}">
-        <h4 class="col-group-title">${esc(t(cat === 'pieces' ? 'col.starterSets' : 'col.freeGroup'))}</h4>
-        <div class="col-grid" data-group="free">${free.map(card).join('')}</div>
-        <h4 class="col-group-title">${esc(t('col.civGroup', { civ: civName }))}${cond}</h4>
-        ${bar}
-        <div class="col-grid" data-group="civ">${own.map(card).join('')}</div>
-      </section>`;
+    const tiles = visibleChoices(cat, this.draft.civ).map((c) => {
+      const open = isChoiceOpen(c, progress);
+      return this.tileHTML({
+        attrs: `data-act="${open ? 'select' : 'preview'}" data-cat="${cat}" data-choice="${c.id}"`,
+        name: this.choiceName(cat, c.id),
+        art: cat === 'pieces' ? `<img class="is-piece" src="${pieceAssetFor(c.id)}" alt="">` : c.thumb ? `<img src="${c.thumb}" alt="">` : `<i class="col-thumb-${cat}-classic"></i>`,
+        selected: c.id === selected,
+        open,
+        shown: this.previewLook?.[cat] === c.id && c.id !== selected,
+        need: c.level ? t('road.level', { n: c.level }) : t('road.mmr', { n: need }),
+      });
+    });
+    const open = (progress.rating?.peak ?? 0) >= need;
+    return this.rowHTML(cat, this.choiceName(cat, selected), open ? '' : `<small>${icon('lock')}${esc(t('cx.condition', { n: need }))}</small>`, tiles);
   }
 
-  /** The stage of the theme tab: the chosen (or previewed) main-menu theme. */
+  /** The stage with the chosen (or previewed) main-menu theme. */
   private themeStageHTML(): string {
     const theme = findTheme(this.previewTheme ?? this.draft.menuThemeId) ?? STARTER_THEMES[0];
     const previewing = !!this.previewTheme && this.previewTheme !== this.draft.menuThemeId;
     return `<figure class="pf-stage pf-theme-stage ${previewing ? 'is-preview' : ''}" data-role="stage" data-theme="${theme.id}">
         <img class="pf-theme-img" src="${themeImage(theme)}" alt="">
-        <figcaption class="pf-stage-head"><small class="w-kicker">${esc(t(previewing ? 'col.previewing' : 'pw.livePreview'))}</small><b>${esc(t(theme.nameKey))}</b></figcaption>
+        <figcaption>${esc(t(theme.nameKey))}</figcaption>
       </figure>
-      ${previewing ? `<p class="col-preview-note">${esc(t('col.previewNote'))} ${plate(t('col.backToSelection'), { act: 'end-preview', icon: 'back' })}</p>` : ''}`;
+      ${previewing ? this.previewNote() : ''}`;
   }
 
-  /**
-   * The main-menu theme gallery: the five starter themes, in order. A locked card names its condition
-   * and the player's progress towards it; clicking it only previews it on the stage.
-   */
+  /** The five main-menu themes, in order. */
   private themesHTML(): string {
     const progress = this.store.get().progress;
-    const card = (th: MenuTheme) => {
-      const st = themeState(th, progress);
-      const sel = th.id === this.draft.menuThemeId;
-      const name = t(th.nameKey);
-      const u = th.unlock;
-      let cond = '';
-      if (!st.open && u.kind !== 'free') {
-        const need = t('theme.needsLevel', { n: u.level });
-        const prog = t('theme.levelProgress', { cur: st.level!, n: u.level });
-        const pct = Math.min(100, (st.points / Math.max(1, st.pointsNeeded)) * 100).toFixed(1);
-        cond = `<small class="col-card-cond">${icon('lock')}${esc(need)}</small>
-          <span class="col-progress" role="progressbar" aria-label="${esc(prog)}" aria-valuemin="0" aria-valuemax="${st.pointsNeeded}" aria-valuenow="${Math.min(st.points, st.pointsNeeded)}"><i style="width:${pct}%"></i></span>
-          <small class="col-card-prog">${esc(prog)}</small>`;
-      }
-      const badge = sel ? `<span class="col-badge is-sel" aria-hidden="true">${icon('check')}</span>` : st.open ? '' : `<span class="col-badge is-locked" aria-hidden="true">${icon('lock')}</span>`;
-      const label = sel ? t('col.selectedItem', { name }) : st.open ? t('col.selectItem', { name }) : t('col.previewItem', { name });
-      return `<button class="col-item col-card col-theme ${sel ? 'selected' : ''} ${st.open ? '' : 'locked'} ${this.previewTheme === th.id ? 'previewed' : ''}" data-act="${st.open ? 'select-theme' : 'preview-theme'}" data-theme="${th.id}" aria-pressed="${sel || this.previewTheme === th.id}" aria-label="${esc(label)}">
-          <span class="col-thumb"><img src="${themeImage(th)}" alt="" loading="lazy"></span><span class="col-name">${esc(name)}</span>${cond}${badge}
-        </button>`;
-    };
-    return `<section class="col-area" data-area="theme">
-        <h4 class="col-group-title">${esc(t('col.starterThemes'))}</h4>
-        <div class="col-grid col-theme-grid" data-group="starter">${STARTER_THEMES.map(card).join('')}</div>
-      </section>`;
+    const tiles = STARTER_THEMES.map((th: MenuTheme) => {
+      const open = themeState(th, progress).open;
+      const selected = th.id === this.draft.menuThemeId;
+      return this.tileHTML({
+        attrs: `data-act="${open ? 'select-theme' : 'preview-theme'}" data-theme="${th.id}"`,
+        cls: 'col-theme',
+        name: t(th.nameKey),
+        art: `<img src="${themeImage(th)}" alt="">`,
+        selected,
+        open,
+        shown: this.previewTheme === th.id && !selected,
+        need: th.unlock.kind === 'free' ? '' : t('road.level', { n: th.unlock.level }),
+      });
+    });
+    return this.rowHTML('theme', t(findTheme(this.draft.menuThemeId)?.nameKey ?? ''), '', tiles);
   }
 
   private avatarHTML(): string {
@@ -409,121 +389,130 @@ export class ProfileView {
 
   // ───────────────────────── profile ─────────────────────────
 
-  /** Profile: the frame and the title shown with the player's name. */
+  /**
+   * The road of ranks: six steps, each opening one frame (above) and one title (below). The first two ask for a level,
+   * the others for the highest MMR reached. The gold of the road ends where the player stands.
+   */
   private profileHTML(): string {
-    const lvl = levelProgress(this.draft.xp).level;
-    const option = (kind: 'title' | 'frame', item: { id: string; name: string; unlockLevel: number }, selected: boolean, art: string) => {
-      const locked = item.unlockLevel > lvl;
-      return `<button class="plate pf-opt pf-opt-${kind} ${selected ? 'gold' : ''} ${selected ? 'selected' : ''} ${locked ? 'locked' : ''}" role="radio" aria-checked="${selected}" data-${kind}-pick="${item.id}" ${locked ? `disabled title="${esc(t('profile.locked', { n: item.unlockLevel }))}"` : ''}>
-          <span class="pf-opt-art">${art}</span>
-          <span class="pf-opt-name">${esc(item.name)}</span>
-          <span class="pf-opt-state">${locked ? `${icon('lock')}<small>${esc(t('pw.lv', { n: item.unlockLevel }))}</small>` : selected ? icon('check') : ''}</span>
+    const d = this.draft;
+    const level = levelProgress(d.xp).level;
+    const peak = this.store.get().progress.rating?.peak ?? 0;
+    const need = (i: number) => this.needOf(i);
+    const top = topTier(level, peak);
+    const next = RANK_TIERS[top + 1];
+    const from = RANK_TIERS[top].mmr ?? RATING.start;
+    const part = !next ? 0 : next.mmr ? Math.max(0, Math.min(1, (peak - from) / (next.mmr - from))) : (level - 1) / (next.level! - 1);
+    const card = (kind: 'title' | 'frame', i: number, item: { id: string; name: string }, selected: boolean, art: string) => {
+      const open = tierOpen(i, level, peak);
+      const trying = kind === 'frame' && !open && item.id === this.tryFrame;
+      const act = open ? `role="radio" aria-checked="${selected}" data-${kind}-pick="${item.id}"` : kind === 'frame' ? `aria-pressed="${trying}" data-frame-try="${item.id}" title="${esc(t('road.try', { need: need(i) }))}"` : `aria-disabled="true" data-title-pick="${item.id}" title="${esc(need(i))}"`;
+      return `<button class="rr-card rr-${kind} ${selected ? 'selected' : ''} ${open ? '' : 'locked'} ${trying ? 'is-tried' : ''} ${i > 3 ? 'is-grand' : ''}" ${act}>
+          <span class="rr-art">${art}</span><span class="rr-name">${esc(item.name)}</span>
+          <span class="rr-need">${open ? '' : icon('lock')}${esc(need(i))}</span>
+          ${selected ? `<span class="cx-mark">${icon('check')}</span>` : ''}
         </button>`;
     };
+    const step = (i: number) => `<li class="${tierOpen(i, level, peak) ? 'is-open' : ''}" style="--i:${i}"><i></i><b>${esc(need(i))}</b></li>`;
+    const say = !next
+      ? t('road.done')
+      : next.mmr
+        ? t('road.nextMmr', { name: TITLES[top + 1].name, n: next.mmr - Math.max(peak, RATING.start) })
+        : t('road.nextLevel', { name: TITLES[top + 1].name, n: next.level! - level });
     return `
-      ${sectionHead(t('pw.identity'), t('pw.yourProfile'), t('pw.identityNote'))}
-      <div class="pf-grid">
-        <section class="pf-card">
-          <span class="w-label">${esc(t('profile.frame'))}</span>
-          <div class="pf-opts pf-frames" role="radiogroup" aria-label="${esc(t('profile.frame'))}">${FRAMES.map((f) => option('frame', f, f.id === this.draft.frameId, this.ringed({ ...this.draft, frameId: f.id }))).join('')}</div>
-        </section>
-        <section class="pf-card">
-          <span class="w-label">${esc(t('profile.title.label'))}</span>
-          <div class="pf-opts pf-titles" role="radiogroup" aria-label="${esc(t('profile.title.label'))}">${TITLES.map((ti) => option('title', ti, ti.id === this.draft.titleId, rankInsignia(ti.id, 44))).join('')}</div>
-        </section>
+      <div class="rr">
+        <p class="rr-say"><span>${esc(say)}</span><small>${esc(peak ? t('road.peak', { n: peak }) : t('road.unranked'))}</small></p>
+        <h4 class="px-title">${esc(t('profile.frame'))}</h4>
+        <div class="rr-row" role="radiogroup" aria-label="${esc(t('profile.frame'))}">${FRAMES.map((f, i) => card('frame', i, f, f.id === d.frameId, this.ringed({ ...d, frameId: f.id }))).join('')}</div>
+        <ol class="rr-road" style="--at:${((top + part) / (RANK_TIERS.length - 1)).toFixed(3)}" aria-hidden="true">${RANK_TIERS.map((_, i) => step(i)).join('')}</ol>
+        <h4 class="px-title">${esc(t('profile.title.label'))}</h4>
+        <div class="rr-row" role="radiogroup" aria-label="${esc(t('profile.title.label'))}">${TITLES.map((ti, i) => card('title', i, ti, ti.id === d.titleId, rankInsignia(ti.id, 96))).join('')}</div>
       </div>`;
   }
 
-  /** Statistics: the three kinds of points, the match record and the match history. */
+  /** Statistics: the record (a dial, the three results on one bar), the rating, the points and the match history. */
   private statsHTML(): string {
     const p = this.store.get();
     const s = p.stats;
-    const tiles: [string, string][] = [
-      ['stats.matches', String(s.matches)],
-      ['stats.victories', String(s.victories)],
-      ['stats.defeats', String(s.defeats)],
-      ['stats.draws', String(s.draws)],
-      ['stats.winRate', `${winRate(s)}%`],
-      ['stats.checkmates', String(s.checkmates)],
-      ['stats.level', String(levelProgress(p.xp).level).padStart(2, '0')],
-    ];
-    return `
-      ${sectionHead(t('pw.record'), t('pw.stats'), t('pw.recordNote'))}
-      ${this.pointsHTML()}
-      <div class="pf-stats">${tiles.map(([k, v]) => `<div class="w-well pf-stat" data-stat="${k}"><b>${esc(v)}</b><span>${esc(t(k))}</span></div>`).join('')}</div>
-      <h4 class="pf-pick-title">${esc(t('stats.history'))}</h4>
-      ${this.historyHTML(50)}`;
-  }
-
-  /**
-   * The three kinds of points side by side: game points (total and each mode's share), achievement
-   * points, MMR (current and peak) – and the next cosmetic with the MMR it needs.
-   */
-  private pointsHTML(): string {
-    const pr = this.store.get().progress;
+    const rate = winRate(s);
+    const pr = p.progress;
     const total = pr.points.tutorial + pr.points.single + pr.points.vs;
     const share = (n: number) => (total ? Math.round((n / total) * 100) : 0);
-    const next = nextUnlock(pr);
     const peak = pr.rating?.peak ?? 0;
     const lang = getLanguage() === 'tr' ? 'tr' : 'en';
     const lastAward = [...pr.awards].reverse()[0];
     const lastName = lastAward ? ACHIEVEMENTS.find((a) => a.id === lastAward.achievementId)?.name[lang] : undefined;
-    const mode = (m: 'tutorial' | 'single' | 'vs') =>
-      `<li data-pmode="${m}"><span>${esc(t(`pmode.${m}`))}</span><b>${pr.points[m]}</b><i style="--share:${share(pr.points[m])}%"></i><small>${share(pr.points[m])}%</small></li>`;
-    return `<div class="pts-grid">
-        <section class="w-well pts-card" data-points="game">
-          <span class="w-label">${esc(t('pts.game'))}</span>
-          <b class="pts-big">${total}</b>
-          <ul class="pts-modes">${mode('tutorial')}${mode('single')}${mode('vs')}</ul>
+    const done = ACHIEVEMENTS.filter((a) => achievementState(pr, a).complete).length;
+    // the next thing the rating opens: a civilization look, or a step of the road of ranks
+    const step = RANK_TIERS.findIndex((x) => x.mmr !== undefined && x.mmr > peak);
+    const look = nextUnlock(pr);
+    const next = look && (step < 0 || look.mmr < RANK_TIERS[step].mmr!) ? { what: t(`unlock.${look.category}`), mmr: look.mmr } : step >= 0 ? { what: t('road.both', { title: TITLES[step].name, frame: FRAMES[step].name }), mmr: RANK_TIERS[step].mmr! } : null;
+    const result = (key: string, n: number, cls: string) => `<li class="${cls}" data-stat="${key}"><b>${n}</b><span>${esc(t(key))}</span></li>`;
+    const mode = (m: 'tutorial' | 'single' | 'vs') => `<li data-pmode="${m}"><span>${esc(t(`pmode.${m}`))}</span><b>${pr.points[m]}</b><i style="--share:${share(pr.points[m])}%"></i></li>`;
+    const bar = (value: number, max: number) => `<span class="px-bar" role="progressbar" aria-valuemin="0" aria-valuemax="${max}" aria-valuenow="${Math.min(value, max)}"><i style="width:${max ? Math.min(100, (value / max) * 100).toFixed(1) : 0}%"></i></span>`;
+    return `
+      <div class="sx pf-stats">
+        <section class="px sx-record">
+          <div class="sx-dial" style="--rate:${rate}" data-stat="stats.winRate"><b>${rate}%</b><span>${esc(t('stats.winRate'))}</span></div>
+          <div class="sx-results">
+            <p class="sx-totals"><span data-stat="stats.matches"><b>${s.matches}</b> ${esc(t('stats.matches'))}</span><span data-stat="stats.checkmates"><b>${s.checkmates}</b> ${esc(t('stats.checkmates'))}</span></p>
+            <span class="sx-split" aria-hidden="true">${s.matches ? `<i class="is-win" style="flex:${s.victories}"></i><i class="is-draw" style="flex:${s.draws}"></i><i class="is-loss" style="flex:${s.defeats}"></i>` : ''}</span>
+            <ul>${result('stats.victories', s.victories, 'is-win')}${result('stats.draws', s.draws, 'is-draw')}${result('stats.defeats', s.defeats, 'is-loss')}</ul>
+          </div>
         </section>
-        <section class="w-well pts-card" data-points="achievement">
-          <span class="w-label">${esc(t('pts.achievement'))}</span>
-          <b class="pts-big">${pr.achievementPoints}</b>
-          <small>${esc(t('pts.achCount', { n: pr.awards.length }))}</small>
-          ${lastName ? `<small>${esc(t('pts.lastAward', { name: lastName, n: lastAward.points }))}</small>` : ''}
+        <section class="px sx-mmr" data-points="mmr">
+          <h4 class="px-title">${esc(t('pts.mmr'))}</h4>
+          <p class="sx-big"><b>${pr.rating ? pr.rating.mmr : '—'}</b><small>${esc(pr.rating ? t('pts.peak', { n: pr.rating.peak, g: pr.rating.games }) : t('pts.noRanked'))}</small></p>
+          ${next ? `<p class="sx-next"><span>${esc(next.what)}</span><b>${esc(t('road.mmr', { n: next.mmr }))}</b></p>${bar(peak, next.mmr)}` : `<p class="sx-next"><span>${esc(t('road.done'))}</span></p>`}
+        </section>
+        <section class="px sx-points" data-points="game">
+          <h4 class="px-title">${esc(t('pts.game'))}<b>${total}</b></h4>
+          <ul class="sx-modes">${mode('tutorial')}${mode('single')}${mode('vs')}</ul>
+        </section>
+        <section class="px sx-ach" data-points="achievement">
+          <h4 class="px-title">${esc(t('pts.achievement'))}<b>${pr.achievementPoints}</b></h4>
+          <p class="sx-next"><span>${esc(lastName ? t('pts.lastAward', { name: lastName, n: lastAward.points }) : t('sx.noAward'))}</span><b>${done} / ${ACHIEVEMENTS.length}</b></p>${bar(done, ACHIEVEMENTS.length)}
           <button class="w-link" data-mode="achievements">${esc(t('pts.seeAll'))}</button>
         </section>
-        <section class="w-well pts-card" data-points="mmr">
-          <span class="w-label">${esc(t('pts.mmr'))}</span>
-          <b class="pts-big">${pr.rating ? pr.rating.mmr : '—'}</b>
-          <small>${esc(pr.rating ? t('pts.peak', { n: pr.rating.peak, g: pr.rating.games }) : t('pts.noRanked'))}</small>
-          <div class="pts-next">${
-            next
-              ? `<span>${esc(t('pts.next', { what: t(`unlock.${next.category}`), n: next.mmr }))}</span>
-                 <span class="col-progress" role="progressbar" aria-valuemin="0" aria-valuemax="${next.mmr}" aria-valuenow="${Math.min(peak, next.mmr)}"><i style="width:${Math.min(100, (peak / next.mmr) * 100).toFixed(1)}%"></i></span>
-                 <small>${esc(t('pts.toGo', { n: Math.max(0, next.mmr - peak) }))}</small>`
-              : `<span>${esc(t('unlock.all'))}</span>`
-          }</div>
+        <section class="px sx-history">
+          <h4 class="px-title">${esc(t('stats.history'))}</h4>
+          ${this.historyHTML(50)}
         </section>
       </div>`;
   }
 
-  /** Every achievement, by family: progress, target, points and completion (tiers shown as steps). */
+  /** The achievements of one family at a time, each a medal: iron (not begun), bronze (on the way), gold (won). */
   private achievementsHTML(): string {
     const pr = this.store.get().progress;
     const lang = getLanguage() === 'tr' ? 'tr' : 'en';
-    const done = ACHIEVEMENTS.filter((a) => achievementState(pr, a).complete).length;
-    const fam = FAMILY_ORDER.map((f) => {
-      const list = ACHIEVEMENTS.filter((a) => a.family === f);
-      return `<section class="ach-family" data-family="${f}">
-          <h4 class="pf-pick-title">${esc(t(`ach.family.${f}`))}<small>${list.filter((a) => achievementState(pr, a).complete).length} / ${list.length}</small></h4>
-          <ul class="ach-list">${list
-            .map((a) => {
-              const st = achievementState(pr, a);
-              const shown = Math.min(st.value, st.target);
-              const pts = a.tiers.reduce((n, x) => n + x.points, 0);
-              const tiers = a.tiers.length > 1 ? `<span class="ach-tiers">${a.tiers.map((x, i) => `<i class="${i < st.tiersDone ? 'on' : ''}" title="${x.target} · +${x.points}"></i>`).join('')}</span>` : '';
-              return `<li class="ach ${st.complete ? 'complete' : ''}" data-ach="${a.id}">
-                  <span class="ach-mark">${st.complete ? icon('check') : st.tiersDone ? icon('sparkle') : icon('lock')}</span>
-                  <span class="ach-text"><b>${esc(a.name[lang])}</b><small>${esc(a.desc[lang])}</small>
-                    <span class="col-progress"><i style="width:${st.target ? Math.min(100, (shown / st.target) * 100).toFixed(1) : 0}%"></i></span></span>
-                  <span class="ach-side"><b>${st.complete ? esc(t('ach.done')) : `${shown} / ${st.target}`}</b><small>${esc(st.complete ? t('reward.ach', { n: pts }) : t('reward.ach', { n: st.nextPoints }))}</small>${tiers}</span>
-                </li>`;
-            })
-            .join('')}</ul>
-        </section>`;
-    }).join('');
-    return `${sectionHead(t('ach.kicker'), t('ach.title'), t('ach.summary', { done, all: ACHIEVEMENTS.length, pts: pr.achievementPoints }))}<div class="ach-families">${fam}</div>`;
+    const count = (f: Family | null) => {
+      const list = ACHIEVEMENTS.filter((a) => !f || a.family === f);
+      return { done: list.filter((a) => achievementState(pr, a).complete).length, all: list.length };
+    };
+    const every = count(null);
+    const tab = (f: Family) => {
+      const on = f === this.achFamily;
+      const { done, all } = count(f);
+      return `<button class="ax-tab ${on ? 'is-on' : ''}" role="tab" aria-selected="${on}" data-ach-family="${f}"><span class="ax-tab-icon">${icon(FAMILY_ICON[f])}</span><span class="ax-tab-text"><b>${esc(t(`ach.family.${f}`))}</b><small>${done} / ${all}</small></span><i style="--share:${(done / all) * 100}%"></i></button>`;
+    };
+    const card = (a: (typeof ACHIEVEMENTS)[number]) => {
+      const st = achievementState(pr, a);
+      const shown = Math.min(st.value, st.target);
+      const pts = a.tiers.reduce((n, x) => n + x.points, 0);
+      const medal = st.complete ? 'gold' : st.tiersDone || st.value ? 'bronze' : 'iron';
+      const tiers = a.tiers.length > 1 ? `<span class="ax-tiers">${a.tiers.map((x, i) => `<i class="${i < st.tiersDone ? 'on' : ''}" title="${x.target} · +${x.points}"></i>`).join('')}</span>` : '';
+      return `<li class="ach ax-card ${st.complete ? 'complete' : ''}" data-ach="${a.id}" data-medal="${medal}">
+          <span class="ax-medal">${icon(FAMILY_ICON[a.family])}</span>
+          <span class="ax-text"><b>${esc(a.name[lang])}</b><small>${esc(a.desc[lang])}</small></span>
+          <span class="ax-points" title="${esc(t('reward.ach', { n: st.complete ? pts : st.nextPoints }))}">+${st.complete ? pts : st.nextPoints}</span>
+          <span class="ax-foot">${st.complete ? `<b>${icon('check')}${esc(t('ach.done'))}</b>` : `<span class="px-bar"><i style="width:${st.target ? Math.min(100, (shown / st.target) * 100).toFixed(1) : 0}%"></i></span><b>${shown} / ${st.target}</b>`}${tiers}</span>
+        </li>`;
+    };
+    return `
+      <div class="ax">
+        <p class="rr-say"><span>${esc(t('ax.summary', { done: every.done, all: every.all }))}</span><small>${esc(t('ax.points', { n: pr.achievementPoints }))}</small></p>
+        <div class="ax-tabs" role="tablist" aria-label="${esc(t('ach.tab'))}">${FAMILY_ORDER.map(tab).join('')}</div>
+        <ul class="ax-list" data-family="${this.achFamily}">${ACHIEVEMENTS.filter((a) => a.family === this.achFamily).map(card).join('')}</ul>
+      </div>`;
   }
 
   private historyHTML(limit: number): string {
@@ -540,11 +529,11 @@ export class ProfileView {
             <td ${L('stats.date')} class="c-date">${esc(fmt.format(new Date(r.at)))}</td>
             <td ${L('stats.result')}><b>${esc(t(`result.${r.outcome}`))}</b></td>
             <td ${L('stats.opponent')}>${esc(t(civilizations.get(r.opponentCiv).nameKey))}</td>
-            <td ${L('stats.mode')}>${esc(t(`hist.${r.mode}`))}${r.difficulty ? ` · ${esc(t(`difficulty.${r.difficulty}`))}` : ''}</td>
+            <td ${L('stats.mode')} class="c-mode">${esc(t(`hist.${r.mode}`))}${r.difficulty ? ` · ${esc(t(`difficulty.${r.difficulty}`))}` : ''}</td>
             <td ${L('stats.side')} class="c-side">${esc(t(r.color === 'w' ? 'setup.white' : 'setup.black'))}</td>
-            <td ${L('stats.moves')}>${r.moves}</td>
+            <td ${L('stats.moves')} class="c-moves">${r.moves}</td>
             <td ${L('stats.reason')} class="c-reason">${esc(t(`reason.${r.reason}`, { who: '' }).replace(/\s*\([^)]*\)\s*$/, ''))}</td>
-            <td ${L('pts.game')}>+${r.points}</td>
+            <td ${L('pts.game')} class="c-points">+${r.points}</td>
           </tr>`,
         )
         .join('')}</tbody></table></div>`;
@@ -598,13 +587,14 @@ export class ProfileView {
   }
 
   private async onClick(e: Event): Promise<void> {
-    const el = (e.target as HTMLElement).closest<HTMLElement>('[data-mode],[data-col-cat],[data-avatar],[data-title-pick],[data-frame-pick],[data-act]');
-    if (!el || (el as HTMLButtonElement).disabled) return;
+    const el = (e.target as HTMLElement).closest<HTMLElement>('[data-mode],[data-col-cat],[data-ach-family],[data-frame-try],[data-avatar],[data-title-pick],[data-frame-pick],[data-act]');
+    if (!el || (el as HTMLButtonElement).disabled || el.getAttribute('aria-disabled') === 'true') return;
     this.held = selectorOf(el);
     const ds = el.dataset;
     if (ds.mode) {
       if (ds.mode === this.mode) return;
       this.mode = ds.mode as ProfileTab;
+      this.el.dataset.view = this.mode;
       this.el.querySelectorAll<HTMLElement>('[data-mode]').forEach((b) => {
         const on = b.dataset.mode === this.mode;
         b.classList.toggle('gold', on);
@@ -620,6 +610,19 @@ export class ProfileView {
       this.el.querySelector<HTMLElement>(`[data-col-cat="${this.colCat}"]`)?.focus({ preventScroll: true });
       return;
     }
+    if (ds.achFamily) {
+      this.achFamily = ds.achFamily as Family;
+      const list = () => this.el.querySelector<HTMLElement>('.ax-list')!;
+      const height = list().offsetHeight;
+      const scrolled = this.el.querySelector('.pf-main')!.scrollTop || document.scrollingElement!.scrollTop;
+      // a shorter family takes the place of a longer one: the tabs stay under the finger
+      keepScroll(this.el, () => {
+        this.paintMain();
+        if (scrolled) list().style.minHeight = `${height}px`;
+      });
+      this.el.querySelector<HTMLElement>(`[data-ach-family="${this.achFamily}"]`)?.focus({ preventScroll: true });
+      return;
+    }
     if (ds.avatar !== undefined) {
       this.avatarOpen = false;
       this.setDraft({ avatarId: ds.avatar || null });
@@ -630,12 +633,19 @@ export class ProfileView {
       this.draft = withTitle(this.draft, ds.titlePick);
       return this.setDraft({});
     }
+    if (ds.frameTry) {
+      this.tryFrame = this.tryFrame === ds.frameTry ? null : ds.frameTry;
+      this.refresh();
+      return;
+    }
+    this.tryFrame = null;
     if (ds.framePick) return this.setDraft({ frameId: ds.framePick });
 
     switch (ds.act) {
       case 'preview': {
         // the stage shows the choice; the draft (and the saved look) stay as they are
         const cat = ds.cat as CosmeticCategory;
+        this.colCat = cat;
         this.previewLook = { ...(this.previewLook ?? this.draft.look), [cat]: ds.choice! };
         this.paintMain();
         this.el.querySelector<HTMLElement>(`.col-card[data-cat="${cat}"][data-choice="${ds.choice}"]`)?.focus({ preventScroll: true });
@@ -646,11 +656,13 @@ export class ProfileView {
         const c = CHOICES[cat].find((x) => x.id === ds.choice);
         if (!c || !isChoiceOpen(c, this.store.get().progress)) return;
         this.previewLook = null;
+        this.colCat = cat;
         this.setDraft({ look: { ...this.draft.look, [cat]: c.id } });
         this.el.querySelector<HTMLElement>(`.col-card[data-cat="${cat}"][data-choice="${c.id}"]`)?.focus({ preventScroll: true });
         return;
       }
       case 'preview-theme':
+        this.colCat = 'theme';
         this.previewTheme = ds.theme!;
         this.paintMain();
         this.el.querySelector<HTMLElement>(`.col-theme[data-theme="${ds.theme}"]`)?.focus({ preventScroll: true });
@@ -658,6 +670,7 @@ export class ProfileView {
       case 'select-theme': {
         const th = findTheme(ds.theme);
         if (!th || !themeState(th, this.store.get().progress).open) return;
+        this.colCat = 'theme';
         this.previewTheme = null;
         this.setDraft({ menuThemeId: th.id });
         this.el.querySelector<HTMLElement>(`.col-theme[data-theme="${th.id}"]`)?.focus({ preventScroll: true });

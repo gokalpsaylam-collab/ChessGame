@@ -18,7 +18,7 @@ import { createHash, createHmac, randomUUID, randomInt } from 'node:crypto';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { ChessEngine, STARTING_FEN, type Color, type Square } from '../src/core/ChessEngine';
 import { canStillMate } from '../src/core/rules';
-import { LEVEL_STEP, RATING, rate } from '../src/core/balance';
+import { LEVEL_STEP, RATING, rate, tierOpen, topTier } from '../src/core/balance';
 import { withTx, type Db, type Tx } from './db';
 import { log } from './log';
 import { report } from './report';
@@ -78,6 +78,8 @@ export interface PlayerInfo {
    *  opponents' stars (shown from five givers on; `place` 1–10 on the sportsmanship board). */
   avatar?: string;
   title?: string;
+  /** The profile frame, when it is one of the two finest. */
+  frame?: string;
   mmr?: number;
   fair?: { score: number; votes: number; place?: number };
 }
@@ -218,14 +220,18 @@ type Listener = (playerId: string, msg: unknown) => void;
 const round2 = (x: number) => Math.round(x * 100) / 100;
 /** SQL: on the sportsmanship board (accounts with enough givers, see server/social.ts). */
 const FAIR_LISTED = 'fair_weight IS NOT NULL AND account_at IS NOT NULL AND deleted_at IS NULL AND banned_at IS NULL';
-/** A rank the save's own points do not reach is shown as the one they do. */
-const RANKS: [string, number][] = [['recruit', 1], ['novice', 3], ['tactician', 6], ['sentinel', 10], ['regent', 15], ['sovereign', 20]];
-export function earnedTitle(id: string, points: unknown): string {
-  const want = RANKS.find(([r]) => r === id) ?? RANKS[0];
-  if (!points || typeof points !== 'object') return want[0];
+/** A rank the save's points and the highest MMR do not reach is shown as the one they do. */
+const RANKS = ['recruit', 'novice', 'tactician', 'sentinel', 'regent', 'sovereign'];
+/** The two finest frames are seen by everyone (others only on the own profile), once the rating has earned them. */
+export const earnedFrame = (id: string | null, peak: number): string | null => ((id === 'laurel' && tierOpen(4, 1, peak)) || (id === 'crown' && tierOpen(5, 1, peak)) ? id : null);
+
+export function earnedTitle(id: string, points: unknown, peak: number): string {
+  const want = Math.max(0, RANKS.indexOf(id));
+  // without a save the level is not known, the rating always is
+  if (!points || typeof points !== 'object') return RANKS[want < 2 || tierOpen(want, 1, peak) ? want : topTier(1, peak)];
   const total = Object.values(points).reduce((s: number, n) => s + (Number(n) || 0), 0);
   const level = Math.floor((1 + Math.sqrt(1 + (8 * total) / (2 * LEVEL_STEP))) / 2);
-  return want[1] <= level ? want[0] : RANKS.filter(([, l]) => l <= level).at(-1)![0];
+  return RANKS[tierOpen(want, level, peak) ? want : topTier(level, peak)];
 }
 
 const LIVE: MatchStatus[] = ['open', 'pending', 'active'];
@@ -1657,8 +1663,8 @@ export class MatchService {
   private async playerInfo(id: string): Promise<PlayerInfo> {
     const cached = this.players.get(id);
     if (cached && this.now() - cached.at < 10_000 && this.now() >= cached.at) return cached.p;
-    const r = await this.db.query<{ id: string; name: string; civ: string; avatar: string | null; title: string | null; mmr: number; rated_games: number; fair_score: number | null; fair_votes: number; listed: boolean; points: unknown }>(
-      `SELECT id, name, civ, avatar, COALESCE(cloud_save->'profile'->'ranks'->civ->>'titleId', title) AS title, mmr, rated_games, fair_score, fair_votes,
+    const r = await this.db.query<{ id: string; name: string; civ: string; avatar: string | null; title: string | null; frame: string | null; mmr: number; peak_mmr: number; rated_games: number; fair_score: number | null; fair_votes: number; listed: boolean; points: unknown }>(
+      `SELECT id, name, civ, avatar, COALESCE(cloud_save->'profile'->'ranks'->civ->>'titleId', title) AS title, cloud_save->'profile'->'ranks'->civ->>'frameId' AS frame, mmr, peak_mmr, rated_games, fair_score, fair_votes,
               fair_weight IS NOT NULL AS listed, cloud_save->'progress'->'points' AS points FROM players WHERE id = $1`,
       [id],
     );
@@ -1671,7 +1677,8 @@ export class MatchService {
         name: x.name,
         civ: x.civ,
         ...(x.avatar ? { avatar: x.avatar } : {}),
-        ...(x.title ? { title: earnedTitle(x.title, x.points) } : {}),
+        ...(x.title ? { title: earnedTitle(x.title, x.points, x.peak_mmr) } : {}),
+        ...(earnedFrame(x.frame, x.peak_mmr) ? { frame: x.frame! } : {}),
         ...(x.rated_games > 0 ? { mmr: x.mmr } : {}),
         ...(x.listed ? { fair: { score: round2(x.fair_score!), votes: x.fair_votes, ...(place ? { place } : {}) } } : {}),
       };

@@ -86,6 +86,9 @@ export function ringPortrait(src: string, civ: CivilizationId, opts: { metal?: s
   return `<span class="mring ${opts.metal ?? 'frame-gold'} ${opts.cls ?? ''}" data-civ="${civ}"><span class="mring-pic"><img src="${src}" alt="${esc(opts.alt ?? '')}" draggable="false"></span></span>`;
 }
 
+/** The two finest frames are worn wherever the player is seen; every other portrait keeps the common gold ring. */
+export const wornFrame = (frameId?: string): string | undefined => (frameId === 'laurel' || frameId === 'crown' ? `frame-${frameId}` : undefined);
+
 export function civStyle(civ: CivilizationId): string {
   const c = civilizations.get(civ);
   return `--civ-primary:${c.palette.primary};--civ-secondary:${c.palette.secondary};--civ-accent:${c.palette.accent}`;

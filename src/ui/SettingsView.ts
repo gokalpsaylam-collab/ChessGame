@@ -9,7 +9,7 @@ import { social } from '../online/social';
 import { socialError } from './social';
 import { icon, type IconName } from './icons';
 import { h, esc } from './kit';
-import { appBar, windowHead, sectionHead, footBar, plate } from './window';
+import { appBar, footBar, plate } from './window';
 import { legalLinks } from './legal';
 import { canInstall, install, offlineStatus, onAppStateChange, runsInstalled } from '../pwa/register';
 
@@ -36,38 +36,40 @@ export function settingsScreen(host: SettingsHost): HTMLElement {
   el.innerHTML = `
     ${appBar(t('win.settings.section'))}
     <div class="w-window st-window">
-      ${windowHead(t('win.settings.kicker'), t('settings.title'))}
-      <div class="w-body st-body">
-        <section class="st-col settings-group">
-          ${sectionHead('', t('settings.audio'), t('win.settings.audioNote'))}
+      <div class="w-body tx">
+        <section class="px tx-sound settings-group">
+          <h4 class="px-title">${esc(t('settings.audio'))}</h4>
           ${audio.hasMusic ? slider('musicVolume', 'music', t('settings.music'), t('settings.musicHint')) : ''}
           ${slider('sfxVolume', 'sound', t('settings.sfx'), s.soundOn ? '' : t('settings.soundOff'))}
-          <div class="setting setting-packs" role="group" aria-labelledby="pack-label">${icon('sound')}<span class="setting-text"><span class="setting-label" id="pack-label">${esc(t('settings.soundPack'))}</span><span class="setting-hint">${esc(t('settings.soundPackHint'))}</span></span>
-            <div class="pack-options w-well" role="radiogroup" aria-labelledby="pack-label">${SOUND_PACKS.map(
-              (p) => `<button class="plate pack-opt ${s.soundPack === p ? 'selected gold' : ''}" role="radio" aria-checked="${s.soundPack === p}" data-pack="${p}">
-                <span class="pack-name">${esc(t(`sound.${p}`))}</span><span class="pack-desc">${esc(t(`sound.${p}.desc`))}</span>
-                <span class="pack-play" aria-hidden="true">${icon('play')}</span></button>`,
+          <div class="setting setting-packs" role="group" aria-labelledby="pack-label">${icon('pawn')}<span class="setting-text"><span class="setting-label" id="pack-label">${esc(t('settings.soundPack'))}</span><span class="setting-hint">${esc(t('settings.soundPackHint'))}</span></span>
+            <div class="tx-packs" role="radiogroup" aria-labelledby="pack-label">${SOUND_PACKS.map(
+              (p) => `<button class="plate pack-opt ${s.soundPack === p ? 'selected gold' : ''}" role="radio" aria-checked="${s.soundPack === p}" data-pack="${p}" title="${esc(t(`sound.${p}.desc`))}">
+                <span class="pack-play" aria-hidden="true">${icon('play')}</span><span class="pack-name">${esc(t(`sound.${p}`))}</span></button>`,
             ).join('')}</div>
           </div>
-          ${toggle('voiceLines', 'sound', t('settings.voiceLines'), t('settings.voiceHint'))}
-          ${toggle('opponentPhrases', 'users', t('settings.phrases'), t('settings.phrasesHint'))}
+          ${toggle('voiceLines', 'swords', t('settings.voiceLines'), t('settings.voiceHint'))}
+          ${toggle('opponentPhrases', 'chat', t('settings.phrases'), t('settings.phrasesHint'))}
         </section>
-        <section class="st-col settings-group">
-          ${sectionHead('', t('settings.gameplay'), t('win.settings.playNote'))}
+        <section class="px tx-play settings-group">
+          <h4 class="px-title">${esc(t('settings.gameplay'))}</h4>
           ${toggle('showLegalMoves', 'eye', t('settings.legalMoves'), t('settings.legalHint'))}
           ${toggle('animations', 'sparkle', t('settings.animations'), t('settings.animHint'))}
           ${toggle('introVideo', 'play', t('settings.intro'), t('settings.introHint'))}
           ${toggle('backgroundMotion', 'image', t('settings.bgMotion'), t('settings.bgMotionHint'))}
           ${social.state === 'ready' ? `<label class="setting">${icon('users')}<span class="setting-text"><span class="setting-label">${esc(t('settings.hideStatus'))}</span><span class="setting-hint">${esc(t('settings.hideStatusHint'))}</span></span>
       <input type="checkbox" class="toggle" ${social.status === 'offline' ? 'checked' : ''} data-role="hide-status"></label>` : ''}
-          <div class="setting setting-packs setting-lang" role="group" aria-labelledby="lang-label">${icon('globe')}<span class="setting-text"><span class="setting-label" id="lang-label">${esc(t('settings.language'))}</span><span class="setting-hint">${esc(t('settings.languageHint'))}</span></span>
-            <div class="pack-options w-well" role="radiogroup" aria-labelledby="lang-label">${(['en', 'tr'] as const).map(
+        </section>
+        <section class="px tx-lang settings-group">
+          <div class="setting setting-lang" role="group" aria-labelledby="lang-label">${icon('globe')}<span class="setting-text"><span class="setting-label" id="lang-label">${esc(t('settings.language'))}</span></span>
+            <div class="tx-langs" role="radiogroup" aria-labelledby="lang-label">${(['en', 'tr'] as const).map(
               (l) => `<button class="plate pack-opt lang-opt ${s.language === l ? 'selected gold' : ''}" role="radio" aria-checked="${s.language === l}" data-lang="${l}" lang="${l}">
                 <span class="pack-name">${esc(LANGUAGE_NAMES[l])}</span></button>`,
             ).join('')}</div>
           </div>
+        </section>
+        <section class="px tx-app settings-group">
           <div class="setting setting-app" data-role="app-row">${icon('install')}<span class="setting-text"><span class="setting-label">${esc(t('settings.app'))}</span><span class="setting-hint" data-role="app-state">${esc(t('settings.appHint'))}</span><span class="setting-hint app-offline" data-role="app-offline"></span></span>
-            <button class="plate setting-btn" data-act="install" hidden>${icon('install')}<span>${esc(t('settings.install'))}</span></button></div>
+            <button class="plate setting-btn" data-act="install" hidden><span>${esc(t('settings.install'))}</span></button></div>
         </section>
         ${legalLinks()}
       </div>

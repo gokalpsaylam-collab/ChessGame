@@ -210,42 +210,52 @@ try {
   }));
   check('profile window: PROFILE / STATISTICS / COLLECTION / ACHIEVEMENTS tabs (no Your army), name under the avatar, rank card, foot bar', /Player Profile/i.test(win.title) && win.toggle.join() === 'profile*,stats,appearance,achievements' && win.name === 'Commander Ada' && win.rank && win.foot, JSON.stringify(win));
   check('Save Changes is disabled while nothing changed', await page.locator('[data-role="save"]').isDisabled());
-  const profOnly = await page.evaluate(() => ({ frames: document.querySelectorAll('[data-frame-pick] .mring').length, titles: document.querySelectorAll('[data-title-pick] img.rank-insignia').length, stats: document.querySelectorAll('.pf-stat, .pts-grid, .history-table, .pf-empty').length }));
-  check('Profile tab holds the frame and title choices only (statistics moved out)', profOnly.frames === 4 && profOnly.titles === 6 && profOnly.stats === 0, JSON.stringify(profOnly));
+  const profOnly = await page.evaluate(() => ({ frames: document.querySelectorAll('.rr-frame .mring').length, titles: document.querySelectorAll('.rr-title img.rank-insignia').length, road: [...document.querySelectorAll('.rr-road b')].map((b) => b.textContent).join(), open: document.querySelectorAll('.rr-card:not(.locked)').length, stats: document.querySelectorAll('.pf-stats, .history-table, .pf-empty').length }));
+  check('Profile tab holds the frame and title choices only (statistics moved out)', profOnly.frames === 6 && profOnly.titles === 6 && profOnly.stats === 0, JSON.stringify(profOnly));
+  check('the road of ranks: level 1 and 10, then the highest MMR; a new player has the first step only', profOnly.road === 'Level 1,Level 10,1200 MMR,1400 MMR,1600 MMR,1800 MMR' && profOnly.open === 2, JSON.stringify(profOnly));
+  await page.click('[data-frame-try="crown"]');
+  const tried = await page.evaluate(() => ({ worn: !!document.querySelector('.pf-idcard .mring.frame-crown'), says: document.querySelector('.pf-try')?.textContent ?? '', save: document.querySelector('[data-role="save"]').disabled }));
+  check('a locked frame is tried on the own picture only: its condition is named, nothing to save', tried.worn && /1800 MMR/.test(tried.says) && tried.save, JSON.stringify(tried));
+  await page.click('[data-frame-try="crown"]');
+  check('clicking it again puts the own frame back', (await page.locator('.pf-idcard .mring.frame-iron').count()) === 1 && (await page.locator('.pf-try').count()) === 0);
   await page.waitForTimeout(400);
   await page.screenshot({ path: `${OUT}/08-profile.png` });
   await mode('stats');
-  const pts = await page.evaluate(() => document.querySelector('.pts-grid')?.textContent.replace(/\s+/g, ' ').trim() ?? '');
-  check('points panel: game points with mode shares (Lessons 20), achievement points, MMR and the next cosmetic with its MMR', /Game points 20/.test(pts) && /Lessons ?20 ?100%/.test(pts) && /Achievement points \d+/.test(pts) && /No ranked game yet/.test(pts) && /Civilization boards at 1060 MMR/.test(pts), pts);
-  const tiles = await page.locator('.pf-stat').count();
-  check('Statistics tab shows the points, stat tiles and the history', tiles === 7 && (await page.locator('.pf-empty, .history-table').count()) === 1, `tiles=${tiles}`);
+  const pts = await page.evaluate(() => [...document.querySelectorAll('[data-points]')].map((e) => e.textContent.replace(/\s+/g, ' ').trim()).join(' | '));
+  check('points panel: game points with mode shares (Lessons 20), achievement points, MMR and the next cosmetic with its MMR', /Game points ?20/.test(pts) && /Lessons ?20/.test(pts) && /Achievement points ?\d+/.test(pts) && /No ranked game yet/.test(pts) && /Civilization boards ?1060 MMR/.test(pts), pts);
+  const tiles = await page.locator('.pf-stats [data-stat]').count();
+  check('Statistics tab shows the record (win rate, games, wins, draws, losses, checkmates) and the history', tiles === 6 && (await page.locator('.pf-empty, .history-table').count()) === 1, `tiles=${tiles}`);
   const nextPts = await page.evaluate(() => { const b = document.querySelector('.pf-next b'); const s = getComputedStyle(b); return { text: b.parentElement.textContent.trim(), nums: s.fontVariantNumeric }; });
   check('"N points to Level NN" in lining, tabular figures', /^\d+ points to Level \d{2}$/.test(nextPts.text) && /lining-nums/.test(nextPts.nums) && /tabular-nums/.test(nextPts.nums), JSON.stringify(nextPts));
   await page.waitForTimeout(400);
   await page.screenshot({ path: `${OUT}/08s-statistics.png` });
   await mode('achievements');
+  const fam = await page.evaluate(() => [...document.querySelectorAll('[data-ach-family]')].map((b) => ({ id: b.dataset.achFamily, all: +b.querySelector('small').textContent.split('/')[1] })));
+  let shownAch = 0;
+  for (const f of fam) {
+    await page.click(`[data-ach-family="${f.id}"]`);
+    const n = await page.locator(`.ax-list[data-family="${f.id}"] .ach`).count();
+    if (n === f.all) shownAch += n;
+  }
+  await page.click('[data-ach-family="tutorial"]');
   const ach = await page.evaluate(() => ({ n: document.querySelectorAll('.ach').length, done: [...document.querySelectorAll('.ach.complete')].map((e) => e.dataset.ach), castle: document.querySelector('.ach[data-ach="tut.first-castle"]')?.textContent.replace(/\s+/g, ' ').trim() }));
-  check('achievements tab lists all 54, First Castle completed with its points', ach.n === 54 && ach.done.includes('tut.first-castle') && /10/.test(ach.castle), JSON.stringify(ach));
+  check('achievements: six families hold all 54, First Castle is a gold medal with its points', fam.length === 6 && shownAch === 54 && ach.n === fam[0].all && (await page.locator('.ach[data-ach="tut.first-castle"][data-medal="gold"]').count()) === 1 && ach.done.includes('tut.first-castle') && /10/.test(ach.castle), JSON.stringify(ach));
   await page.screenshot({ path: `${OUT}/08a-achievements.png` });
-  // Collection: one category at a time (Board / Hall / Pieces tabs); free items plus the player's
+  // Collection: every choice on one screen (a row each for board, hall, pieces, menu theme); free items plus the player's
   // civilization's own; other civilizations' items are not shown; locked items preview only
   await mode('appearance');
-  const colTab = async (cat) => { await page.click(`.col-tab[data-col-cat="${cat}"]`); await page.waitForSelector(`.col-area[data-area="${cat}"]`); };
   const colItems = (cat) => page.evaluate((cat) => [...document.querySelectorAll(`.col-item[data-cat="${cat}"]`)].map((e) => `${e.dataset.choice}${e.classList.contains('selected') ? '*' : ''}${e.classList.contains('locked') ? '!' : ''}`), cat);
-  const tabs = await page.evaluate(() => [...document.querySelectorAll('.col-tabs [role="tab"]')].map((b) => `${b.dataset.colCat}:${b.getAttribute('aria-selected')}`));
-  check('collection: four tabs – board, hall, pieces, menu theme (Board selected first), one panel at a time', tabs.join() === 'board:true,hall:false,pieces:false,theme:false' && (await page.locator('.col-area').count()) === 1, JSON.stringify(tabs));
+  const rowsNow = await page.evaluate(() => [...document.querySelectorAll('.col-area')].map((b) => b.dataset.area));
+  const fits = await page.evaluate(() => { const m = document.querySelector('.pf-main'); return [...document.querySelectorAll('.cx-tile')].every((e) => e.getBoundingClientRect().bottom <= m.getBoundingClientRect().bottom + 1) && m.scrollHeight <= m.clientHeight + 1; });
+  check('collection: board, hall, pieces and menu theme together, every choice in view without scrolling', rowsNow.join() === 'board,hall,pieces,theme' && fits, JSON.stringify({ rowsNow, fits }));
   const col = { board: await colItems('board') };
-  await colTab('hall');
   col.hall = await colItems('hall');
-  await colTab('pieces');
   col.pieces = await colItems('pieces');
-  col.cond = await page.evaluate(() => document.querySelector('.col-cond')?.textContent.trim());
-  col.groups = await page.evaluate(() => [...document.querySelectorAll('.col-group-title')].map((h) => h.firstChild.textContent.trim()));
+  col.cond = await page.evaluate(() => document.querySelector('.col-area[data-area="pieces"] .cx-row-head small')?.textContent.trim());
   check('a Turkish player sees the free items and only the Turkish collection (locked below the MMR tier)', col.board.join() === 'classic*,marble-walnut,turkish-velvet!' && col.hall.join() === 'classic*,steppe-dawn!,khagan-court!' && col.pieces.join() === 'ivory-ebony*,cut-stone!,palace-seal!,turkish!', JSON.stringify(col));
   const sealCard = await page.evaluate(() => document.querySelector('.col-item[data-choice="palace-seal"]')?.textContent.replace(/\s+/g, ' ').trim());
   check('Collection: Palace Seal shows its level condition and previews instead of selecting', /Level 5/.test(sealCard) && (await page.locator('.col-item[data-choice="palace-seal"][data-act="preview"]').count()) === 1, sealCard);
-  check('pieces are grouped as "Starter piece sets" and "Turkish collection"', col.groups.join('|') === 'Starter piece sets|Turkish collection', JSON.stringify(col.groups));
-  check('the civilization group names its condition and the player\'s progress once', /1200/.test(col.cond) && /yours: —/.test(col.cond), col.cond);
+  check('a row with closed civilization items names their condition', /1200 MMR/.test(col.cond), col.cond);
   check('locked cards preview instead of selecting', (await page.locator('.col-item.locked[data-act="select"]').count()) === 0);
   await page.click('.col-card[data-cat="pieces"][data-choice="turkish"]');
   await page.waitForTimeout(250);
@@ -256,21 +266,19 @@ try {
   await page.click('[data-act="end-preview"]');
   check('the stored look stays unchanged after previewing', JSON.stringify((await prof()).look) === `{"board":"classic","hall":"classic","pieces":"${SET}"}`);
   // the free shared board is selectable with one click; Save stores it
-  await colTab('board');
   await page.click('.col-item[data-cat="board"][data-choice="marble-walnut"]');
   check('one click selects an open board and flags unsaved changes', (await page.locator('.col-item.selected[data-choice="marble-walnut"]').count()) === 1 && /Unsaved/i.test(await page.locator('[data-role="dirty"]').textContent()) && !(await page.locator('[data-role="save"]').isDisabled()));
   await saveNow();
   check('Save stores only the board (hall and pieces unchanged)', JSON.stringify((await prof()).look) === `{"board":"marble-walnut","hall":"classic","pieces":"${SET}"}`, JSON.stringify((await prof()).look));
   await page.waitForTimeout(300);
   await page.screenshot({ path: `${OUT}/08g-collection.png` });
-  // the civilization was chosen with the profile: the other three are locked
-  const civLock = await page.evaluate(() => [...document.querySelectorAll('.pf-civ')].map((b) => `${b.dataset.civPick}:${b.disabled ? 'locked' : 'open'}`).join(' '));
-  check('the profile shows the civilizations, only the chosen one open', civLock === 'turkish:open japanese:locked egyptian:locked roman:locked', civLock);
+  // the civilization was chosen with the profile: it is only named here, another one is the shop's matter
+  const civNote = await page.evaluate(() => document.querySelector('.cx-civ')?.textContent.replace(/\s+/g, ' ').trim());
+  check('the collection names the own civilization and leads to the shop', /Turkish/.test(civNote) && (await page.locator('.cx-civ [data-act="shop"]').count()) === 1 && (await page.locator('[data-civ-pick]').count()) === 0, civNote);
   // a Japanese profile sees Japan's collection; free items stay
   await playAs(page, 'japanese', URL);
   await page.click('.mm-avatar');
   await mode('appearance');
-  await colTab('board');
   const jp = await colItems('board');
   check("a Japanese profile shows Japan's board, not Turkey's or any other civilization's", jp.join() === 'classic,marble-walnut*,japanese-navy!', JSON.stringify(jp));
   const idp = await prof();
@@ -300,12 +308,9 @@ try {
   await page.click('.modal [data-act="collection"]');
   await page.waitForSelector('.pf-main[data-mode="appearance"]');
   const board1060 = await colItems('board');
-  await colTab('hall');
   const hall1060 = await colItems('hall');
-  await colTab('pieces');
   const pieces1060 = await colItems('pieces');
   check('1060 MMR: the Japanese board is open, halls and pieces still locked; no other civilization shown', board1060.join() === 'classic,marble-walnut*,japanese-navy' && hall1060.join() === 'classic*,sakura-garden!,castle-rain!' && pieces1060.filter((x) => x.endsWith('!')).join() === 'cut-stone!,palace-seal!,japanese!', JSON.stringify({ board1060, hall1060, pieces1060 }));
-  await colTab('board');
   await page.click('.col-item[data-cat="board"][data-choice="japanese-navy"]');
   await saveNow();
   await page.click('[data-act="close"]');

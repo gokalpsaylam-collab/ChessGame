@@ -430,9 +430,9 @@ try {
   await white.page.waitForSelector('.screen-menu');
   await white.page.click('.mm-avatar');
   await white.page.click('.w-toggle [data-mode="stats"]');
-  await white.page.waitForSelector('.pts-grid');
-  const ptsW = (await white.page.locator('.pts-grid').textContent()).replace(/\s+/g, ' ');
-  check('the profile shows MMR 1020 (peak, ranked games) and the next cosmetic (boards at 1060, 40 to go)', /1020/.test(ptsW) && /1060/.test(ptsW) && /40 MMR to go/.test(ptsW), ptsW);
+  await white.page.waitForSelector('[data-points="mmr"]');
+  const ptsW = (await white.page.locator('[data-points="mmr"]').textContent()).replace(/\s+/g, ' ');
+  check('the profile shows MMR 1020 (peak, ranked games) and the next cosmetic (boards at 1060)', /1020/.test(ptsW) && /1060 MMR/.test(ptsW), ptsW);
 
   // the main menu's Ranked tab: rating and rated record straight from the server (local mirror wiped first)
   for (const [who, rating, values] of [[white, '1020', ['1', '0', '100%']], [black, '980', ['0', '1', '0%']]]) {

@@ -29,7 +29,7 @@ export const GAME_POINTS = {
   },
 } as const;
 
-/** Levels (titles and frames) come from total game points: level L needs LEVEL_STEP·(L−1)·L points (50, 150, 300, 500 …). */
+/** Levels come from total game points: level L needs LEVEL_STEP·(L−1)·L points (50, 150, 300, 500 …). */
 export const LEVEL_STEP = 25;
 
 /**
@@ -71,6 +71,20 @@ export const COSMETIC_TIERS: { category: CosmeticCategory; mmr: number }[] = [
 export function tierFor(category: CosmeticCategory): number {
   return COSMETIC_TIERS.find((t) => t.category === category)!.mmr;
 }
+
+/**
+ * The road of ranks: step by step one profile frame and one title. The first two steps ask for a player level, the
+ * later ones for the highest MMR ever reached in ranked games (a later loss never closes them).
+ */
+export const RANK_TIERS: { level?: number; mmr?: number }[] = [{ level: 1 }, { level: 10 }, { mmr: 1200 }, { mmr: 1400 }, { mmr: 1600 }, { mmr: 1800 }];
+
+export const tierOpen = (tier: number, level: number, peak: number): boolean => {
+  const { level: l, mmr } = RANK_TIERS[tier] ?? {};
+  return mmr !== undefined ? peak >= mmr : level >= (l ?? Infinity);
+};
+
+/** The highest step open at this level and highest MMR. */
+export const topTier = (level: number, peak: number): number => RANK_TIERS.reduce((top, _, i) => (tierOpen(i, level, peak) ? i : top), 0);
 
 /** Expected score of A against B. */
 export function expectedScore(a: number, b: number): number {
