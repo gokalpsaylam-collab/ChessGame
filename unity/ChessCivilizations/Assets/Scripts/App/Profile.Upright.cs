@@ -126,10 +126,7 @@ namespace ChessCiv.App
             int pts = draft.Points, start = Balance.PointsForLevel(draft.Level), end = Balance.PointsForLevel(draft.Level + 1);
             var lv = Ui.Label(card.transform, "Level", $"{Lang.T("Level")} {Two(draft.Level)}  ·  {pts - start} / {end - start} {Lang.T("pts")}", Theme.Name, L.Min, Win.Text, TextAnchor.MiddleLeft);
             lv.rectTransform.At(132, -54, Inner - 156, 28, 0, 1);
-            var bar = Ui.Image(card.transform, "XpBar", Theme.Hex("#0a0705"), Theme.Rounded);
-            bar.rectTransform.At(132, -88, Inner - 156, 8, 0, 1);
-            var fill = Ui.Image(bar.transform, "Fill", Win.GoldHi, Theme.Rounded).rectTransform;
-            fill.Place(Vector2.zero, new Vector2(Mathf.Clamp01((pts - start) / (float)Mathf.Max(1, end - start)), 1), new Vector2(0, 0.5f), Vector2.zero, Vector2.zero);
+            Win.Bar(card, "XpBar", 132, -87, Inner - 156, 10, (pts - start) / (float)Mathf.Max(1, end - start));
             var next = Ui.Label(card.transform, "Next", Lang.F("{0} points to level {1}", $"<color=#e6c98d>{end - pts}</color>", Two(draft.Level + 1)), Theme.Name, L.Min, Win.Muted, TextAnchor.MiddleLeft);
             next.rectTransform.At(132, -102, Inner - 156, 26, 0, 1);
             y -= 140 + 18;

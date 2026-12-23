@@ -322,7 +322,7 @@ export function createApp(opts: AppOptions): App {
       if (req.method === 'GET') {
         const p = token ? await service.playerByToken(token) : null;
         if (p && (await service.isBanned(p.id))) return json(res, 403, { error: 'banned' }, cors);
-        return p ? json(res, 200, { player: p, account: await accounts.publicAccount(p.id) }, cors) : json(res, 401, { error: 'no_session' }, cors);
+        return p ? json(res, 200, { player: p, account: await accounts.account(p.id) }, cors) : json(res, 401, { error: 'no_session' }, cors);
       }
       if (req.method === 'POST') {
         // a cross-site page must not be able to mint or rename sessions
@@ -342,7 +342,7 @@ export function createApp(opts: AppOptions): App {
           const p = await service.updatePlayer(existing.id, name, civ, avatar, cleanTitle(body?.title));
           board = null; // a new name, civilization or avatar shows on the boards at once
           // the web cookie slides: a device used at least every half year stays signed in
-          return json(res, 200, { player: p, account: await accounts.publicAccount(p.id) }, app ? cors : { 'set-cookie': cookieHeader(token!) });
+          return json(res, 200, { player: p, account: await accounts.account(p.id) }, app ? cors : { 'set-cookie': cookieHeader(token!) });
         }
         if (!(await sessionLimit.take(clientIp(req)))) return json(res, 429, { error: 'rate_limited' }, cors);
         const fresh = randomBytes(32).toString('base64url');
@@ -476,7 +476,7 @@ export function createApp(opts: AppOptions): App {
           if (r.status === 'pending') return json(res, 200, { result: 'pending' }, cors);
           if (r.status === 'error') return json(res, r.error === 'banned' ? 403 : 400, { error: r.error }, cors);
           board = null;
-          if (r.player === me.id) return json(res, 200, { result: r.created ? 'account_created' : 'signed_in', account: await accounts.publicAccount(me.id) }, cors);
+          if (r.player === me.id) return json(res, 200, { result: r.created ? 'account_created' : 'signed_in', account: await accounts.account(me.id) }, cors);
           if (await service.hasLiveMatch(me.id)) return json(res, 409, { error: 'finish_match_first' }, cors);
           // this device now plays as the account: a new session for it, the guest's goes
           const fresh = randomBytes(32).toString('base64url');
@@ -485,7 +485,7 @@ export function createApp(opts: AppOptions): App {
           await shop.moveTo(me.id, r.player);
           await accounts.dropGuest(me.id);
           const player = await service.playerByToken(fresh);
-          const out = { result: 'signed_in', player, account: await accounts.publicAccount(r.player) };
+          const out = { result: 'signed_in', player, account: await accounts.account(r.player) };
           if (app) return json(res, 200, { ...out, token: fresh }, cors);
           return json(res, 200, out, { 'set-cookie': cookieHeader(fresh) });
         }

@@ -341,7 +341,7 @@ try {
   await A.page.screenshot({ path: `${OUT}/online-signup.png` });
   await signUp(A, 'google');
   const facts = await A.page.locator('.acc-facts').textContent();
-  check('signing in with Google (popup) makes the account: provider and masked address on the card', /Google/.test(facts) && /a•••@example\.com/.test(facts), facts.replace(/\s+/g, ' '));
+  check('signing in with Google (popup) makes the account: provider and the own address on the card', /Google/.test(facts) && /alice@example\.com/.test(facts), facts.replace(/\s+/g, ' '));
   await A.page.waitForTimeout(1500);
   check('the sign-in popup closed itself', A.ctx.pages().length === 1, String(A.ctx.pages().length));
   await A.page.screenshot({ path: `${OUT}/online-account.png` });

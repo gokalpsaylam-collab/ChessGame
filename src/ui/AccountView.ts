@@ -3,7 +3,7 @@
  *
  *   Account   a guest signs in with Google or Apple (the provider's own page, in a popup or the system browser; no
  *             password of ours): a new identity turns the guest into the account, a known one moves this device
- *             to it. An account sees how it signs in and its masked address, signs out here or everywhere,
+ *             to it. An account sees how it signs in and its address, signs out here or everywhere,
  *             downloads its data or deletes itself
  *   Games     the finished online games kept on the server, newest first; one opens on a board to step
  *             through, analyse, download as PGN, and to block or report the opponent
@@ -499,7 +499,7 @@ export class AccountView {
             <h3 class="lb-h">${icon('shield')}<span>${esc(t('account.yours'))}</span></h3>
             <dl class="acc-facts">
               <div><dt>${esc(t('account.via'))}</dt><dd>${via}</dd></div>
-              <div><dt>${esc(t('account.email'))}</dt><dd class="${acc.email ? '' : 'acc-none'}">${esc(acc.email ?? t('account.none'))}</dd></div>
+              <div><dt>${esc(t('account.email'))}</dt><dd class="${acc.email ? '' : 'acc-none'}">${esc(acc.email ?? t('account.none'))}${/@privaterelay\.appleid\.com$/i.test(acc.email ?? '') ? `<small>${esc(t('account.emailHidden'))}</small>` : ''}</dd></div>
               <div><dt>${esc(t('account.since'))}</dt><dd>${esc(since)}</dd></div>
             </dl>
             <p class="lb-hint">${esc(t('account.syncNote'))} ${esc(t('account.providerNote'))}</p>

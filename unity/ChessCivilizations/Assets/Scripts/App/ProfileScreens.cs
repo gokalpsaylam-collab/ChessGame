@@ -151,10 +151,8 @@ namespace ChessCiv.App
             }
 
             // rank card
-            var card = Ui.Image(col, "Rank", Theme.Hex("#120d0a", 0.55f));
-            card.rectTransform.At(0, -374, 304, 176, 0.5f, 1);
-            var co = card.gameObject.AddComponent<Outline>();
-            co.effectColor = Win.LineSoft; co.effectDistance = new Vector2(1, -1);
+            var card = Win.Panel(col, "Rank", 0, 0, 304, 176);
+            card.At(0, -374, 304, 176, 0.5f, 1);
             var title = draft.Title;
             var insignia = Ui.Picture(card.transform, "Insignia", Theme.Art("Ranks/" + title.Id));
             insignia.rectTransform.At(16, -12, 58, 58, 0, 1);
@@ -168,10 +166,7 @@ namespace ChessCiv.App
             lv.rectTransform.At(22, -96, 170, 32, 0, 1);
             var xp = Ui.Label(card.transform, "Xp", $"{pts - start} <size=14>/ {end - start} {Lang.T("pts")}</size>", Theme.Display, 20, Win.Text, TextAnchor.MiddleRight);
             xp.rectTransform.At(-22, -96, 150, 32, 1, 1);
-            var bar = Ui.Image(card.transform, "XpBar", Theme.Hex("#0a0705"), Theme.Rounded);
-            bar.rectTransform.At(0, -128, 246, 6, 0.5f, 1);
-            var fill = Ui.Image(bar.transform, "Fill", Win.GoldHi, Theme.Rounded).rectTransform;
-            fill.Place(Vector2.zero, new Vector2(Mathf.Clamp01((pts - start) / (float)Mathf.Max(1, end - start)), 1), new Vector2(0, 0.5f), Vector2.zero, Vector2.zero);
+            Win.Bar(card, "XpBar", 22, -127, 260, 8, (pts - start) / (float)Mathf.Max(1, end - start));
             // one line, as the web: "50 points to level 02" (the number in gold)
             var next = Ui.Label(card.transform, "Next", Lang.F("{0} points to level {1}", $"<color=#e6c98d>{end - pts}</color>", Two(draft.Level + 1)), Theme.Name, 15, Win.Muted, TextAnchor.MiddleLeft);
             next.rectTransform.At(22, -152, 246, 22, 0, 1);

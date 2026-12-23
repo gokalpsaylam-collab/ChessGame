@@ -213,7 +213,7 @@ screen asks the server every 2 s (`NetClient.PollSignIn`) until the player is ba
 `chesscivilizations://signin` link brings the app forward (`Application.deepLinkActivated`; the iOS URL scheme is set
 by `MobileSetup`). A new identity makes this guest the account (its progress goes up); a known one moves the device to
 that account. There is no password of the game's own. Signed in, the window shows how the account signs in, its
-masked e-mail address and since when; sign out (here or everywhere), delete the account (after a question) and save
+e-mail address (Apple's forwarding one, with a note, when the player hides theirs) and since when; sign out (here or everywhere), delete the account (after a question) and save
 the data export (to `Application.persistentDataPath/chess-civilizations-data.json`). A finished online game's result window has "Report or block": it opens that game in the archive on its
 report step (`AccountScreen.ReportMatch`). A player the operator banned (`npm run admin -- ban`) sees "Online play is
 closed for this player" in the lobby; `NetClient.Banned` stops the reconnect loop.
@@ -347,10 +347,11 @@ sent as a bearer token; the server's rules are in [docs/online.md](../docs/onlin
   (`GET /api/leaderboard`, refreshed every 20 s; the achievement points are reported first with `POST /api/progress`
   when signed in) and show a note while loading, when unreachable or empty.
   The bottom menu is one design on every device (`App/Menu.Bottom.cs`, the web's `src/menu-dock.css`): it stands free on
-  the painting over a soft shade, at most 1240 units wide: a see-through strip with the five modes (a tap selects, a
+  the painting over a light shade, at most 1240 units wide: the five modes without a ground or a frame (a tap selects, a
   double tap starts; on the Ranked tab MMR, wins, losses and win rate), PLAY / Find Match as the only gold plate with what it
   starts under its name, Profile · Shop · Settings · Sound as four equal plates (two on each side of PLAY; on phones in a
-  row under it) and the friends bar (own status, Friends, how many are online). On phones the menu uses the upright form ([PHONE-LAYOUT.md](PHONE-LAYOUT.md)): the two leaderboard banners side by
+  row under it) and the friends plate, from edge to edge down to the end of the screen (own status in a recess, Friends, how
+  many are online). On phones the menu uses the upright form ([PHONE-LAYOUT.md](PHONE-LAYOUT.md)): the two leaderboard banners side by
   side over the same bottom menu, and the player's civilization in the top bar.
   Friends (`App/Social.cs`): the own status is Online, Busy (friends see it, but cannot invite) or Offline; it is
   set on the friends bar or in the friend list, which is a sheet over the menu on phones and a window elsewhere.

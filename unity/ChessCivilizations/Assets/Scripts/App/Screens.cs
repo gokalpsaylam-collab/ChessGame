@@ -55,7 +55,6 @@ namespace ChessCiv.App
 
         /// <summary>Puts the sportsmanship rosette before the name on the bar; the friends plate carries the count.</summary>
         System.Action<Sportsmanship> markName;
-        RectTransform friendsPlate;
 
         void OnWelcome(PlayerInfo me, MatchView m, string queued, OnlineRating rating)
         {

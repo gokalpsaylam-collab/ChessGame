@@ -14,7 +14,6 @@ import { withTx, type Db, type Tx } from './db';
 import { OAuth, OAuthError, isProvider, randomToken, type Provider } from './oauth';
 import { SharedRateLimiter } from './rateLimit';
 import { log } from './log';
-import { maskEmail } from './auth';
 import { achievementPoints, mergeCloudSaves, normalizeCloudSave, type CloudSave } from '../src/online/cloudSave';
 import type { MatchService } from './matchService';
 import type { Social } from './social';
@@ -57,7 +56,7 @@ export interface AccountsOptions {
 export interface AccountInfo {
   /** How the player signs in. */
   provider: Provider;
-  /** Masked: "g•••@gmail.com" (null when the provider gave none). */
+  /** The address the provider gave (null: none). Only its owner's session ever gets it. */
   email: string | null;
   since: number;
 }
@@ -99,12 +98,6 @@ export class Accounts {
     );
     const x = r.rows[0];
     return x ? { provider: x.provider, email: x.email, since: x.account_at.getTime() } : null;
-  }
-
-  /** What /api/session shows: the masked address, never the full one. */
-  async publicAccount(playerId: string): Promise<AccountInfo | null> {
-    const a = await this.account(playerId);
-    return a ? { provider: a.provider, email: a.email ? maskEmail(a.email) : null, since: a.since } : null;
   }
 
   // ───────────────────────── sign in with Google / Apple ─────────────────────────

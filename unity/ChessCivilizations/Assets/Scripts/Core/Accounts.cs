@@ -16,12 +16,14 @@ using System.Threading.Tasks;
 
 namespace ChessCiv.Core
 {
-    /// <summary>The signed-in account: how it signs in ("google" or "apple"), its e-mail address masked by the
-    /// server ("a•••@mail.com"; null = the provider did not share it) and since when it exists.</summary>
+    /// <summary>The signed-in account: how it signs in ("google" or "apple"), its e-mail address (only its owner's
+    /// session gets it; null = the provider did not share it) and since when it exists.</summary>
     public class AccountInfo
     {
         public string Provider, Email;
         public long Since;
+        /// <summary>The player hides the real address from us: this is the one Apple forwards from.</summary>
+        public bool Relayed => Email != null && Email.EndsWith("@privaterelay.appleid.com", StringComparison.OrdinalIgnoreCase);
         public static AccountInfo From(Dictionary<string, object> o)
         {
             var p = Json.Str(o, "provider");

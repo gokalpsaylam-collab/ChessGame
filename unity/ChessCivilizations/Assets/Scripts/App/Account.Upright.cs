@@ -123,7 +123,7 @@ namespace ChessCiv.App
             }
             y = Win.PSection(c, Lang.T("Your account"), y);
             y = UFact(c, y, Lang.T("Signed in with"), SignInFlow.NameOf(acc.Provider), Theme.Art("Ui/brand-" + acc.Provider));
-            y = UFact(c, y, Lang.T("E-mail"), acc.Email);
+            y = UFact(c, y, Lang.T("E-mail"), acc.Email, null, acc.Relayed ? Lang.T("Apple hides your own address; this is the one it forwards to you.") : null);
             y = UFact(c, y, Lang.T("Member since"), SinceText(acc));
             y = Win.Para(c, "Own", Lang.T("Your progress is saved to your account and comes with you to every device.") + " " + Lang.T("Your password and sign-in security are managed by your Google or Apple account."), Pad, y - 4, Inner, L.Min, Win.Muted, FontStyle.Italic);
             y = UError(c, y) - 10;
@@ -136,7 +136,7 @@ namespace ChessCiv.App
             return y - L.Touch - 10;
         }
 
-        float UFact(Transform c, float y, string label, string val, Sprite mark = null)
+        float UFact(Transform c, float y, string label, string val, Sprite mark = null, string note = null)
         {
             var row = Ui.Image(c, "Fact" + label, Theme.Hex("#0a0705", 0.35f), Theme.Rounded);
             row.rectTransform.At(Pad, y, Inner, 92, 0, 1);
@@ -147,7 +147,10 @@ namespace ChessCiv.App
             bool none = val == null;
             var v = Ui.Label(row.transform, "V", none ? Lang.T("Not shared") : val, Theme.Name, L.Body, none ? Win.Muted : Win.Ivory, TextAnchor.MiddleLeft, none ? FontStyle.Italic : FontStyle.Bold);
             v.rectTransform.At(vx, -44, Inner - 18 - vx, 34, 0, 1);
-            return y - 102;
+            if (note == null) return y - 102;
+            float h = -Win.Para(row.transform, "Note", note, 18, -80, Inner - 36, L.Min, Win.Sand) + 8;
+            row.rectTransform.At(Pad, y, Inner, h, 0, 1);
+            return y - h - 10;
         }
 
         // ───────────────────────── archive ─────────────────────────

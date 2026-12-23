@@ -70,7 +70,7 @@ namespace ChessCiv.App
             var f = Win.Build(root, "", "", "", Back, 1360, tagline: null, headH: 0, barTitle: Lang.T("Game settings"), slim: Compact);
             if (Compact)
             {
-                const float pad = 18, w = Boot.PortraitW - 2 * pad, gap = 8, edge = 9, packsH = 108, titleH = 42, linksH = 50, note = 30;
+                const float pad = 18, w = Boot.PortraitW - 2 * pad, gap = 8, edge = 9, packsH = 112, titleH = 42, linksH = 50, note = 30;
                 // every row but the fixed parts shares what is left of the screen
                 int rows = 4 + sound.Count + play.Count + 2;
                 float fixedH = packsH + titleH + note + linksH + 3 * 2 * edge + 3 * gap + 2 * 10;
@@ -99,6 +99,8 @@ namespace ChessCiv.App
         }
 
         // ───────── the trays ─────────
+        /// <summary>From a groove's edge to the plates in it.</summary>
+        float In => Compact ? 3 : 6;
 
         float Sound(Transform t, float x, float y, float w, float h, float edge, float r, float packsH, List<Flip> flips)
         {
@@ -120,15 +122,17 @@ namespace ChessCiv.App
             if (!Compact) Win.Words(p, "MusicHint", MusicHint, 16, Theme.Hex("#bda88a"), pad + 42, py - thin + 2, iw - 42, 46, TextAnchor.UpperLeft, Theme.Name);
             py -= trackH;
 
-            // piece sounds: three plates side by side, each plays a short sample
-            float headH = Compact ? 42 : 58, plateH = packsH - headH - 10, pw = (iw - 16) / 3;
+            // piece sounds: three plates side by side in a groove, each plays a short sample
+            float headH = Compact ? 42 : 58, plateH = packsH - headH - (Compact ? 4 : 10) - 2 * In, pw = (iw - 2 * In - 12) / 3;
             Label(p, "", "pawn", Lang.T("Piece sounds"), Compact ? "" : Lang.T("Choose a sound pack – a short preview plays."), pad, py, iw, headH, 0);
+            var packs = Win.Groove(p, "Packs", pad, py - headH, iw, plateH + 2 * In);
             for (int i = 0; i < 3; i++)
             {
                 int idx = i;
                 bool sel = s.soundPack == i;
-                var b = Win.Plate(p, "Pack" + i, "", sel, () => { s.soundPack = idx; Store.SaveSettings(); Sfx.Warm(); Sfx.Preview((SoundPack)idx); Paint(); });
-                b.GetComponent<RectTransform>().At(pad + i * (pw + 8), py - headH, pw, plateH, 0, 1);
+                var b = Win.Plate(packs, "Pack" + i, "", sel, () => { s.soundPack = idx; Store.SaveSettings(); Sfx.Warm(); Sfx.Preview((SoundPack)idx); Paint(); });
+                b.GetComponent<RectTransform>().At(In + i * (pw + 6), -In, pw, plateH, 0, 1);
+                if (sel) Win.PressIn(b);
                 var ink = sel ? Win.Ink : Theme.Hex("#e8dfcf");
                 var name = Ui.Label(b.transform, "Name", Lang.T(Packs[i]), Theme.BodyBold, Compact ? L.Min : 17, ink, TextAnchor.MiddleCenter);
                 float ic = 14, room = pw - 40, nw = Mathf.Min(name.preferredWidth + 2, room - ic - 6), at = -(nw + ic + 6) / 2;
@@ -151,31 +155,34 @@ namespace ChessCiv.App
             return y - h;
         }
 
-        /// <summary>The language and the phone layout: plates beside their labels.</summary>
+        /// <summary>The language and the phone layout: plates in a groove beside their labels.</summary>
         float Words(Transform t, float x, float y, float w, float h, float edge, float r, float note)
         {
             var s = Store.Settings;
             var p = Win.Panel(t, "Interface", x, y, w, h);
-            float pad = Compact ? 18 : 24, iw = w - 2 * pad, plate = Compact ? Mathf.Min(r - 4, 56) : 52, gap = 8, py = -edge;
+            float pad = Compact ? 18 : 24, iw = w - 2 * pad, plate = (Compact ? Mathf.Min(r - 4, 60) : 60) - 2 * In, gap = 6, py = -edge;
             void Plates(string id, string[] labels, int active, float pw, System.Action<int> pick)
             {
+                float gw = labels.Length * (pw + gap) - gap + 2 * In, gh = plate + 2 * In;
+                var groove = Win.Groove(p, id + "s", pad + iw - gw, py - (r - gh) / 2, gw, gh);
                 for (int i = 0; i < labels.Length; i++)
                 {
                     int idx = i;
-                    var b = Win.Plate(p, id + i, "", i == active, () => pick(idx), Compact ? L.Min : 16);
+                    var b = Win.Plate(groove, id + i, "", i == active, () => pick(idx), Compact ? L.Min : 16);
                     b.transform.Find("Label").GetComponent<Text>().text = labels[i];
                     b.transform.Find("Label").GetComponent<RectTransform>().offsetMin = new Vector2(4, 0);
                     b.transform.Find("Label").GetComponent<RectTransform>().offsetMax = new Vector2(-4, 0);
-                    b.GetComponent<RectTransform>().At(pad + iw - (labels.Length - i) * (pw + gap) + gap, py - (r - plate) / 2, pw, plate, 0, 1);
+                    b.GetComponent<RectTransform>().At(In + i * (pw + gap), -In, pw, plate, 0, 1);
+                    if (i == active) Win.PressIn(b);
                 }
             }
             string[] codes = { "en", "tr" };
             float lw = Compact ? 132 : 124, fw = Compact ? 100 : 100;
-            Label(p, "", "globe", Lang.T("Language"), Compact ? "" : Lang.T("Interface language"), pad, py, iw, r, 2 * (lw + gap));
+            Label(p, "", "globe", Lang.T("Language"), Compact ? "" : Lang.T("Interface language"), pad, py, iw, r, 2 * (lw + gap) + 2 * In);
             Plates("Lang", new[] { "English", "Türkçe" }, Lang.Code == "tr" ? 1 : 0, lw, i => { s.language = codes[i]; Lang.Set(codes[i]); Store.SaveSettings(); Paint(); });
             py -= r;
             // phone layout: automatic on small screens; can be forced (e.g. to check it on a desktop)
-            Label(p, "line", "board", Lang.T("Phone layout"), Compact ? "" : Lang.T("Larger board, text and buttons for small screens."), pad, py, iw, r, 3 * (fw + gap));
+            Label(p, "line", "board", Lang.T("Phone layout"), Compact ? "" : Lang.T("Larger board, text and buttons for small screens."), pad, py, iw, r, 3 * (fw + gap) + 2 * In);
             Plates("Phone", new[] { Lang.T("Auto"), Lang.T("On"), Lang.T("Off") }, s.phoneLayout, fw, i => { s.phoneLayout = i; Store.SaveSettings(); app.Relayout(); });
             if (note > 0)
             {
@@ -251,30 +258,25 @@ namespace ChessCiv.App
             VolumeSlider(p, label, x + w - vw - 14 - sw, y - h / 2 + 6, sw, 12, value, n => { set(n); v.text = Mathf.RoundToInt(n * 100).ToString(); });
         }
 
-        /// <summary>A gold-filled groove with a diamond for a handle; every move is saved.</summary>
+        /// <summary>A gold-filled groove with a flat block for a handle; every move is saved.</summary>
         static Slider VolumeSlider(Transform t, string name, float x, float y, float w, float h, float value, System.Action<float> set)
         {
-            var bg = Ui.Image(t, "Slider" + name, Theme.Hex("#6b5130"), Theme.Rounded, true);
-            bg.pixelsPerUnitMultiplier = 20 / h;
-            bg.rectTransform.At(x, y, w, h, 0, 1);
-            Ui.Image(bg.transform, "Reach", new Color(0, 0, 0, 0.001f), null, true).rectTransform.Fill(-10, -18, -10, -18);   // easier to hit than the thin groove
-            var groove = Ui.Image(bg.transform, "Groove", Theme.Hex("#0b0706"), Theme.Rounded);
-            groove.pixelsPerUnitMultiplier = 20 / h;
-            groove.rectTransform.Fill(1, 1, 1, 1);
-            var fillArea = Ui.Rect("Fill Area", bg.transform).Fill(1, 1, 1, 1);
-            var fill = Ui.Image(fillArea, "Fill", Color.white, Theme.Gradient(true, 4, Theme.Hex("#f6dd9f"), Theme.Hex("#c4923f"), Theme.Hex("#8d6325")));
-            fill.type = Image.Type.Sliced;
-            fill.rectTransform.Fill();
-            var handleArea = Ui.Rect("Handle Area", bg.transform).Fill();
+            var bg = Ui.Rect("Slider" + name, t).At(x, y, w, h, 0, 1);
+            Ui.Image(bg, "Reach", new Color(0, 0, 0, 0.001f), null, true).rectTransform.Fill(-10, -18, -10, -18);   // easier to hit than the thin groove
+            Win.Cut(bg, h, 4, Theme.Hex("#0b0706"), Theme.Hex("#0b0706"), 5, 3, 0.85f, 0.16f);
+            var fillArea = Ui.Rect("Fill Area", bg).Fill();
+            var fill = Ui.Rect("Fill", fillArea).Fill();
+            Win.Cut(fill, h, 4, Theme.Hex("#7a531d"), Theme.Hex("#c4923f"), 5, 3, 0.6f, 0);
+            var handleArea = Ui.Rect("Handle Area", bg).Fill();
             var handle = Ui.Image(handleArea, "Handle", new Color(0, 0, 0, 0.001f), null, true);
             handle.rectTransform.sizeDelta = new Vector2(48, 36);
-            var rim = Ui.Image(handle.transform, "Rim", Theme.Hex("#5b3a0e"));
-            rim.rectTransform.At(0, 0, 22, 22);
-            rim.rectTransform.localRotation = Quaternion.Euler(0, 0, 45);
-            var gem = Ui.Image(rim.transform, "Gem", Color.white, Theme.Gradient(true, 0, Theme.Hex("#fff0c4"), Theme.Hex("#c4923f")));
-            gem.rectTransform.Fill(2, 2, 2, 2);
+            var rim = Ui.Image(handle.transform, "Rim", Theme.Hex("#120b06"), Theme.Rounded);
+            rim.pixelsPerUnitMultiplier = 2.5f;
+            rim.rectTransform.At(0, 0, 18, 30);
+            var block = Win.Cut(Ui.Rect("Block", rim.transform).At(0, 0, 16, 28), 28, 3, Theme.Hex("#9a7030"), Theme.Hex("#d9ad5e"), 3, 2, 0.55f, 0);
+            Ui.Image(rim.transform, "Notch", Theme.Hex("#120b06")).rectTransform.At(0, 0, 2, 28);
             var slider = bg.gameObject.AddComponent<Slider>();
-            slider.fillRect = fill.rectTransform; slider.handleRect = handle.rectTransform; slider.targetGraphic = gem;
+            slider.fillRect = fill; slider.handleRect = handle.rectTransform; slider.targetGraphic = block;
             slider.minValue = 0; slider.maxValue = 1; slider.value = value;
             slider.onValueChanged.AddListener(v => { set(v); Store.SaveSettings(); });
             return slider;

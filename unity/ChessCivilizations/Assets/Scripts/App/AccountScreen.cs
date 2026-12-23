@@ -1,6 +1,6 @@
 // Account window (web: src/ui/AccountView.ts) – three tabs:
 //  • Account: sign in with Google or Apple (the provider's page in the system browser; the screen asks the
-//    server every 2 s until the player is back), how the account signs in and its masked e-mail address,
+//    server every 2 s until the player is back), how the account signs in and its e-mail address,
 //    sign out here / everywhere, data export, deleting the account or the guest record (after a question);
 //  • Game archive: finished online games, newest first; one opens on a board with step buttons, the game analysis (and the
 //    arrow keys), PGN to the clipboard, block and report;
@@ -243,7 +243,7 @@ namespace ChessCiv.App
             }
             var mine = Card(body, "Yours", 44, -30, lw, BodyH - 60, Lang.T("Your account"));
             Fact(mine.transform, 0, Lang.T("Signed in with"), SignInFlow.NameOf(acc.Provider), lw, Theme.Art("Ui/brand-" + acc.Provider));
-            Fact(mine.transform, 1, Lang.T("E-mail"), acc.Email, lw);
+            Fact(mine.transform, 1, Lang.T("E-mail"), acc.Email, lw, null, acc.Relayed ? Lang.T("Apple hides your own address; this is the one it forwards to you.") : null);
             Fact(mine.transform, 2, Lang.T("Member since"), SinceText(acc), lw);
             Para(mine.transform, "Own", Lang.T("Your progress is saved to your account and comes with you to every device.") + " " + Lang.T("Your password and sign-in security are managed by your Google or Apple account."), 26, -330, lw - 52, 84, 18, Win.Muted, FontStyle.Italic);
             ErrorLine(mine.transform, 26, -424, lw - 52);
@@ -263,7 +263,7 @@ namespace ChessCiv.App
             ? System.DateTimeOffset.FromUnixTimeMilliseconds(acc.Since).LocalDateTime.ToString("d MMMM yyyy", Lang.Tr ? new System.Globalization.CultureInfo("tr-TR") : System.Globalization.CultureInfo.InvariantCulture)
             : "";
 
-        void Fact(Transform parent, int i, string label, string value, float w, Sprite mark = null)
+        void Fact(Transform parent, int i, string label, string value, float w, Sprite mark = null, string note = null)
         {
             float y = -70 - i * 80;
             var row = Ui.Image(parent, "Fact" + i, Theme.Hex("#0a0705", 0.35f), Theme.Rounded);
@@ -274,7 +274,8 @@ namespace ChessCiv.App
             if (mark != null) { Mark(row.transform, mark, vx, 0, 30, 0.5f); vx += 42; }
             bool none = value == null;
             var v = Ui.Label(row.transform, "V", none ? Lang.T("Not shared") : value, Theme.Name, 22, none ? Win.Muted : Win.Ivory, TextAnchor.MiddleLeft, none ? FontStyle.Italic : FontStyle.Bold);
-            v.rectTransform.At(vx, 0, w - 52 - vx - 20, 30, 0, 0.5f);
+            v.rectTransform.At(vx, note == null ? 0 : 13, w - 52 - vx - 20, 30, 0, 0.5f);
+            if (note != null) Ui.Label(row.transform, "Note", note, Theme.Name, 15, Win.Sand, TextAnchor.MiddleLeft).rectTransform.At(vx, -16, w - 52 - vx - 20, 24, 0, 0.5f);
         }
 
         /// <summary>The provider's mark (Google's G on a white disc, Apple's logo in white).</summary>

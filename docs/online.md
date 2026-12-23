@@ -58,7 +58,7 @@ Misafir olarak arkadaş maçı, izleme ve çevrimdışı modlar açıktır. **S�
 - **Eski şifreli hesaplar:** 012 göçü onları silmez; `account_at` boşaltılır, böylece hâlâ oturumu açık cihazlarda misafir gibi sürerler. O cihazdan Google ya da Apple ile giriş yapılınca aynı oyuncu hesaba dönüşür.
 - **Silme:** hesap silme oturumla yapılır (istemci önce sorar). Silinen hesabın adı `Deleted`, kimliği, e-postası ve kayıtlı ilerlemesi silinir, oturumları kapanır, sıralamalardan çıkar; geçmiş maçlar rakibin arşivinde "Silinmiş oyuncu" olarak kalır. Aynı Google/Apple hesabıyla sonra yeniden giriş yapılırsa yeni bir hesap açılır.
 - **Oturumlar:** "bu cihazdan çık" ya da "tüm cihazlardan çık" (diğer cihazların soketi `session_end` ile kapanır, uygulama misafir olarak sürer).
-- **Veri:** `GET /api/account/export` oyuncunun bütün verisini JSON olarak verir (giriş yöntemi, kendi tam e-posta adresi ve kayıtlı ilerlemesi dahil). Ekranlarda adres maskelidir (`a•••@alan.com`) ve başka oyunculara hiç gösterilmez.
+- **Veri:** `GET /api/account/export` oyuncunun bütün verisini JSON olarak verir (giriş yöntemi, kendi tam e-posta adresi ve kayıtlı ilerlemesi dahil). Hesap ekranı adresi yalnızca sahibine, tam olarak gösterir (Apple'da gizlenmişse Apple'ın yönlendirme adresini, bunu söyleyen bir notla); başka oyunculara hiç gösterilmez.
 - **Gizlilik:** e-posta adresi, sağlayıcı kimliği, `state`, kod ve jetonlar günlüğe, telemetriye ve hata bildirimine yazılmaz (günlükte yalnızca `oauth_started`, `oauth_failed` gibi olay adı ve sağlayıcı ya da hata kodu). Bu bir testle doğrulanır.
 
 ### Hesaba bağlı ilerleme (bulut kaydı)

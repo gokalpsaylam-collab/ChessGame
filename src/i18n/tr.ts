@@ -819,6 +819,7 @@ export const tr: Record<string, string> = {
   "account.offlineNote": "Çevrimiçi sunucuya şu an ulaşılamıyor.",
   "account.signInTitle": "Giriş yap",
   "account.email": "E-posta",
+  "account.emailHidden": "Apple kendi adresini gizliyor; bu, sana ileten adres.",
   "account.whyTitle": "Oyuna erişim",
   "account.why1": "Dereceli maçlar için giriş yap",
   "account.why2": "İlerlemeni cihazların arasında eşitle",

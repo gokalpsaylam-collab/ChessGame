@@ -1,5 +1,6 @@
-// The material of the profile, statistics, collection, achievements and settings screens (the web's `.px`): a dark tray
-// with a bronze edge and a fine gold line inside, its caption with a rule running out, bars, cards, switches and tabs.
+// The material of the profile, statistics, collection, achievements and settings screens (the web's `.px`): everything is cut
+// into the window's stone. A group is a recess shaded from its upper edge with a lit lower lip; bars, switches, tabs and the
+// grooves that plates lie in are cut deeper into it. Its caption has a rule running out.
 using System.Collections.Generic;
 using ChessCiv.Core;
 using UnityEngine;
@@ -10,34 +11,89 @@ namespace ChessCiv.App
 {
     public static partial class Win
     {
-        public static readonly Color Bronze = Theme.Hex("#5d4830"), CardEdge = Theme.Hex("#4d3b2a"), CardFace = Theme.Hex("#17110e"),
+        public static readonly Color Bronze = Theme.Hex("#5d4830"), CardEdge = Theme.Hex("#120c09"), CardFace = Theme.Hex("#17110e"),
             Sand = Theme.Hex("#cdb48c"), Bright = Theme.Hex("#f3d590"), Lit = Theme.Hex("#f0cf86");
 
-        static Sprite GoldFill => Theme.Gradient(true, 4, Theme.Hex("#f6dd9f"), Theme.Hex("#c4923f"), Theme.Hex("#8d6325"));
+        static readonly Dictionary<string, Sprite> cuts = new Dictionary<string, Sprite>();
+        static readonly Color None = new Color(0, 0, 0, 0);
 
-        /// <summary>The dark tray of a group.</summary>
-        public static RectTransform Panel(Transform parent, string name, float x, float y, float w, float h)
+        /// <summary>Lays a recess over <paramref name="box"/>: a ground from <paramref name="top"/> to <paramref name="bottom"/>, inside
+        /// it the shade that falls from the upper edge (<paramref name="blur"/> wide, <paramref name="drop"/> lower, <paramref name="dark"/>
+        /// strong) and under it a lit lip. A box of a known height gives <paramref name="h"/> (drawn as high, stretched sideways);
+        /// 0 is for one plain ground of any size.</summary>
+        public static Image Cut(Transform box, float h, float radius, Color top, Color bottom, float blur, float drop, float dark, float lip = 0.12f, Color? shade = null)
         {
-            var edge = Ui.Image(parent, name, Bronze, Theme.Rounded, true);
-            edge.rectTransform.At(x, y, w, h, 0, 1);
-            edge.pixelsPerUnitMultiplier = 2;
-            var face = Ui.Image(edge.transform, "Face", Color.white, Theme.Gradient(true, 6, Theme.Hex("#241b16"), Theme.Hex("#17110d"), Theme.Hex("#120d0a")));
-            face.rectTransform.Fill(1.5f, 1.5f, 1.5f, 1.5f);
-            face.type = Image.Type.Sliced;
-            Hairline(edge.transform, 5, Theme.Hex("#e3c287", 0.15f));
-            return edge.rectTransform;
+            const int K = 3;   // pixels per unit, sharp on a phone's display
+            const float LipH = 1.3f;
+            var sc = shade ?? Color.black;
+            string key = $"{h:0.#}|{radius}|{ColorUtility.ToHtmlStringRGBA(top)}|{ColorUtility.ToHtmlStringRGBA(bottom)}|{blur}|{drop}|{dark}|{lip}|{ColorUtility.ToHtmlStringRGB(sc)}";
+            if (!cuts.TryGetValue(key, out var sprite) || sprite == null)
+            {
+                float below = lip > 0 ? LipH : 0, edge = Mathf.Ceil(radius + blur + drop), w = 2 * edge + 2, bh = h > 0 ? h : w;
+                float Inside(float x, float y)   // how far inside the rounded box a point is
+                {
+                    float dx = Mathf.Abs(x - w / 2) - (w / 2 - radius), dy = Mathf.Abs(y - bh / 2) - (bh / 2 - radius);
+                    return radius - Mathf.Min(Mathf.Max(dx, dy), 0) - new Vector2(Mathf.Max(dx, 0), Mathf.Max(dy, 0)).magnitude;
+                }
+                sprite = MenuScreen.Draw(Mathf.RoundToInt(w * K), Mathf.RoundToInt((bh + below) * K), (x, y) =>
+                {
+                    x /= K; y /= K;
+                    float d = Inside(x, y);
+                    if (d < 0) return below > 0 && Inside(x, y - below) >= 0 ? new Color(1, 0.92f, 0.78f, lip) : None;
+                    var g = Color.Lerp(top, bottom, y / bh);
+                    float s = Mathf.Clamp01(0.5f - Inside(x, y - drop) / blur);
+                    s = s * s * (3 - 2 * s) * dark;
+                    if (d < 1) s = Mathf.Max(s, 0.6f * dark);
+                    float a = s + g.a * (1 - s), k = a > 0 ? s / a : 0;
+                    return new Color(Mathf.Lerp(g.r, sc.r, k), Mathf.Lerp(g.g, sc.g, k), Mathf.Lerp(g.b, sc.b, k), a);
+                }, 100 * K, new Vector4(edge * K, h > 0 ? 0 : (edge + below) * K, edge * K, h > 0 ? 0 : edge * K), 2);
+                cuts[key] = sprite;
+            }
+            var img = Ui.Image(box, "Cut", Color.white, sprite);
+            img.type = Image.Type.Sliced;
+            img.rectTransform.Fill(0, 0, 0, lip > 0 ? -LipH : 0);
+            return img;
         }
 
-        /// <summary>A thin rectangle drawn inside a box.</summary>
-        static void Hairline(Transform box, float inset, Color c)
+        /// <summary>The groove that the plates of one choice lie in.</summary>
+        public static RectTransform Groove(Transform parent, string name, float x, float y, float w, float h)
         {
-            foreach (int side in new[] { 0, 1, 2, 3 })
-            {
-                var l = Ui.Image(box, "Line" + side, c).rectTransform;
-                bool wide = side < 2; float a = side % 2;
-                l.Place(wide ? new Vector2(0, a) : new Vector2(a, 0), wide ? new Vector2(1, a) : new Vector2(a, 1), wide ? new Vector2(0.5f, a) : new Vector2(a, 0.5f),
-                    wide ? new Vector2(0, a > 0 ? -inset : inset) : new Vector2(a > 0 ? -inset : inset, 0), wide ? new Vector2(-2 * inset, 1) : new Vector2(1, -2 * inset));
-            }
+            var r = Ui.Rect(name, parent).At(x, y, w, h, 0, 1);
+            Cut(r, 0, 7, new Color(0, 0, 0, 0.42f), new Color(0, 0, 0, 0.42f), 7, 2, 0.9f, 0.1f);
+            return r;
+        }
+
+        /// <summary>The chosen plate of a groove: pressed in, shaded from its upper edge.</summary>
+        public static void PressIn(Button plate)
+        {
+            var c = Cut(plate.transform, 0, 6, None, None, 8, 4, 0.75f, 0, Theme.Hex("#281200"));
+            c.rectTransform.Fill(4, 4, 4, 4);
+            c.transform.SetAsFirstSibling();
+        }
+
+        /// <summary>The recess of a group: the window's stone, darker and shaded from above.</summary>
+        public static RectTransform Panel(Transform parent, string name, float x, float y, float w, float h)
+        {
+            var box = Ui.Image(parent, name, Theme.Hex("#1f1b22"), Theme.Rounded, true);
+            box.pixelsPerUnitMultiplier = 10f / 8;
+            box.rectTransform.At(x, y, w, h, 0, 1);
+            Tiled(box.transform, "Stone", StoneTile, Theme.Hex("#8f8796")).rectTransform.Fill(2.5f, 2.5f, 2.5f, 2.5f);   // its square corners stay inside the round ones
+            Ui.Image(box.transform, "Dark", Color.white, Theme.Gradient(true, 0, new Color(0, 0, 0, 0.42f), new Color(0, 0, 0, 0.2f))).rectTransform.Fill(2.5f, 2.5f, 2.5f, 2.5f);
+            Cut(box.transform, 0, 8, None, None, 10, 3, 0.85f, 0.09f);
+            return box.rectTransform;
+        }
+
+        /// <summary>A small dark slot in a list or a grid (the web's achievement cards): <paramref name="edge"/> is its thin edge.</summary>
+        public static RectTransform Slot(Transform parent, string name, float x, float y, float w, float h, Color? edge = null)
+        {
+            var box = Ui.Image(parent, name, edge ?? CardEdge, Theme.Rounded, true);
+            box.pixelsPerUnitMultiplier = 2;
+            box.rectTransform.At(x, y, w, h, 0, 1);
+            var face = Ui.Image(box.transform, "Face", CardFace, Theme.Rounded);
+            face.pixelsPerUnitMultiplier = 2;
+            face.rectTransform.Fill(1.5f, 1.5f, 1.5f, 1.5f);
+            Cut(box.transform, 0, 5, None, None, 7, 2, 0.8f, 0.1f);
+            return box.rectTransform;
         }
 
         /// <summary>A caption in spaced gold capitals, its rule running out to the right, before the number it counts (if any).</summary>
@@ -60,24 +116,23 @@ namespace ChessCiv.App
             r.rectTransform.At(x + tw + 14, y - 15, rw, 1.5f, 0, 1);
         }
 
-        /// <summary>A progress bar: a dark groove with a gold line round it, filled with gold.</summary>
+        /// <summary>A progress bar: a groove, filled with gold that lies in it.</summary>
         public static void Bar(Transform parent, string name, float x, float y, float w, float h, float share)
         {
-            var edge = Ui.Image(parent, name, Theme.Hex("#6b5130"), Theme.Rounded);
-            edge.pixelsPerUnitMultiplier = 20 / h;
-            edge.rectTransform.At(x, y, w, h, 0, 1);
-            var groove = Ui.Image(edge.transform, "Groove", Theme.Hex("#0b0706"), Theme.Rounded);
-            groove.pixelsPerUnitMultiplier = 20 / h;
-            groove.rectTransform.Fill(1, 1, 1, 1);
+            var groove = Ui.Rect(name, parent).At(x, y, w, h, 0, 1);
+            Cut(groove, h, Mathf.Min(3, h / 2), Theme.Hex("#0b0706"), Theme.Hex("#0b0706"), 4, 2, 0.9f);
             share = Mathf.Clamp01(share);
-            if (share <= 0) return;
-            var fill = Ui.Image(edge.transform, "Fill", Color.white, GoldFill);
-            fill.type = Image.Type.Sliced;
-            fill.pixelsPerUnitMultiplier = 8 / h;
-            fill.rectTransform.At(1, 0, Mathf.Max(h, (w - 2) * share), h - 2, 0, 0.5f);
+            if (share > 0) Fill(groove, 0, Mathf.Max(h, w * share), h, Theme.Hex("#8d6325"), Theme.Hex("#d9ad5e"));
         }
 
-        /// <summary>A choice as a dark card with a thin edge: gold when chosen, warmly lit for the finest ones; the picture and the
+        /// <summary>What lies in a groove <paramref name="h"/> high, from <paramref name="x"/> on.</summary>
+        public static Image Fill(Transform groove, float x, float w, float h, Color top, Color bottom)
+        {
+            var box = Ui.Rect("Fill", groove).At(x, 0, w, h, 0, 0.5f);
+            return Cut(box, h, Mathf.Min(3, h / 2), top, bottom, 3, 2, 0.45f, 0);
+        }
+
+        /// <summary>A choice as a dark slot with a thin edge: gold when chosen, warmly lit for the finest ones; the picture and the
         /// words are the caller's.</summary>
         public static Button Card(Transform parent, string name, float x, float y, float w, float h, bool selected, UnityAction onClick, bool grand = false, bool tried = false)
         {
@@ -87,16 +142,17 @@ namespace ChessCiv.App
             float b = selected ? 2.5f : 1.5f;
             var face = Ui.Image(edge.transform, "Face", Color.white, selected
                 ? Theme.Gradient(true, 6, Theme.Hex("#5a4527"), Theme.Hex("#33261a"), Theme.Hex("#2d2015"))
-                : Theme.Gradient(true, 6, Theme.Hex("#221a15"), CardFace, CardFace));
+                : Theme.Gradient(true, 6, CardFace, CardFace));
             face.type = Image.Type.Sliced;
             face.rectTransform.Fill(b, b, b, b);
+            if (!selected) Cut(edge.transform, 0, 6, None, None, 7, 2, 0.8f, 0.1f).rectTransform.Fill(b, b, b, 0);
             if (grand && !selected)
             {
                 var glow = Ui.Image(edge.transform, "Glow", Theme.Hex("#dea448", 0.32f), Theme.Art("Ui/soft-light"));
                 glow.rectTransform.At(0, h * 0.06f, w * 0.96f, h * 0.86f);
             }
             var btn = edge.gameObject.AddComponent<Button>();
-            btn.targetGraphic = edge;
+            btn.targetGraphic = face;
             var c = btn.colors; c.highlightedColor = new Color(1.2f, 1.15f, 1.05f, 1); c.pressedColor = new Color(0.8f, 0.78f, 0.74f, 1); c.selectedColor = Color.white; c.colorMultiplier = 1.2f; btn.colors = c;
             if (onClick != null) btn.onClick.AddListener(() => { Sfx.Play(SoundName.Select); onClick(); });
             return btn;
@@ -125,33 +181,31 @@ namespace ChessCiv.App
             ic.rectTransform.At(cx - (tw + room) / 2, y - (size * 1.52f - isz) / 2, isz, isz, 0, 1);
         }
 
-        /// <summary>A switch: a gold track with a bright block at the right when on, a dark one when off. The whole
+        /// <summary>A switch: a slot with a block lying in it, lit at the right when on, dark at the left when off. The whole
         /// <paramref name="hit"/> (the setting's row) turns it.</summary>
         public static void Switch(RectTransform hit, float h, bool on, UnityAction flip)
         {
-            float w = h * 2.05f;
-            var edge = Ui.Image(hit, "Switch", on ? Gold : Bronze, Theme.Rounded);
-            edge.pixelsPerUnitMultiplier = 2;
-            edge.rectTransform.At(0, 0, w, h, 1, 0.5f);
-            var track = Ui.Image(edge.transform, "Track", Color.white, on ? Theme.Gradient(true, 4, Theme.Hex("#4a2f0b"), Theme.Hex("#8d6325")) : Theme.Gradient(true, 4, Theme.Hex("#0b0706"), Theme.Hex("#1d1612")));
-            track.type = Image.Type.Sliced;
-            track.rectTransform.Fill(1.5f, 1.5f, 1.5f, 1.5f);
-            var rim = Ui.Image(edge.transform, "BlockEdge", Theme.Hex(on ? "#3a240a" : "#120c08"), Theme.Rounded);
-            rim.pixelsPerUnitMultiplier = 2.4f;
-            float bh = h - 8, bw = h * 0.9f;
-            rim.rectTransform.At(on ? -4 : 4, 0, bw, bh, on ? 1 : 0, 0.5f);
-            var block = Ui.Image(rim.transform, "Block", Color.white, on ? Theme.Gradient(true, 4, Theme.Hex("#ffeab5"), Theme.Hex("#d2a04a"), Theme.Hex("#a9762c")) : Theme.Gradient(true, 4, Theme.Hex("#6b6157"), Theme.Hex("#3a332d")));
-            block.type = Image.Type.Sliced;
-            block.rectTransform.Fill(1.5f, 1.5f, 1.5f, 1.5f);
+            var slot = Ui.Rect("Switch", hit).At(0, 0, h * 2.05f, h, 1, 0.5f);
+            Cut(slot, h, 5, Theme.Hex(on ? "#1c1108" : "#0b0706"), Theme.Hex(on ? "#4a2f10" : "#0b0706"), 7, 3, 1, 0.16f);
+            const float gap = 3.5f;
+            float bh = h - 2 * gap, bw = h * 0.9f;
+            if (on)
+            {
+                var glow = Ui.Image(slot, "Glow", Theme.Hex("#ffb04a", 0.35f), Theme.Art("Ui/soft-light"));
+                glow.rectTransform.At(10, 0, bw + 27, bh + 27, 1, 0.5f);
+            }
+            var block = Ui.Rect("Block", slot).At(on ? -gap : gap, 0, bw, bh, on ? 1 : 0, 0.5f);
+            var face = on ? Cut(block, bh, 3.5f, Theme.Hex("#a87331"), Theme.Hex("#ffd98a"), 5, 3, 0.7f, 0, Theme.Hex("#321600"))
+                : Cut(block, bh, 3.5f, Theme.Hex("#1d1713"), Theme.Hex("#3a322b"), 5, 2, 0.8f, 0.12f);
             var b = hit.gameObject.AddComponent<Button>();
-            b.targetGraphic = edge;
+            b.targetGraphic = face;
             b.onClick.AddListener(() => { Sfx.Play(SoundName.Select); flip(); });
         }
 
-        /// <summary>Two or more words side by side in one frame, the chosen one lit from below (the stage's Match / Main menu).</summary>
+        /// <summary>Two or more words side by side in one recess, the chosen one lit from below (the stage's Match / Main menu).</summary>
         public static void Segments(Transform parent, string name, string[] labels, int active, System.Action<int> pick, float x, float y, float w, float h, int size)
         {
-            var edge = Ui.Image(parent, name, Bronze, Theme.Rounded);
+            var edge = Ui.Image(parent, name, Theme.Hex("#120d0a"), Theme.Rounded);
             edge.pixelsPerUnitMultiplier = 2;
             edge.rectTransform.At(x, y, w, h, 0, 1);
             float sw = (w - 3) / labels.Length;
@@ -159,7 +213,7 @@ namespace ChessCiv.App
             {
                 int idx = i;
                 bool on = i == active;
-                var s = Ui.Image(edge.transform, name + i, Color.white, on ? Theme.Gradient(true, 0, Theme.Hex("#1f1812"), Theme.Hex("#4a3a20")) : Theme.Gradient(true, 0, Theme.Hex("#120d0a"), Theme.Hex("#15100c")), true);
+                var s = Ui.Image(edge.transform, name + i, Color.white, on ? Theme.Gradient(true, 0, Theme.Hex("#1f1812"), Theme.Hex("#4a3a20")) : Theme.Gradient(true, 0, Theme.Hex("#120d0a"), Theme.Hex("#120d0a")), true);
                 s.rectTransform.At(1.5f + i * sw, 0, sw - (i < labels.Length - 1 ? 1 : 0), h - 3, 0, 0.5f);
                 if (on)
                 {
@@ -172,6 +226,7 @@ namespace ChessCiv.App
                 b.targetGraphic = s;
                 b.onClick.AddListener(() => { Sfx.Play(SoundName.Select); pick(idx); });
             }
+            Cut(edge.transform, 0, 5, None, None, 7, 2, 0.8f, 0.1f);
         }
 
         /// <summary>The tabs of a phone screen in one line: plates as wide as their words ask, in ordinary letters.</summary>

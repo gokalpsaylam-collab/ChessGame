@@ -151,9 +151,7 @@ namespace ChessCiv.App
         float Pack(RectTransform c, float x, float y, float w)
         {
             int small = Compact ? L.Min : 19;
-            var card = Win.Well(c, "Pack");
-            var rim = card.gameObject.AddComponent<Outline>();
-            rim.effectColor = Theme.Hex("#d8b46c", 0.6f); rim.effectDistance = new Vector2(1.5f, -1.5f);
+            var card = Win.Panel(c, "Pack", x, y, w, 100);   // as high as its words, below
             const float bw = 58, bh = 94;
             for (int i = 0; i < 4; i++)
             {
@@ -179,7 +177,7 @@ namespace ChessCiv.App
                 ty = Flow(card.transform, "Point" + n++, Lang.T(p), tx + 28, ty, tw - 28, small, Win.Text) + 1;
             }
             float h = Mathf.Max(20 + bh + 20, -ty + 14);
-            card.rectTransform.At(x, y, w, h, 0, 1);
+            card.At(x, y, w, h, 0, 1);
             return y - h;
         }
 

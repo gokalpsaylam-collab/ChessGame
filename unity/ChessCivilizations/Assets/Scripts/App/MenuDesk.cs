@@ -271,7 +271,7 @@ namespace ChessCiv.App
         static Sprite glowSprite, starSprite, diamondSprite, chevronDown, chevronUp;
 
         /// <summary>A texture drawn per pixel with S × S samples: `shade(x, y)` gives the colour at a point (y from the top).</summary>
-        static Sprite Draw(int w, int h, System.Func<float, float, Color> shade, float ppu = 100, Vector4 border = default, int S = 4)
+        internal static Sprite Draw(int w, int h, System.Func<float, float, Color> shade, float ppu = 100, Vector4 border = default, int S = 4)
         {
             var tex = new Texture2D(w, h, TextureFormat.RGBA32, false) { filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp };
             var px = new Color[w * h];

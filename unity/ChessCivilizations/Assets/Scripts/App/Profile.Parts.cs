@@ -145,25 +145,40 @@ namespace ChessCiv.App
 
         // ───────── statistics ─────────
 
+        static Sprite dialCut;
+        /// <summary>The depth of the dial: the shade in the ring's groove and the deeper middle, each with a lit lower lip.</summary>
+        static Sprite DialCut
+        {
+            get
+            {
+                if (dialCut != null) return dialCut;
+                const int size = 320; const float half = size / 2f, mid = half * 0.71f;
+                float At(float x, float y, float drop) => new Vector2(x - half, y - half - drop).magnitude;
+                float Shade(float inside, float blur) { float s = Mathf.Clamp01(0.5f - inside / blur); return s * s * (3 - 2 * s); }
+                return dialCut = MenuScreen.Draw(size, size, (x, y) =>
+                {
+                    float r = At(x, y, 0);
+                    if (r > half) return new Color(0, 0, 0, 0);
+                    if (r <= mid) return Color.Lerp(Theme.Hex("#100b09"), Color.black, Shade(mid - At(x, y, 9), 22));
+                    if (At(x, y, 2.5f) <= mid) return new Color(1, 0.88f, 0.67f, 0.3f);
+                    return new Color(0, 0, 0, Mathf.Max(0.85f * Shade(half - At(x, y, 8), 20), half - r < 2.5f ? 0.7f : 0));
+                }, 100, default, 2);
+            }
+        }
+
         /// <summary>The record: a dial with the share won, then the three results on one bar.</summary>
         void RecordPanel(Transform t, float x, float y, float w, float h)
         {
             var p = Win.Panel(t, "Record", x, y, w, h);
             float dial = h - (Compact ? 34 : 38), pad = Compact ? 18 : 22, share = draft.matches == 0 ? 0 : draft.victories / (float)draft.matches;
-            RectTransform Circle(string name, Color c, float inset)
-            {
-                var d = Ui.Image(p, name, c, Theme.Circle).rectTransform;
-                d.At(pad + inset, 0, dial - 2 * inset, dial - 2 * inset, 0, 0.5f);
-                return d;
-            }
-            Circle("DialEdge", Theme.Hex("#8a6a3c"), 0);
-            Circle("DialGap", Theme.Hex("#120c08"), 2);
-            Circle("DialTrack", Theme.Hex("#33271d"), 5);
-            var fill = Circle("DialFill", Theme.Hex("#dcae5c"), 5).GetComponent<Image>();
+            var ring = Ui.Rect("Dial", p).At(pad, 0, dial, dial, 0, 0.5f);
+            Ui.Image(ring, "DialEdge", new Color(0, 0, 0, 0.45f), Theme.Circle).rectTransform.Fill(-4, -4, -4, -4);
+            Ui.Image(ring, "DialTrack", Theme.Hex("#1a1310"), Theme.Circle).rectTransform.Fill();
+            var fill = Ui.Image(ring, "DialFill", Theme.Hex("#b27f38"), Theme.Circle);
+            fill.rectTransform.Fill();
             fill.type = Image.Type.Filled; fill.fillMethod = Image.FillMethod.Radial360; fill.fillOrigin = (int)Image.Origin360.Top; fill.fillClockwise = true;
             fill.fillAmount = share;
-            Circle("DialRim", Theme.Hex("#6d4a1c"), dial * 0.108f);
-            Circle("DialFace", Theme.Hex("#17100c"), dial * 0.108f + 2);
+            Ui.Image(ring, "DialCut", Color.white, DialCut).rectTransform.Fill();
             string rate = draft.matches == 0 ? "–" : (share * 100).ToString(share * 100 % 1 < 0.05f ? "0" : "0.#", Lang.Tr ? new System.Globalization.CultureInfo("tr-TR") : System.Globalization.CultureInfo.InvariantCulture) + "%";
             var v = Ui.Label(p, "Rate", rate, Theme.Display, Compact ? 36 : 38, Theme.Hex("#f8e2ae"), TextAnchor.MiddleCenter);
             v.rectTransform.At(pad + dial * 0.13f, 16, dial * 0.74f, 50, 0, 0.5f);
@@ -178,21 +193,16 @@ namespace ChessCiv.App
 
             var results = new (string key, int n, Color c, Color a, Color b)[]
             {
-                ("Victories", draft.victories, Win.Bright, Theme.Hex("#f6dd9f"), Theme.Hex("#b8812e")),
-                ("Draws", draft.draws, Theme.Hex("#d8d3ca"), Theme.Hex("#cfc9bf"), Theme.Hex("#7f7a72")),
-                ("Defeats", draft.defeats, Theme.Hex("#e58c8c"), Theme.Hex("#b0424a"), Theme.Hex("#6b1720")),
+                ("Victories", draft.victories, Win.Bright, Theme.Hex("#8d6325"), Theme.Hex("#d9ad5e")),
+                ("Draws", draft.draws, Theme.Hex("#d8d3ca"), Theme.Hex("#6b665f"), Theme.Hex("#a8a29a")),
+                ("Defeats", draft.defeats, Theme.Hex("#e58c8c"), Theme.Hex("#5b141c"), Theme.Hex("#94343c")),
             };
             Win.Bar(p, "Split", rx, top - 48, rw, 16, 0);
-            float sx = rx + 2, sw = rw - 4, sum = Mathf.Max(1, draft.victories + draft.draws + draft.defeats);
+            var split = p.Find("Split"); float sx = 0, sw = rw, sum = Mathf.Max(1, draft.victories + draft.draws + draft.defeats);
             for (int i = 0; i < 3; i++)
             {
                 float part = sw * results[i].n / sum;
-                if (part > 2)
-                {
-                    var seg = Ui.Image(p, "Part" + i, Color.white, Theme.Gradient(true, 4, results[i].a, results[i].b));
-                    seg.type = Image.Type.Sliced;
-                    seg.rectTransform.At(sx, top - 50, part - 2, 12, 0, 1);
-                }
+                if (part > 2) Win.Fill(split, sx, part - (sx + part < sw - 1 ? 2 : 0), 16, results[i].a, results[i].b);
                 sx += part;
                 float cw = rw / 3;
                 var n = Ui.Label(p, "N" + results[i].key, results[i].n.ToString(), Theme.Display, Compact ? 34 : 36, results[i].c, TextAnchor.MiddleCenter);
@@ -506,10 +516,9 @@ namespace ChessCiv.App
             probe.gameObject.SetActive(false); Object.Destroy(probe.gameObject);
             float h = fixedH > 0 ? fixedH : two ? 128 : 106;
 
-            var r = Win.Panel(t, "Ach" + a.Id, x, y, w, h);
+            var r = Win.Slot(t, "Ach" + a.Id, x, y, w, h, st.Complete ? Win.Gold : (Color?)null);
             if (st.Complete)
             {
-                r.GetComponent<Image>().color = Win.Gold;
                 var warm = Ui.Image(r, "Warm", Color.white, Theme.Gradient(false, 0, Theme.Hex("#f0c874", 0.26f), Theme.Hex("#8c6024", 0.08f), Theme.Hex("#8c6024", 0.04f)));
                 warm.rectTransform.Fill(2, 2, 2, 2);
             }

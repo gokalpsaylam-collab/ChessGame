@@ -755,6 +755,7 @@ export const en: Record<string, string> = {
   "account.offlineNote": "The online server cannot be reached right now.",
   "account.signInTitle": "Sign in",
   "account.email": "E-mail",
+  "account.emailHidden": "Apple hides your own address; this is the one it forwards to you.",
   "account.whyTitle": "Game access",
   "account.why1": "Sign in to play Ranked",
   "account.why2": "Sync your progress across devices",

@@ -127,6 +127,7 @@ namespace ChessCiv.Core
             ["Delete your account? Your progress, rating and sessions are erased and you leave the boards. An unused civilization change is lost. Past games stay in your opponents' archives as \"Deleted player\". This cannot be undone."] = "Hesabın silinsin mi? İlerlemen, puanın ve oturumların silinir, sıralamalardan çıkarsın. Kullanılmamış medeniyet değişikliği hakkın da kaybolur. Geçmiş maçlar rakiplerinin arşivinde \"Silinmiş oyuncu\" olarak kalır. Bu geri alınamaz.",
             ["Finish signing in on the {0} page in your browser, then come back here."] = "Girişi tarayıcıda açılan {0} sayfasında tamamla, sonra buraya dön.",
             ["Not shared"] = "Paylaşılmadı",
+            ["Apple hides your own address; this is the one it forwards to you."] = "Apple kendi adresini gizliyor; bu, sana ileten adres.",
             ["Sign in with Google or Apple to keep your progress and rating on every device"] = "İlerlemeni ve puanını her cihazda korumak için Google ya da Apple ile giriş yap",
             ["Sign out on this device? The account's progress leaves this device; sign in again with the same Google or Apple account to get it back."] = "Bu cihazdan çıkılsın mı? Hesabın ilerlemesi bu cihazdan kalkar; aynı Google ya da Apple hesabıyla tekrar giriş yapınca geri gelir.",
             ["Signed in with"] = "Giriş yöntemi",

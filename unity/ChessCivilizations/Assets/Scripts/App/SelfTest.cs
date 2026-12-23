@@ -94,7 +94,10 @@ namespace ChessCiv.App
             string where = what.Length > 2 ? what[2] : "";
             if (where == "game") { app.Mode = MatchMode.Single; app.Show(ScreenId.Game); return; }
             if (worn && where != "card") { app.Show(ScreenId.Menu); return; }
-            app.Show(what[0] == "settings" ? ScreenId.Settings : ScreenId.Profile);
+            if (what[0] == "menu") { app.Show(ScreenId.Menu); if (what.Length > 1 && what[1] == "ranked") Press("TabRanked"); else if (what.Length > 1 && what[1] == "status") Press("OwnStatus"); return; }
+            if (what[0] == "account")   // signed in with Apple, the address hidden
+                typeof(NetClient).GetProperty("Account").SetValue(Net.Client, new AccountInfo { Provider = "apple", Email = "d7k2x9@privaterelay.appleid.com", Since = 1766188800000 });
+            app.Show(what[0] switch { "settings" => ScreenId.Settings, "shop" => ScreenId.Shop, "account" => ScreenId.Account, _ => ScreenId.Profile });
             int tab = System.Array.IndexOf(new[] { "road", "stats", "collection", "achievements" }, what[0]);
             if (tab > 0) Press(mode.StartsWith("desk") ? "Mode" + tab : "Tab" + tab);
             if (worn || what.Length < 2) return;

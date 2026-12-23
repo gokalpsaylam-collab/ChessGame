@@ -7,7 +7,6 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 import { freshDb, startApp, Client, FakeClock, startInviteMatch, play, testIdentity, fakeCode, TEST_DB } from './helpers';
 import { execFile } from 'node:child_process';
 import { createServer } from 'node:http';
-import { maskEmail } from '../../server/auth';
 import { decodeJwt } from '../../server/oauth';
 import { mergeCloudSaves, normalizeCloudSave } from '../../src/online/cloudSave';
 import type { Db } from '../../server/db';
@@ -88,7 +87,7 @@ describe('sign in with Google / Apple', () => {
     expect(page).toContain('Giriş yapıldı');
     expect(page).toContain('window.close()'); // a popup closes itself
     const done = await a.api('POST', '/api/auth/oauth/poll', { id: start.body.id });
-    expect(done.body).toMatchObject({ result: 'account_created', account: { provider: 'google', email: maskEmail(id.email) } });
+    expect(done.body).toMatchObject({ result: 'account_created', account: { provider: 'google', email: id.email } });
     expect((await a.api('GET', '/api/session')).body.player.id).toBe(a.welcome.you.id);
     // read once
     expect((await a.api('POST', '/api/auth/oauth/poll', { id: start.body.id })).status).toBe(404);

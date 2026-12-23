@@ -97,11 +97,11 @@ export interface MatchView {
 
 export type SignInProvider = 'google' | 'apple';
 
-/** The signed-in account, as the server shows it to its owner (masked address). */
+/** The signed-in account, as the server shows it to its owner. */
 export interface AccountInfo {
   /** Google or Apple: how the player signs in. */
   provider: SignInProvider;
-  /** Masked ("a•••@gmail.com"); null when the provider gave none. */
+  /** The address of the Google or Apple account (Apple's forwarding one when the player hides theirs); null when none was given. */
   email: string | null;
   since: number;
 }
