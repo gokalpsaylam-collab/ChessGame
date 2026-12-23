@@ -104,7 +104,7 @@ Yavaş ağın kendisi otomatik olarak sınanıyor: `npm run test:e2e:network` ik
 - [ ] Google Play → Veri güvenliği → hesap silme adresi `…/legal/delete-account.html`.
 - [ ] Müzik, görsel ve tanıtım filminin ticari kullanım hakkını gösteren belgeler saklandı (yapay zekâ aracıysa o tarihteki plan ve koşullar).
 - [ ] App Store Connect → Business: AB Dijital Hizmetler Yasası "trader" durumu bildirildi (tüccar seçilirse adres, telefon ve e-posta mağaza sayfasında görünür).
-- [ ] Sunucuda günlük yedek çalışıyor ve 14 günden eski yedek ile web sunucusu günlüğü siliniyor (politika bunu söylüyor).
+- [ ] Sunucuda günlük yedek çalışıyor ve 14 günden eski yedek ile 15 günden eski web sunucusu günlüğü siliniyor (politika bunu söylüyor).
 - [ ] Açık şikâyetlere günde bir bakılıyor ya da `REPORT_WEBHOOK_URL` bildirimi kurulu (politika 24 saat diyor).
 - [ ] Mağaza girişlerindeki gizlilik politikası adresi `…/legal/gizlilik.html` (İngilizce mağaza metni için `…/legal/privacy.html`).
 - [ ] Gizlilik: sunucu günlüklerinde (`journalctl`, kapsayıcı günlükleri) oturum belirteci, çerez, davet/izleme kodu, ad, hızlı mesaj, IP, e-posta adresi, sağlayıcı kimliği ya da giriş kodu yok.

@@ -210,10 +210,35 @@ Oyunun sunucusuz bir sürümü `https://gokalpsaylam-collab.github.io/ChessGame/
 
 ## 5. Yedekleme ve izleme
 
-**Günlük yedek** (her gece 03:00, 14 gün saklanır). `crontab -e` ile:
+**Günlük yedek** (her gece 03:20; en çok 14 gün saklanır). Sunucuda root olarak bir kez çalıştırın. Şifre istemez ve yazmaz: veritabanının adını çalışan servisten alır, yedeği PostgreSQL'in kendi kullanıcısıyla çeker, ilk yedeği hemen alır. Yedekler `/var/backups/chess` içindedir ve yalnızca root okuyabilir. Sonucu `journalctl -t chess-backup` gösterir.
 
-```
-0 3 * * * cd /srv/chess/app && DATABASE_URL=postgres://chess:VERITABANI_SIFRESI@127.0.0.1:5432/chess scripts/db-backup.sh /var/backups/chess-$(date +\%F).dump && find /var/backups -name 'chess-*.dump' -mtime +14 -delete
+```bash
+bash <<'SON'
+set -euo pipefail
+pid=$(systemctl show -p MainPID --value chess-civ)
+db=$(tr '\0' '\n' < /proc/$pid/environ | sed -nE 's|^DATABASE_URL=[^?]*/([A-Za-z0-9_-]+)([?].*)?$|\1|p')
+[ -n "$db" ] || { echo "DUR: veritabanı adı bulunamadı"; exit 1; }
+cat > /usr/local/sbin/chess-backup <<BETIK
+#!/bin/bash
+# Chess Civilizations: nightly database backup, kept for at most 14 days
+set -euo pipefail
+umask 077
+cd /
+dir=/var/backups/chess
+mkdir -p \$dir
+f=\$dir/chess-\$(date +%F).dump
+runuser -u postgres -- pg_dump --format=custom --no-owner --no-privileges --exclude-table-data=player_sockets --exclude-table-data=spectators --exclude-table-data=match_queue --exclude-table-data=rate_buckets "$db" > \$f.tmp
+pg_restore --list \$f.tmp | grep "TABLE DATA public players" > /dev/null
+mv \$f.tmp \$f
+find \$dir -name 'chess-*.dump' -mmin +19440 -delete
+echo "yedek tamam: \$f"
+BETIK
+chmod 700 /usr/local/sbin/chess-backup
+echo '20 3 * * * root /usr/local/sbin/chess-backup 2>&1 | logger -t chess-backup' > /etc/cron.d/chess-backup
+chmod 644 /etc/cron.d/chess-backup
+/usr/local/sbin/chess-backup < /dev/null
+ls -lh /var/backups/chess
+SON
 ```
 
 Yedekleri sunucu dışına da kopyalayın (Hetzner Storage Box, Backblaze B2 ya da Google Drive). Sunucu kaybolursa yedek de kaybolmasın. Geri yükleme: `docs/online.md` → "Yedekleme ve geri yükleme". **Ayda bir kez** bir yedeği boş bir veritabanına geri yükleyip deneyin.
@@ -253,8 +278,8 @@ Sayfalardaki süreler sunucunun gerçekten yaptığı şeylerdir; birini değiş
 | Hamleler 365 gün | `ARCHIVE_DAYS`, `purgeArchive` (`server/matchService.ts`) |
 | Oturum 180 gün | `sweepInvites` (`server/matchService.ts`) |
 | Dönmeyen misafir 180 gün, incelenen şikâyet 180 gün, komut yanıtları 2 gün | `retention` (`server/accounts.ts`, saatte bir) |
-| Yedekler en çok 14 gün | yukarıdaki `crontab` satırı (`-mtime +14 -delete`); sunucu dışına kopyalanan yedekler de 14 günde silinmeli |
-| Web sunucusunun günlüğü en çok 14 gün | nginx: `/etc/logrotate.d/nginx` (`daily`, `rotate 14`); Caddy varsayılan olarak erişim günlüğü tutmaz |
+| Yedekler en çok 14 gün | `/usr/local/sbin/chess-backup` (13,5 günden eskiyi siler); sunucu dışına kopyalanan yedekler de 14 günde silinmeli |
+| Web sunucusunun günlüğü en çok 15 gün | nginx: `/etc/logrotate.d/nginx` (`daily`, `rotate 14`); Caddy varsayılan olarak erişim günlüğü tutmaz |
 
 Metinler oyunun gerçekte tuttuğu verilere göre yazıldı ama hukuki görüş değildir. Bir hukukçuya sorulacak başlıca konu: KVKK md. 9'a göre Almanya'daki sunucuya aktarım (barındırma şirketiyle standart sözleşme ve Kurul'a bildirim gerekip gerekmediği). Mobil uygulamalarda bağlantılar `VITE_PUBLIC_URL` adresine (Unity'de `Core/Legal.cs` → `SiteUrl`) gider; bu adres boşsa uygulamanın içindeki kopya açılır (Unity'de çevrimiçi sunucu adresi kullanılır).
 
