@@ -29,6 +29,8 @@ namespace ChessCiv.EditorTools
 
             SceneSetup.EnsureScene();
             MobileSetup.Apply();
+            // "-androidArch x86_64": a copy that runs on the CI emulator without ARM translation; never for the store
+            if (Arg("-androidArch") == "x86_64") PlayerSettings.Android.targetArchitectures = AndroidArchitecture.X86_64;
             Icons();
             PlayerSettings.bundleVersion = Version;
             PlayerSettings.Android.bundleVersionCode = code;
