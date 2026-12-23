@@ -100,6 +100,7 @@ namespace ChessCiv.App
             "watch_closed" => "The players closed this game to spectators.",
             "watch_full" => "Too many spectators already – try again later.",
             "friend_offline" or "friend_busy" => err == "friend_busy" ? "Your friend is in a game." : "Your friend is not here any more.",
+            "friend_dnd" => "Your friend is busy and takes no invitations now.",
             "timeout" => "The server did not answer. Try again.",
             _ => "Something went wrong on the server. Try again.",
         });

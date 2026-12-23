@@ -397,13 +397,14 @@ namespace ChessCiv.App
             Ui.Clear(mainSlot);
             if (rankedTab)
             {
-                if (Compact) RankedRecordUpright(modesBody); else RankedRecord(modesBody);
-                MainPlate(Lang.T("Find Match"), () => { LobbyScreen.Kind = LobbyKind.Queue; LobbyScreen.AutoSearch = true; app.Show(ScreenId.Lobby); });
+                string sub = "";
+                if (Compact) sub = RankedRecordUpright(modesBody); else RankedRecord(modesBody);
+                MainPlate(Lang.T("Find Match"), sub, () => { LobbyScreen.Kind = LobbyKind.Queue; LobbyScreen.AutoSearch = true; app.Show(ScreenId.Lobby); });
             }
             else
             {
                 PaintModes();
-                MainPlate(Lang.T("Play"), () => OpenMode(playMode));
+                MainPlate(Lang.T("Play"), Compact ? Lang.T(UprightModes[playMode].sub) : "", () => OpenMode(playMode));
             }
         }
 
@@ -436,15 +437,20 @@ namespace ChessCiv.App
             });
         }
 
-        /// <summary>The gold plate in the middle of the band: PLAY or Find Match, with a soft glow around it.</summary>
-        void MainPlate(string label, UnityEngine.Events.UnityAction act)
+        /// <summary>The gold plate: PLAY or Find Match, with a soft glow around it; on phones a line under it says what it starts.</summary>
+        void MainPlate(string label, string sub, UnityEngine.Events.UnityAction act)
         {
-            var glow = Ui.Image(mainSlot, "Glow", new Color(0.91f, 0.71f, 0.35f, 0.35f), GlowSprite);
+            float spread = Compact ? 26 : 14;
+            var glow = Ui.Image(mainSlot, "Glow", Compact ? new Color(1, 0.73f, 0.33f, 0.5f) : new Color(0.91f, 0.71f, 0.35f, 0.35f), GlowSprite);
             glow.type = Image.Type.Sliced;
-            glow.rectTransform.Fill(-14, -14, -14, -14);
+            glow.rectTransform.Fill(-spread, -spread, -spread, -spread);
             var plate = PlateIn(mainSlot, true, 13);
             Press(plate, act);
-            IconLabel(plate.transform, "play", label, Theme.Display, Compact ? 30 : 32, 0.22f, Compact ? 26 : 18, 22, PlateInk, PlateInk, true);
+            if (!Compact) { IconLabel(plate.transform, "play", label, Theme.Display, 32, 0.22f, 18, 22, PlateInk, PlateInk, true); return; }
+            var head = Ui.Rect("Head", plate.transform).At(0, 15, UW - 2 * UPad, 54);
+            IconLabel(head, "play", label, Theme.Display, 38, 0.2f, 28, 18, PlateInk, PlateInk, true);
+            var line = Ui.Label(plate.transform, "What", sub, Theme.Display, L.Small, PlateInk, TextAnchor.MiddleCenter);
+            line.rectTransform.At(0, -27, UW - 2 * UPad - 48, 31);
         }
 
         // ───────── ranked record ─────────

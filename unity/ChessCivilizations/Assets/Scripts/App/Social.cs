@@ -20,6 +20,12 @@ namespace ChessCiv.App
         public static string Code = "";
         /// <summary>Friends see this player as offline.</summary>
         public static bool Hidden;
+        /// <summary>Friends see this player online, but cannot invite them.</summary>
+        public static bool Busy;
+        /// <summary>The own status as friends see it: Online, Busy or Offline.</summary>
+        public static FriendState Status => Hidden ? FriendState.Offline : Busy ? FriendState.Busy : FriendState.Online;
+        /// <summary>The friend list is on the screen (its own screen, or the sheet over the phone menu).</summary>
+        public static bool ListShown;
         public static readonly List<SocialPlayer> Friends = new List<SocialPlayer>(), Requests = new List<SocialPlayer>(), Top = new List<SocialPlayer>();
         public static Sportsmanship MyFair;
         public static bool HasTop;
@@ -50,7 +56,7 @@ namespace ChessCiv.App
             c.AccountChanged += (_, __) =>
             {
                 Friends.Clear(); Requests.Clear(); Asked.Clear(); Given.Clear();
-                Code = ""; Hidden = false; State = Load.Loading; last = -1000;
+                Code = ""; Hidden = Busy = false; State = Load.Loading; last = -1000;
                 Refresh();
             };
         }
@@ -61,6 +67,7 @@ namespace ChessCiv.App
             if (!SignedIn) { State = Net.Configured && client != null && client.Status != NetStatus.Unavailable ? Load.Guest : Load.Offline; Changed?.Invoke(); return; }
             if (busy) { again = true; return; }
             busy = true;
+            int asked = statusEdits;
             var (r, l) = await Net.Client.Friends();
             busy = false;
             if (r.Ok && SignedIn)
@@ -69,12 +76,47 @@ namespace ChessCiv.App
                 var fresh = l.Requests.Where(x => !Requested(x.Info.Id)).ToList();
                 Friends.Clear(); Friends.AddRange(l.Friends);
                 Requests.Clear(); Requests.AddRange(l.Requests);
-                Code = l.Code; Hidden = l.Hidden; State = Load.Ready;
+                Code = l.Code; State = Load.Ready;
+                // an answer from before the player's last choice does not undo it
+                if (!sending && asked == statusEdits) { Hidden = l.Hidden; Busy = l.Busy; }
                 if (known && fresh.Count > 0) App?.Toast(Lang.F("{0} wants to be your friend.", fresh[0].Info.Name));
             }
             else if (!r.Ok && State != Load.Ready) State = Load.Offline;
             Changed?.Invoke();
             if (again) { again = false; Refresh(); }
+        }
+
+        static bool sending;
+        static int statusEdits;
+
+        /// <summary>Sets the own status (Online, Busy or Offline): shown at once, then told to the server, the last choice last.</summary>
+        public static async void SetStatus(Boot app, FriendState s)
+        {
+            if (!SignedIn || s == Status) return;
+            var known = Status;   // what the server has, once nothing is being sent
+            Hidden = s == FriendState.Offline; Busy = s == FriendState.Busy;
+            Changed?.Invoke();
+            if (sending) return;
+            sending = true;
+            var me = Net.Client.Me?.Id;
+            ApiResult r;
+            FriendState sent;
+            do
+            {
+                sent = Status;
+                r = await Net.Client.SetStatus(Hidden, Busy);
+                if (r.Ok) known = sent;
+            }
+            while (r.Ok && sent != Status && SignedIn && Net.Client.Me?.Id == me);
+            sending = false; statusEdits++;
+            if (!r.Ok)
+            {
+                // never show a status that friends do not see ("Offline" above all)
+                Hidden = known == FriendState.Offline; Busy = known == FriendState.Busy;
+                app.Toast(Error(r.Error));
+                Changed?.Invoke();
+            }
+            Refresh();
         }
 
         /// <summary>The sportsmanship board came in with the menu's boards (or was asked for by the friends screen).</summary>
@@ -102,7 +144,7 @@ namespace ChessCiv.App
         /// (no dialog open, no online game running).</summary>
         public static void Tick(Boot app, ScreenId screen)
         {
-            float every = screen == ScreenId.Friends ? ScreenEvery : screen == ScreenId.Menu ? MenuEvery : 0;
+            float every = ListShown ? ScreenEvery : screen == ScreenId.Menu ? MenuEvery : 0;
             if (every > 0 && SignedIn && Time.unscaledTime - last > every) Refresh();
             if (invite == null) return;
             if (Time.unscaledTime - inviteAt > InviteLives) { invite = null; return; }
@@ -157,6 +199,7 @@ namespace ChessCiv.App
             "friend_not_playing" => "Your friend's game is over.",
             "friend_offline" => "Your friend is not here any more.",
             "friend_busy" => "Your friend is in a game.",
+            "friend_dnd" => "Your friend is busy and takes no invitations now.",
             "watch_closed" => "The players closed this game to spectators.",
             "watch_full" => "Too many spectators already – try again later.",
             "already_in_match" => "You are already in a game or a room.",
@@ -168,7 +211,7 @@ namespace ChessCiv.App
     {
         static readonly Color[] PlaceInk = { Theme.Hex("#ffcf4d"), Theme.Hex("#eef4ff"), Theme.Hex("#d9803c") };
         static readonly Color StarOn = Theme.Hex("#f5c95f"), StarOff = Theme.Hex("#4a3d31");
-        public static readonly Color Green = Theme.Hex("#7fc47a"), Amber = Theme.Hex("#e8b04a"), Grey = Theme.Hex("#6d6259");
+        public static readonly Color Green = Theme.Hex("#7fc47a"), Amber = Theme.Hex("#e8b04a"), Grey = Theme.Hex("#6d6259"), Red = Theme.Hex("#e0705c");
 
         const float MarkW = 0.8f, MarkGap = 0.26f;   // of the rosette's height
         static string MarkArt(Sportsmanship fair) => "Ui/fair-" + fair.Rosette;
@@ -251,6 +294,43 @@ namespace ChessCiv.App
             c.rectTransform.Fill(2, 2, 2, 2);
             var t = Ui.Label(d.transform, "N", n.ToString(), Theme.BodyBold, 16, Color.white, TextAnchor.MiddleCenter);
             t.rectTransform.Fill();
+        }
+
+        // ───────── presence ─────────
+        public static readonly FriendState[] OwnStates = { FriendState.Online, FriendState.Busy, FriendState.Offline };
+        public static Color StateInk(FriendState s) => s switch { FriendState.Online => Green, FriendState.Busy => Red, FriendState.Playing => Amber, _ => Theme.Hex("#8f8479") };
+        public static string StateName(FriendState s) => Lang.T(s switch { FriendState.Online => "Online", FriendState.Busy => "Busy", FriendState.Playing => "In a game", _ => "Offline" });
+
+        /// <summary>A status light; offline is a ring, so the colours are not alone in telling them apart.</summary>
+        public static RectTransform Light(Transform parent, FriendState s, float size)
+        {
+            var d = Ui.Image(parent, "Light", StateInk(s), Theme.Circle);
+            d.rectTransform.sizeDelta = new Vector2(size, size);
+            if (s == FriendState.Offline) Ui.Image(d.transform, "Hole", Theme.Hex("#15100e"), Theme.Circle).rectTransform.Fill(size * 0.23f, size * 0.23f, size * 0.23f, size * 0.23f);
+            return d.rectTransform;
+        }
+
+        /// <summary>The own status as three segments: Online, Busy, Offline.</summary>
+        public static void StatusSwitch(Transform parent, Boot app, float x, float y, float w, float h)
+        {
+            var edge = Ui.Image(parent, "Status", Theme.Hex("#6d532a"), Theme.Rounded);
+            edge.rectTransform.At(x, y, w, h, 0, 1);
+            Ui.Image(edge.transform, "Ground", Theme.Hex("#0d0a08"), Theme.Rounded).rectTransform.Fill(1.5f, 1.5f, 1.5f, 1.5f);
+            float sw = (w - 8) / OwnStates.Length;
+            for (int i = 0; i < OwnStates.Length; i++)
+            {
+                var s = OwnStates[i];
+                bool on = s == Social.Status;
+                var seg = Ui.Image(edge.transform, "Status" + s, on ? Theme.Hex("#4a3a24") : new Color(0, 0, 0, 0.001f), Theme.Rounded, true);
+                seg.rectTransform.At(4 + i * sw, 0, sw, h - 8, 0, 0.5f);
+                var t = Ui.Label(seg.transform, "Label", StateName(s), Theme.Name, 19, on ? Win.GoldHi : Win.Ivory, TextAnchor.MiddleLeft);
+                float tw = Mathf.Min(t.preferredWidth + 2, sw - 44), left = (sw - tw - 24) / 2;
+                Light(seg.transform, s, 14).At(left, 0, 14, 14, 0, 0.5f);
+                t.rectTransform.At(left + 24, 0, tw, 30, 0, 0.5f);
+                var b = seg.gameObject.AddComponent<Button>();
+                b.targetGraphic = seg;
+                b.onClick.AddListener(() => { Sfx.Play(SoundName.Select); Social.SetStatus(app, s); });
+            }
         }
 
         public static Sprite Face(PlayerInfo p)
@@ -439,10 +519,12 @@ namespace ChessCiv.App
         /// <summary>The friend's game on its way to the screen.</summary>
         string watching;
         bool asking;
-        public override bool SupportsCompact => true;
+        /// <summary>Set on phones: the list is a sheet over the main menu, and this closes it.</summary>
+        public System.Action Close;
 
         public override void Build()
         {
+            Social.ListShown = true;
             Social.Changed += OnChanged;
             if (Net.Configured) { Net.Client.State += OnView; Net.Connect(); }
             Paint();
@@ -452,6 +534,7 @@ namespace ChessCiv.App
 
         public override void Leave()
         {
+            Social.ListShown = false;
             Social.Changed -= OnChanged;
             if (Net.Configured) Net.Client.State -= OnView;
         }
@@ -464,40 +547,58 @@ namespace ChessCiv.App
             float keep = scroll != null ? scroll.content.anchoredPosition.y : 0, keepBoard = boardScroll != null ? boardScroll.content.anchoredPosition.y : 0;
             Ui.Clear(root);
             scroll = boardScroll = null;
-            var f = Win.Build(root, Lang.T("Friends"), Lang.T("Players"), Lang.T(board && Compact ? "Sportsmanship" : "Friends"), () => app.Show(ScreenId.Menu), 2 * W + 40);
-            if (Compact)
+            if (Close != null) { Sheet(board ? keepBoard : keep); return; }
+            var f = Win.Build(root, Lang.T("Friends"), Lang.T("Players"), Lang.T("Friends"), () => app.Show(ScreenId.Menu), 2 * W + 40);
+            float h = Boot.Canvas.y - Win.BarH - Win.Bottom - Win.HeadH - Win.FootH;
+            RectTransform Column(string name, float x, out ScrollRect s)
             {
-                var c = Win.BodyScroll(f, out var sc);
-                float y = -18, half = (Inner - 10) / 2;
-                Win.Plate(c, "TabFriends", Lang.T("Friends"), !board, () => { board = false; Paint(); }, 16).GetComponent<RectTransform>().At(Pad, y, half, 64, 0, 1);
-                Win.Plate(c, "TabBoard", Lang.T("Ranking"), board, () => { board = true; Paint(); }, 16).GetComponent<RectTransform>().At(Pad + half + 10, y, half, 64, 0, 1);
-                y -= 84;
-                Win.EndScroll(c, board ? Board(c, y) : List(c, y));
-                Keep(sc, board ? keepBoard : keep);
-                if (board) boardScroll = sc; else scroll = sc;
+                var c = Win.Scroll(f.Body, name, x, 0, W, h, out s);
+                c.sizeDelta = new Vector2(0, h);
+                s.verticalScrollbarVisibility = ScrollRect.ScrollbarVisibility.AutoHide;
+                return c;
             }
-            else
-            {
-                float h = Boot.Canvas.y - Win.BarH - Win.Bottom - Win.HeadH - Win.FootH;
-                RectTransform Column(string name, float x, out ScrollRect s)
-                {
-                    var c = Win.Scroll(f.Body, name, x, 0, W, h, out s);
-                    c.sizeDelta = new Vector2(0, h);
-                    s.verticalScrollbarVisibility = ScrollRect.ScrollbarVisibility.AutoHide;
-                    return c;
-                }
-                var l = Column("List", 0, out scroll);
-                Win.EndScroll(l, List(l, -26));
-                var b = Column("Board", W + 40, out boardScroll);
-                Win.EndScroll(b, Board(b, -26));
-                Keep(scroll, keep); Keep(boardScroll, keepBoard);
-            }
+            var l = Column("List", 0, out scroll);
+            Win.EndScroll(l, List(l, -26));
+            var b = Column("Board", W + 40, out boardScroll);
+            Win.EndScroll(b, Board(b, -26));
+            Keep(scroll, keep); Keep(boardScroll, keepBoard);
             bool here = Social.State == Social.Load.Ready;
-            if (board && Compact) Win.Status(f, Lang.T("Players who are good to play with"), Lang.T("Opponents give the stars after their games."));
-            else if (here) Win.Status(f, Lang.F("{0} of {1} friends are here", Social.OnlineCount, Social.Friends.Count), Lang.T(Social.Hidden ? "Your friends see you as offline." : "You can hide your own status in the settings."));
+            if (here) Win.Status(f, Lang.F("{0} of {1} friends are here", Social.OnlineCount, Social.Friends.Count),
+                Lang.T(Social.Status switch { FriendState.Offline => "Your friends see you as offline.", FriendState.Busy => "Your friends see you online, but cannot invite you.", _ => "Your friends see you online and can invite you." }));
             else Win.Status(f, Lang.T("Friends"), "");
-            var acts = Win.Actions(f, (Lang.T("Back"), false, () => app.Show(ScreenId.Menu)),
-                Social.State == Social.Load.Guest ? (Lang.T("Sign in"), true, SignIn) : (Lang.T("Add friend"), true, (UnityEngine.Events.UnityAction)AddFriend));
+            var acts = Win.Actions(f, (Lang.T("Back"), false, () => app.Show(ScreenId.Menu)), MainAct());
+            acts[1].interactable = here || Social.State == Social.Load.Guest;
+        }
+
+        (string, bool, UnityEngine.Events.UnityAction) MainAct()
+            => Social.State == Social.Load.Guest ? (Lang.T("Sign in"), true, SignIn) : (Lang.T("Add friend"), true, (UnityEngine.Events.UnityAction)AddFriend);
+
+        /// <summary>The phone form: a sheet over the menu with the own status, the list (or the sportsmanship board), the own
+        /// code, and Ranking · Add friend.</summary>
+        void Sheet(float keep)
+        {
+            // the sheet's body starts 36 units from the canvas edge; the rows keep the list's own margin (Pad)
+            const float Left = Pad - 36, FootRow = 70, CodeH = 38;
+            float height = Mathf.Min(Boot.Canvas.y - 150, 880), bh = height - 94;
+            var body = Phone.Sheet(root, Lang.T(board ? "Sportsmanship" : "Friends"), height, Close);
+            bool here = Social.State == Social.Load.Ready, code = here && !board && Social.Code.Length > 0;
+            float y = -38;   // under the closing cross
+            if (here && !board) { SocialUi.StatusSwitch(body, app, Left, y, Inner, 60); y -= 72; }
+            float foot = FootRow + 10 + (code ? CodeH : 0);
+            var c = Win.Scroll(body, "List", -36, y, W, bh + y - foot, out var sc);
+            c.sizeDelta = new Vector2(0, bh + y - foot);
+            sc.verticalScrollbarVisibility = ScrollRect.ScrollbarVisibility.AutoHide;
+            var bar = (RectTransform)sc.verticalScrollbar.transform;
+            bar.sizeDelta = new Vector2(5, 0); bar.anchoredPosition = new Vector2(-15, 0);
+            Win.EndScroll(c, board ? Board(c, -6) : List(c, -6));
+            Keep(sc, keep);
+            if (board) boardScroll = sc; else scroll = sc;
+            if (code)
+            {
+                var t = Ui.Label(body, "Code", Lang.F("Your code: {0}", $"<color=#f2cf86>{Social.Code}</color>"), Theme.Name, L.Min, Win.Text, TextAnchor.MiddleCenter);
+                t.rectTransform.At(Left, -(bh - FootRow - CodeH), Inner, 30, 0, 1);
+            }
+            var acts = Win.PlateRow(body, Left, -(bh - FootRow), Inner, FootRow, 17, (Lang.T(board ? "Friends" : "Ranking"), false, () => { board = !board; Paint(); }), MainAct());
             acts[1].interactable = here || Social.State == Social.Load.Guest;
         }
 
@@ -557,21 +658,36 @@ namespace ChessCiv.App
                 }
                 y -= 8;
             }
-            y = Win.PSection(c, Lang.T("Friends"), y, Lang.F("Your code: {0}", Social.Code));
+            // on the sheet the status and the code have their own places
+            if (Close == null)
+            {
+                y = Win.PSection(c, Lang.T("Your status"), y, Lang.F("Your code: {0}", Social.Code));
+                SocialUi.StatusSwitch(c, app, Pad, y, Inner, 60);
+                y -= 78;
+            }
+            if (Social.Friends.Count == 0) y = Win.PSection(c, Lang.T("Friends"), y);
             if (Social.Friends.Count == 0) return Win.Para(c, "None", Lang.T("No friends yet. Add someone after a game, or give a friend your code."), Pad, y - 6, Inner, L.Body, Win.Text);
-            foreach (var p in Social.Friends.OrderByDescending(p => p.State).ThenBy(p => p.LastSeenMinutes < 0 ? int.MaxValue : p.LastSeenMinutes))
+            int Order(FriendState st) => st == FriendState.Online ? 0 : st == FriendState.Playing ? 1 : 2;
+            y = Group(c, y, "Online", Social.Friends.Where(p => p.State != FriendState.Offline).OrderBy(p => Order(p.State)).ToList());
+            return Group(c, y, "Offline", Social.Friends.Where(p => p.State == FriendState.Offline).OrderBy(p => p.LastSeenMinutes < 0 ? int.MaxValue : p.LastSeenMinutes).ToList());
+        }
+
+        float Group(RectTransform c, float y, string title, List<SocialPlayer> players)
+        {
+            if (players.Count == 0) return y;
+            float h = Close != null ? 100 : 118;
+            y = Win.PSection(c, Lang.T(title), y, players.Count.ToString());
+            foreach (var p in players)
             {
                 string line = p.State == FriendState.Playing ? $"{Lang.T("In a game")} · {Lang.T(p.GameKind == "ranked" ? "ranked" : "private room")} {p.GameTc}"
-                    : p.State == FriendState.Online ? Lang.T("Online") : p.LastSeenMinutes < 0 ? Lang.T("Offline") : Ago(p.LastSeenMinutes);
-                var ink = p.State == FriendState.Playing ? SocialUi.Amber : p.State == FriendState.Online ? SocialUi.Green : Win.Muted;
-                var dot = p.State == FriendState.Playing ? SocialUi.Amber : p.State == FriendState.Online ? SocialUi.Green : SocialUi.Grey;
-                var box = Row(c, y, p.Info, line, ink, dot, 118);
+                    : p.State != FriendState.Offline || p.LastSeenMinutes < 0 ? SocialUi.StateName(p.State) : Ago(p.LastSeenMinutes);
+                var box = Row(c, y, p.Info, line, p.State == FriendState.Offline ? Win.Muted : SocialUi.StateInk(p.State), p.State, h);
                 var who = p;
                 if (p.State == FriendState.Playing && p.CanWatch) Side(box, "Watch", "Watch", "eye", true, () => Watch(who.Info.Id));
                 else if (p.State == FriendState.Online) Side(box, "Invite", "Invite", "swords", false, () => { LobbyScreen.Kind = LobbyKind.Friend; LobbyScreen.Invited = who.Info; app.Show(ScreenId.Lobby); });
-                y -= 128;
+                y -= h + 10;
             }
-            return y;
+            return y - 8;
         }
 
         async void Answer(string id, bool accept)
@@ -612,7 +728,7 @@ namespace ChessCiv.App
 
         static string Ago(int min) => min < 1 ? Lang.T("Just now") : min < 60 ? Lang.F("{0} minutes ago", min) : min < 1440 ? Lang.F("{0} hours ago", min / 60) : Lang.F("{0} days ago", min / 1440);
 
-        RectTransform Row(RectTransform c, float y, PlayerInfo p, string line, Color ink, Color? dot, float h)
+        RectTransform Row(RectTransform c, float y, PlayerInfo p, string line, Color ink, FriendState? state, float h)
         {
             var row = Ui.Panel(c, "Row" + p.Name, Theme.Hex("#1c1511", 0.85f), true).rectTransform;
             row.At(Pad, y, Inner, h, 0, 1);
@@ -621,11 +737,11 @@ namespace ChessCiv.App
             b.onClick.AddListener(() => { Sfx.Play(SoundName.Select); SocialUi.OpenCard(app, p); });
             var face = SocialUi.Portrait(row, p, 80);
             face.At(20, 0, 80, 80, 0, 0.5f);
-            if (dot != null)
+            if (state != null)
             {
                 var edge = Ui.Image(face, "Dot", Theme.Hex("#17110e"), Theme.Circle);
                 edge.rectTransform.At(0, 2, 24, 24, 1, 0);
-                Ui.Image(edge.transform, "In", dot.Value, Theme.Circle).rectTransform.Fill(3, 3, 3, 3);
+                SocialUi.Light(edge.transform, state.Value, 18).At(0, 0, 18, 18);
             }
             var n = Ui.Label(row, "Name", p.Name, Theme.Name, L.Body, Win.Ivory, TextAnchor.MiddleLeft, FontStyle.Bold);
             n.rectTransform.At(120, 30, 270, 32, 0, 0.5f);

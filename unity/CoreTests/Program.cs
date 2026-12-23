@@ -878,10 +878,18 @@ async System.Threading.Tasks.Task OnlineIntegration(string url)
     await a.Send("match.leave", F(("matchId", roomF.Match.Id)));
     var idle = await a.Send("friend.watch", F(("playerId", b.Me.Id)));
     Check("integration: a friend who does not play cannot be watched", !idle.Ok && idle.Error == "friend_not_playing", idle.Error);
-    await a.HideStatus(true);
+    await a.SetStatus(false, true);
+    var (_, busyF) = await b.Friends();
+    var (_, ownF) = await a.Friends();
+    Check("integration: a busy friend is here, and is marked busy", busyF.Friends[0].State == FriendState.Busy && ownF.Busy && !ownF.Hidden);
+    var roomB = await b.Send("room.create", F(("tc", "10+0"), ("color", "w")));
+    var dnd = await b.Send("friend.invite", F(("matchId", roomB.Match.Id), ("playerId", a.Me.Id)));
+    Check("integration: a busy friend cannot be invited", !dnd.Ok && dnd.Error == "friend_dnd", dnd.Error);
+    await b.Send("match.leave", F(("matchId", roomB.Match.Id)));
+    await a.SetStatus(true, false);
     var (_, hiddenF) = await b.Friends();
     Check("integration: a hidden friend looks offline", hiddenF.Friends[0].State == FriendState.Offline && hiddenF.Friends[0].LastSeenMinutes == -1);
-    await a.HideStatus(false);
+    await a.SetStatus(false, false);
     await a.Send("session.sync");
     Check("integration: the player's own card has rank and MMR", a.Card != null && a.Card.Id == a.Me.Id && a.Card.Mmr > 0);
 

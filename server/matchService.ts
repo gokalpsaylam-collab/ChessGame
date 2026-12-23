@@ -900,6 +900,7 @@ export class MatchService {
         if (row.status !== 'open') throw new CommandError('not_waiting', row.id);
         if (!(await this.friends(playerId, cmd.playerId)) || (await this.hidden(cmd.playerId)) || !(await this.isOnline(cmd.playerId))) throw new CommandError('friend_offline');
         if (await this.liveMatchOf(cmd.playerId)) throw new CommandError('friend_busy');
+        if (await this.busy(cmd.playerId)) throw new CommandError('friend_dnd');
         this.send(cmd.playerId, { type: 'friend_invite', matchId: row.id, tc: tcId(row), from: await this.publicInfo(playerId) });
         return ack(null);
       }
@@ -1559,6 +1560,12 @@ export class MatchService {
   private async hidden(id: string): Promise<boolean> {
     const r = await this.db.query<{ h: boolean }>('SELECT presence_hidden OR banned_at IS NOT NULL AS h FROM players WHERE id = $1', [id]);
     return r.rows[0]?.h ?? true;
+  }
+
+  /** The player set "Busy": online for friends, but not to be invited. */
+  private async busy(id: string): Promise<boolean> {
+    const r = await this.db.query<{ b: boolean }>('SELECT presence_busy AS b FROM players WHERE id = $1', [id]);
+    return r.rows[0]?.b ?? false;
   }
 
   /** The games these players are in now, for their friends' lists. */

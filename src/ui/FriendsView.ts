@@ -81,10 +81,10 @@ export class FriendsView {
       this.row(r, 'request', t('friends.wants'), `${plate(t('friends.acceptShort'), { act: 'accept', gold: true, attrs: `data-id="${esc(r.id)}" ${dis}` })}<button class="plate fr-no" data-act="decline" data-id="${esc(r.id)}" ${dis} aria-label="${esc(t('friends.decline'))}">✕</button>`));
     const order = { playing: 0, online: 1, offline: 2 };
     const friends = [...social.friends]
-      .sort((a, b) => order[a.state] - order[b.state] || (a.lastSeen ?? Infinity) - (b.lastSeen ?? Infinity) || 0)
-      .map((f) => this.row(f, f.state, this.line(f), f.state === 'playing' && f.game?.canWatch
+      .sort((a, b) => order[a.state] - order[b.state] || Number(!!a.busy) - Number(!!b.busy) || (a.lastSeen ?? Infinity) - (b.lastSeen ?? Infinity) || 0)
+      .map((f) => this.row(f, f.state === 'online' && f.busy ? 'busy' : f.state, this.line(f), f.state === 'playing' && f.game?.canWatch
         ? plate(t('friends.watch'), { act: 'watch', gold: true, icon: 'eye', attrs: `data-id="${esc(f.id)}"` })
-        : f.state === 'online' ? plate(t('friends.invite'), { act: 'invite', icon: 'swords', attrs: `data-id="${esc(f.id)}"` }) : ''));
+        : f.state === 'online' && !f.busy ? plate(t('friends.invite'), { act: 'invite', icon: 'swords', attrs: `data-id="${esc(f.id)}"` }) : ''));
     return `${requests.length ? `${head(t('friends.requests'))}<ul>${requests.join('')}</ul>` : ''}
       ${head(t('friends.title'), `${esc(t('friends.code'))} <b class="fr-code">${esc(social.code)}</b>`)}
       ${friends.length ? `<ul>${friends.join('')}</ul>` : `<p class="fr-note">${esc(t('friends.none'))}</p>`}`;
@@ -92,7 +92,7 @@ export class FriendsView {
 
   private line(f: FriendInfo): string {
     if (f.state === 'playing') return `${t('friends.playing')}${f.game ? ` · ${t(f.game.kind === 'ranked' ? 'friends.ranked' : 'friends.room')} ${f.game.tc}` : ''}`;
-    if (f.state === 'online') return t('friends.online');
+    if (f.state === 'online') return t(f.busy ? 'friends.busy' : 'friends.online');
     const m = f.lastSeen;
     return m === undefined ? t('friends.offline') : m < 1 ? t('friends.justNow') : m < 60 ? t('friends.minutes', { n: m }) : m < 1440 ? t('friends.hours', { n: Math.floor(m / 60) }) : t('friends.days', { n: Math.floor(m / 1440) });
   }

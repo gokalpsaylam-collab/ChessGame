@@ -1,5 +1,5 @@
 /**
- * Friends and sportsmanship (server/migrations/014_social.sql).
+ * Friends and sportsmanship (server/migrations/014_social.sql, 015_busy.sql).
  *
  * Stars: after a finished game each player with an account may give the opponent 1–5 stars, once per game
  * (a second tap within the week changes it). Farming does little: a giver counts ONCE in a player's mean, whatever
@@ -33,6 +33,8 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 export interface FriendInfo extends PlayerInfo {
   state: 'online' | 'playing' | 'offline';
+  /** Here, but not to be invited (absent otherwise; older clients then still show them online). */
+  busy?: true;
   /** Playing: what, and whether it is open to spectators. */
   game?: { kind: 'ranked' | 'friend'; tc: string; canWatch: boolean };
   /** Offline: minutes since they were last here (absent when they hide it). */
@@ -109,11 +111,11 @@ export class Social {
   // ───────────────────────── friends ─────────────────────────
 
   /** GET /api/friends */
-  async list(me: string): Promise<{ code: string | null; hidden: boolean; friends: FriendInfo[]; requests: PlayerInfo[] }> {
-    const own = await this.o.db.query<{ account_at: Date | null; presence_hidden: boolean }>('SELECT account_at, presence_hidden FROM players WHERE id = $1', [me]);
-    if (!own.rows[0]?.account_at) return { code: null, hidden: false, friends: [], requests: [] };
-    const r = await this.o.db.query<{ id: string; status: string; requested_by: string; hidden: boolean; seen: Date; banned: boolean }>(
-      `SELECT p.id, f.status, f.requested_by, p.presence_hidden AS hidden, p.last_seen_at AS seen, p.banned_at IS NOT NULL AS banned
+  async list(me: string): Promise<{ code: string | null; hidden: boolean; busy: boolean; friends: FriendInfo[]; requests: PlayerInfo[] }> {
+    const own = await this.o.db.query<{ account_at: Date | null; presence_hidden: boolean; presence_busy: boolean }>('SELECT account_at, presence_hidden, presence_busy FROM players WHERE id = $1', [me]);
+    if (!own.rows[0]?.account_at) return { code: null, hidden: false, busy: false, friends: [], requests: [] };
+    const r = await this.o.db.query<{ id: string; status: string; requested_by: string; hidden: boolean; busy: boolean; seen: Date; banned: boolean }>(
+      `SELECT p.id, f.status, f.requested_by, p.presence_hidden AS hidden, p.presence_busy AS busy, p.last_seen_at AS seen, p.banned_at IS NOT NULL AS banned
          FROM friendships f JOIN players p ON p.id = CASE WHEN f.a_id = $1 THEN f.b_id ELSE f.a_id END
         WHERE (f.a_id = $1 OR f.b_id = $1) AND f.status <> 'declined' AND p.deleted_at IS NULL ORDER BY f.updated_ms DESC`,
       [me],
@@ -134,10 +136,11 @@ export class Social {
         ...info,
         state: game ? 'playing' : here ? 'online' : 'offline',
         ...(game ? { game } : {}),
+        ...(here && x.busy ? { busy: true as const } : {}),
         ...(!here && !x.hidden ? { lastSeen: Math.max(0, Math.round((Date.now() - x.seen.getTime()) / 60_000)) } : {}),
       });
     }
-    return { code: await this.code(me), hidden: own.rows[0].presence_hidden, friends, requests };
+    return { code: await this.code(me), hidden: own.rows[0].presence_hidden, busy: own.rows[0].presence_busy, friends, requests };
   }
 
   private async code(me: string): Promise<string> {
@@ -230,10 +233,13 @@ export class Social {
     if (r.rowCount) this.o.service.send(other, { type: 'friends' });
   }
 
-  /** POST /api/friends/privacy {hidden}: friends see the player as offline. */
-  async setHidden(me: string, hidden: unknown): Promise<void> {
-    if (typeof hidden !== 'boolean') throw new AccountError('bad_body');
-    await this.o.db.query('UPDATE players SET presence_hidden = $2 WHERE id = $1', [me, hidden]);
+  /** POST /api/friends/privacy {hidden?, busy?}: friends see the player as offline; friends cannot invite the player.
+   *  What is not sent stays as it is. */
+  async setPrivacy(me: string, body: { hidden?: unknown; busy?: unknown }): Promise<void> {
+    const { hidden, busy } = body;
+    const ok = (v: unknown) => v === undefined || typeof v === 'boolean';
+    if (!ok(hidden) || !ok(busy) || (hidden === undefined && busy === undefined)) throw new AccountError('bad_body');
+    await this.o.db.query('UPDATE players SET presence_hidden = COALESCE($2, presence_hidden), presence_busy = COALESCE($3, presence_busy) WHERE id = $1', [me, hidden ?? null, busy ?? null]);
   }
 
   /** The player deleted the account: friendships and every star given or received go. */
@@ -242,7 +248,7 @@ export class Social {
     const touched = await tx.query<{ rated_id: string }>('SELECT DISTINCT rated_id FROM opponent_ratings WHERE rater_id = $1 ORDER BY rated_id', [id]);
     await tx.query('DELETE FROM opponent_ratings WHERE rater_id = $1 OR rated_id = $1', [id]);
     for (const { rated_id } of touched.rows) await this.recount(tx, rated_id);
-    await tx.query('UPDATE players SET title = NULL, friend_code = NULL, presence_hidden = false, fair_score = NULL, fair_votes = 0, fair_weight = NULL WHERE id = $1', [id]);
+    await tx.query('UPDATE players SET title = NULL, friend_code = NULL, presence_hidden = false, presence_busy = false, fair_score = NULL, fair_votes = 0, fair_weight = NULL WHERE id = $1', [id]);
   }
 
   /** For the player's own data export. */
@@ -257,6 +263,7 @@ export class Social {
     return {
       friendCode: l.code,
       onlineStatusHidden: l.hidden,
+      busy: l.busy,
       friends: l.friends.map((f) => ({ name: f.name })),
       friendRequests: l.requests.map((f) => ({ name: f.name })),
       starsReceived: { average: x?.score ?? null, players: x?.votes ?? 0 },

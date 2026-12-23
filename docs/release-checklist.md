@@ -61,6 +61,7 @@ Yavaş ağın kendisi otomatik olarak sınanıyor: `npm run test:e2e:network` ik
 - [ ] İstek kabul edilince iki cihaz birbirini çevrimiçi görür; **Davet et** diğer cihazda çağrı penceresi açar, **Katıl** odaya götürür.
 - [ ] Biri başka biriyle oynarken diğeri **İzle** ile maçı gecikmeli görür; oyuncu izlemeyi kapatınca izleyici menüye döner.
 - [ ] Ayarlar → **Çevrimiçi durumumu gizle** açıkken arkadaş çevrimdışı görünür.
+- [ ] Ana ekranda arkadaş çubuğundan **Meşgul** seçilince arkadaş bunu görür, **Davet et** düğmesi kaybolur; **Çevrimdışı** seçilince arkadaş çevrimdışı görünür.
 - [ ] Bilgisayara karşı maçta hazır sohbet gönderilir, bilgisayar cevap verir.
 
 ## 2b. Mağaza (iPhone, TestFlight: Sandbox, para çekilmez)

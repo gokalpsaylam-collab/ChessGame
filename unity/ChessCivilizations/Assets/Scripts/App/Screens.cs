@@ -55,6 +55,7 @@ namespace ChessCiv.App
         public override void Leave()
         {
             Social.Changed -= PaintFriends;
+            friendsSheet?.Leave();
             if (Net.Configured) Net.Client.Welcome -= OnWelcome;
         }
 
@@ -64,7 +65,9 @@ namespace ChessCiv.App
 
         void PaintFriends()
         {
-            if (root != null && friendsPlate != null) SocialUi.CountDot(friendsPlate, Social.Requests.Count > 0 ? Social.Requests.Count : Social.OnlineCount, Social.Requests.Count > 0, !Compact);
+            if (root == null) return;
+            if (Compact) PaintFriendsBar();
+            else if (friendsPlate != null) SocialUi.CountDot(friendsPlate, Social.Requests.Count > 0 ? Social.Requests.Count : Social.OnlineCount, Social.Requests.Count > 0, true);
         }
 
         void OnWelcome(PlayerInfo me, MatchView m, string queued, OnlineRating rating)
