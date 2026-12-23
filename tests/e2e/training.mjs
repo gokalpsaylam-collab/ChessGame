@@ -35,8 +35,8 @@ try {
   await onboard(page, 'Trainee');
   await page.goto(URL);
   await page.waitForSelector('.screen-menu .mm-modes');
-  const modes = await page.locator('.mm-mode b').allTextContents();
-  check('main menu offers the five modes (Computer, Local, Friend, Lessons, Custom Position)', modes.join('|') === 'Play vs Computer|Local Match|Play a Friend|Lessons|Custom Position', modes.join('|'));
+  const modes = await page.locator('.mm-mode-name').allTextContents();
+  check('main menu offers the five modes (Computer, Local, Friend, Lessons, Custom Position)', modes.join('|') === 'Computer|Local|Friend|Lessons|Custom', modes.join('|'));
   check('the engine is not started on the main menu', !workers.some((u) => /kale/.test(u)), workers.join(' '));
   await page.click('.mm-mode[data-mode="training"]');
   check('the chosen mode is marked', (await page.locator('.mm-mode[data-mode="training"]').getAttribute('aria-checked')) === 'true');

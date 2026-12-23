@@ -5,6 +5,8 @@ import type { SoundPackId } from '../audio/soundPacks';
 export interface Settings {
   musicVolume: number; // 0..1
   sfxVolume: number; // 0..1
+  /** The menu's Sound button: off silences everything and keeps the volumes. */
+  soundOn: boolean;
   showLegalMoves: boolean;
   animations: boolean;
   language: Lang;
@@ -25,6 +27,7 @@ const KEY = 'chess-civilizations.settings.v1';
 export const DEFAULT_SETTINGS: Settings = {
   musicVolume: 0.4,
   sfxVolume: 0.7,
+  soundOn: true,
   showLegalMoves: true,
   animations: true,
   language: 'en',
@@ -46,6 +49,10 @@ export function detectLanguage(
   }
   return 'en';
 }
+
+/** The volumes as heard now. */
+export const sfxLevel = (s: Settings): number => (s.soundOn ? s.sfxVolume : 0);
+export const musicLevel = (s: Settings): number => (s.soundOn ? s.musicVolume : 0);
 
 type Listener = (s: Settings) => void;
 

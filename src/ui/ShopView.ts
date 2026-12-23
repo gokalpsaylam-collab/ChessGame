@@ -13,6 +13,7 @@ import { profiles } from '../profile/ProfileStore';
 import { civCardsHTML, pieceRowHTML } from './civPicker';
 import { h, esc, icon } from './kit';
 import { appBar, footBar, plate, sectionHead, windowHead } from './window';
+import { keepScroll } from './keepScroll';
 
 /** Shown where the store's own price is not known (the App Store shows it in the player's currency). */
 export const PACK_PRICE = '$2.99';
@@ -104,6 +105,10 @@ export class ShopView {
   }
 
   private paint(focus?: string): void {
+    if (this.el) keepScroll(this.el, () => this.draw(focus));
+  }
+
+  private draw(focus?: string): void {
     const now = profiles.get().civ;
     const pick = this.pick;
     const guest = !this.deps.client.account;

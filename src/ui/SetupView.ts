@@ -19,6 +19,7 @@ import { civCardsHTML, civFactsHTML, pieceRowHTML, avatarGridHTML, avatarForCiv,
 import { MatchPreview, profileCard } from './preview';
 import { DEFAULT_PIECE_SET, isStarterSet, pieceAsset, STARTER_SETS, type StarterSetId } from '../board/pieceArt';
 import { choiceOf, isChoiceOpen, pieceSetName } from '../profile/looks';
+import { keepScroll } from './keepScroll';
 
 /** Sample pieces on a starter-set card: the same three roles, same order and scale on every card. */
 const SET_SAMPLES = ['k', 'n', 'p'] as const;
@@ -73,6 +74,12 @@ export class SetupView {
   // ───────────────────────── layout ─────────────────────────
 
   private paint(): void {
+    // the next step opens at its top; a choice on the same step stays where it is
+    if (this.el.dataset.step === String(this.step)) keepScroll(this.el, () => this.draw());
+    else this.draw();
+  }
+
+  private draw(): void {
     const titles = [t('setup.civTitle'), t('setup.identityTitle'), t('setup.readyTitle')];
     this.el.dataset.step = String(this.step);
     const kicker = this.step < 2 ? t('onboard.title') : t('win.onboard.readyKicker');
@@ -306,7 +313,7 @@ export class SetupView {
     next.click();
     // the civilization step repaints, so look the card up again
     const d = next.dataset;
-    this.el.querySelector<HTMLElement>(d.civPick ? `[data-civ-pick="${d.civPick}"]` : d.pieceSet ? `[data-piece-set="${d.pieceSet}"]` : `[data-avatar="${d.avatar}"]`)?.focus();
+    this.el.querySelector<HTMLElement>(d.civPick ? `[data-civ-pick="${d.civPick}"]` : d.pieceSet ? `[data-piece-set="${d.pieceSet}"]` : `[data-avatar="${d.avatar}"]`)?.focus({ preventScroll: true });
   }
 
   private onClick(e: Event): void {

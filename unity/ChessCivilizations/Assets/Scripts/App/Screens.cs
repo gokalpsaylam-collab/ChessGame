@@ -7,19 +7,13 @@ namespace ChessCiv.App
 {
     public partial class MenuScreen : ScreenBase
     {
-        // The panoramic menu (same layout as the web menu): a thin top bar (pawn mark, Play tab, player,
-        // exit), the hall painting across the upper two thirds, and a stone dock below with a crown cap,
-        // five mode cards, PLAY in the centre, Profile on the left and the civilization chip above Settings.
         static readonly Color Ivory = Theme.Hex("#f1e8d6"), Parchment = Theme.Hex("#e4d9c3"), GoldHi = Theme.Hex("#e6c98d");
 
-        // the five modes, in the order of the web menu; playing a friend needs the game server (built in)
-        static readonly (string title, string sub, string icon, bool open)[] Modes =
+        // the five modes, in the order of the web menu: the short name on the strip, and the line under PLAY
+        static readonly (string name, string line, string icon)[] Modes =
         {
-            ("Play vs Computer", "Challenge the computer", "cpu", true),
-            ("Local Match", "Two players on one device", "users", true),
-            ("Play a Friend", "Invite a friend to a private match", "link", true),
-            ("Lessons", "Learn the rules, starting with castling", "book", true),
-            ("Custom Position", "Set up the board and play without rewards", "board", true),
+            ("Computer", "vs Computer", "cpu"), ("Local", "Local Match", "users"), ("Friend", "With a friend", "link"),
+            ("Lessons", "Lessons", "book"), ("Custom", "Custom Position", "board"),
         };
 
         void OpenMode(int i)
@@ -62,13 +56,6 @@ namespace ChessCiv.App
         /// <summary>Puts the sportsmanship rosette before the name on the bar; the friends plate carries the count.</summary>
         System.Action<Sportsmanship> markName;
         RectTransform friendsPlate;
-
-        void PaintFriends()
-        {
-            if (root == null) return;
-            if (Compact) PaintFriendsBar();
-            else if (friendsPlate != null) SocialUi.CountDot(friendsPlate, Social.Requests.Count > 0 ? Social.Requests.Count : Social.OnlineCount, Social.Requests.Count > 0, true);
-        }
 
         void OnWelcome(PlayerInfo me, MatchView m, string queued, OnlineRating rating)
         {

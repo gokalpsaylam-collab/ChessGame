@@ -188,14 +188,14 @@ try {
 
   // ── Main menu ──
   const menu = await page.evaluate(() => ({
-    nav: [...document.querySelectorAll('.mm-band .mm-btn')].map((b) => b.querySelector('span').textContent.trim()),
+    nav: [...document.querySelectorAll('.mm-band button')].map((b) => (b.querySelector('.mm-main-name') ?? b).textContent.trim()),
     modes: [...document.querySelectorAll('.mm-mode')].map((b) => b.dataset.mode),
     card: document.querySelector('.mm-player')?.textContent.replace(/\s+/g, ' ').trim(),
     hall: document.querySelector('.hall')?.dataset.hallBg,
     portraits: document.querySelectorAll('.screen-menu .portrait').length,
   }));
   check('menu profile card shows the chosen photo', /avatar-4\.webp$/.test(await page.locator('.mm-avatar .pframe img').getAttribute('src')));
-  check('main menu: PROFILE (left), PLAY (centre), SETTINGS (right); modes Computer, Local, Friend, Lessons, Custom position', JSON.stringify(menu.nav) === '["Profile","Play","Settings"]' && menu.modes.join() === 'local,hotseat,friend,lesson,training', JSON.stringify(menu));
+  check('main menu: Profile and Shop, PLAY, Settings and Sound; modes Computer, Local, Friend, Lessons, Custom position', JSON.stringify(menu.nav) === '["Profile","Shop","Play","Settings","Sound"]' && menu.modes.join() === 'local,hotseat,friend,lesson,training', JSON.stringify(menu));
   check('top bar shows the player name (no level or MMR on the menu)', /Commander Ada/.test(menu.card) && !/Level|MMR/.test(menu.card), menu.card);
   await page.waitForTimeout(1400);
   await page.screenshot({ path: `${OUT}/01-menu.png` });

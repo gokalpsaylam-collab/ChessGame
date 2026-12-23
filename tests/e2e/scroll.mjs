@@ -1,0 +1,90 @@
+// E2E: a choice on a menu screen leaves the screen where it is. Every choice of every screen is scrolled to the middle
+// and used; it may not move under the finger. Runs without the browser's scroll anchoring, which Safari does not have.
+// Needs `npm run build` first.
+import { createRequire } from 'node:module';
+import { spawn } from 'node:child_process';
+import { onboard } from './lib.mjs';
+const { chromium } = createRequire(import.meta.url)('playwright');
+
+const PORT = 4198;
+const URL = `http://localhost:${PORT}/`;
+const server = spawn(process.execPath, ['node_modules/vite/bin/vite.js', 'preview', '--port', String(PORT), '--strictPort'], { stdio: 'pipe' });
+await new Promise((resolve, reject) => {
+  server.stdout.on('data', (d) => String(d).includes(String(PORT)) && resolve());
+  server.on('exit', () => reject(new Error('preview exited')));
+});
+const results = [];
+const check = (name, ok, detail = '') => {
+  results.push({ name, ok: !!ok });
+  console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? `  – ${detail}` : ''}`);
+};
+const browser = await chromium.launch();
+/** Buttons that leave the screen or ask first. */
+const LEAVES = ['back', 'close', 'play', 'start', 'save', 'reset', 'account', 'shop', 'menu', 'cancel', 'install', 'export', 'import'];
+/** Other texts below a changed choice may take a line more or less (another language, a longer description). */
+const NEAR = 20;
+
+async function run(w, h, phone) {
+  const ctx = await browser.newContext({ viewport: { width: w, height: h }, isMobile: phone, hasTouch: phone, reducedMotion: 'reduce', serviceWorkers: 'block' });
+  const page = await ctx.newPage();
+  page.setDefaultTimeout(6000);
+  await page.addInitScript(() => addEventListener('DOMContentLoaded', () => document.head.insertAdjacentHTML('beforeend', '<style>* { overflow-anchor: none !important; }</style>')));
+  await page.goto(URL);
+  await onboard(page, 'Gökalp');
+  const profile = async (mode) => {
+    await page.click('.mm-avatar');
+    await page.click(`.pf-head [data-mode="${mode}"]`);
+  };
+  const play = async (mode) => {
+    await page.click(`.mm-mode[data-mode="${mode}"]`);
+    await page.click('.mm-main');
+  };
+  const screens = {
+    'match setup': () => play('local'),
+    'custom position': () => play('training'),
+    settings: () => page.click('.mm-settings'),
+    profile: () => profile('profile'),
+    achievements: () => profile('achievements'),
+    'collection, boards': () => profile('appearance'),
+    'collection, pieces': async () => { await profile('appearance'); await page.click('[data-col-cat="pieces"]'); },
+    'collection, themes': async () => { await profile('appearance'); await page.click('[data-col-cat="theme"]'); },
+  };
+  for (const [name, open] of Object.entries(screens)) {
+    await page.goto(URL);
+    await page.waitForSelector('.screen-menu');
+    await open();
+    await page.waitForTimeout(200);
+    const choices = await page.evaluate((leaves) => {
+      const sel = (e) => e.tagName.toLowerCase() + Object.entries(e.dataset).filter(([k]) => !/scroll|watch|fade/.test(k)).map(([k, v]) => `[data-${k.replace(/[A-Z]/g, (x) => `-${x.toLowerCase()}`)}=${JSON.stringify(v)}]`).join('');
+      return [...new Set([...document.querySelectorAll('.w-window button, .w-window input[type="checkbox"]')]
+        .filter((e) => !e.disabled && e.getClientRects().length && Object.keys(e.dataset).length && !e.closest('.w-foot, .pf-head') && !leaves.includes(e.dataset.act)).map(sel))];
+    }, LEAVES);
+    const moved = [];
+    let used = 0;
+    for (const c of choices) {
+      const y = () => page.evaluate((c) => document.querySelector(`.w-window ${c}`)?.getBoundingClientRect().top ?? null, c);
+      await page.evaluate((c) => document.querySelector(`.w-window ${c}`)?.scrollIntoView({ block: 'center' }), c);
+      const before = await y();
+      if (before === null) continue;
+      await page.evaluate((c) => document.querySelector(`.w-window ${c}`).click(), c);
+      await page.waitForTimeout(60);
+      const after = await y();
+      if (after === null) continue;
+      used++;
+      if (Math.abs(after - before) > NEAR) moved.push(`${c} ${Math.round(after - before)}`);
+    }
+    check(`${w}×${h} ${name}: ${used} choices, the screen stays where it is`, used > 1 && !moved.length, moved.join(' · '));
+  }
+  await ctx.close();
+}
+try {
+  await Promise.all([run(1366, 768, false), run(390, 844, true), run(844, 390, true)]);
+} catch (e) {
+  check('run completed', false, String(e).slice(0, 300));
+} finally {
+  await browser.close();
+  server.kill();
+}
+const failed = results.filter((r) => !r.ok);
+console.log(`\n${results.length - failed.length}/${results.length} passed`);
+process.exit(failed.length ? 1 : 0);

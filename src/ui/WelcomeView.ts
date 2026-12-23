@@ -16,6 +16,7 @@ import { settings } from '../settings/SettingsManager';
 import { h, esc, icon } from './kit';
 import { signUpConsent } from './legal';
 import { signInError, SignInFlow } from './signIn';
+import { keepScroll } from './keepScroll';
 
 export interface WelcomeDeps {
   client: OnlineClient;
@@ -146,6 +147,10 @@ export class WelcomeView {
   // ───────────────────────── layout ─────────────────────────
 
   private paint(): void {
+    if (this.el) keepScroll(this.el, () => this.draw());
+  }
+
+  private draw(): void {
     if (this.disposed) return;
     const cur = getLanguage();
     const langs = (['tr', 'en'] as Lang[])

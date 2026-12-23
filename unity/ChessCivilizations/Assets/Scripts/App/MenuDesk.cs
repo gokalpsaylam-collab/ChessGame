@@ -1,14 +1,11 @@
 // The main menu on desktop and tablets, built to the web game's menu (src/styles.css, .mm3, v25–v29):
 //  · a 64-unit top bar: pawn mark, brand, PLAY / RANKED tabs, the nameplate (avatar, name, and under it the
-//    civilization selector that opens a short list of the four civilizations), a hairline, exit;
+//    civilization), a hairline, exit;
 //  · a bronze cornice right under the bar with a star in the middle;
 //  · two worn cloth banners hanging straight from it (left 2.6–31.6 %, right 68.4–97.4 % of the width, the swallow
 //    tail a little below 60 % of the height; Ranked crimson, Achievement blue, see-through, swaying slowly), each
 //    holding a leaderboard as a Hall of Champions (MenuHall.cs: Ranked by MMR, Achievement by points) from the server;
-//  · the bottom menu in the windows' foot-bar language: a stone strip with the gold rule and its diamond, a sunken
-//    well with the five modes as carved plates (the chosen one is the gold plate), and under it Profile · PLAY ·
-//    Settings as window plates (1 : 1.2 : 1). On the Ranked tab the well shows MMR and the rated record and PLAY
-//    becomes Find Match.
+//  · the bottom menu (Menu.Bottom.cs).
 // Sizes are the web game's at 1920 × 1080; the canvas is 1080 units high, so the layout matches at 16:9 and
 // stretches with the width on wider screens.
 using System.Collections.Generic;
@@ -24,23 +21,18 @@ namespace ChessCiv.App
         static readonly Color WIvory = Theme.Hex("#efe4cf"), WMuted = Theme.Hex("#a3927b"), WGold = Theme.Hex("#c99a4e"),
             WGoldHi = Theme.Hex("#e3c287"), Brand = Theme.Hex("#ead7ad"), PlateInk = Theme.Hex("#2f1f0b"), PlateText = Theme.Hex("#e8dfcf"),
             BoardGold = Theme.Hex("#f2cf86"), Amber = Theme.Hex("#ffd08a");
-        const float TopH = 64, CorniceH = 14, BayTop = TopH + CorniceH, DockH = 175, DockPad = 27, ModesH = 64, BandH = 73;
+        const float TopH = 64, CorniceH = 14, BayTop = TopH + CorniceH;
         /// <summary>The banners' base height (web: --bh = 60vh − bar − cornice); the cloth hangs 1.16 × this.</summary>
         static float BayH => 0.60f * Boot.RefH - TopH - CorniceH;
 
-        /// <summary>The selected mode (kept while the game runs, as the web game keeps it).</summary>
-        static int playMode;
-        static bool rankedTab;
-        RectTransform modesBody, mainSlot;
         Text tabPlay, tabRanked;
-        float lastClick = -1; int lastClickMode = -1;
 
         void BuildRegular(Profile p)
         {
             Cornice();
             Bay(true);
             Bay(false);
-            DeskDock();
+            BuildDock();
             DeskTopBar(p);   // last: its civilization list opens over the bays
             PaintTab();
             RefreshBoards(true);
@@ -68,7 +60,7 @@ namespace ChessCiv.App
             tabPlay = DeskTab(bar.rectTransform, "TabPlay", Lang.T("Play"), ref tabX, () => { rankedTab = false; PaintTab(); });
             tabRanked = DeskTab(bar.rectTransform, "TabRanked", Lang.T("Ranked"), ref tabX, () => { rankedTab = true; PaintTab(); });
 
-            // exit at the right edge, the sound switch beside it, a hairline 64 units before them, the nameplate 82 units before the hairline
+            // exit at the right edge, a hairline 64 units before it, the nameplate 82 units before the hairline
             float right = 40;
             if (HasQuit)
             {
@@ -81,17 +73,10 @@ namespace ChessCiv.App
                 });
                 right += 38 + 18;
             }
-            var sb = BarIcon(bar.rectTransform, "Sound", SoundIcon, right);
-            var si = (Image)sb.targetGraphic;
-            sb.onClick.AddListener(() => ToggleSound(si));
-            right += 38 + 64;
             var sep = Ui.Image(bar.transform, "Sep", Color.white, Theme.Gradient(true, 0, new Color(0.79f, 0.6f, 0.31f, 0), new Color(0.79f, 0.6f, 0.31f, 0.6f), new Color(0.79f, 0.6f, 0.31f, 0)));
             sep.rectTransform.At(-right, 0, 1, 29, 1, 0.5f);
             right += 1 + 82;
-            float whoW = Nameplate(bar.rectTransform, p, right);
-            float shopW = BarPlate(bar.rectTransform, "Shop", "shop", right + whoW + 40, () => app.OpenShop(ScreenId.Menu)).sizeDelta.x;
-            friendsPlate = BarPlate(bar.rectTransform, "Friends", "users", right + whoW + 40 + shopW + 14, () => app.Show(ScreenId.Friends));
-            PaintFriends();
+            Nameplate(bar.rectTransform, p, right);
         }
 
         /// <summary>A small muted icon button on the top bar, <paramref name="right"/> units from its right edge.</summary>
@@ -124,7 +109,7 @@ namespace ChessCiv.App
         }
 
         /// <summary>The avatar in a thin gold ring; beside it, on one left edge, the name and the civilization.</summary>
-        float Nameplate(RectTransform bar, Profile p, float right)
+        void Nameplate(RectTransform bar, Profile p, float right)
         {
             const float Av = 48, Gap = 14, Rosette = 22;
             var who = Ui.Rect("Who", bar);
@@ -169,28 +154,6 @@ namespace ChessCiv.App
             civName.transform.SetParent(sel.transform, false);
             civName.raycastTarget = false;
             civName.rectTransform.At(2 + 18 + 6, 0, civNameW, 20, 0, 0.5f);
-            return whoW;
-        }
-
-        /// <summary>Shop and Friends: small gold-rimmed tablets beside the nameplate (web: .mm-shop).</summary>
-        RectTransform BarPlate(RectTransform bar, string name, string icon, float right, UnityEngine.Events.UnityAction act)
-        {
-            var box = Ui.Image(bar, name, Theme.Hex("#1a1310"), null, true);
-            var rim = box.gameObject.AddComponent<Outline>();
-            rim.effectColor = Theme.Hex("#e2ba74", 0.6f); rim.effectDistance = new Vector2(1, -1);
-            var text = Ui.Label(box.transform, "Label", Ui.Track(Lang.Upper(Lang.T(name)), 0.12f), Theme.Display, 15, WGoldHi, TextAnchor.MiddleLeft);
-            text.horizontalOverflow = HorizontalWrapMode.Overflow;
-            float tw = text.preferredWidth;
-            text.rectTransform.At(44, 0, tw + 4, 26, 0, 0.5f);
-            var ic = Ui.Picture(box.transform, "Icon", Theme.Icon(icon));
-            ic.color = WGoldHi;
-            ic.rectTransform.At(16, 0, 19, 19, 0, 0.5f);
-            box.rectTransform.At(-right, 0, tw + 62, 42, 1, 0.5f);
-            var b = box.gameObject.AddComponent<Button>();
-            b.targetGraphic = box;
-            var c = b.colors; c.highlightedColor = new Color(1.4f, 1.3f, 1.2f, 1); c.colorMultiplier = 1.4f; b.colors = c;
-            b.onClick.AddListener(() => { Sfx.Play(SoundName.Select); act(); });
-            return box.rectTransform;
         }
 
         Text DeskTab(RectTransform bar, string name, string text, ref float x, UnityEngine.Events.UnityAction act)
@@ -292,225 +255,6 @@ namespace ChessCiv.App
             }
             var t = sb.ToString();
             return t.Length > 18 ? t.Substring(0, 18) : t;
-        }
-
-        // ───────── the bottom menu ─────────
-        void DeskDock()
-        {
-            var dock = Win.Tiled(root, "Dock", Win.StoneTile, Theme.Hex("#8a8290"), true);
-            dock.rectTransform.Place(new Vector2(0, 0), new Vector2(1, 0), new Vector2(0.5f, 0), Vector2.zero, new Vector2(0, DockH));
-            var lift = Ui.Image(root, "DockShadow", Color.white, Theme.Gradient(true, 0, new Color(0, 0, 0, 0), new Color(0, 0, 0, 0.45f)));
-            lift.rectTransform.Place(new Vector2(0, 0), new Vector2(1, 0), new Vector2(0.5f, 0), new Vector2(0, DockH), new Vector2(0, 26));
-            lift.transform.SetSiblingIndex(dock.transform.GetSiblingIndex());
-            var tint = Ui.Image(dock.transform, "Tint", Color.white, Theme.Gradient(true, 0, new Color(1, 0.94f, 0.82f, 0.05f), new Color(0, 0, 0, 0.25f)));
-            tint.rectTransform.Fill();
-            var edge = Ui.Image(dock.transform, "Edge", Theme.Hex("#1c1612"));
-            edge.rectTransform.Place(new Vector2(0, 1), new Vector2(1, 1), new Vector2(0.5f, 1), Vector2.zero, new Vector2(0, 1));
-            var gold = Ui.Image(dock.transform, "GoldRule", Color.white, Theme.Gradient(false, 0, new Color(0.49f, 0.36f, 0.15f, 0), Theme.Hex("#7c5d26"), Theme.Hex("#d8b46c"), Theme.Hex("#7c5d26"), new Color(0.49f, 0.36f, 0.15f, 0)));
-            gold.rectTransform.Place(new Vector2(0, 1), new Vector2(1, 1), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(0, 2));
-            dock.Bleed();
-            var gem = Ui.Image(dock.transform, "Gem", Color.white, Diamond);
-            gem.rectTransform.Place(new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(16, 16));
-
-            // row 1: the sunken well holding the modes (or the ranked record)
-            var well = Win.Well(dock.transform, "Modes");
-            well.rectTransform.Place(new Vector2(0, 1), new Vector2(1, 1), new Vector2(0.5f, 1), new Vector2(0, -16), new Vector2(-2 * DockPad, ModesH));
-            modesBody = Ui.Rect("Body", well.transform);
-            modesBody.Fill(6, 6, 6, 6);
-
-            // row 2: Profile · PLAY · Settings
-            var band = Ui.Rect("Band", dock.transform);
-            band.Place(new Vector2(0, 0), new Vector2(1, 0), new Vector2(0.5f, 0), new Vector2(0, 12), new Vector2(-2 * DockPad, BandH));
-            float[] f = { 1 / 3.2f, 1.2f / 3.2f, 1 / 3.2f };
-            var slots = Columns(band, f, 34);
-            BandPlate(slots[0], Lang.T("Profile"), "user", false, () => app.Show(ScreenId.Profile));
-            mainSlot = slots[1];
-            BandPlate(slots[2], Lang.T("Settings"), "settings", false, () => app.Show(ScreenId.Settings));
-        }
-
-        /// <summary>Slots across a row with the given width shares and an even gap between them.</summary>
-        static RectTransform[] Columns(RectTransform parent, float[] share, float gap)
-        {
-            var slots = new RectTransform[share.Length];
-            float total = (share.Length - 1) * gap, cum = 0;
-            for (int i = 0; i < share.Length; i++)
-            {
-                var s = Ui.Rect("Slot" + i, parent);
-                s.anchorMin = new Vector2(cum, 0); s.anchorMax = new Vector2(cum + share[i], 1);
-                s.pivot = new Vector2(0.5f, 0.5f);
-                s.offsetMin = new Vector2(i * gap - cum * total, 0);
-                s.offsetMax = new Vector2(i * gap - (cum + share[i]) * total, 0);
-                cum += share[i];
-                slots[i] = s;
-            }
-            return slots;
-        }
-
-        /// <summary>A window plate (stone, or brushed gold) filling its slot; the border is drawn at `edge` units.</summary>
-        static Image PlateIn(RectTransform slot, bool gold, float edge)
-        {
-            var plate = Ui.Image(slot, "Plate", Color.white, gold ? Win.PlateGold : Win.PlateDark, true);
-            plate.type = Image.Type.Sliced;
-            plate.pixelsPerUnitMultiplier = 16f / edge;
-            plate.rectTransform.Fill();
-            return plate;
-        }
-
-        static Button Press(Image plate, UnityEngine.Events.UnityAction act)
-        {
-            var b = plate.gameObject.AddComponent<Button>();
-            b.targetGraphic = plate;
-            var c = b.colors; c.highlightedColor = new Color(1.14f, 1.14f, 1.14f); c.pressedColor = new Color(0.92f, 0.92f, 0.92f); c.colorMultiplier = 1.2f; c.fadeDuration = 0.12f; b.colors = c;
-            b.onClick.AddListener(() => { Sfx.Play(SoundName.Select); act(); });
-            return b;
-        }
-
-        /// <summary>An icon and spaced capitals centred together on a plate.</summary>
-        static void IconLabel(Transform plate, string iconName, string label, Font font, int size, float track, float iconSize, float gap, Color ink, Color iconInk, bool gold)
-        {
-            var text = Ui.Label(plate, "Label", Ui.Track(Lang.Upper(label), track), font, size, ink, TextAnchor.MiddleLeft);
-            text.horizontalOverflow = HorizontalWrapMode.Overflow;
-            if (gold) Shade(text, 0.45f, 1, new Color(1, 0.89f, 0.67f)); else Shade(text, 0.8f, 2);
-            float tw = text.preferredWidth, total = iconSize + gap + tw;
-            var icon = Ui.Picture(plate, "Icon", Theme.Icon(iconName));
-            icon.color = iconInk;
-            icon.rectTransform.At(-total / 2 + iconSize / 2, 0, iconSize, iconSize);
-            text.rectTransform.At(-total / 2 + iconSize + gap + tw / 2, 0, tw + 4, size * 1.6f);
-        }
-
-        void BandPlate(RectTransform slot, string label, string iconName, bool gold, UnityEngine.Events.UnityAction act)
-        {
-            var plate = PlateIn(slot, gold, 13);
-            Press(plate, act);
-            IconLabel(plate.transform, iconName, label, Theme.Display, 16, 0.18f, 17, 12, PlateText, WGold, false);
-        }
-
-        /// <summary>Fills the well for the open tab and sets the gold plate; the dock frame and the band stay.</summary>
-        void PaintTab()
-        {
-            if (modesBody == null) return;
-            tabPlay.color = rankedTab ? WMuted : WGoldHi;
-            tabRanked.color = rankedTab ? WGoldHi : WMuted;
-            tabPlay.transform.Find("Underline").gameObject.SetActive(!rankedTab);
-            tabRanked.transform.Find("Underline").gameObject.SetActive(rankedTab);
-            Ui.Clear(modesBody);
-            Ui.Clear(mainSlot);
-            if (rankedTab)
-            {
-                string sub = "";
-                if (Compact) sub = RankedRecordUpright(modesBody); else RankedRecord(modesBody);
-                MainPlate(Lang.T("Find Match"), sub, () => { LobbyScreen.Kind = LobbyKind.Queue; LobbyScreen.AutoSearch = true; app.Show(ScreenId.Lobby); });
-            }
-            else
-            {
-                PaintModes();
-                MainPlate(Lang.T("Play"), Compact ? Lang.T(UprightModes[playMode].sub) : "", () => OpenMode(playMode));
-            }
-        }
-
-        void PaintModes()
-        {
-            Ui.Clear(modesBody);
-            if (Compact) { PaintModesUpright(); return; }
-            var share = new float[Modes.Length];
-            for (int i = 0; i < share.Length; i++) share[i] = 1f / share.Length;
-            var slots = Columns(modesBody, share, 8);
-            for (int i = 0; i < Modes.Length; i++) ModePlate(slots[i], i);
-        }
-
-        void ModePlate(RectTransform slot, int i)
-        {
-            var m = Modes[i];
-            bool sel = i == playMode;
-            var plate = PlateIn(slot, sel, 12);
-            IconLabel(plate.transform, m.icon, Lang.T(m.title), Theme.Display, 14, 0.16f, 22, 10, sel ? PlateInk : PlateText, sel ? Theme.Hex("#3a250c") : WGold, sel);
-            int idx = i;
-            Press(plate, () =>
-            {
-                // one click selects the mode, a second within 0.4 s (a double click or tap) starts it
-                bool twice = lastClickMode == idx && Time.unscaledTime - lastClick < 0.4f;
-                lastClick = Time.unscaledTime; lastClickMode = idx;
-                if (twice) { OpenMode(idx); return; }
-                if (playMode == idx) return;
-                playMode = idx;
-                PaintModes();
-            });
-        }
-
-        /// <summary>The gold plate: PLAY or Find Match, with a soft glow around it; on phones a line under it says what it starts.</summary>
-        void MainPlate(string label, string sub, UnityEngine.Events.UnityAction act)
-        {
-            float spread = Compact ? 26 : 14;
-            var glow = Ui.Image(mainSlot, "Glow", Compact ? new Color(1, 0.73f, 0.33f, 0.5f) : new Color(0.91f, 0.71f, 0.35f, 0.35f), GlowSprite);
-            glow.type = Image.Type.Sliced;
-            glow.rectTransform.Fill(-spread, -spread, -spread, -spread);
-            var plate = PlateIn(mainSlot, true, 13);
-            Press(plate, act);
-            if (!Compact) { IconLabel(plate.transform, "play", label, Theme.Display, 32, 0.22f, 18, 22, PlateInk, PlateInk, true); return; }
-            var head = Ui.Rect("Head", plate.transform).At(0, 15, UW - 2 * UPad, 54);
-            IconLabel(head, "play", label, Theme.Display, 38, 0.2f, 28, 18, PlateInk, PlateInk, true);
-            var line = Ui.Label(plate.transform, "What", sub, Theme.Display, L.Small, PlateInk, TextAnchor.MiddleCenter);
-            line.rectTransform.At(0, -27, UW - 2 * UPad - 48, 31);
-        }
-
-        // ───────── ranked record ─────────
-        /// <summary>The Ranked tab in the well, on one line: MMR · Wins | Losses | Win rate · a note when needed.</summary>
-        void RankedRecord(RectTransform body)
-        {
-            var p = Store.Profile;
-            // the server's numbers when connected, else the last known record
-            int mmr = 0, wins = 0, losses = 0, draws = 0, games = 0;
-            bool has = false, record = false;
-            if (Net.Rating != null) { var r = Net.Rating; mmr = r.Mmr; games = r.Games; record = r.HasRecord; wins = r.Wins; losses = r.Losses; draws = r.Draws; has = true; }
-            else if (p.progress.hasRating) { var r = p.progress.rating; mmr = r.mmr; games = r.games; record = r.hasRecord; wins = r.wins; losses = r.losses; draws = r.draws; has = true; }
-            bool live = Net.Configured && Net.Rating != null, loading = Net.Configured && Net.Rating == null && !has;
-            const string dash = "–";
-            string note = loading ? Lang.T("Loading your ranked record…")
-                : !live && !has ? Lang.T("The ranked server cannot be reached right now.")
-                : live && Net.Client.Account == null ? Lang.T("Ranked requires sign-in. Guests can play a friend.")
-                : games == 0 ? Lang.T("No ranked games yet – Find Match starts your first rated game.")
-                : !live ? Lang.T("Offline – showing your last known record.") : "";
-            bool showRecord = has && record && games > 0;
-            int played = wins + losses + draws;
-            string rate = played > 0 ? (System.Math.Round(1000.0 * wins / played) / 10).ToString(System.Globalization.CultureInfo.InvariantCulture) + "%" : dash;
-            string[] heads = { Lang.T("Wins"), Lang.T("Losses"), Lang.T("Win Rate") };
-            string[] vals = { showRecord ? wins.ToString() : loading || !has ? dash : "0", showRecord ? losses.ToString() : loading || !has ? dash : "0", showRecord ? rate : dash };
-
-            var group = Ui.Rect("Ranked", body);
-            // MMR: a small label and the number
-            var lab = Ui.Label(group, "RatingLabel", Ui.Track(Lang.Upper(Lang.T("MMR")), 0.18f), Theme.Display, 11, Theme.Hex("#e9d9b8"), TextAnchor.MiddleLeft);
-            lab.horizontalOverflow = HorizontalWrapMode.Overflow;
-            var val = Ui.Label(group, "Rating", loading ? "…" : has ? mmr.ToString() : dash, Theme.Name, 32, Amber, TextAnchor.MiddleLeft);
-            val.horizontalOverflow = HorizontalWrapMode.Overflow;
-            Shade(val, 0.5f, 2);
-            float labW = lab.preferredWidth + 2, valW = val.preferredWidth + 4, ratingW = labW + 12 + valW;
-            // the record: three cells with hairlines between them
-            const float StatsW = 520, CellW = StatsW / 3;
-            var noteText = Ui.Label(group, "Note", note, Theme.Name, 14, Theme.Hex("#f1e2c2"), TextAnchor.MiddleLeft);
-            noteText.horizontalOverflow = HorizontalWrapMode.Overflow;
-            float noteW = note.Length > 0 ? Mathf.Min(560, noteText.preferredWidth + 4) : 0, gap = 36;
-            float total = ratingW + gap + StatsW + (noteW > 0 ? gap + noteW : 0), x = -total / 2;
-            lab.rectTransform.At(x + labW / 2, -3, labW, 16);
-            val.rectTransform.At(x + labW + 12 + valW / 2, 0, valW, 40);
-            x += ratingW + gap;
-            for (int i = 0; i < 3; i++)
-            {
-                var h = Ui.Label(group, "Head" + i, Ui.Track(Lang.Upper(heads[i]), 0.18f), Theme.Display, 11, Theme.Hex("#e3d2b0"), TextAnchor.MiddleLeft);
-                h.horizontalOverflow = HorizontalWrapMode.Overflow;
-                var v = Ui.Label(group, "Value" + i, vals[i], Theme.Display, 21, WIvory, TextAnchor.MiddleLeft);
-                v.horizontalOverflow = HorizontalWrapMode.Overflow;
-                float hw = h.preferredWidth + 2, vw = v.preferredWidth + 2, cw = hw + 10 + vw, cx = x + i * CellW + (CellW - cw) / 2;
-                h.rectTransform.At(cx + hw / 2, -1, hw, 16);
-                v.rectTransform.At(cx + hw + 10 + vw / 2, 0, vw, 28);
-                if (i > 0)
-                {
-                    var sep = Ui.Image(group, "Sep" + i, new Color(1, 0.82f, 0.54f, 0.35f));
-                    sep.rectTransform.At(x + i * CellW, 0, 1, 22);
-                }
-            }
-            x += StatsW + gap;
-            noteText.rectTransform.At(x + noteW / 2, 0, noteW, 24);
-            noteText.enabled = noteW > 0;
         }
 
         // ───────── small parts ─────────

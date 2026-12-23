@@ -45,6 +45,8 @@ export interface FriendInfo extends PlayerInfo {
 export interface FriendList {
   code: string | null;
   hidden: boolean;
+  /** Seen online, but friends cannot invite the player. */
+  busy?: boolean;
   friends: FriendInfo[];
   requests: PlayerInfo[];
 }
@@ -550,9 +552,9 @@ export class OnlineClient {
   removeFriend(playerId: string): Promise<ApiResult> {
     return this.call('DELETE', `/api/friends/${encodeURIComponent(playerId)}`);
   }
-  /** Friends then see this player as offline. */
-  hideStatus(hidden: boolean): Promise<ApiResult> {
-    return this.call('POST', '/api/friends/privacy', { hidden });
+  /** What friends see: hidden = offline, busy = online without invitations. */
+  setPresence(hidden: boolean, busy: boolean): Promise<ApiResult> {
+    return this.call('POST', '/api/friends/privacy', { hidden, busy });
   }
   /** 1–5 stars for the opponent of a finished game; sending again changes them. */
   rateOpponent(matchId: string, stars: number): Promise<ApiResult> {

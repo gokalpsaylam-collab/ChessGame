@@ -32,6 +32,7 @@ import { online } from '../online/OnlineClient';
 import { pieceAsset, type PieceStyle } from '../board/pieceArt';
 import { MatchPreview } from './preview';
 import { STARTER_THEMES, findTheme, themeImage, themeState, type MenuTheme } from '../profile/menuThemes';
+import { keepScroll, selectorOf } from './keepScroll';
 
 export type ProfileTab = 'profile' | 'stats' | 'appearance' | 'achievements';
 
@@ -121,24 +122,26 @@ export class ProfileView {
   // ───────────────────────── layout ─────────────────────────
 
   private paint(): void {
-    this.el.innerHTML = `
-      ${appBar(t('pw.kicker'), t('profile.title'))}
-      <div class="w-window pf-window">
-        <header class="w-head pf-head">
-          <div class="pf-head-civ" data-role="head-civ"></div>
-          ${toggle('mode', [{ value: 'profile', label: t('pw.profile') }, { value: 'stats', label: t('pw.stats') }, { value: 'appearance', label: t('pw.appearance') }, { value: 'achievements', label: t('ach.tab') }], this.mode, t('profile.title'))}
-        </header>
-        <div class="pf-body">
-          <aside class="pf-id" data-role="identity"></aside>
-          <div class="pf-main" data-role="main" data-mode="${this.mode}"></div>
+    keepScroll(this.el, () => {
+      this.el.innerHTML = `
+        ${appBar(t('pw.kicker'), t('profile.title'))}
+        <div class="w-window pf-window">
+          <header class="w-head pf-head">
+            <div class="pf-head-civ" data-role="head-civ"></div>
+            ${toggle('mode', [{ value: 'profile', label: t('pw.profile') }, { value: 'stats', label: t('pw.stats') }, { value: 'appearance', label: t('pw.appearance') }, { value: 'achievements', label: t('ach.tab') }], this.mode, t('profile.title'))}
+          </header>
+          <div class="pf-body">
+            <aside class="pf-id" data-role="identity"></aside>
+            <div class="pf-main" data-role="main" data-mode="${this.mode}"></div>
+          </div>
+          <div data-role="foot"></div>
         </div>
-        <div data-role="foot"></div>
-      </div>
-      <p class="w-tagline">${esc(t('pw.tagline'))}</p>`;
-    this.paintHead();
-    this.paintIdentity();
-    this.paintMain();
-    this.paintFoot();
+        <p class="w-tagline">${esc(t('pw.tagline'))}</p>`;
+      this.paintHead();
+      this.paintIdentity();
+      this.paintMain();
+      this.paintFoot();
+    });
   }
 
   /** Window head, left: the active civilization's banner, name and motto. */
@@ -163,49 +166,53 @@ export class ProfileView {
   }
 
   private paintIdentity(): void {
-    const box = this.el.querySelector<HTMLElement>('[data-role="identity"]')!;
-    const d = this.draft;
-    const lp = levelProgress(d.xp);
-    const title = findById(TITLES, d.titleId) ?? TITLES[0];
-    const two = (n: number) => String(n).padStart(2, '0');
-    const mark = rosette(online.card?.fair);
-    box.innerHTML = `
-      <div class="pf-idcard" data-civ="${d.civ}">
-      <div class="pf-avatar">
-        <button class="pf-avatar-btn" data-act="edit-avatar" aria-expanded="${this.avatarOpen}" aria-label="${esc(t('pw.changeAvatar'))}" title="${esc(t('pw.changeAvatar'))}">${this.ringed(d)}</button>
-        <button class="pf-edit pf-edit-avatar" data-act="edit-avatar" tabindex="-1" aria-hidden="true" title="${esc(t('pw.changeAvatar'))}">${icon('edit')}</button>
-        ${this.avatarOpen ? this.avatarHTML() : ''}
-      </div>
-      <label class="pf-name-field"><span class="w-label">${esc(t('pw.player'))}</span>
-        <span class="pf-name-row">${mark ? `<span class="pf-name-mark" aria-hidden="true">${mark}<span>${esc(d.username)}</span></span>` : ''}<input id="profile-username" class="pf-name-input" type="text" maxlength="18" autocomplete="nickname" spellcheck="false" value="${esc(this.draft.username)}" aria-label="${esc(t('profile.username'))}" placeholder="${esc(t('profile.username'))}"><button type="button" class="pf-edit pf-edit-name" data-act="edit-name" aria-label="${esc(t('pw.editName'))}" title="${esc(t('pw.editName'))}">${icon('edit')}</button></span>
-        <small>${esc(t('profile.usernameHint'))}</small></label>
-      </div>
-      ${online.card ? `<p class="pf-fair" title="${esc(t('fair.title'))}">${stars(online.card.fair?.score)}<span>${esc(fairText(online.card.fair))}</span></p>` : ''}
-      <div class="pf-rank">
-        <div class="pf-rank-head">${rankInsignia(title.id, 42)}<div><span class="pf-rank-kicker">${esc(t('pw.currentRank'))}</span><b>${esc(title.name)}</b></div></div>
-        <div class="pf-rank-level"><span><small>${esc(t('pw.level'))}</small><b>${two(lp.level)}</b></span><span class="pf-rank-xp" title="${esc(t('pts.game'))}"><b>${lp.into}</b> / ${lp.needed}</span></div>
-        <div class="pf-xp" role="progressbar" aria-label="${esc(t('pts.game'))}" aria-valuemin="0" aria-valuemax="${lp.needed}" aria-valuenow="${lp.into}"><i style="width:${(lp.ratio * 100).toFixed(1)}%"></i></div>
-        <p class="pf-next">${t('pw.toLevel', { n: '\u0001', l: two(lp.level + 1) }).split('\u0001').map(esc).join(`<b>${lp.needed - lp.into}</b>`)}</p>
-      </div>`;
-    requestAnimationFrame(() => this.fitName());
+    keepScroll(this.el, () => {
+      const box = this.el.querySelector<HTMLElement>('[data-role="identity"]')!;
+      const d = this.draft;
+      const lp = levelProgress(d.xp);
+      const title = findById(TITLES, d.titleId) ?? TITLES[0];
+      const two = (n: number) => String(n).padStart(2, '0');
+      const mark = rosette(online.card?.fair);
+      box.innerHTML = `
+        <div class="pf-idcard" data-civ="${d.civ}">
+        <div class="pf-avatar">
+          <button class="pf-avatar-btn" data-act="edit-avatar" aria-expanded="${this.avatarOpen}" aria-label="${esc(t('pw.changeAvatar'))}" title="${esc(t('pw.changeAvatar'))}">${this.ringed(d)}</button>
+          <button class="pf-edit pf-edit-avatar" data-act="edit-avatar" tabindex="-1" aria-hidden="true" title="${esc(t('pw.changeAvatar'))}">${icon('edit')}</button>
+          ${this.avatarOpen ? this.avatarHTML() : ''}
+        </div>
+        <label class="pf-name-field"><span class="w-label">${esc(t('pw.player'))}</span>
+          <span class="pf-name-row">${mark ? `<span class="pf-name-mark" aria-hidden="true">${mark}<span>${esc(d.username)}</span></span>` : ''}<input id="profile-username" class="pf-name-input" type="text" maxlength="18" autocomplete="nickname" spellcheck="false" value="${esc(this.draft.username)}" aria-label="${esc(t('profile.username'))}" placeholder="${esc(t('profile.username'))}"><button type="button" class="pf-edit pf-edit-name" data-act="edit-name" aria-label="${esc(t('pw.editName'))}" title="${esc(t('pw.editName'))}">${icon('edit')}</button></span>
+          <small>${esc(t('profile.usernameHint'))}</small></label>
+        </div>
+        ${online.card ? `<p class="pf-fair" title="${esc(t('fair.title'))}">${stars(online.card.fair?.score)}<span>${esc(fairText(online.card.fair))}</span></p>` : ''}
+        <div class="pf-rank">
+          <div class="pf-rank-head">${rankInsignia(title.id, 42)}<div><span class="pf-rank-kicker">${esc(t('pw.currentRank'))}</span><b>${esc(title.name)}</b></div></div>
+          <div class="pf-rank-level"><span><small>${esc(t('pw.level'))}</small><b>${two(lp.level)}</b></span><span class="pf-rank-xp" title="${esc(t('pts.game'))}"><b>${lp.into}</b> / ${lp.needed}</span></div>
+          <div class="pf-xp" role="progressbar" aria-label="${esc(t('pts.game'))}" aria-valuemin="0" aria-valuemax="${lp.needed}" aria-valuenow="${lp.into}"><i style="width:${(lp.ratio * 100).toFixed(1)}%"></i></div>
+          <p class="pf-next">${t('pw.toLevel', { n: '\u0001', l: two(lp.level + 1) }).split('\u0001').map(esc).join(`<b>${lp.needed - lp.into}</b>`)}</p>
+        </div>`;
+      requestAnimationFrame(() => this.fitName());
+    });
   }
 
   private paintMain(): void {
-    const box = this.el.querySelector<HTMLElement>('[data-role="main"]')!;
-    box.dataset.mode = this.mode;
-    if (this.mode === 'appearance') {
-      box.innerHTML = this.appearanceHTML();
-      box.querySelector('[data-role="preview-board"]')?.replaceChildren(this.preview.el);
-      const look = this.previewLook ?? this.draft.look;
-      const set = pieceStyle(look);
-      this.preview.update({ white: set, black: set, boardId: look.board, backgroundId: look.hall === CLASSIC ? undefined : look.hall });
-    } else if (this.mode === 'achievements') {
-      box.innerHTML = this.achievementsHTML();
-    } else if (this.mode === 'stats') {
-      box.innerHTML = this.statsHTML();
-    } else {
-      box.innerHTML = this.profileHTML();
-    }
+    keepScroll(this.el, () => {
+      const box = this.el.querySelector<HTMLElement>('[data-role="main"]')!;
+      box.dataset.mode = this.mode;
+      if (this.mode === 'appearance') {
+        box.innerHTML = this.appearanceHTML();
+        box.querySelector('[data-role="preview-board"]')?.replaceChildren(this.preview.el);
+        const look = this.previewLook ?? this.draft.look;
+        const set = pieceStyle(look);
+        this.preview.update({ white: set, black: set, boardId: look.board, backgroundId: look.hall === CLASSIC ? undefined : look.hall });
+      } else if (this.mode === 'achievements') {
+        box.innerHTML = this.achievementsHTML();
+      } else if (this.mode === 'stats') {
+        box.innerHTML = this.statsHTML();
+      } else {
+        box.innerHTML = this.profileHTML();
+      }
+    }, this.held);
   }
 
   private paintFoot(): void {
@@ -226,12 +233,17 @@ export class ProfileView {
     this.el.querySelector<HTMLElement>('[data-role="foot"]')!.innerHTML = footBar(status, actions);
   }
 
+  /** The control used last: it stays under the finger when the screen is drawn again. */
+  private held = '';
+
   private refresh(): void {
-    this.el.style.cssText = civStyle(this.draft.civ);
-    this.paintHead();
-    this.paintIdentity();
-    this.paintMain();
-    this.paintFoot();
+    keepScroll(this.el, () => {
+      this.el.style.cssText = civStyle(this.draft.civ);
+      this.paintHead();
+      this.paintIdentity();
+      this.paintMain();
+      this.paintFoot();
+    }, this.held);
   }
 
   private closeAvatar(): void {
@@ -588,6 +600,7 @@ export class ProfileView {
   private async onClick(e: Event): Promise<void> {
     const el = (e.target as HTMLElement).closest<HTMLElement>('[data-mode],[data-col-cat],[data-avatar],[data-title-pick],[data-frame-pick],[data-act]');
     if (!el || (el as HTMLButtonElement).disabled) return;
+    this.held = selectorOf(el);
     const ds = el.dataset;
     if (ds.mode) {
       if (ds.mode === this.mode) return;

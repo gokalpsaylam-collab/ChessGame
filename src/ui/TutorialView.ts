@@ -83,7 +83,7 @@ export function tutorialWindow(
         tab = tb.dataset.tutTab as TutorialTab;
         on.tab(tab);
         content.innerHTML = pickerBody(tab);
-        content.querySelector<HTMLElement>(`[data-tut-tab="${tab}"]`)?.focus();
+        content.querySelector<HTMLElement>(`[data-tut-tab="${tab}"]`)?.focus({ preventScroll: true });
       }
       return;
     }

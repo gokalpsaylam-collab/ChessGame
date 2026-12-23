@@ -5,7 +5,7 @@
 import { civilizations } from '../civ/CivilizationManager';
 import { t } from '../i18n/i18n';
 import { online, type FriendInfo, type PlayerInfo } from '../online/OnlineClient';
-import { social } from '../online/social';
+import { OWN_STATUSES, social, type OwnStatus } from '../online/social';
 import { appBar, footBar, plate, toggle, windowHead } from './window';
 import { esc, h, heading } from './kit';
 import { civOf, face, friendAnswer, playerCard, socialError, rosette, stars } from './social';
@@ -50,7 +50,7 @@ export class FriendsView {
     const ready = social.state === 'ready';
     const guest = social.state === 'guest';
     const status = ready
-      ? `<b>${esc(t('friends.here', { n: social.here, total: social.friends.length }))}</b><span>${esc(t(social.hidden ? 'friends.hiddenNow' : 'friends.hideHint'))}</span>`
+      ? `<b>${esc(t('friends.here', { n: social.here, total: social.friends.length }))}</b><span>${esc(t(`status.${social.status}.note`))}</span>`
       : `<b>${esc(t('friends.title'))}</b><span>${esc(t('fair.note'))}</span>`;
     this.el.innerHTML = `
       ${appBar(t('friends.title'))}
@@ -85,7 +85,8 @@ export class FriendsView {
       .map((f) => this.row(f, f.state === 'online' && f.busy ? 'busy' : f.state, this.line(f), f.state === 'playing' && f.game?.canWatch
         ? plate(t('friends.watch'), { act: 'watch', gold: true, icon: 'eye', attrs: `data-id="${esc(f.id)}"` })
         : f.state === 'online' && !f.busy ? plate(t('friends.invite'), { act: 'invite', icon: 'swords', attrs: `data-id="${esc(f.id)}"` }) : ''));
-    return `${requests.length ? `${head(t('friends.requests'))}<ul>${requests.join('')}</ul>` : ''}
+    const mine = OWN_STATUSES.map((s) => `<button type="button" class="fr-mine-opt" role="radio" data-act="status" data-id="${s}" aria-checked="${s === social.status}" title="${esc(t(`status.${s}.note`))}"><i class="st-light" data-status="${s}"></i>${esc(t(`friends.${s}`))}</button>`).join('');
+    return `<div class="fr-mine-row" role="radiogroup" aria-label="${esc(t('status.title'))}">${mine}</div>${requests.length ? `${head(t('friends.requests'))}<ul>${requests.join('')}</ul>` : ''}
       ${head(t('friends.title'), `${esc(t('friends.code'))} <b class="fr-code">${esc(social.code)}</b>`)}
       ${friends.length ? `<ul>${friends.join('')}</ul>` : `<p class="fr-note">${esc(t('friends.none'))}</p>`}`;
   }
@@ -128,6 +129,11 @@ export class FriendsView {
         return this.deps.account();
       case 'add':
         return this.addDialog();
+      case 'status': {
+        const error = await social.setStatus(id as OwnStatus);
+        if (error) this.deps.toast(socialError(error), 'warn');
+        return;
+      }
       case 'card':
         return void card(friend ?? social.requests.find((r) => r.id === id));
       case 'board-card': {

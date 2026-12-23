@@ -1,0 +1,143 @@
+/* ═════════ Main menu, bottom: the same buttons as in the apps ═════════
+   No stone shelf: the painting runs to the edge under a soft shade. From the top: a see-through strip with the five
+   modes (or the four cells of the ranked record), PLAY as the only gold plate with the chosen mode under its name,
+   Profile · Shop · Settings · Sound as equal dark plates, the friends bar with the own status.
+   Wide windows: the four plates stand on both sides of PLAY. Phones: PLAY over the row of four.
+   Unity: App/Menu.Upright.cs (phone), App/MenuDesk.cs (tablet and desktop). */
+.mm3 .mm-dock { --gap: clamp(8px, 1.1vh, 12px); --strip-h: clamp(56px, 7.4vh, 74px); --main-h: clamp(66px, 9.4vh, 96px); --bar-h: clamp(46px, 5.6vh, 58px); --plate-ink: #e8dfcf;
+  grid-area: 3 / 1 / 4 / 2; position: relative; z-index: 3; display: grid; grid-template-columns: minmax(0, 1240px); justify-content: center; row-gap: var(--gap);
+  padding: 0 var(--mm-pad) max(clamp(10px, 1.5vh, 16px), env(safe-area-inset-bottom)); }
+.mm3 .mm-dock::before { content: ''; position: absolute; z-index: -1; inset: -110px 0 0; pointer-events: none;
+  background: linear-gradient(180deg, rgba(10, 8, 13, 0), rgba(10, 8, 13, 0.5) 34%, rgba(10, 8, 13, 0.72) 68%, rgba(10, 8, 13, 0.86)); }
+
+/* ── the strip: one see-through panel, five equal cells ── */
+.mm3 .mm-panel-body { position: relative; height: var(--strip-h); box-sizing: border-box; border: 1px solid rgba(201, 154, 78, 0.55); border-radius: 10px; background: rgba(14, 11, 16, 0.62); }
+.mm3 .mm-modes { display: grid; grid-template-columns: repeat(var(--mm-modes, 5), minmax(0, 1fr)); height: 100%; padding: 3px; box-sizing: border-box; gap: 6px; }
+.mm3 .mm-mode { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: clamp(3px, 0.6vh, 6px); min-width: 0; margin: 0; padding: 0 4px; cursor: pointer; border: 0; border-radius: 7px; background: none; color: var(--plate-ink);
+  transition: background 160ms, color 160ms; }
+.mm3 .mm-mode .icon { flex: none; width: clamp(18px, 2.5vh, 25px); height: auto; aspect-ratio: 1; color: var(--w-gold); transition: color 160ms; }
+.mm3 .mm-mode-name { max-width: 100%; font: 600 clamp(13px, 1.75vh, 17px)/1.15 var(--f-name); letter-spacing: 0.02em; white-space: nowrap; overflow: hidden; overflow: clip visible; text-overflow: ellipsis; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8); }
+.mm3 .mm-mode::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 3px; border-radius: 0 0 7px 7px; background: #e3c287; opacity: 0; transition: opacity 160ms; }
+.mm3 .mm-mode:hover { background: rgba(227, 194, 135, 0.08); }
+.mm3 .mm-mode.selected { background: rgba(227, 194, 135, 0.16); color: #ffe3a0; }
+.mm3 .mm-mode.selected .icon { color: #e3c287; }
+.mm3 .mm-mode.selected::after { opacity: 1; }
+.mm3 .mm-mode:focus-visible { outline: 2px solid var(--w-gold-hi); outline-offset: -2px; }
+
+/* ── the ranked record on the same strip; what there is to say about it stands over the strip ── */
+.mm3 .mm-rk { height: 100%; }
+.mm3 .mm-rk-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); height: 100%; margin: 0; }
+.mm3 .mm-rk-stats > div { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: clamp(2px, 0.5vh, 5px); min-width: 0; padding: 0 5px; }
+.mm3 .mm-rk-stats > div + div::before { content: ''; position: absolute; left: 0; top: 19%; bottom: 19%; width: 1px; background: rgba(201, 154, 78, 0.4); }
+.mm3 .mm-rk-stats dt { max-width: 100%; font: 500 clamp(12px, 1.6vh, 15px)/1.15 var(--f-name); color: #e3d2b0; white-space: nowrap; overflow: hidden; overflow: clip visible; text-overflow: ellipsis; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8); }
+.mm3 .mm-rk-stats dd { margin: 0; font: 600 clamp(17px, 2.6vh, 25px)/1.1 var(--f-display); font-variant-numeric: tabular-nums; color: var(--w-ivory); text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6); }
+.mm3 .mm-rk-stats .mm-rk-rating dd { color: #ffd08a; }
+.mm3 .mm-rk-wait { display: inline-block; width: 2.2em; height: 0.5em; border-radius: 4px; background: linear-gradient(90deg, rgba(201, 154, 78, 0.15), rgba(227, 194, 135, 0.45), rgba(201, 154, 78, 0.15)) 0 0 / 200% 100%; animation: mm-wait 1.2s linear infinite; }
+@keyframes mm-wait { to { background-position: -200% 0; } }
+.mm3 .mm-rk-note { position: absolute; left: 0; right: 0; bottom: calc(100% + 8px); margin: 0; text-align: center; font: 500 clamp(13px, 1.7vh, 15px)/1.35 var(--f-name); color: #f1e2c2; }
+.mm3 .mm-rk-note > span { display: inline-block; max-width: 100%; box-sizing: border-box; padding: 5px 14px; border-radius: 8px; background: rgba(14, 11, 16, 0.72); }
+.mm3 .mm-rk-retry { padding: 0; border: 0; background: none; cursor: pointer; font: inherit; color: #ffd08a; text-decoration: underline; text-underline-offset: 3px; }
+.mm3 .mm-rk-retry:focus-visible { outline: 2px solid var(--w-gold-hi); outline-offset: 2px; }
+
+/* ── PLAY and the four plates ── */
+.mm3 .mm-band { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)) minmax(0, 2.35fr) repeat(2, minmax(0, 1fr)); grid-template-rows: var(--main-h); gap: var(--gap); align-items: center; }
+.mm3 .mm-tool { height: calc(var(--main-h) * 0.76); min-height: 44px; min-width: 0; padding: 0 2px; gap: clamp(6px, 0.7vw, 11px); font: 600 clamp(14px, 1.15vw, 18px)/1.15 var(--f-name); letter-spacing: 0.02em; text-transform: none; color: var(--plate-ink); }
+.mm3 .mm-tool > span { min-width: 0; white-space: nowrap; overflow: hidden; overflow: clip visible; text-overflow: ellipsis; }
+.mm3 .mm-tool .icon { width: 1.25em; height: 1.25em; color: var(--w-gold); }
+.mm3 .mm-tool:hover { color: #fff6e2; }
+.mm3 .mm-sound[aria-pressed="false"] { color: #a99f8f; }
+.mm3 .mm-sound[aria-pressed="false"] .icon { color: #a08a62; }
+/* without the game server there is no shop: Profile takes both places on its side */
+.mm3 .mm-tool:first-child:nth-last-child(4) { grid-column: span 2; }
+.mm3 .mm-main { flex-direction: column; justify-self: stretch; height: 100%; min-width: 0; gap: clamp(3px, 0.6vh, 7px); padding: 0; text-transform: none; letter-spacing: 0; animation: none;
+  filter: drop-shadow(0 0 16px rgba(255, 176, 74, 0.5)) drop-shadow(0 0 3px rgba(255, 200, 110, 0.6)); }
+.mm3 .mm-main > * { margin-block: 0; }
+.mm3 .mm-main:hover:not(:disabled) { filter: drop-shadow(0 0 24px rgba(255, 186, 84, 0.72)) drop-shadow(0 0 3px rgba(255, 200, 110, 0.7)) brightness(1.06); }
+.mm3 .mm-main:focus-visible { outline: 2px solid #fff0d2; outline-offset: 3px; }
+.mm3 .mm-main-name { display: flex; align-items: center; gap: 0.5em; font: 600 clamp(24px, 3.4vh, 36px)/1 var(--f-display); letter-spacing: 0.2em; text-transform: uppercase; white-space: nowrap; }
+.mm3 .mm-main-name .icon { width: 0.6em; height: 0.6em; color: #2f1f0b; }
+.mm3 .mm-main-line { max-width: 100%; font: 600 clamp(13px, 1.75vh, 17px)/1.1 var(--f-name); color: #3d2810; white-space: nowrap; overflow: hidden; overflow: clip visible; text-overflow: ellipsis; }
+
+/* ── friends: the own status · Friends · how many are here ── */
+.mm3 .mm-social { position: relative; height: var(--bar-h); }
+.mm3 .mm-friends { position: absolute; inset: 0; display: block; width: 100%; height: 100%; min-height: 0; padding: 0; color: var(--plate-ink); }
+.mm3 .mm-friends > * { margin-block: 0; }
+.mm3 .mm-friends:hover { color: #fff6e2; }
+.mm3 .mm-friends-name { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 10px; font: 600 clamp(14px, 1.95vh, 18px)/1 var(--f-display); letter-spacing: 0.12em; text-transform: uppercase; }
+.mm3 .mm-friends-name .icon { width: 1.5em; height: 1.5em; color: var(--w-gold); }
+.mm3 .mm-here { position: absolute; right: clamp(4px, 0.8vw, 12px); top: 0; bottom: 0; display: flex; align-items: center; gap: 8px; font: 500 clamp(13px, 1.65vh, 16px)/1.1 var(--f-name); letter-spacing: 0; text-transform: none; color: #cfe8c9; }
+.mm3 .mm-here.is-none { color: var(--w-muted); }
+.mm3 .mm-status { position: absolute; left: 0; top: 0; bottom: 0; display: flex; align-items: center; padding: 0 10px 0 clamp(9px, 1.1vw, 16px); border: 0; background: none; cursor: pointer; color: var(--w-ivory); }
+.mm3 .mm-status[hidden] { display: none; }
+.mm3 .mm-status > span { display: flex; align-items: center; gap: 8px; height: min(36px, calc(var(--bar-h) - 12px)); box-sizing: border-box; padding: 0 13px; border: 1px solid #8a6a34; border-radius: 99px; background: #15100e; transition: border-color 160ms; }
+.mm3 .mm-status b { font: 500 clamp(13px, 1.65vh, 16px)/1.1 var(--f-name); white-space: nowrap; }
+.mm3 .mm-status:hover > span, .mm3 .mm-status[aria-expanded="true"] > span { border-color: #e3c287; }
+.mm3 .mm-status:focus-visible { outline: none; }
+.mm3 .mm-status:focus-visible > span { outline: 2px solid var(--w-gold-hi); outline-offset: 2px; }
+.mm3 .mm-up { width: 8px; height: 5px; background: #d9bd85; clip-path: polygon(50% 0, 100% 100%, 0 100%); }
+.mm3 .mm-status-menu { position: absolute; left: 0; bottom: calc(100% + 6px); z-index: 5; width: min(300px, 100%); box-sizing: border-box; padding: 6px; border: 1px solid #b98d49; border-radius: 10px; background: #17110e; box-shadow: 0 14px 34px rgba(0, 0, 0, 0.65); animation: mm-pop 140ms ease-out; }
+@keyframes mm-pop { from { opacity: 0; translate: 0 6px; } }
+.no-anim .mm3 .mm-status-menu { animation: none; }
+.mm3 .mm-status-menu button { display: flex; align-items: center; gap: 13px; width: 100%; min-height: 52px; padding: 7px 12px; border: 0; border-radius: 7px; background: none; cursor: pointer; text-align: left; color: var(--w-ivory); }
+.mm3 .mm-status-menu button:hover { background: rgba(227, 194, 135, 0.08); }
+.mm3 .mm-status-menu button[aria-checked="true"] { background: #3a2d1f; }
+.mm3 .mm-status-menu button:focus-visible { outline: 2px solid var(--w-gold-hi); outline-offset: -2px; }
+.mm3 .mm-status-menu span { display: grid; gap: 3px; min-width: 0; }
+.mm3 .mm-status-menu b { font: 600 15px/1.2 var(--f-name); }
+.mm3 .mm-status-menu button[aria-checked="true"] b { color: #ffe3a0; }
+.mm3 .mm-status-menu small { font: 400 13px/1.25 var(--f-name); color: #c9b896; }
+
+/* the light of a status (also on the friends screen) */
+.st-light { flex: none; display: block; box-sizing: border-box; width: 11px; height: 11px; border-radius: 50%; background: #7fc47a; }
+.st-light[data-status="busy"] { background: #e0705c; }
+.st-light[data-status="offline"] { background: none; border: 2px solid #8f8479; }
+
+/* friend requests waiting: a number on the corner */
+.mm-count { position: absolute; right: -6px; top: -8px; min-width: 22px; height: 22px; box-sizing: border-box; padding: 0 6px; border-radius: 11px; background: #a3551c; color: #fff; font: 700 12px/22px var(--f-ui); letter-spacing: 0; text-align: center; box-shadow: 0 0 0 2px #f2c55c; }
+.mm-count[hidden] { display: none; }
+
+/* ── narrow windows and phones: PLAY across, the four plates in a row under it ── */
+@media (max-width: 900px) and (min-height: 621px) {
+  .mm3 .mm-dock { --gap: 8px; --strip-h: 52px; --main-h: 74px; --bar-h: 46px; padding-inline: 12px; padding-bottom: max(8px, env(safe-area-inset-bottom)); }
+  .mm3 .mm-band { grid-template-columns: repeat(4, minmax(0, 1fr)); grid-template-rows: var(--main-h) 48px; }
+  .mm3 .mm-main { grid-area: 1 / 1 / 2 / -1; }
+  .mm3 .mm-tool { height: 100%; font-size: clamp(13px, 3.6vw, 17px); gap: 6px; border-width: 11px; }
+  .mm3 .mm-tool .icon { width: 17px; height: 17px; margin-left: -8px; }
+  .mm3 .mm-tool > span { margin-right: -8px; }
+  .mm3 .mm-main-name { font-size: 27px; }
+  .mm3 .mm-main-line { font-size: 14px; }
+  .mm3 .mm-mode .icon { width: 19px; }
+  .mm3 .mm-mode { gap: 4px; padding-inline: 0; }
+  .mm3 .mm-modes { gap: 3px; }
+  .mm3 .mm-mode-name { font-size: clamp(12.5px, 3.4vw, 16px); letter-spacing: 0; }
+  .mm3 .mm-rk-stats > div { padding: 0 1px; }
+  .mm3 .mm-rk-stats dt { font-size: clamp(11.5px, 3.05vw, 15px); }
+  .mm3 .mm-rk-stats dd { font-size: 18px; }
+  .mm3 .mm-status { padding: 0 6px 0 8px; }
+  .mm3 .mm-status > span { gap: 6px; padding: 0 10px; height: 32px; }
+  .mm3 .mm-status b, .mm3 .mm-here { font-size: 13px; }
+  .mm3 .mm-here { gap: 6px; right: 2px; }
+  .mm3 .mm-friends-name { font-size: 14px; gap: 7px; }
+}
+@media (max-width: 480px) {
+  /* between the own status and the number of friends */
+  .mm3 .mm-friends-name { letter-spacing: 0.05em; font-size: 13px; gap: 6px; }
+  .mm3 .mm-social:has(.mm-status:not([hidden])) .mm-friends-name { left: 106px; right: 88px; }
+}
+@media (max-width: 380px) {
+  .mm3 .mm-friends-name .icon { display: none; }
+  .mm3 .mm-tool { font-size: 12.5px; gap: 5px; letter-spacing: 0; }
+  .mm3 .mm-tool .icon { width: 15px; height: 15px; }
+}
+/* ── a phone on its side ── */
+@media (max-height: 620px) {
+  .mm3 .mm-dock { --gap: 7px; --strip-h: 46px; --main-h: 60px; --bar-h: 38px; padding-bottom: 8px; }
+  .mm3 .mm-dock::before { top: -60px; }
+  .mm3 .mm-mode .icon { width: 17px; }
+  .mm3 .mm-mode-name, .mm3 .mm-main-line { font-size: 13px; }
+  .mm3 .mm-mode { gap: 2px; }
+  .mm3 .mm-main { gap: 2px; border-width: 10px; }
+  .mm3 .mm-main-name { font-size: 20px; }
+  .mm3 .mm-tool { font-size: clamp(13px, 1.7vw, 16px); }
+  .mm3 .mm-friends { border-width: 10px; }
+}

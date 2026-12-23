@@ -17,7 +17,7 @@
 import { Capacitor } from '@capacitor/core';
 import { TextToSpeech } from '@capacitor-community/text-to-speech';
 import type { CivilizationId } from '../civ/CivilizationManager';
-import { settings } from '../settings/SettingsManager';
+import { settings, sfxLevel } from '../settings/SettingsManager';
 
 /** The Android app speaks through the system engine (its WebView has no speechSynthesis). */
 const ANDROID_TTS = Capacitor.getPlatform() === 'android';
@@ -103,7 +103,7 @@ class VoiceManager {
     if (!s.voiceLines) return null;
     const line = CIV_VOICES[civ].check;
     const ev: VoiceEvent = { civ, line, via: 'caption' };
-    const vol = s.sfxVolume;
+    const vol = sfxLevel(s);
     const rec = RECORDED[civ];
     const file = rec ? `${BASE}${civ}/${rec}` : null;
     if (vol > 0 && file) {

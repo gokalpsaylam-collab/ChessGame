@@ -23,6 +23,7 @@ import { AnalysisPanel } from './AnalysisView';
 import type { AccountInfo, ApiResult, ArchivedGame, OAuthPoll, OnlineClient, SignInProvider } from '../online/OnlineClient';
 import { MARK, providerName, signInError, SignInFlow } from './signIn';
 import { legalLinks, signUpConsent } from './legal';
+import { keepScroll } from './keepScroll';
 
 export type AccountTab = 'account' | 'games' | 'blocked';
 
@@ -444,6 +445,10 @@ export class AccountView {
   // ───────────────────────── layout ─────────────────────────
 
   private paint(focus = ''): void {
+    if (this.el) keepScroll(this.el, () => this.draw(focus));
+  }
+
+  private draw(focus = ''): void {
     if (!this.el) return;
     const net = this.deps.client.status;
     const acc = this.deps.client.account;

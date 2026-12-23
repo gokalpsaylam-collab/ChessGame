@@ -2523,12 +2523,11 @@ body:not([data-screen="menu"]):not([data-screen="game"]) { background-color: var
   .pf-head .w-toggle .plate { min-height: 44px; padding-inline: 6px; letter-spacing: 0.08em; }
 }
 
-/* ═════════ v20 · Main menu: panoramic hall + bottom dock ═════════
-   Layers: the hall (profile's menu theme) across the whole screen · dark top bar (~6% of the height:
-   pawn mark + name, PLAY / RANKED, the player, exit) · full-width stone dock along the bottom (crown cap,
-   five equal mode cards or the ranked record, Profile · Play · civilization over Settings). Between the
-   bar and the dock about two thirds of the height shows the hall, the floating king in view. */
-.screen.screen-menu.mm3 { --mm-top-h: clamp(48px, 6vh, 64px); --mm-pad: clamp(16px, 3vw, 56px); --mm-card-h: clamp(92px, 12.2vh, 132px);
+/* ═════════ v20 · Main menu: the panoramic hall ═════════
+   The hall (profile's menu theme) across the whole screen · dark top bar (~6% of the height: pawn mark + name,
+   PLAY / RANKED, the player, exit) · the two boards · over the painting at the bottom the modes, PLAY, the tools
+   and the friends bar (menu-dock.css). */
+.screen.screen-menu.mm3 { --mm-top-h: clamp(48px, 6vh, 64px); --mm-pad: clamp(16px, 3vw, 56px);
   display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: var(--mm-top-h) minmax(0, 1fr) auto;
   align-items: stretch; justify-content: stretch; gap: 0; padding: 0; width: 100%; height: var(--vh); min-height: 0; overflow: hidden; background: var(--w-page); }
 body[data-screen="menu"]::after { content: none; }
@@ -2564,55 +2563,6 @@ body[data-screen="menu"] { background-color: var(--w-page); }
 .mm3 .mm-exit:hover { color: var(--w-ivory); }
 .mm3 .mm-exit .icon { width: 18px; height: 18px; }
 
-/* ── the dock: stone, worn gold hairlines, a crown cap on the top edge ── */
-.mm3 .mm-dock { grid-area: 3 / 1 / 4 / 2; position: relative; z-index: 2; display: grid; }
-.mm3 .mm-panel-body { min-width: 0; min-height: 0; }
-
-/* ── five mode cards, equal widths, one row ── */
-.mm3 .mm-modes { display: grid; height: 100%; }
-.mm3 .mm-mode { position: relative; display: flex; align-items: center; justify-content: center; min-width: 0; height: 100%; margin: 0; cursor: pointer; text-align: center; color: var(--w-ivory);
-  border-style: solid; border-width: 10px;
-  transition: filter 160ms, transform 160ms, box-shadow 160ms; }
-.mm3 .mm-mode-icon { display: grid; place-items: center; }
-.mm3 .mm-mode-icon .icon { height: auto; aspect-ratio: 1; }
-.mm3 .mm-mode-text { display: flex; align-items: center; gap: clamp(4px, 0.7vh, 8px); max-width: 100%; }
-.mm3 .mm-mode-name { max-width: 100%;
-  white-space: nowrap; overflow: hidden; overflow: clip visible; text-overflow: ellipsis; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8); }
-.mm3 .mm-mode:active { transform: translateY(1px); }
-.mm3 .mm-mode.selected { border-image-source: var(--ui-plate-gold); }
-
-/* ── ranked record: same height as the cards ── */
-.mm3 .mm-rk { display: grid; align-items: center; justify-content: center; }
-.mm3 .mm-rk-card { display: contents; }
-.mm3 .mm-rk-crest { grid-area: 1 / 1 / 3 / 2; height: 100%; display: flex; align-items: center; justify-content: center; }
-.mm3 .mm-rk-crest img { height: 92%; width: auto; object-fit: contain; filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.7)); }
-.mm3 .mm-rk-name { display: none; }
-.mm3 .mm-rk-rating { display: flex; }
-.mm3 .mm-rk-rating .w-label { font: 600 11px/1.2 var(--f-display); letter-spacing: 0.18em; text-transform: uppercase; }
-.mm3 .mm-rk-rating b { display: flex; align-items: center; justify-content: center; gap: 0.4em; min-height: 1.05em; font: 500 clamp(32px, 3vw, 54px)/1.05 var(--f-display); letter-spacing: 0.04em; font-variant-numeric: tabular-nums; text-shadow: 0 2px 2px rgba(0, 0, 0, 0.5); }
-.mm3 .mm-rk-rating b::before, .mm3 .mm-rk-rating b::after { content: ''; width: clamp(20px, 2.2vw, 44px); height: 2px; background: linear-gradient(90deg, transparent, #d8b46c); flex: none; }
-.mm3 .mm-rk-rating b::after { transform: scaleX(-1); }
-.mm3 .mm-rk-wait { display: inline-block; width: 2.2em; height: 0.5em; border-radius: 4px; background: linear-gradient(90deg, rgba(201, 154, 78, 0.15), rgba(227, 194, 135, 0.45), rgba(201, 154, 78, 0.15)) 0 0 / 200% 100%; animation: mm-wait 1.2s linear infinite; }
-@keyframes mm-wait { to { background-position: -200% 0; } }
-.mm3 .mm-rk-stats.w-well { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 0; }
-.mm3 .mm-rk-stats > div { display: flex; min-width: 0; padding: 0 6px; }
-.mm3 .mm-rk-stats dt { font: 600 11px/1.2 var(--f-display); letter-spacing: 0.18em; text-transform: uppercase; max-width: 100%; overflow: hidden; overflow: clip visible; text-overflow: ellipsis; white-space: nowrap; }
-.mm3 .mm-rk-stats dd { margin: 0; font: 600 clamp(20px, 1.7vw, 28px)/1 var(--f-display); font-variant-numeric: tabular-nums; color: var(--w-ivory); }
-.mm3 .mm-rk-note { min-height: 1.3em; }
-.mm3 .mm-rk-note:empty { display: none; }
-.mm3 .mm-rk-note .mm-link { display: inline; min-height: 0; padding: 0; font: inherit; letter-spacing: 0; text-transform: none; text-decoration: underline; text-underline-offset: 3px; }
-
-/* ── actions: Profile · Play · civilization over Settings ── */
-.mm3 .mm-band { display: grid; }
-.mm3 .mm-btn > span { min-width: 0; overflow: hidden; overflow: clip visible; text-overflow: ellipsis; white-space: nowrap; }
-.mm3 .mm-link { display: inline-flex; align-items: center; gap: 12px; min-height: 40px; padding: 4px 8px; border: 0; background: none; cursor: pointer; border-radius: 4px; min-width: 0;
-  font: 600 clamp(12px, 0.9vw, 15px)/1 var(--f-display); letter-spacing: 0.2em; text-transform: uppercase; color: var(--w-ivory); }
-.mm3 .mm-link .icon { width: 18px; height: 18px; flex: none; color: var(--w-gold); }
-.mm3 .mm-link:hover { color: var(--w-gold-hi); }
-.mm3 .mm-link:focus-visible { outline: 2px solid var(--w-gold-hi); outline-offset: 2px; }
-.mm3 .mm-profile { justify-self: start; margin-left: -8px; }
-.mm3 .mm-settings { justify-self: end; margin-right: -8px; }
-
 /* wallpaper motion toggle: top right of the hall */
 .mm3 .mm-motion { grid-area: 2 / 1 / 3 / 2; z-index: 2; align-self: end; justify-self: end; margin: 0 var(--mm-pad) 14px 0; width: 40px; height: 40px; display: grid; place-items: center; cursor: pointer;
   border: 1px solid rgba(201, 154, 78, 0.4); border-radius: 50%; background: rgba(12, 10, 8, 0.6); color: var(--w-gold-hi); }
@@ -2621,15 +2571,7 @@ body[data-screen="menu"] { background-color: var(--w-page); }
 .mm3 .mm-motion:hover { border-color: rgba(201, 154, 78, 0.7); }
 .mm3 .mm-motion:focus-visible { outline: 2px solid var(--w-gold-hi); outline-offset: 3px; }
 
-.screen.enter.mm3 .mm-dock { animation: rise-in 600ms var(--ease-out) both; }
-
-/* mid widths: cards keep one row, the descriptions get smaller */
-@media (max-width: 1180px) and (min-width: 901px) {
-  /* one line does not fit here: up to two */
-  .mm3 .mm-rk { grid-template-columns: auto minmax(0, max-content) minmax(0, 1fr); }
-}
-
-/* narrow screens / portrait: the hall on top, the dock below; the cards become a list */
+/* narrow screens / portrait */
 @media (max-width: 900px) and (min-height: 621px) {
   .screen.screen-menu.mm3 { --mm-top-h: 58px; --mm-pad: 14px; }
   .mm3 .mm-top { gap: 10px; padding: 0 12px 0 8px; }
@@ -2638,54 +2580,16 @@ body[data-screen="menu"] { background-color: var(--w-page); }
   .mm3 .mm-tab { padding: 0 10px; }
   .mm3 .mm-player b { display: none; }
   .mm3 .mm-player .pframe { width: 40px; }
-  .mm3 .mm-dock { padding: 24px 14px 12px; }
-  .mm3 .mm-modes { grid-template-columns: minmax(0, 1fr); gap: 6px; }
-  .mm3 .mm-mode { flex-direction: row; gap: 14px; padding: 2px 8px; text-align: left; }
-  .mm3 .mm-mode-icon .icon { width: 22px; }
-  .mm3 .mm-mode-text { align-items: flex-start; gap: 3px; }
-  .mm3 .mm-rk { column-gap: 14px; }
-  .mm3 .mm-rk-crest { grid-area: 1 / 1 / 2 / 2; height: 56px; }
-  .mm3 .mm-rk-rating { align-items: flex-start; }
-  .mm3 .mm-rk-rating b { font-size: 36px; justify-content: flex-start; }
-  .mm3 .mm-rk-rating b::before, .mm3 .mm-rk-rating b::after { display: none; }
-  .mm3 .mm-rk-stats dt { font-size: 10px; letter-spacing: 0.08em; }
-  .mm3 .mm-band { row-gap: 10px; }
-  .mm3 .mm-profile { grid-area: 2 / 1 / 3 / 2; margin: 0; }
-  .mm3 .mm-settings { grid-area: 2 / 3 / 3 / 4; margin: 0; }
 }
-/* short portrait phones: the list without the descriptions, so the hall keeps some height */
-@media (max-width: 900px) and (min-height: 621px) and (max-height: 720px) {
-  .mm3 .mm-mode { min-height: 44px; }
-  .mm3 .mm-dock { padding-top: 20px; row-gap: 10px; }
-}
-@media (max-width: 480px) {
-  .mm3 .mm-link { justify-content: center; min-width: 44px; padding: 4px 6px; }
-  .mm3 .mm-rk-stats dt { white-space: normal; text-align: center; overflow-wrap: anywhere; }
-  .mm3 .mm-link > span { display: none; }
-  .mm3 .mm-link .icon { width: 20px; height: 20px; }
-}
-/* short landscape windows (and phones on their side): compact dock, cards without the description */
+/* short landscape windows (and phones on their side) */
 @media (max-height: 620px) {
-  .screen.screen-menu.mm3 { --mm-top-h: 46px; --mm-card-h: 60px; }
-  .mm3 .mm-dock { padding-top: 22px; }
-  .mm3 .mm-mode-icon .icon { width: 18px; }
-  .mm3 .mm-link { min-height: 30px; }
-  .mm3 .mm-rk-crest, .mm3 .mm-rk-name { display: none; }
-  .mm3 .mm-rk { grid-template-columns: minmax(0, max-content) minmax(0, 520px); }
-  .mm3 .mm-rk-rating { grid-area: 1 / 1 / 3 / 2; }
-  .mm3 .mm-rk-stats.w-well { grid-area: 1 / 2 / 2 / 3; padding: 6px 4px; }
-  .mm3 .mm-rk-stats > div { gap: 4px; }
-  .mm3 .mm-rk-note { grid-area: 2 / 2 / 3 / 3; margin: 2px 0 0; font-size: 12px; }
-  .mm3 .mm-rk-rating b { font-size: 30px; }
+  .screen.screen-menu.mm3 { --mm-top-h: 46px; }
 }
 
-/* ═════════ v22 · Main menu: leaderboards beside the pennants, smoked-glass mode strip, dark action plate ═════════
+/* ═════════ v22 · Main menu: leaderboards beside the pennants ═════════
    Top bar: the player's name with the civilization selector (flag + name from the catalog) under it.
    Under the bar two sunken boards hang beside their pennants – Ranked (rating) on the left, Achievement
-   (achievement points) on the right – on a smoked, slightly see-through surface in an aged-bronze frame.
-   Below the hall: a thin smoked-glass strip set into the floor with the five modes (icon + name, fine
-   diagonal dividers, a soft amber light on the chosen one) and under it one dark sunken plate: anthracite
-   Profile and Settings beside a wider amber PLAY. */
+   (achievement points) on the right – on a smoked, slightly see-through surface in an aged-bronze frame. */
 .mm3 { --brz-hi: #d8ad6c; --brz: #8d6438; --brz-lo: #4b331c; --brz-deep: #241709;
   --brz-rim: linear-gradient(180deg, #e2bb7c, #9a6d3b 28%, #5a3d21 55%, #a77a43 82%, #4a321b);
   --brz-face: linear-gradient(180deg, rgba(255, 228, 176, 0.2), rgba(255, 228, 176, 0) 22%, rgba(0, 0, 0, 0) 64%, rgba(0, 0, 0, 0.38)),
@@ -2716,57 +2620,6 @@ body[data-screen="menu"] { background-color: var(--w-page); }
 .mm3 .mm-board-note { position: absolute; left: 18px; right: 18px; top: 58%; margin: 0; text-align: center; font: italic 500 clamp(12px, 0.9vw, 15px)/1.35 var(--f-name); color: rgba(233, 214, 175, 0.8); }
 .mm3 .mm-board-note:empty { display: none; }
 
-/* ── bottom: a thin smoked-glass mode strip set into the floor, then one dark sunken action plate ── */
-.mm3 { --amb: #f2a94a; --amb-hi: #ffd08a; --amb-lo: #b8681c; --anth: #1d1b19; --anth-hi: #2c2926; --ivory-w: #f1e6cf; }
-.mm3 .mm-dock { grid-template-rows: var(--mm-card-h) var(--mm-band-h);
-  padding: 0 0 clamp(10px, 1.8vh, 20px); background: none; box-shadow: none; filter: none; }
-.mm3 .mm-dock::before { content: ''; position: absolute; z-index: -1; pointer-events: none; }
-/* the strip: smoked glass, the floor shows through; no raised rim, only a faint sunken edge */
-.mm3 .mm-panel-body { --cut: clamp(10px, 1.1vw, 20px); position: relative; isolation: isolate; }
-.mm3 .mm-panel-body::before { content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none; }
-.mm3 .mm-panel-body::after { position: absolute; left: var(--cut); right: var(--cut); bottom: 0; height: 1px; pointer-events: none; background: linear-gradient(90deg, transparent, rgba(255, 208, 138, 0.45) 20%, rgba(255, 208, 138, 0.45) 80%, transparent); }
-.mm3 .mm-mode { isolation: isolate; flex-direction: row; gap: clamp(8px, 0.8vw, 14px); padding: 0 clamp(6px, 0.8vw, 14px); border: 0; border-image: none; background: none; box-shadow: none; }
-.mm3 .mm-mode-text { flex-direction: row; min-width: 0; }
-.mm3 .mm-mode-name { font-size: clamp(11px, 0.98vw, 17px); }
-/* fine diagonal dividers between the five */
-.mm3 .mm-mode + .mm-mode::before { content: ''; position: absolute; left: 0; pointer-events: none; }
-.mm3 .mm-mode:hover { filter: brightness(1.15); }
-/* the chosen mode: a soft amber light that follows the selection */
-.mm3 .mm-mode.selected { border-image: none; box-shadow: none; color: var(--ivory-w); }
-.mm3 .mm-mode::after { content: ''; position: absolute; z-index: -1; pointer-events: none; opacity: 0; transition: opacity 200ms; }
-.mm3 .mm-mode.selected::after { opacity: 1; }
-
-/* the action plate: one dark plate sunk into the floor; anthracite Profile / Settings, a wider amber Play */
-.mm3 .mm-band { position: relative; isolation: isolate; grid-template-rows: minmax(0, 1fr); align-items: stretch; }
-.mm3 .mm-band .mm-btn { min-height: 0; height: 100%; margin: 0; }
-.mm3 .mm-band .mm-link { justify-self: stretch; justify-content: center; gap: 0.8em; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8); }
-.mm3 .mm-band .mm-link:hover { border-color: rgba(255, 208, 138, 0.55); }
-.mm3 .mm-profile { grid-area: 1 / 1 / 2 / 2; }
-.mm3 .mm-settings { grid-area: 1 / 3 / 2 / 4; }
-.mm3 .mm-main { grid-area: 1 / 2 / 2 / 3; position: relative; z-index: 1; justify-self: stretch; display: flex; align-items: center; justify-content: center; gap: 0.5em; min-width: 0; width: auto; white-space: nowrap;
-  padding: 0 12px; cursor: pointer; text-transform: uppercase; }
-.mm3 .mm-main > .icon { width: 0.62em; height: 0.62em; flex: none; }
-.mm3 .mm-main > span:not(.sr-only) { padding-left: 0.16em; }
-.mm3 .mm-main[data-act="find-match"] > span:not(.sr-only) { font-size: 0.7em; letter-spacing: 0.12em; }
-.mm3 .mm-main:active { translate: 0 1px; }
-
-/* the ranked record fits the strip: rating, then the three numbers in one row, the note at the end */
-.mm3 .mm-rk { height: 100%; grid-template-columns: minmax(0, max-content) minmax(0, 520px) minmax(0, max-content); grid-template-rows: minmax(0, 1fr); padding: 0 calc(var(--cut) * 2); column-gap: clamp(14px, 2vw, 36px); }
-.mm3 .mm-rk-crest, .mm3 .mm-rk-name { display: none; }
-.mm3 .mm-rk-rating { grid-area: 1 / 1 / 2 / 2; flex-direction: row; align-items: baseline; gap: 12px; }
-.mm3 .mm-rk-rating .w-label { color: #e9d9b8; }
-.mm3 .mm-rk-rating b { font-size: clamp(20px, 1.8vw, 32px); color: var(--amb-hi); }
-.mm3 .mm-rk-rating b::before, .mm3 .mm-rk-rating b::after { display: none; }
-.mm3 .mm-rk-stats.w-well { grid-area: 1 / 2 / 2 / 3; align-self: center; padding: 0; background: none; box-shadow: none; border: 0; }
-.mm3 .mm-rk-stats > div { flex-direction: row; justify-content: center; align-items: baseline; gap: 10px; }
-.mm3 .mm-rk-stats > div + div { border-left: 1px solid rgba(255, 208, 138, 0.35); }
-.mm3 .mm-rk-stats dt { color: #e3d2b0; }
-.mm3 .mm-rk-stats dd { font-size: clamp(15px, 1.2vw, 21px); }
-.mm3 .mm-rk-note { grid-area: 1 / 3 / 2 / 4; margin: 0; text-align: left; font-size: clamp(12px, 0.85vw, 14px); color: #f1e2c2; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.85); }
-.mm3 .mm-rk-note .mm-link { color: var(--amb-hi); }
-
-/* the hall reads between the boards; a little more shade at the top for the bar */
-
 /* boards need room beside the king: below these sizes they step out of the hall */
 @media (max-width: 1099px), (max-height: 620px) {
   .mm3 .mm-boards { display: none; }
@@ -2774,24 +2627,6 @@ body[data-screen="menu"] { background-color: var(--w-page); }
 @media (max-width: 900px) and (min-height: 621px) {
   .mm3 .mm-civsel .civ-flag-name { display: none; }
   .mm3 .mm-who .mm-player b { display: none; }
-  .mm3 .mm-panel-body { --cut: 0px; }
-  .mm3 .mm-mode { justify-content: flex-start; }
-  .mm3 .mm-band { grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr) minmax(0, 1fr); }
-  .mm3 .mm-main { font-size: 24px; padding-inline: 4px; }
-  .mm3 .mm-main[data-act="find-match"] { gap: 0.3em; letter-spacing: 0.06em; }
-  .mm3 .mm-main[data-act="find-match"] > span:not(.sr-only) { font-size: 0.64em; letter-spacing: 0.06em; padding-left: 0; }
-  .mm3 .mm-rk { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto auto; row-gap: 8px; padding: 10px 12px; }
-  .mm3 .mm-rk-rating { grid-area: 1 / 1 / 2 / 2; justify-content: center; }
-  .mm3 .mm-rk-stats.w-well { grid-area: 2 / 1 / 3 / 2; }
-  .mm3 .mm-rk-stats > div { flex-direction: column; align-items: center; gap: 4px; }
-  .mm3 .mm-rk-note { grid-area: 3 / 1 / 4 / 2; text-align: center; }
-}
-@media (max-height: 620px) {
-  .mm3 .mm-dock { --mm-card-h: 40px; --mm-band-h: 54px; row-gap: 8px; padding-bottom: 8px; }
-  .mm3 .mm-mode-name { font-size: clamp(10px, 1vw, 13px); letter-spacing: 0.07em; }
-  .mm3 .mm-mode { gap: 6px; padding-inline: 4px; }
-  .mm3 .mm-main { font-size: 24px; }
-  .mm3 .mm-rk-stats dt { font-size: 10px; letter-spacing: 0.08em; }
 }
 
 /* ═════════ v23 · Main menu after the amber–smoke reference ═════════
@@ -2799,7 +2634,7 @@ body[data-screen="menu"] { background-color: var(--w-page); }
    The hall is lit brighter. The two boards sat in stone niches built from the hall's own stone tile: a
    round arch, worn-gold hairlines inside and out, a star keystone, a navy-smoke glass the hall shows
    through. A stone architrave with a star joins them under the bar, leaving the king and his rings in the
-   open. The mode strip is warm amber glass; the action plate is the hall's dark stone. */
+   open. */
 .mm3 .mm-scene-img { filter: brightness(1.08) saturate(1.1); }
 .mm3 .mm-shade { background: linear-gradient(180deg, rgba(8, 7, 6, 0.5), transparent 11%), linear-gradient(0deg, rgba(8, 7, 6, 0.42), transparent 24%); }
 .mm3 .mm-top { box-shadow: 0 1px 0 rgba(216, 173, 108, 0.55), 0 6px 14px rgba(0, 0, 0, 0.45); }
@@ -2811,91 +2646,11 @@ body[data-screen="menu"] { background-color: var(--w-page); }
 
 .mm3 .mm-board-title { font-weight: 600; color: #f2cf86; text-shadow: 0 0 12px rgba(242, 180, 90, 0.35), 0 2px 3px rgba(0, 0, 0, 0.85); }
 
-/* the mode strip: warm amber glass set into the floor */
-
-/* the action plate: the hall's dark stone, rounded recessed boxes */
-.mm3 .mm-dock::before { background-blend-mode: normal; }
-.mm3 .mm-band .mm-btn { border-radius: 7px; }
-
-/* ═════════ v24 · Main menu, bottom only: anthracite mode strip over a dark stone base ═════════
-   Row 1: one thin, unbroken strip of dark anthracite metal across almost the full width, fine bronze
-   contours top and bottom, slanted brass dividers, small gold line icons, a warm amber light on the
-   chosen mode. Row 2, right under it: a dark stone base with Profile (left), Play (middle, a little
-   wider: forged gold, chamfered edge, dark play icon, large serif label – the brightest thing on the
-   screen) and Settings (right) – Profile and Settings matte black, sunk into the base, a thin bronze
-   edge light, ivory labels. Both rows sit close together on the bottom edge; the hall stays wide above.
-   Narrow screens first lose horizontal room, then the strip scrolls sideways. */
-.mm3 .mm-dock { --mm-card-h: clamp(44px, 5.8vh, 60px); --mm-band-h: clamp(60px, 8.4vh, 88px); row-gap: clamp(6px, 1vh, 10px); padding-bottom: clamp(8px, 1.4vh, 16px); }
-
-/* row 1: the strip */
-.mm3 .mm-panel-body { margin-inline: clamp(8px, 1.4vw, 28px); }
-/* equal fifths while they fit; when the names need more room the strip scrolls sideways instead of cutting them */
-.mm3 .mm-modes { padding-inline: 4px; grid-template-columns: repeat(var(--mm-modes, 5), minmax(max-content, 1fr)); overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x proximity; scrollbar-width: none; }
-.mm3 .mm-modes::-webkit-scrollbar { display: none; }
-.mm3 .mm-mode { scroll-snap-align: start; }
-.mm3 .mm-mode-icon { color: #e0b562; filter: none; }
-.mm3 .mm-mode-icon .icon { width: clamp(16px, 1.25vw, 22px); stroke-width: 1.6; }
-.mm3 .mm-mode-name { font: 600 clamp(11px, 0.95vw, 16px)/1.1 var(--f-display); letter-spacing: 0.12em; text-transform: uppercase; color: #efe4cc; }
-.mm3 .mm-mode + .mm-mode::before { top: 20%; bottom: 20%; width: 2px; transform: skewX(-26deg); background: linear-gradient(90deg, rgba(0, 0, 0, 0.7) 0 1px, rgba(214, 168, 96, 0.75) 1px 2px); }
-.mm3 .mm-mode::after { inset: 8% 3%; transform: skewX(-26deg); border-bottom: 2px solid rgba(255, 186, 96, 0.9);
-  background: radial-gradient(ellipse 75% 110% at 50% 75%, rgba(255, 172, 72, 0.62), rgba(240, 150, 50, 0.24) 55%, transparent 90%); box-shadow: 0 0 18px rgba(255, 168, 70, 0.22); }
-.mm3 .mm-mode.selected .mm-mode-name { text-shadow: 0 0 12px rgba(255, 186, 96, 0.7), 0 1px 2px rgba(0, 0, 0, 0.8); }
-.mm3 .mm-mode.selected .mm-mode-name { color: #fff2d6; }
-.mm3 .mm-mode.selected .mm-mode-icon { color: #ffd38a; }
-.mm3 .mm-mode:focus-visible { outline: 2px solid #ffd38a; outline-offset: -4px; }
-
-/* row 2: the base – a slab of the dark stone, two sunken black fields and the gold Play */
-.mm3 .mm-band { margin-inline: clamp(8px, 1.4vw, 28px); column-gap: clamp(10px, 1.8vw, 36px); grid-template-columns: minmax(0, 1fr) minmax(0, 1.28fr) minmax(0, 1fr); }
-.mm3 .mm-band .mm-link { border-radius: 4px; border: 1px solid rgba(0, 0, 0, 0.85); color: #f0e5cd; letter-spacing: 0.2em;
-  font: 600 clamp(12px, 1vw, 17px)/1 var(--f-display); text-transform: uppercase;
-  background: radial-gradient(ellipse 80% 120% at 50% 0%, rgba(255, 255, 255, 0.025), transparent 70%), linear-gradient(180deg, #0c0b0a, #141312 60%, #10100f);
-  box-shadow: inset 0 3px 8px rgba(0, 0, 0, 0.85), inset 0 1px 0 rgba(0, 0, 0, 0.9), 0 0 0 1px rgba(196, 140, 70, 0.4), 0 1px 0 rgba(232, 184, 112, 0.28); }
-.mm3 .mm-band .mm-link .icon { width: 1.15em; height: 1.15em; color: #e9dcc0; }
-.mm3 .mm-band .mm-link:hover { color: #fff6e2; box-shadow: inset 0 3px 8px rgba(0, 0, 0, 0.85), 0 0 0 1px rgba(226, 172, 98, 0.7), 0 1px 0 rgba(255, 204, 130, 0.4), 0 0 12px rgba(226, 160, 80, 0.2); }
-.mm3 .mm-band .mm-link:focus-visible { outline: 2px solid #ffd38a; outline-offset: 2px; }
-/* Play: forged gold with a chamfered (bevelled) edge; the glow lives on the button, the face in its layers */
-.mm3 .mm-main { --ch: clamp(7px, 0.7vw, 12px); isolation: isolate; border: 0; border-radius: 0; background: none; box-shadow: none; color: #241304; text-shadow: 0 1px 0 rgba(255, 230, 172, 0.55);
-  font: 700 clamp(24px, 2.4vw, 42px)/1 var(--f-display); letter-spacing: 0.18em;
-  filter: drop-shadow(0 0 16px rgba(255, 176, 72, 0.5)) drop-shadow(0 3px 4px rgba(0, 0, 0, 0.7)); transition: filter 160ms; }
-.mm3 .mm-main::before, .mm3 .mm-main::after { content: ''; position: absolute; pointer-events: none;
-  clip-path: polygon(var(--ch) 0, calc(100% - var(--ch)) 0, 100% var(--ch), 100% calc(100% - var(--ch)), calc(100% - var(--ch)) 100%, var(--ch) 100%, 0 calc(100% - var(--ch)), 0 var(--ch)); }
-.mm3 .mm-main::before { inset: 0; z-index: -2; background: linear-gradient(180deg, #fff0bf, #d29a44 45%, #7a4d1a); }
-.mm3 .mm-main::after { inset: 2px; z-index: -1; --ch: calc(clamp(7px, 0.7vw, 12px) - 1px);
-  background: radial-gradient(ellipse 60% 70% at 50% 18%, rgba(255, 248, 220, 0.55), transparent 70%), var(--mm-grain) 0 0 / 200px,
-    linear-gradient(180deg, #ffd88c, #f3b452 32%, #dd9332 58%, #b96f1f 84%, #d08a30);
-  background-blend-mode: screen, soft-light, normal; box-shadow: inset 0 0 0 1px rgba(255, 236, 190, 0.5); }
-.mm3 .mm-main > .icon { color: #2a1505; }
-.mm3 .mm-main:hover { filter: drop-shadow(0 0 24px rgba(255, 186, 84, 0.72)) drop-shadow(0 3px 4px rgba(0, 0, 0, 0.7)) brightness(1.05); box-shadow: none; }
-.mm3 .mm-main:focus-visible { outline: 2px solid #fff0d2; outline-offset: 3px; border-radius: 2px; }
-
-@media (max-width: 1180px) and (min-width: 901px) {
-  .mm3 .mm-mode-name { letter-spacing: 0.06em; }
-  .mm3 .mm-mode { gap: 7px; padding-inline: 6px; }
-}
-/* narrow screens: tighter, then the strip scrolls sideways (one row, snapping to each mode) */
-@media (max-width: 900px) and (min-height: 621px) {
-  .mm3 .mm-dock { grid-template-rows: auto var(--mm-band-h); --mm-band-h: 62px; row-gap: 6px; }
-  .mm3 .mm-dock::before { height: calc(var(--mm-band-h) + 30px); top: auto; }
-  .mm3 .mm-panel-body { margin-inline: 8px; padding-block: 0; }
-  .mm3 .mm-modes { display: flex; height: 50px; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x proximity; scrollbar-width: none; padding-inline: 4px; }
-  .mm3 .mm-modes::-webkit-scrollbar { display: none; }
-  .mm3 .mm-mode { flex: none; height: 100%; min-height: 0; padding-inline: 16px; scroll-snap-align: start; }
-  .mm3 .mm-mode-name { font-size: 12.5px; letter-spacing: 0.08em; overflow: visible; text-overflow: clip; }
-  .mm3 .mm-mode + .mm-mode::before { left: 0; right: auto; top: 20%; bottom: 20%; width: 2px; height: auto; transform: skewX(-26deg); background: linear-gradient(90deg, rgba(0, 0, 0, 0.7) 0 1px, rgba(214, 168, 96, 0.75) 1px 2px); }
-  .mm3 .mm-mode::after { inset: 8% 3%; transform: skewX(-26deg); }
-  .mm3 .mm-rk { height: auto; }
-  .mm3 .mm-band { margin-inline: 8px; padding: 6px; column-gap: 6px; grid-template-rows: minmax(0, 1fr); }
-  .mm3 .mm-band .mm-link { letter-spacing: 0.1em; }
-}
-@media (max-width: 480px) {
-  .mm3 .mm-band { grid-template-columns: 58px minmax(0, 1fr) 58px; }
-}
-
-/* ═════════ v25 · Main menu as one building: cornice, two banners, the bottom menu at 14% ═════════
+/* ═════════ v25 · Main menu as one building: cornice, two banners ═════════
    A bronze cornice runs the full width right under the bar. The two boards hang from it as symmetric banners
    (left 2.6–31.6 %, right 68.4–97.4 % of the width; the cloth's point reaches a little below 60 % of the height):
    worn, see-through cloth (Ranked crimson, Achievement blue), styled in "v32". The opening between them frames
-   the king and his rings. Bottom: the strip and the base together take about the last 14 % of the height. */
+   the king and his rings. */
 .mm3 .mm-boards { --cor: clamp(10px, 1.3vh, 15px); --bh: calc(60vh - var(--mm-top-h) - var(--cor));
   --bf: min(1.2vw, 1.5vh); }
 .mm3 .mm-arcade { left: 0; right: 0; top: 0; height: var(--cor); filter: none;
@@ -2912,17 +2667,6 @@ body[data-screen="menu"] { background-color: var(--w-page); }
 .mm3 .mm-board-title::after { width: 58%; height: 9px; margin-top: calc(var(--bf) * 0.3);
   background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10'%3E%3Cpath d='M5 0L10 5L5 10L0 5Z' fill='%23ecc67e'/%3E%3C/svg%3E") 50% 50% / 8px 8px no-repeat,
     linear-gradient(90deg, transparent, rgba(222, 182, 112, 0.85) 30%, rgba(222, 182, 112, 0.85) 70%, transparent) 0 50% / 100% 1px no-repeat; }
-
-/* bottom: strip + base ≈ the last 14 % of the height; Play about 20 % wider than its neighbours */
-@media (min-width: 901px) {
-  .mm3 .mm-dock::before { height: calc(var(--mm-band-h) + clamp(4px, 0.7vh, 8px) + clamp(6px, 0.9vh, 10px) + 6px); }
-  .mm3 .mm-band { grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) minmax(0, 1fr); padding-block: clamp(5px, 0.7vh, 8px); }
-  .mm3 .mm-main { font-size: clamp(24px, 2.5vw, 44px); letter-spacing: 0.22em; }
-  .mm3 .mm-band .mm-link { font-size: clamp(13px, 1.25vw, 20px); }
-  .mm3 .mm-mode-icon .icon { width: clamp(17px, 1.45vw, 26px); }
-  .mm3 .mm-mode::after { inset: 14% 7%; }
-  .mm3 .mm-mode-name { font-size: clamp(11px, 1.1vw, 18px); letter-spacing: 0.1em; }
-}
 
 /* ═════════ v26 · Top right: one tidy nameplate ═════════
    The avatar in a thin gold ring on the left; beside it two lines on one left edge, centred as a block on
@@ -2946,71 +2690,10 @@ body[data-screen="menu"] { background-color: var(--w-page); }
   .mm3 .mm-civsel { top: auto; translate: none; }
 }
 
-/* ═════════ v27 · Bottom menu in the window language of Profile and Settings ═════════
-   The dock is the windows' foot bar: the same stone, the gold rule along the top with the diamond in the
-   middle. Row 1 is the segmented tray of the window tabs (a sunken stone well) holding five carved
-   stone plates – the chosen mode is the brushed-gold plate, exactly like the active tab. Row 2 holds the
-   window buttons: Profile and Settings as stone plates (like Cancel), Play as the gold plate (like Save). */
-.mm3 .mm-dock::before { top: 0; bottom: 0; left: 0; right: 0; height: auto; border: 0; border-top: 1px solid #1c1612;
-  background: linear-gradient(180deg, rgba(255, 240, 210, 0.05), rgba(0, 0, 0, 0.25)), var(--ui-stone) 0 0 / 256px 256px, var(--w-well);
-  box-shadow: 0 -12px 26px rgba(0, 0, 0, 0.45); }
-.mm3 .mm-dock::after { content: ''; position: absolute; z-index: 0; left: 0; right: 0; top: -1px; height: 2px; pointer-events: none;
-  background: linear-gradient(90deg, transparent, #7c5d26 12%, #d8b46c 50%, #7c5d26 88%, transparent); }
-.mm3 .mm-dock-gem { z-index: 1; }
-.mm3 .mm-dock { padding-top: clamp(10px, 1.5vh, 16px); }
-@media (min-width: 901px) {
-  .mm3 .mm-dock { --mm-card-h: clamp(50px, 6.2vh, 64px); --mm-band-h: clamp(52px, 6.8vh, 76px); row-gap: clamp(6px, 0.9vh, 10px); padding-bottom: clamp(8px, 1.1vh, 12px); }
-}
-
-/* row 1: the tab tray */
-.mm3 .mm-panel-body::before { clip-path: none; border-radius: 8px; -webkit-backdrop-filter: none; backdrop-filter: none;
-  background: var(--ui-stone) 0 0 / 256px 256px, var(--w-well);
-  box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.55), inset 0 0 0 1px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(120, 95, 70, 0.3); }
-.mm3 .mm-panel-body::after { content: none; }
-.mm3 .mm-modes { gap: 8px; padding: 6px; }
-.mm3 .mm-dock .mm-mode { height: 100%; min-height: 0; padding: 0 14px; gap: 10px; border-style: solid; border-width: 12px; border-image: var(--ui-plate) 16 fill / 12px stretch;
-  background: none; box-shadow: none; color: #e8dfcf; transition: filter 160ms, transform 160ms; }
-.mm3 .mm-dock .mm-mode > * { margin-block: -12px; }
-.mm3 .mm-dock .mm-mode::before, .mm3 .mm-dock .mm-mode::after { content: none; }
-.mm3 .mm-dock .mm-mode .mm-mode-icon { color: var(--w-gold); }
-.mm3 .mm-dock .mm-mode .mm-mode-name { font: 600 clamp(11px, 0.86vw, 14px)/1 var(--f-display); letter-spacing: 0.16em; text-transform: uppercase; color: #e8dfcf; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8); }
-.mm3 .mm-dock .mm-mode.selected { border-image-source: var(--ui-plate-gold); }
-.mm3 .mm-dock .mm-mode.selected .mm-mode-icon { color: #3a250c; }
-.mm3 .mm-dock .mm-mode.selected .mm-mode-name { color: #2f1f0b; text-shadow: 0 1px 0 rgba(255, 228, 170, 0.45); }
-.mm3 .mm-dock .mm-mode:hover { filter: brightness(1.14); }
-.mm3 .mm-dock .mm-mode:focus-visible { outline: 2px solid var(--w-gold-hi); outline-offset: 2px; }
-
-/* row 2: window buttons on the same stone */
-.mm3 .mm-band { background: none; box-shadow: none; border-radius: 0; padding: 0; }
-.mm3 .mm-band .mm-btn.plate { height: 100%; min-height: 0; border-radius: 0; border-style: solid; border-width: 13px; border-image: var(--ui-plate) 16 fill / 13px stretch;
-  background: none; box-shadow: none; filter: none; padding: 0 18px; }
-.mm3 .mm-band .mm-btn.plate > * { margin-block: -13px; }
-.mm3 .mm-band .mm-link.plate { color: #e8dfcf; font: 600 clamp(12px, 1vw, 16px)/1 var(--f-display); letter-spacing: 0.18em; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8); }
-.mm3 .mm-band .mm-link.plate .icon { color: var(--w-gold); }
-.mm3 .mm-band .mm-link.plate:hover { filter: brightness(1.14); color: #fff6e2; box-shadow: none; }
-.mm3 .mm-main.plate.gold { border-image-source: var(--ui-plate-gold); color: #2f1f0b; text-shadow: 0 1px 0 rgba(255, 228, 170, 0.45);
-  font: 700 clamp(20px, 1.9vw, 32px)/1 var(--f-display); letter-spacing: 0.22em; filter: drop-shadow(0 0 14px rgba(232, 180, 90, 0.35)); }
-.mm3 .mm-main.plate.gold::before, .mm3 .mm-main.plate.gold::after { content: none; }
-.mm3 .mm-main.plate.gold > .icon { color: #2f1f0b; }
-.mm3 .mm-main.plate.gold:hover { filter: drop-shadow(0 0 20px rgba(240, 190, 100, 0.55)) brightness(1.08); }
-.mm3 .mm-band .mm-btn.plate:active { transform: translateY(1px); }
-.mm3 .mm-band .mm-btn.plate:focus-visible { outline: 2px solid var(--w-gold-hi); outline-offset: 3px; }
-@media (max-width: 900px) {
-  .mm3 .mm-modes { padding: 5px; gap: 6px; }
-  .mm3 .mm-dock .mm-mode { height: 100%; padding-inline: 14px; }
-  .mm3 .mm-dock .mm-mode .mm-mode-name { font-size: 12px; letter-spacing: 0.1em; }
-  .mm3 .mm-band .mm-btn.plate { padding-inline: 8px; }
-  .mm3 .mm-band .mm-link.plate { letter-spacing: 0.1em; }
-}
-@media (max-width: 480px) {
-  .mm3 .mm-band .mm-link.plate { padding-inline: 0; }
-}
-
 /* ═════════ v29 · Narrow screens keep the boards; scroll strips say they scroll ═════════
    Tablets and phones (portrait) get both boards in a sideways strip at the top of the hall: on a phone one
    board at a time with the next one peeking in, on a tablet both side by side. The banners keep their cloth;
-   the cornice waits for the wide hall. Strips that scroll (modes, boards) fade at the edge
-   where more is waiting (data-scroll, set by the menu script). */
+   the cornice waits for the wide hall. The strip fades at the edge where more is waiting (data-scroll, set by the menu script). */
 @media (max-width: 1099px) and (min-height: 621px) {
   .mm3 .mm-boards { display: flex; gap: 12px; align-items: flex-start; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; scrollbar-width: none;
     padding: 10px var(--mm-pad, 12px) 0; pointer-events: auto;
@@ -3556,6 +3239,21 @@ body.no-anim .phrase-bubble.is-in { animation: none; }
   .col-studio .pf-civs { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
   .col-studio .pf-civ-text small { white-space: normal; }
 }
+/* two columns in a narrow window: the tabs under the name, the four categories two by two */
+@media (min-width: 901px) and (max-width: 1100px) {
+  .pf-window .pf-head { flex-direction: column; align-items: flex-start; gap: 14px; }
+  .col-studio .col-tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+/* a phone on its side: between the head and the foot nothing would be left for the content, so the page scrolls */
+@media (max-height: 560px) {
+  .screen-profile.w-screen { height: auto; }
+  .pf-main, .pf-main[data-mode="appearance"] { overflow: visible; }
+  .pf-id { overflow: visible; }
+  .col-studio > .pf-stage-col { height: auto; }
+  .col-studio > .col-panel { overflow: visible; }
+  .col-studio .pf-stage-board { min-height: 300px; }
+}
+
 /* one column: heading and civilization, then the preview, then the categories (the panel's own
    boxes join the studio grid so the preview sits between them) */
 @media (max-width: 900px) {
@@ -3850,10 +3548,3 @@ body.no-anim .phrase-bubble.is-in { animation: none; }
 .col-civ-shop { margin-top: 8px; }
 
 /* the shop's way in on the main menu: a small gold-rimmed tablet in the top bar */
-.mm3 .mm-shop { flex: none; display: inline-flex; align-items: center; gap: 8px; margin-left: auto; height: 40px; padding: 0 16px; cursor: pointer; border: 1px solid rgba(226, 186, 116, 0.6); border-radius: 4px;
-  background: linear-gradient(180deg, rgba(255, 224, 160, 0.12), rgba(0, 0, 0, 0.35)); color: var(--w-gold-hi); font: 600 clamp(12px, 0.9vw, 14px)/1 var(--f-display); letter-spacing: 0.12em; text-transform: uppercase; }
-.mm3 .mm-shop .icon { width: 18px; height: 18px; }
-.mm3 .mm-shop:hover { filter: brightness(1.2); }
-.mm3 .mm-shop:focus-visible { outline: 2px solid var(--w-gold-hi); outline-offset: 2px; }
-.mm3 .mm-shop + .mm-who { margin-left: 0; }
-@media (max-width: 900px) { .mm3 .mm-shop { padding: 0; width: 44px; height: 44px; justify-content: center; } .mm3 .mm-shop > span { display: none; } }

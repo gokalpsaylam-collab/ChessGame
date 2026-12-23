@@ -120,14 +120,8 @@
   .vs-swords { justify-self: center; }
 }
 
-/* ── the menu: friends beside the shop, with the number who are here ── */
-.mm3 .mm-friends { position: relative; }
-.mm3 .mm-friends + .mm-shop { margin-left: calc(14px - clamp(16px, 3.4vw, 64px)); }
-@media (max-width: 900px) { .mm3 .mm-friends + .mm-shop { margin-left: 0; } }
-@media (max-width: 480px) { .mm3 .mm-top { gap: 7px; } .mm3 .mm-shop { width: 40px; } .mm3 .mm-civsel { display: none; } }
-.mm-count { position: absolute; right: -8px; top: -8px; min-width: 20px; height: 20px; box-sizing: border-box; padding: 0 5px; border-radius: 10px; background: #3f8a3a; color: #fff; font: 700 12px/20px var(--f-ui); letter-spacing: 0; text-align: center; box-shadow: 0 0 0 2px #17110d; }
-.mm-count.has-request { background: #a3551c; box-shadow: 0 0 0 2px #f2c55c; }
-.mm-count[hidden] { display: none; }
+/* ── the menu on small phones: room in the top bar ── */
+@media (max-width: 480px) { .mm3 .mm-top { gap: 7px; } .mm3 .mm-civsel { display: none; } }
 
 /* ── the match banner: a tap on the portrait opens the player's card ── */
 .mb-card { position: absolute; inset: 0; z-index: 4; padding: 0; border: 0; border-radius: 50%; background: none; cursor: pointer; }
@@ -137,3 +131,10 @@
 /* ── the profile: the player's own stars ── */
 .pf-avatar-btn { position: relative; }
 .pf-fair { display: flex; align-items: center; justify-content: center; gap: 8px; margin: 10px 0 0; font: 500 15px/1.2 var(--f-name); color: #cdb48c; }
+
+/* ── the own status over the friend list ── */
+.fr-mine-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; margin-bottom: 16px; padding: 4px; border: 1px solid #6d532a; border-radius: 9px; background: #0d0a08; }
+.fr-mine-opt { display: flex; align-items: center; justify-content: center; gap: 9px; min-width: 0; min-height: 42px; padding: 0 6px; border: 0; border-radius: 6px; background: none; cursor: pointer; font: 500 15px/1.1 var(--f-name); color: var(--w-ivory); }
+.fr-mine-opt:hover { background: rgba(227, 194, 135, 0.08); }
+.fr-mine-opt[aria-checked="true"] { background: #4a3a24; color: #f2cf86; }
+.fr-mine-opt:focus-visible { outline: 2px solid var(--w-gold-hi); outline-offset: 1px; }

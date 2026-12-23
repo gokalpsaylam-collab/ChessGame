@@ -70,7 +70,7 @@ const state = (page) =>
   page.evaluate(() => {
     const r = (s) => { const e = document.querySelector(s); if (!e) return null; const b = e.getBoundingClientRect(); return { l: Math.round(b.left), t: Math.round(b.top), r: Math.round(b.right), b: Math.round(b.bottom) }; };
     const src = (s) => document.querySelector(s)?.getAttribute('src') ?? null;
-    const clipped = [...document.querySelectorAll('.mm-civsel .civ-flag-name, .mm-rk-stats dt, .mm-rk-stats dd, .mm-rk-rating b, .mm-btn > span:not(.sr-only), .mm-tab, .mm-mode-text b')]
+    const clipped = [...document.querySelectorAll('.mm-civsel .civ-flag-name, .mm-rk-stats dt, .mm-rk-stats dd, .mm-tool > span, .mm-main-name > span, .mm-main-line, .mm-friends-name > span, .mm-tab, .mm-mode-name')]
       .filter((e) => e.offsetParent && e.scrollWidth > e.clientWidth + 1)
       .map((e) => e.textContent.trim());
     return {
@@ -83,10 +83,10 @@ const state = (page) =>
       civName: document.querySelector('.mm-civsel .civ-flag-name')?.textContent, civSub: document.querySelector('.mm-civsel')?.dataset.civ, top: r('.mm-top'),
       panel: r('.mm-panel'), main: r('.mm-main'), sub: r('.mm-band'), civsel: r('.mm-civsel'), stats: r('.mm-rk-stats'), body: r('.mm-panel-body'),
       cols: [...document.querySelectorAll('.mm-rk-stats > div')].map((d) => Math.round(d.getBoundingClientRect().width)),
-      act: document.querySelector('.mm-main')?.dataset.act, mainText: document.querySelector('.mm-main > span:not(.sr-only)')?.textContent,
-      rating: document.querySelector('.mm-rk-rating b')?.textContent.trim(), labels: [...document.querySelectorAll('.mm-rk-stats dt')].map((d) => d.textContent),
+      act: document.querySelector('.mm-main')?.dataset.act, mainText: document.querySelector('.mm-main-name > span')?.textContent, mainLine: document.querySelector('.mm-main-line')?.textContent, tools: [...document.querySelectorAll('.mm-tool')].map((b) => b.textContent),
+      rating: document.querySelector('.mm-rk-rating dd')?.textContent.trim(), labels: [...document.querySelectorAll('.mm-rk-stats dt')].map((d) => d.textContent),
       values: [...document.querySelectorAll('.mm-rk-stats dd')].map((d) => d.textContent), rk: document.querySelector('.mm-rk')?.dataset.state,
-      panelText: document.querySelector('.mm-panel')?.textContent ?? '', name: document.querySelector('.mm-rk-name')?.textContent,
+      panelText: document.querySelector('.mm-panel')?.textContent ?? '',
       clipped, docW: document.documentElement.scrollWidth, docH: document.documentElement.scrollHeight, vw: innerWidth, vh: innerHeight,
     };
   });
@@ -118,15 +118,14 @@ try {
         JSON.stringify({ scene: play.scene, icon: play.icon, banners: play.banners }));
       check(`${tag}: nothing of another civilization on screen`, ![...play.imgs, ...ranked.imgs].some((s) => others.some((o) => s?.includes(`/${o}/`))), JSON.stringify(ranked.imgs));
       check(`${tag}: name plate reads "${NAMES[civ]}"`, play.civName === NAMES[civ] && play.civSub === civ, `${play.civName} / ${play.civSub}`);
-      // phones in portrait list the cards, so there the dock is taller on Play; the actions never move
-      const list = w <= 900 && h > 620;
-      check(`${tag}: Play → Ranked → Play keeps ${list ? '' : 'the dock edge and '}the main button in place`, (list || (same(play.panel, ranked.panel) && same(play.panel, back.panel))) && same(play.main, ranked.main) && same(play.sub, ranked.sub) && same(play.main, back.main),
+      check(`${tag}: Play → Ranked → Play keeps the dock edge and the main button in place`, same(play.panel, ranked.panel) && same(play.panel, back.panel) && same(play.main, ranked.main) && same(play.sub, ranked.sub) && same(play.main, back.main),
         JSON.stringify({ p: play.panel, r: ranked.panel, pm: play.main, rm: ranked.main }));
-      check(`${tag}: Play runs the modes (Play), Ranked the matchmaking (Find Match)`, play.act === 'play' && play.mainText === 'Play' && ranked.act === 'find-match' && ranked.mainText === 'Find Match');
+      check(`${tag}: Play runs the modes (Play), Ranked the matchmaking (Find Match)`, play.act === 'play' && play.mainText === 'Play' && play.mainLine === 'vs Computer' && ranked.act === 'find-match' && ranked.mainText === 'Find Match' && ranked.mainLine === 'Ranked game');
+      check(`${tag}: Profile · Shop · Settings · Sound on both tabs`, [play, ranked].every((x) => x.tools.join() === 'Profile,Shop,Settings,Sound'), JSON.stringify(play.tools));
       check(`${tag}: Ranked – rating, Wins / Losses / Win Rate (draws count), MMR label, no Level`,
-        ranked.rating === '1042' && same(ranked.labels, ['Wins', 'Losses', 'Win Rate']) && same(ranked.values, ['4', '2', '57.1%']) && ranked.name === 'Gökalp' && !/Level/i.test(ranked.panelText) && /MMR/.test(ranked.panelText),
-        JSON.stringify({ r: ranked.rating, l: ranked.labels, v: ranked.values, n: ranked.name }));
-      check(`${tag}: three equal stat columns inside the panel`, ranked.cols.length === 3 && Math.max(...ranked.cols) - Math.min(...ranked.cols) <= 1 && inside(ranked.stats, ranked.panel), JSON.stringify(ranked.cols));
+        ranked.rating === '1042' && same(ranked.labels, ['MMR', 'Wins', 'Losses', 'Win Rate']) && same(ranked.values, ['1042', '4', '2', '57.1%']) && !/Level/i.test(ranked.panelText) && /MMR/.test(ranked.panelText),
+        JSON.stringify({ r: ranked.rating, l: ranked.labels, v: ranked.values }));
+      check(`${tag}: four equal stat cells inside the panel`, ranked.cols.length === 4 && Math.max(...ranked.cols) - Math.min(...ranked.cols) <= 1 && inside(ranked.stats, ranked.panel), JSON.stringify(ranked.cols));
       check(`${tag}: no clipped text, no horizontal scroll, the selector under the player name in the top bar`,
         !play.clipped.length && !ranked.clipped.length && play.docW <= w && ranked.docW <= w && ranked.docH <= h && inside(ranked.civsel, ranked.top) && !overlap(ranked.civsel, ranked.panel) && ranked.civsel.r <= w && ranked.civsel.b <= h && inside(ranked.main, ranked.panel) && inside(ranked.sub, ranked.panel),
         JSON.stringify({ clipped: [...play.clipped, ...ranked.clipped], docW: ranked.docW, docH: ranked.docH, civsel: ranked.civsel, top: ranked.top }));
@@ -147,35 +146,38 @@ try {
       return { top: r('.mm-top'), dock: r('.mm-dock'), main: r('.mm-main'), profile: r('.mm-profile'), settings: r('.mm-settings'), civsel: r('.mm-civsel'), name: r('.mm-player .uname'), scene: r('.mm-scene'),
         cards: [...document.querySelectorAll('.mm-mode')].map((c) => { const b = c.getBoundingClientRect(); return { l: b.left, t: b.top, w: b.width, h: b.height }; }),
         modes: [...document.querySelectorAll('.mm-mode')].map((c) => c.dataset.mode), names: [...document.querySelectorAll('.mm-mode-name')].map((c) => c.textContent),
-        icons: [...document.querySelectorAll('.mm-mode')].map((c) => { const i = c.querySelector('.mm-mode-icon')?.getBoundingClientRect(), n = c.querySelector('.mm-mode-name')?.getBoundingClientRect(); return !!c.querySelector('.mm-mode-icon .icon') && !c.querySelector('.mm-mode-desc') && i.right <= n.left && Math.abs((i.top + i.bottom) / 2 - (n.top + n.bottom) / 2) < 3; }),
+        icons: [...document.querySelectorAll('.mm-mode')].map((c) => { const i = c.querySelector('.icon')?.getBoundingClientRect(), n = c.querySelector('.mm-mode-name')?.getBoundingClientRect(); return i.bottom <= n.top && Math.abs((i.left + i.right) / 2 - (n.left + n.right) / 2) < 2; }),
         mark: { src: mark.getAttribute('src'), alt: mark.getAttribute('alt'), w: mark.getBoundingClientRect().width, bg: mc.backgroundColor, shadow: mc.boxShadow, border: mc.borderTopWidth, radius: mc.borderTopLeftRadius, fit: mc.objectFit, next: mark.nextElementSibling?.textContent },
-        sel: [...document.querySelectorAll('.mm-mode')].map((c) => c.getAttribute('aria-checked')), plates: [...document.querySelectorAll('.mm-mode')].map((c) => (getComputedStyle(c).borderImageSource.match(/plate-(gold|dark)-ui/) || [])[1] || 'none'), band: ['.mm-profile', '.mm-main', '.mm-settings'].map((s) => (getComputedStyle(document.querySelector(s)).borderImageSource.match(/plate-(gold|dark)-ui/) || [])[1] || 'none'), selColor: getComputedStyle(document.querySelector('.mm-mode.selected .mm-mode-name')).color,
+        sel: [...document.querySelectorAll('.mm-mode')].map((c) => c.getAttribute('aria-checked')), line: [...document.querySelectorAll('.mm-mode')].map((c) => getComputedStyle(c, '::after').opacity), ground: getComputedStyle(document.querySelector('.mm-panel-body')).backgroundColor, shop: r('.mm-shop'), sound: r('.mm-sound'), social: r('.mm-social'), strip: r('.mm-panel-body'), band: ['.mm-profile', '.mm-shop', '.mm-main', '.mm-settings', '.mm-sound', '.mm-friends'].map((s) => (getComputedStyle(document.querySelector(s)).borderImageSource.match(/plate-(gold|dark)-ui/) || [])[1] || 'none'), selColor: getComputedStyle(document.querySelector('.mm-mode.selected .mm-mode-name')).color,
         otherColor: getComputedStyle(document.querySelector('.mm-mode:not(.selected) .mm-mode-name')).color, player: document.querySelector('.mm-player .uname')?.textContent, exit: !!document.querySelector('.mm-top .mm-exit') };
     });
     const mid = (b) => (b.l + b.r) / 2;
     check('16:9: dark top bar about 6% of the height', Math.abs(L.top.h / 941 - 0.06) < 0.012, String(L.top.h));
-    check('16:9: the hall between the bar and the dock takes about three quarters of the height (thin mode strip)', Math.abs((L.dock.t - L.top.b) / 941 - 0.76) < 0.05, String(L.dock.t - L.top.b));
+    check('16:9: the hall between the bar and the dock takes about two thirds of the height', Math.abs((L.dock.t - L.top.b) / 941 - 0.67) < 0.05, String(L.dock.t - L.top.b));
     check('16:9: the hall spans the full width, no left menu', L.scene.l <= 0 && L.scene.r >= 1672 && L.dock.l === 0 && L.dock.r === 1672);
     check('pawn mark: transparent PNG straight on the bar (no frame, ground or shadow), empty alt, the name next to it',
       L.mark.src.endsWith('assets/brand/piyon-mark.png') && L.mark.alt === '' && L.mark.bg === 'rgba(0, 0, 0, 0)' && L.mark.shadow === 'none' && L.mark.border === '0px' && L.mark.radius === '0px' && L.mark.fit === 'contain' && L.mark.next === 'Chess Civilizations', JSON.stringify(L.mark));
     check('top bar: the player name from the profile and an exit button', L.player === 'Gökalp' && L.exit);
-    check('five cards in order: Computer, Local, Friend, Lessons, Custom position', L.modes.join() === 'local,hotseat,friend,lesson,training' && L.names.join() === 'Play vs Computer,Local Match,Play a Friend,Lessons,Custom Position', L.names.join());
-    check('five modes: one row, equal widths, aligned, each only an icon left of its name on one line (no description)',
-      L.cards.every((c) => Math.abs(c.t - L.cards[0].t) < 1 && Math.abs(c.w - L.cards[0].w) < 1 && Math.abs(c.h - L.cards[0].h) < 1) && L.cards.every((c, i) => !i || c.l >= L.cards[i - 1].l + L.cards[i - 1].w - 1) && L.icons.every(Boolean), JSON.stringify(L.cards));
-    check('the cards fill the dock width evenly', Math.abs(L.cards[0].l - (1672 - (L.cards[4].l + L.cards[4].w))) < 2);
-    check('window language: the chosen mode is the gold plate (like the active window tab), the others stone plates', L.sel.filter((x) => x === 'true').length === 1 && L.selColor !== L.otherColor && same(L.plates, L.sel.map((x) => (x === 'true' ? 'gold' : 'dark'))), JSON.stringify({ c: [L.selColor, L.otherColor], p: L.plates }));
-    check('window language: Profile and Settings stone plates (like Cancel), Play the gold plate (like Save)', L.band.join() === 'dark,gold,dark', L.band.join());
+    check('five cards in order: Computer, Local, Friend, Lessons, Custom position', L.modes.join() === 'local,hotseat,friend,lesson,training' && L.names.join() === 'Computer,Local,Friend,Lessons,Custom', L.names.join());
+    check('five modes: one row, equal widths, aligned, each an icon over its short name',
+      L.cards.every((c) => Math.abs(c.t - L.cards[0].t) < 1 && Math.abs(c.w - L.cards[0].w) < 1 && Math.abs(c.h - L.cards[0].h) < 1) && L.cards.every((c, i) => !i || c.l >= L.cards[i - 1].l + L.cards[i - 1].w - 1) && L.icons.every(Boolean), JSON.stringify([L.cards, L.icons]));
+    check('the strip stands in the middle of the screen', Math.abs(L.cards[0].l - (1672 - (L.cards[4].l + L.cards[4].w))) < 2);
+    check('one see-through strip: the chosen mode has gold ink and a line under it, the others neither', L.sel.filter((x) => x === 'true').length === 1 && L.selColor !== L.otherColor && same(L.line, L.sel.map((x) => (x === 'true' ? '1' : '0'))) && /rgba\(.*0\.\d+\)/.test(L.ground), JSON.stringify({ c: [L.selColor, L.otherColor], l: L.line, g: L.ground }));
+    check('PLAY is the only gold plate; Profile, Shop, Settings, Sound and Friends are dark plates', L.band.join() === 'dark,dark,gold,dark,dark,dark', L.band.join());
     check('Play is centred on the screen, below the cards', Math.abs(mid(L.main) - 836) <= 1 && L.main.t > L.cards[0].t + L.cards[0].h, String(mid(L.main)));
-    check('one sunken plate under the modes: Profile left of Play, Settings right; the civilization selector top right, under the player name',
-      L.profile.r < L.main.l && L.settings.l > L.main.r && Math.abs((L.profile.t + L.profile.b) / 2 - (L.settings.t + L.settings.b) / 2) < 1 && L.main.t > L.cards[0].t + L.cards[0].h && L.civsel.t >= L.name.b - 2 && L.civsel.b <= L.top.b && L.civsel.l > 1672 / 2, JSON.stringify({ p: L.profile, s: L.settings, c: L.civsel, n: L.name }));
+    const axis = (b) => (b.t + b.b) / 2;
+    check('on one row: Profile and Shop left of PLAY, Settings and Sound right, all four the same size; the friends bar under them as wide as the strip',
+      L.profile.r <= L.shop.l && L.shop.r <= L.main.l && L.main.r <= L.settings.l && L.settings.r <= L.sound.l && [L.shop, L.settings, L.sound].every((b) => Math.abs(b.w - L.profile.w) < 1 && Math.abs(b.h - L.profile.h) < 1 && Math.abs(axis(b) - axis(L.main)) < 1) &&
+      L.social.t >= L.main.b && Math.abs(L.social.l - L.strip.l) < 1 && Math.abs(L.social.w - L.strip.w) < 1, JSON.stringify({ p: L.profile, h: L.shop, m: L.main, s: L.settings, o: L.sound, f: L.social }));
+    check('the civilization stands top right, under the player name', L.civsel.t >= L.name.b - 2 && L.civsel.b <= L.top.b && L.civsel.l > 1672 / 2, JSON.stringify({ c: L.civsel, n: L.name }));
     // the king of the painting (21% down, centred) is in the visible part of the hall
     const king = { x: L.scene.l + 0.5 * L.scene.w, y: L.scene.t + 0.21 * L.scene.h };
     check('the floating king sits in the middle of the hall, in view', Math.abs(king.x - 836) < 30 && king.y > L.top.b + 40 && king.y < L.dock.t - 200, JSON.stringify(king));
     // clicking a card selects it; keyboard: arrows move the selection, the focus ring shows, Enter starts it
     await page.click('.mm-mode[data-mode="friend"]');
-    await page.waitForTimeout(300);
-    const glow = await page.evaluate(() => [...document.querySelectorAll('.mm-mode')].map((c) => (getComputedStyle(c).borderImageSource.includes('plate-gold') ? 1 : 0)).join());
-    check('clicking a mode selects it and the gold plate follows', (await page.getAttribute('.mm-mode[data-mode="friend"]', 'aria-checked')) === 'true' && (await page.locator('.mm-mode.selected').count()) === 1 && glow === '0,0,1,0,0', glow);
+    await page.waitForFunction(() => getComputedStyle(document.querySelector('.mm-mode[data-mode="friend"]'), '::after').opacity === '1').catch(() => {});
+    const glow = await page.evaluate(() => [...document.querySelectorAll('.mm-mode')].map((c) => (getComputedStyle(c, '::after').opacity === '1' ? 1 : 0)).join() + document.querySelector('.mm-main-line').textContent);
+    check('clicking a mode selects it; the gold line and the words under PLAY follow', (await page.getAttribute('.mm-mode[data-mode="friend"]', 'aria-checked')) === 'true' && (await page.locator('.mm-mode.selected').count()) === 1 && glow === '0,0,1,0,0With a friend', glow);
     await page.focus('.mm-mode[data-mode="friend"]');
     await page.keyboard.press('ArrowRight');
     const kb = await page.evaluate(() => ({ focus: document.activeElement?.dataset.mode, checked: document.querySelector('.mm-mode[aria-checked="true"]')?.dataset.mode, ring: getComputedStyle(document.activeElement).outlineStyle }));
@@ -201,7 +203,7 @@ try {
     await page.click('.mm-tab[data-tab="ranked"]');
     await page.waitForSelector('.mm-rk[data-state="loading"]');
     const loading = await state(page);
-    check('ranked: while the server has not answered, the tab says it is loading (no numbers)', loading.rk === 'loading' && /Loading/.test(loading.panelText) && loading.values.every((v) => v === '–'), JSON.stringify(loading.values));
+    check('ranked: while the server has not answered, the tab says it is loading (no numbers)', loading.rk === 'loading' && /Loading/.test(loading.panelText) && loading.values.slice(1).every((v) => v === '–'), JSON.stringify(loading.values));
     release();
     await page.waitForSelector('.mm-rk[data-state="offline"]', { timeout: 15000 });
     const offline = await state(page);
@@ -212,7 +214,7 @@ try {
     await openMenu(page);
     await tab(page, 'ranked');
     const none = await state(page);
-    check('ranked: a player with no ranked games is told so (not a loading state)', none.rk === 'empty' && /No ranked games yet/.test(none.panelText) && none.rating === '1000' && same(none.values, ['0', '0', '–']), JSON.stringify({ rk: none.rk, v: none.values }));
+    check('ranked: a player with no ranked games is told so (not a loading state)', none.rk === 'empty' && /No ranked games yet/.test(none.panelText) && same(none.values, ['1000', '0', '0', '–']), JSON.stringify({ rk: none.rk, v: none.values }));
     await page.screenshot({ path: `${OUT}/menu-ranked-empty.png` });
     await ctx.close();
   }
@@ -280,7 +282,7 @@ try {
       const places = (k) => [...document.querySelectorAll(`.mm-board-${k} .hc-champ, .mm-board-${k} .hc-row`)].sort((a, b) => a.dataset.place - b.dataset.place);
       const you = (k) => places(k).map((el) => el.classList.contains('is-you') && el.getAttribute('aria-current') === 'true' && !!el.querySelector('.hc-you-tag:not([hidden])'));
       return { top: r('.mm-top'), cornice: r('.mm-arcade'), rk: r('.mm-board-ranked'), ac: r('.mm-board-achievement'), rn: r('.mm-board-ranked .mm-niche'), an: r('.mm-board-achievement .mm-niche'),
-        rl: last('ranked'), al: last('achievement'), king: r('.mm-scene'), dock: r('.mm-dock'), strip: r('.mm-panel-body'), band: r('.mm-band'),
+        rl: last('ranked'), al: last('achievement'), king: r('.mm-scene'), dock: r('.mm-dock'), strip: r('.mm-panel-body'), band: r('.mm-band'), social: r('.mm-social'),
         portraits: ['1', '2'].map((n) => { const p = document.querySelector(`.mm-board-ranked .hc-champ[data-place="${n}"] .hc-portrait`); return [p.dataset.kind, p.querySelector('img').getAttribute('src')]; }),
         games: document.querySelector('.mm-board-ranked .hc-row[data-place="4"] .hc-games')?.textContent,
         order: ['.hc-rank', '.hc-avatar', '.hc-name', '.hc-civ .civ-flag-img', '.hc-num'].map((s) => document.querySelector(`.mm-board-ranked .hc-row[data-place="5"] ${s}`).getBoundingClientRect().left),
@@ -288,7 +290,7 @@ try {
         main: r('.mm-main'), profile: r('.mm-profile'), settings: r('.mm-settings'), youR: you('ranked'), youA: you('achievement'),
         rows: places('ranked').filter((el) => el.getBoundingClientRect().height > 8).length,
         podium: ['1', '2', '3'].map((n) => r(`.mm-board-ranked .hc-champ[data-place="${n}"] .hc-medal`)),
-        dice: document.querySelector('.mm-mode[data-mode="training"] .mm-mode-icon svg')?.querySelectorAll('circle').length, vw: innerWidth, vh: innerHeight };
+        dice: document.querySelector('.mm-mode[data-mode="training"] svg')?.querySelectorAll('circle').length, vw: innerWidth, vh: innerHeight };
     });
     const pc = (v, of) => (v / of) * 100;
     const tag = `${w}×${h} building`;
@@ -308,8 +310,8 @@ try {
       check(`${tag}: with Animations off nothing in the hall moves`, moving === 0, String(moving));
       await page.evaluate(() => document.body.classList.remove('no-anim'));
     }
-    check(`${tag}: the strip and the base together take about the last 14 % of the height, on the bottom edge`, Math.abs(pc(G.vh - G.strip.t, G.vh) - 14) < 2.2 && G.vh - G.band.b <= 14, (100 - pc(G.strip.t, G.vh)).toFixed(1));
-    check(`${tag}: Profile · Play · Settings on one axis, Play about 20 % wider`, Math.abs((G.main.t + G.main.b) - (G.profile.t + G.profile.b)) < 2 && Math.abs((G.main.t + G.main.b) - (G.settings.t + G.settings.b)) < 2 && Math.abs(G.main.w / G.profile.w - 1.2) < 0.08 && Math.abs(G.profile.w - G.settings.w) < 1, (G.main.w / G.profile.w).toFixed(2));
+    check(`${tag}: strip, PLAY row and friends bar take the last quarter of the height, down to the bottom edge, clear of the banners`, pc(G.vh - G.strip.t, G.vh) > 20 && pc(G.vh - G.strip.t, G.vh) < 28 && G.vh - G.social.b <= 17 && G.rk.b <= G.strip.t, (100 - pc(G.strip.t, G.vh)).toFixed(1));
+    check(`${tag}: PLAY more than twice as wide as a plate beside it`, G.main.w / G.profile.w > 2 && Math.abs(G.profile.w - G.settings.w) < 1, (G.main.w / G.profile.w).toFixed(2));
     check(`${tag}: Custom Position has the dice icon`, G.dice === 5);
     if (w === 1350) await page.screenshot({ path: `${OUT}/menu-building-1350.png` });
     if (w === 1672) {
@@ -356,33 +358,36 @@ try {
     await ctx.close();
   }
 
-  // ── the bottom menu: one near-full-width strip of modes, right under it the base with Profile · Play · Settings ──
-  for (const [w, h] of [[1672, 941], [390, 844]]) {
+  // ── the bottom menu on a phone: the strip, PLAY across, four equal plates in a row, the friends bar ──
+  for (const [w, h] of [[390, 844], [360, 740]]) {
     const { ctx, page } = await fresh({ width: w, height: h });
     await page.route('**/api/session', (route) => route.abort());
     await openMenu(page);
     await tab(page, 'play');
     const B = await page.evaluate(() => {
       const r = (e) => { const b = (typeof e === 'string' ? document.querySelector(e) : e).getBoundingClientRect(); return { l: b.left, t: b.top, r: b.right, b: b.bottom, w: b.width, h: b.height }; };
-      const modes = document.querySelector('.mm-modes');
-      return { strip: r('.mm-panel-body'), band: r('.mm-band'), main: r('.mm-main'), profile: r('.mm-profile'), settings: r('.mm-settings'), vh: innerHeight, vw: innerWidth,
-        scroll: modes.scrollWidth > modes.clientWidth + 1, overflow: getComputedStyle(modes).overflowX, names: [...document.querySelectorAll('.mm-mode-name')].map((n) => n.scrollWidth <= n.clientWidth + 1),
-        icons: [...document.querySelectorAll('.mm-mode-icon .icon')].length, mainIcon: !!document.querySelector('.mm-main > .icon'), mainFont: getComputedStyle(document.querySelector('.mm-main')).fontFamily };
+      return { strip: r('.mm-panel-body'), main: r('.mm-main'), tools: [...document.querySelectorAll('.mm-tool')].map((e) => r(e)), social: r('.mm-social'), modes: [...document.querySelectorAll('.mm-mode')].map((e) => r(e)), vh: innerHeight, vw: innerWidth,
+        cut: [...document.querySelectorAll('.mm-mode-name, .mm-tool > span, .mm-main-name > span, .mm-main-line')].filter((n) => n.scrollWidth > n.clientWidth + 1).map((n) => n.textContent),
+        icons: document.querySelectorAll('.mm-mode .icon, .mm-tool .icon, .mm-main .icon').length };
     });
     const tag = `${w}×${h} bottom menu`;
-    check(`${tag}: the strip spans almost the full width, the base sits right under it on the bottom edge`, B.strip.w >= B.vw * 0.94 && B.band.t - B.strip.b >= 0 && B.band.t - B.strip.b <= 12 && B.vh - B.band.b <= 18, JSON.stringify({ s: B.strip, b: B.band }));
-    check(`${tag}: Profile left, Play in the middle and wider, Settings right; Play has a play icon and the serif face`, B.profile.r <= B.main.l && B.main.r <= B.settings.l && B.main.w > B.profile.w && B.main.w > B.settings.w && B.mainIcon && /Spectral/.test(B.mainFont), JSON.stringify({ p: B.profile.w, m: B.main.w, s: B.settings.w }));
-    check(`${tag}: five gold icons, no name cut; the strip scrolls sideways when the names need room`, B.icons === 5 && B.names.every(Boolean) && B.overflow === 'auto' && (w > 900 ? !B.scroll : B.scroll), JSON.stringify({ scroll: B.scroll, names: B.names }));
-    if (w <= 900) {
-      // keyboard: arrows move the selection to the last mode and it scrolls into view; touch: tapping selects
-      await page.focus('.mm-mode.selected');
-      for (let i = 0; i < 4; i++) await page.keyboard.press('ArrowRight');
-      await page.waitForTimeout(400);
-      const k = await page.evaluate(() => { const m = document.querySelector('.mm-mode[data-mode="training"]'), box = document.querySelector('.mm-modes').getBoundingClientRect(), b = m.getBoundingClientRect(); return { sel: m.getAttribute('aria-checked'), focus: document.activeElement === m, visible: b.left >= box.left - 1 && b.right <= box.right + 1 }; });
-      check(`${tag}: arrow keys reach the last mode and scroll it into view`, k.sel === 'true' && k.focus && k.visible, JSON.stringify(k));
-      await page.tap?.('.mm-mode[data-mode="friend"]').catch(() => page.click('.mm-mode[data-mode="friend"]'));
-      await page.click('.mm-mode[data-mode="friend"]');
-      check(`${tag}: tapping a mode selects it`, (await page.getAttribute('.mm-mode[data-mode="friend"]', 'aria-checked')) === 'true');
+    check(`${tag}: top to bottom: strip, PLAY, the four plates, friends, all across the screen`, B.strip.b <= B.main.t && B.main.b <= B.tools[0].t && B.tools[0].b <= B.social.t && B.vh - B.social.b <= 12 && [B.strip, B.main, B.social].every((b) => b.w >= B.vw * 0.93), JSON.stringify(B));
+    check(`${tag}: five equal modes and four equal plates, each at least 44 high, no name cut`, B.modes.length === 5 && B.tools.length === 4 && [B.modes, B.tools].every((l) => l.every((b) => Math.abs(b.w - l[0].w) < 1 && b.h >= 44)) && !B.cut.length && B.icons === 10, JSON.stringify({ cut: B.cut, m: B.modes[0], t: B.tools[0] }));
+    await page.focus('.mm-mode.selected');
+    for (let i = 0; i < 4; i++) await page.keyboard.press('ArrowRight');
+    check(`${tag}: arrow keys reach the last mode`, (await page.getAttribute('.mm-mode[data-mode="training"]', 'aria-checked')) === 'true' && (await page.evaluate(() => document.activeElement?.dataset.mode)) === 'training');
+    await page.click('.mm-mode[data-mode="friend"]');
+    check(`${tag}: tapping a mode selects it`, (await page.getAttribute('.mm-mode[data-mode="friend"]', 'aria-checked')) === 'true');
+    if (w === 390) {
+      const sound = () => page.evaluate(() => JSON.parse(localStorage.getItem('chess-civilizations.settings.v1') ?? '{}'));
+      await page.click('.mm-sound');
+      const off = await sound();
+      check(`${tag}: Sound off keeps the volumes and says so`, off.soundOn === false && off.sfxVolume > 0 && (await page.getAttribute('.mm-sound', 'aria-pressed')) === 'false' && /Sound off/.test(await page.textContent('.toast')), JSON.stringify(off));
+      await page.click('.mm-settings');
+      await page.locator('[data-key="sfxVolume"]').fill('50');
+      check(`${tag}: moving the volume in the settings turns the sound on again`, (await sound()).soundOn === true);
+      await openMenu(page);
+      check(`${tag}: a guest has no status to choose`, (await page.locator('.mm-status:visible').count()) === 0);
       await page.screenshot({ path: `${OUT}/menu-bottom-${w}.png` });
     }
     await ctx.close();

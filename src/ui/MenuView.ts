@@ -1,14 +1,15 @@
 /**
  * The main menu screen: the theme wallpaper, the top bar (tabs, player, civilization),
- * the two halls of champions and the dock with the play modes or the ranked record.
+ * the two halls of champions and, over the painting at the bottom, the play modes or the ranked record, PLAY,
+ * the four tools and the friends bar with the player's own status. The same menu as in the apps (Unity: App/Menu*.cs).
  * Long-lived (owned by UIManager): the open tab and the ranked state stay across visits.
  */
 import { exitApp, isNativeIOS } from '../platform/native';
 import { online, type Boards, type Rating } from '../online/OnlineClient';
-import { social } from '../online/social';
-import { rosette } from './social';
+import { audio } from '../audio/AudioManager';
+import { OWN_STATUSES, social, type OwnStatus } from '../online/social';
+import { rosette, socialError } from './social';
 import { hallMarkup, paintHall, type HallState } from './hallOfChampions';
-import { assets } from '../assets/AssetManager';
 import { settings } from '../settings/SettingsManager';
 import { DEFAULT_THEME, findTheme, themeImage } from '../profile/menuThemes';
 import { prefersReducedMotion, showWallpaper, wallpaperMotion } from './wallpaper';
@@ -53,15 +54,17 @@ export interface MenuHost {
   openFriends(): void;
   /** Draw the menu again (after the civilization changed). */
   showMenu(): void;
-  toast(message: string): void;
+  toast(message: string, tone?: 'ok' | 'warn'): void;
   syncRating(r: Rating): void;
 }
+
+/** The gold button: its name, and what it starts under it. */
+const mainFace = (name: string, line: string) => `<span class="mm-main-name">${icon('play')}<span>${esc(name)}</span></span><span class="mm-main-line">${esc(line)}</span>`;
 
 export class MenuView {
   /** Open main-menu tab (kept while the player visits the profile / settings and comes back). */
   private menuTab: MenuTab = 'play';
   private menuEl: HTMLElement | null = null;
-  private watchMenuScroll: (() => void) | null = null;
   rankedState: RankedState = 'loading';
   private rankedOff: (() => void) | null = null;
   /** Stops the menu's timers and listeners (set by render). */
@@ -74,9 +77,10 @@ export class MenuView {
    *   scene layer – the profile's main-menu theme (a wallpaper, see profile/menuThemes.ts) across the
    *                 whole width; the floating king stays in view on every screen shape
    *   top bar     – the pawn mark + game name, PLAY / RANKED tabs, the player (opens the profile), exit
-   *   dock        – full-width stone panel along the bottom (the open tab): the five mode cards (Play) or
-   *                 the ranked record (Ranked); below them Profile (left), the main button (centre),
-   *                 the civilization selector over Settings (right). The main button never moves.
+   *   dock        – over the painting, on a soft shade: the strip with the five modes (Play) or the ranked record
+   *                 (Ranked); PLAY with the chosen mode under its name; Profile, Shop, Settings and Sound as four equal
+   *                 plates (a wide screen has them on both sides of PLAY); the friends bar with the own status.
+   *                 The main button never moves.
    */
   render(): HTMLElement {
     const el = h('section', 'mm3');
@@ -92,6 +96,7 @@ export class MenuView {
     el.dataset.theme = theme.id;
     el.dataset.tab = this.menuTab;
     el.setAttribute('style', `--mm-stone:${art('stone-tile.webp')};--hc-crown:${art('crown.webp')};--hc-laurel:url('${new URL(`${base}assets/ui/match/laurel-ring.webp`, document.baseURI).href}');--mm-grain:url('${new URL(`${base}assets/ui/match/tool-grain.webp`, document.baseURI).href}');--sw:${size.width};--sh:${size.height};${civStyle(p.civ)}`);
+    const tool = (act: string, ic: IconName, label: string) => `<button class="plate mm-tool mm-${act}" data-act="${act}">${icon(ic)}<span>${esc(label)}</span></button>`;
     el.innerHTML = `
       <div class="mm-stage" aria-hidden="true">
         <div class="mm-scene">
@@ -107,8 +112,6 @@ export class MenuView {
             .map((id) => `<button class="mm-tab" role="tab" id="mm-tab-${id}" data-tab="${id}" aria-controls="mm-panel" aria-selected="${this.menuTab === id}" tabindex="${this.menuTab === id ? 0 : -1}">${esc(t(`menu.tab.${id}`))}</button>`)
             .join('')}
         </div>
-        ${online.available ? `<button class="mm-shop mm-friends" data-act="friends" aria-label="${esc(t('friends.title'))}" title="${esc(t('friends.title'))}">${icon('users')}<span>${esc(t('friends.title'))}</span><b class="mm-count" hidden></b></button>
-        <button class="mm-shop" data-act="shop" aria-label="${esc(t('shop.open'))}" title="${esc(t('shop.open'))}">${icon('shop')}<span>${esc(t('shop.open'))}</span></button>` : ''}
         <div class="mm-who">
           <button class="mm-avatar" data-act="profile" tabindex="-1" aria-hidden="true">${identity(p, 'sm')}</button>
           <div class="mm-who-text">
@@ -124,26 +127,32 @@ export class MenuView {
         ${hallMarkup('achievement', art)}
       </div>
       <section class="mm-panel mm-dock" id="mm-panel" role="tabpanel" aria-labelledby="mm-tab-${this.menuTab}">
-        <i class="w-gem mm-dock-gem" aria-hidden="true"></i>
         <h2 class="mm-panel-title sr-only"></h2>
         <div class="mm-panel-body"></div>
         <nav class="mm-band" aria-label="${esc(t('menu.title'))}">
-          <button class="plate mm-btn mm-link mm-profile" data-act="profile" aria-label="${esc(t('menu.profile'))}">${icon('user')}<span>${esc(t('menu.profile'))}</span></button>
-          <button class="plate gold mm-btn mm-main" data-act="play"></button>
-          <button class="plate mm-btn mm-link mm-settings" data-act="settings" aria-label="${esc(t('menu.settings'))}">${icon('settings')}<span>${esc(t('menu.settings'))}</span></button>
+          ${tool('profile', 'user', t('menu.profile'))}
+          ${online.available ? tool('shop', 'shop', t('shop.open')) : ''}
+          <button class="plate gold mm-main" data-act="play"></button>
+          ${tool('settings', 'settings', t('menu.settings'))}
+          ${tool('sound', 'sound', t('menu.sound'))}
         </nav>
+        ${online.available ? `<div class="mm-social">
+          <button class="plate mm-friends" data-act="friends"><span class="mm-friends-name">${icon('users')}<span>${esc(t('friends.title'))}</span></span><span class="mm-here"></span><b class="mm-count has-request" hidden></b></button>
+          <button class="mm-status" data-act="status-menu" aria-haspopup="menu" aria-expanded="false" hidden></button>
+        </div>` : ''}
       </section>`;
     this.menuEl = el;
+    this.paintSound();
     this.paintSocial();
     const offSocial = social.onChange(() => this.paintSocial());
     this.paintMenuTab();
-    // strips that scroll sideways (the boards on narrow screens, the modes) fade on the side where more is waiting
+    // the boards scroll sideways on narrow screens and fade on the side where more is waiting
     const scrollState = (s: HTMLElement) => {
       const max = s.scrollWidth - s.clientWidth;
       if (max <= 2) return void delete s.dataset.scroll;
       s.dataset.scroll = s.scrollLeft <= 2 ? 'start' : s.scrollLeft >= max - 2 ? 'end' : 'mid';
     };
-    const watchScroll = () => el.querySelectorAll<HTMLElement>('.mm-boards, .mm-modes').forEach((s) => {
+    const watchScroll = () => el.querySelectorAll<HTMLElement>('.mm-boards').forEach((s) => {
       scrollState(s);
       if (!s.dataset.watch) {
         s.dataset.watch = '1';
@@ -153,7 +162,6 @@ export class MenuView {
     requestAnimationFrame(watchScroll);
     const ro = new ResizeObserver(watchScroll);
     ro.observe(el);
-    this.watchMenuScroll = watchScroll;
 
     // the wallpaper plays, or holds its first frame (paused by the player / animations off / reduced motion)
     const sceneImg = el.querySelector<HTMLImageElement>('.mm-scene-img');
@@ -169,7 +177,10 @@ export class MenuView {
       motionBtn.innerHTML = `${icon(on ? 'pause' : 'play')}<span class="sr-only">${esc(label)}</span>`;
     };
     void paintMotion();
-    const offMotion = settings.onChange(() => void paintMotion());
+    const offMotion = settings.onChange(() => {
+      void paintMotion();
+      this.paintSound();
+    });
     const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)');
     const onReduce = () => void paintMotion();
     reduce?.addEventListener?.('change', onReduce);
@@ -205,8 +216,30 @@ export class MenuView {
     el.addEventListener('dblclick', (e) => {
       if ((e.target as HTMLElement).closest('.mm-mode')) this.host.startMode(this.host.playMode());
     });
+    // the status menu: arrows move, Escape and a tap beside it close it
+    el.addEventListener('keydown', (e) => {
+      const items = [...el.querySelectorAll<HTMLElement>('.mm-status-menu button')];
+      if (!items.length) return;
+      const d = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0;
+      if (d) items[(items.indexOf(document.activeElement as HTMLElement) + d + items.length) % items.length].focus();
+      else if (e.key === 'Escape') this.closeStatus(true);
+      else return;
+      e.preventDefault();
+      e.stopPropagation();
+    });
+    el.addEventListener('focusout', (e) => {
+      const to = e.relatedTarget as HTMLElement | null;
+      if (to && !to.closest('.mm-social')) this.closeStatus();
+    });
     el.addEventListener('click', (e) => {
       const target = e.target as HTMLElement;
+      const own = target.closest<HTMLElement>('.mm-status-menu [data-status]');
+      if (own) {
+        this.closeStatus(true);
+        void social.setStatus(own.dataset.status as OwnStatus).then((error) => error && this.host.toast(socialError(error), 'warn'));
+        return;
+      }
+      if (this.closeStatus()) return;
       const tab = target.closest<HTMLElement>('.mm-tab');
       if (tab) return selectTab(tab.dataset.tab as MenuTab);
       const mode = target.closest<HTMLElement>('.mm-mode');
@@ -219,6 +252,13 @@ export class MenuView {
       if (act === 'settings') this.host.openSettings();
       if (act === 'shop') this.host.openShop();
       if (act === 'friends') this.host.openFriends();
+      if (act === 'status-menu') this.openStatus();
+      if (act === 'sound') {
+        const on = !settings.get().soundOn;
+        settings.update({ soundOn: on });
+        if (on) audio.play('select');
+        this.host.toast(t(on ? 'menu.soundOn' : 'menu.soundOff'));
+      }
       if (act === 'exit') {
         if (exitApp()) return;
         window.close();
@@ -239,7 +279,6 @@ export class MenuView {
       offSocial();
       reduce?.removeEventListener?.('change', onReduce);
       ro.disconnect();
-      this.watchMenuScroll = null;
       this.menuEl = null;
       this.rankedOff?.();
       this.rankedOff = null;
@@ -269,19 +308,67 @@ export class MenuView {
 
   private boards: Boards | null = null;
 
-  /** The friends who are here (a gold rim while a request waits), and the player's own rosette. */
+  private paintSound(): void {
+    const b = this.menuEl?.querySelector<HTMLElement>('.mm-sound');
+    if (!b) return;
+    const on = settings.get().soundOn;
+    b.innerHTML = `${icon(on ? 'sound' : 'mute')}<span>${esc(t('menu.sound'))}</span>`;
+    b.setAttribute('aria-pressed', String(on));
+    b.title = t(on ? 'menu.soundOn' : 'menu.soundOff');
+  }
+
+  /** The friends bar: the own status at the left, how many friends are here at the right, a number while requests
+   *  wait; and the player's own rosette beside the name. A guest sees only "Friends": the screen says what to do. */
   private paintSocial(): void {
     const el = this.menuEl;
     if (!el) return;
-    const n = el.querySelector<HTMLElement>('.mm-count');
-    if (n) {
-      n.hidden = !social.here && !social.requests.length;
-      n.textContent = String(social.requests.length || social.here);
-      n.classList.toggle('has-request', social.requests.length > 0);
-      n.title = social.requests.length ? t('friends.requests') : t('friends.here', { n: social.here, total: social.friends.length });
+    const bar = el.querySelector<HTMLElement>('.mm-social');
+    if (bar) {
+      const ready = social.state === 'ready';
+      const waiting = social.requests.length;
+      const here = ready && social.friends.length ? t('friends.count', { n: social.here }) : '';
+      const count = bar.querySelector<HTMLElement>('.mm-count')!;
+      count.hidden = !waiting;
+      count.textContent = String(waiting || '');
+      count.title = t('friends.requests');
+      bar.querySelector('.mm-here')!.innerHTML = here ? `<i class="st-light" data-status="${social.here ? 'online' : 'offline'}"></i>${esc(here)}` : '';
+      bar.querySelector('.mm-here')!.classList.toggle('is-none', !social.here);
+      bar.querySelector('.mm-friends')!.setAttribute('aria-label', [t('friends.title'), here, waiting ? `${t('friends.requests')}: ${waiting}` : ''].filter(Boolean).join(', '));
+      const own = bar.querySelector<HTMLElement>('.mm-status')!;
+      const name = t(`friends.${social.status}`);
+      own.hidden = !ready;
+      own.setAttribute('aria-label', t('status.change', { status: name }));
+      own.innerHTML = `<span><i class="st-light" data-status="${social.status}"></i><b>${esc(name)}</b><i class="mm-up" aria-hidden="true"></i></span>`;
+      if (!ready) this.closeStatus();
     }
     const mine = social.board?.me?.fair;
     el.querySelector('.mm-rosette')!.innerHTML = rosette(online.card?.fair ?? (mine ? { score: mine.score, votes: mine.votes, place: mine.rank } : undefined));
+  }
+
+  /** Online, Busy or Offline, each with what it means, over the friends bar. */
+  private openStatus(): void {
+    const bar = this.menuEl?.querySelector<HTMLElement>('.mm-social');
+    if (!bar) return;
+    const menu = h('div', 'mm-status-menu');
+    menu.setAttribute('role', 'menu');
+    menu.setAttribute('aria-label', t('status.title'));
+    menu.innerHTML = OWN_STATUSES.map(
+      (s) => `<button role="menuitemradio" aria-checked="${s === social.status}" tabindex="-1" data-status="${s}"><i class="st-light" data-status="${s}"></i><span><b>${esc(t(`friends.${s}`))}</b><small>${esc(t(`status.${s}.note`))}</small></span></button>`,
+    ).join('');
+    bar.append(menu);
+    bar.querySelector('.mm-status')!.setAttribute('aria-expanded', 'true');
+    menu.querySelector<HTMLElement>('[aria-checked="true"]')?.focus({ preventScroll: true });
+  }
+
+  /** True when the status menu was open. */
+  private closeStatus(focus = false): boolean {
+    const menu = this.menuEl?.querySelector('.mm-status-menu');
+    if (!menu) return false;
+    menu.remove();
+    const own = this.menuEl!.querySelector<HTMLElement>('.mm-status')!;
+    own.setAttribute('aria-expanded', 'false');
+    if (focus) own.focus({ preventScroll: true });
+    return true;
   }
 
   /** Writes both halls: podium and plates, highest score first, ten at most. */
@@ -295,7 +382,7 @@ export class MenuView {
     }
   }
 
-  /** Fills the left panel for the open tab. The panel frame and the action block never move. */
+  /** Fills the strip and the main button for the open tab. Nothing on the menu moves. */
   private paintMenuTab(): void {
     const el = this.menuEl;
     if (!el) return;
@@ -312,19 +399,17 @@ export class MenuView {
     const body = el.querySelector<HTMLElement>('.mm-panel-body')!;
     if (tab === 'play') {
       main.dataset.act = 'play';
-      main.innerHTML = `${icon('play')}<span>${esc(t('menu.play'))}</span><span class="sr-only" id="mm-play-mode">${esc(t(`mode.${this.host.playMode()}`))}</span>`;
-      main.setAttribute('aria-describedby', 'mm-play-mode');
-      body.innerHTML = `<div class="mm-modes" style="--mm-modes:${playModes().length}" role="radiogroup" aria-label="${esc(t('mode.label'))}">${playModes().map(
-        (m) => `<button class="plate mm-mode ${this.host.playMode() === m.id ? 'selected gold' : ''}" role="radio" aria-checked="${this.host.playMode() === m.id}" tabindex="${this.host.playMode() === m.id ? 0 : -1}" data-mode="${m.id}" title="${esc(t(`mode.${m.id}.desc`))}">
-            <span class="mm-mode-icon">${icon(m.icon)}</span><span class="mm-mode-text"><b class="mm-mode-name">${esc(t(`mode.${m.id}`))}</b></span></button>`,
-      ).join('')}</div>`;
+      main.innerHTML = mainFace(t('menu.play'), t(`mode.line.${this.host.playMode()}`));
+      body.innerHTML = `<div class="mm-modes" style="--mm-modes:${playModes().length}" role="radiogroup" aria-label="${esc(t('mode.label'))}">${playModes().map((m) => {
+        const on = this.host.playMode() === m.id;
+        return `<button class="mm-mode${on ? ' selected' : ''}" role="radio" aria-checked="${on}" tabindex="${on ? 0 : -1}" data-mode="${m.id}" aria-label="${esc(t(`mode.${m.id}`))}" title="${esc(t(`mode.${m.id}.desc`))}">
+            ${icon(m.icon)}<span class="mm-mode-name">${esc(t(`mode.short.${m.id}`))}</span></button>`;
+      }).join('')}</div>`;
       this.rankedOff?.();
       this.rankedOff = null;
-      requestAnimationFrame(() => this.watchMenuScroll?.());
     } else {
       main.dataset.act = 'find-match';
-      main.innerHTML = `${icon('play')}<span>${esc(t('menu.findMatch'))}</span>`;
-      main.removeAttribute('aria-describedby');
+      main.innerHTML = mainFace(t('menu.findMatch'), t('menu.rankedLine'));
       body.innerHTML = '<div class="mm-rk"></div>';
       this.loadRanked();
     }
@@ -334,15 +419,12 @@ export class MenuView {
     this.host.setPlayMode(b.dataset.mode as PlayMode);
     b.parentElement!.querySelectorAll<HTMLElement>('.mm-mode').forEach((o) => {
       o.classList.toggle('selected', o === b);
-      o.classList.toggle('gold', o === b);
       o.setAttribute('aria-checked', String(o === b));
       o.tabIndex = o === b ? 0 : -1;
     });
-    const label = this.menuEl?.querySelector('#mm-play-mode');
-    if (label) label.textContent = t(`mode.${this.host.playMode()}`);
+    const line = this.menuEl?.querySelector('.mm-main-line');
+    if (line) line.textContent = t(`mode.line.${this.host.playMode()}`);
     if (focus) b.focus({ preventScroll: true });
-    // on narrow screens the strip scrolls sideways: bring the chosen mode fully into view
-    b.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }
 
   /**
@@ -395,7 +477,6 @@ export class MenuView {
     const sum = rankedSummary(p.progress);
     const state = this.rankedState;
     const loading = state === 'loading' && !sum;
-    const symbol = assets.civImage(p.civ, 'symbol');
     const dash = '–';
     const num = (n: number | undefined) => (n === undefined ? dash : n.toLocaleString(getLanguage(), { useGrouping: false }));
     const note =
@@ -408,17 +489,15 @@ export class MenuView {
     box.dataset.state = loading ? 'loading' : state === 'offline' && !sum ? 'offline' : !sum || sum.games === 0 ? 'empty' : 'ready';
     box.setAttribute('aria-busy', String(state === 'loading'));
     const has = !!sum && sum.games > 0;
+    const cell = (kind: string, label: string, value: string) => `<div class="mm-rk-${kind}"><dt>${esc(label)}</dt><dd>${value}</dd></div>`;
+    const none = loading || !sum ? dash : '0';
     box.innerHTML = `
-      <div class="mm-rk-card">
-        <div class="mm-rk-crest">${symbol ? `<img src="${symbol}" alt="" draggable="false">` : ''}</div>
-        <p class="mm-rk-name">${esc(cleanUsername(p.username))}</p>
-        <div class="mm-rk-rating"><span class="w-label">${esc(t('menu.rating'))}</span><b>${loading ? '<i class="mm-rk-wait"></i>' : esc(sum ? num(sum.rating) : dash)}</b></div>
-      </div>
-      <dl class="mm-rk-stats w-well">
-        <div><dt>${esc(t('menu.wins'))}</dt><dd>${esc(has ? num(sum!.wins) : loading || !sum ? dash : '0')}</dd></div>
-        <div><dt>${esc(t('menu.loses'))}</dt><dd>${esc(has ? num(sum!.losses) : loading || !sum ? dash : '0')}</dd></div>
-        <div><dt>${esc(t('menu.winRate'))}</dt><dd>${esc(has ? `${sum!.winRate.toLocaleString(getLanguage())}%` : dash)}</dd></div>
+      <dl class="mm-rk-stats">
+        ${cell('rating', t('menu.rating'), loading ? '<i class="mm-rk-wait"></i>' : esc(sum ? num(sum.rating) : dash))}
+        ${cell('wins', t('menu.wins'), esc(has ? num(sum!.wins) : none))}
+        ${cell('losses', t('menu.loses'), esc(has ? num(sum!.losses) : none))}
+        ${cell('rate', t('menu.winRate'), esc(has ? `${sum!.winRate.toLocaleString(getLanguage())}%` : dash))}
       </dl>
-      <p class="mm-rk-note w-note" role="status">${esc(note)}${state === 'offline' ? ` <button class="mm-link" data-act="ranked-retry">${esc(t('menu.retry'))}</button>` : ''}</p>`;
+      <p class="mm-rk-note" role="status">${note ? `<span>${esc(note)}${state === 'offline' ? ` <button class="mm-rk-retry" data-act="ranked-retry">${esc(t('menu.retry'))}</button>` : ''}</span>` : ''}</p>`;
   }
 }

@@ -5,7 +5,6 @@
 import { audio, SOUND_PACKS, type SoundPackId } from '../audio/AudioManager';
 import { settings } from '../settings/SettingsManager';
 import { applyLanguage, getLanguage, LANGUAGE_NAMES, t, type Lang } from '../i18n/i18n';
-import { online } from '../online/OnlineClient';
 import { social } from '../online/social';
 import { socialError } from './social';
 import { icon, type IconName } from './icons';
@@ -42,7 +41,7 @@ export function settingsScreen(host: SettingsHost): HTMLElement {
         <section class="st-col settings-group">
           ${sectionHead('', t('settings.audio'), t('win.settings.audioNote'))}
           ${audio.hasMusic ? slider('musicVolume', 'music', t('settings.music'), t('settings.musicHint')) : ''}
-          ${slider('sfxVolume', 'sound', t('settings.sfx'), '')}
+          ${slider('sfxVolume', 'sound', t('settings.sfx'), s.soundOn ? '' : t('settings.soundOff'))}
           <div class="setting setting-packs" role="group" aria-labelledby="pack-label">${icon('sound')}<span class="setting-text"><span class="setting-label" id="pack-label">${esc(t('settings.soundPack'))}</span><span class="setting-hint">${esc(t('settings.soundPackHint'))}</span></span>
             <div class="pack-options w-well" role="radiogroup" aria-labelledby="pack-label">${SOUND_PACKS.map(
               (p) => `<button class="plate pack-opt ${s.soundPack === p ? 'selected gold' : ''}" role="radio" aria-checked="${s.soundPack === p}" data-pack="${p}">
@@ -60,7 +59,7 @@ export function settingsScreen(host: SettingsHost): HTMLElement {
           ${toggle('introVideo', 'play', t('settings.intro'), t('settings.introHint'))}
           ${toggle('backgroundMotion', 'image', t('settings.bgMotion'), t('settings.bgMotionHint'))}
           ${social.state === 'ready' ? `<label class="setting">${icon('users')}<span class="setting-text"><span class="setting-label">${esc(t('settings.hideStatus'))}</span><span class="setting-hint">${esc(t('settings.hideStatusHint'))}</span></span>
-      <input type="checkbox" class="toggle" ${social.hidden ? 'checked' : ''} data-role="hide-status"></label>` : ''}
+      <input type="checkbox" class="toggle" ${social.status === 'offline' ? 'checked' : ''} data-role="hide-status"></label>` : ''}
           <div class="setting setting-packs setting-lang" role="group" aria-labelledby="lang-label">${icon('globe')}<span class="setting-text"><span class="setting-label" id="lang-label">${esc(t('settings.language'))}</span><span class="setting-hint">${esc(t('settings.languageHint'))}</span></span>
             <div class="pack-options w-well" role="radiogroup" aria-labelledby="lang-label">${(['en', 'tr'] as const).map(
               (l) => `<button class="plate pack-opt lang-opt ${s.language === l ? 'selected gold' : ''}" role="radio" aria-checked="${s.language === l}" data-lang="${l}" lang="${l}">
@@ -79,7 +78,9 @@ export function settingsScreen(host: SettingsHost): HTMLElement {
     const input = e.target as HTMLInputElement;
     const key = input.dataset.key;
     if (key === 'musicVolume' || key === 'sfxVolume') {
-      settings.update({ [key]: Number(input.value) / 100 });
+      // turning a volume up also ends the menu's "Sound off"
+      settings.update({ [key]: Number(input.value) / 100, ...(input.value === '0' ? {} : { soundOn: true }) });
+      if (settings.get().soundOn) el.querySelector('[data-key="sfxVolume"]')!.closest('.setting')!.querySelector('.setting-hint')!.textContent = '';
       input.style.setProperty('--val', `${input.value}%`);
       input.nextElementSibling!.textContent = input.value;
     }
@@ -90,12 +91,9 @@ export function settingsScreen(host: SettingsHost): HTMLElement {
     if (key === 'showLegalMoves' || key === 'animations' || key === 'voiceLines' || key === 'backgroundMotion' || key === 'opponentPhrases' || key === 'introVideo') settings.update({ [key]: input.checked });
     if (key === 'sfxVolume') audio.play('move');
     if (input.dataset.role === 'hide-status') {
-      const hidden = input.checked;
-      social.hidden = hidden;
-      void online.hideStatus(hidden).then((r) => {
-        if (r.ok) return social.refresh();
-        social.hidden = input.checked = !hidden;
-        host.toast(socialError(r.error), 'warn');
+      void social.setStatus(input.checked ? 'offline' : 'online').then((error) => {
+        input.checked = social.status === 'offline';
+        if (error) host.toast(socialError(error), 'warn');
       });
     }
   });

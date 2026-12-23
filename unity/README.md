@@ -31,8 +31,12 @@ Already in the project:
   below on 4:3 iPads and at the sides on wide phones. Backgrounds, the menu bars and window shades extend past the
   safe area to the screen edges (`Ui.Bleed`). A rotation or resize is picked up every frame, with no rebuild.
 - **Texture memory.** The art importer gives Android and iOS **ASTC 6×6** (about 1/9 of the uncompressed size).
-  It is 2048 for the full-screen halls and match backdrops and 1024 for everything else. After every screen change,
-  sprites the new screen does not use are released (`Theme.ClearCache` + `Resources.UnloadUnusedAssets`).
+  It is 2048 for the full-screen halls and match backdrops and 1024 for everything else. All of it is
+  about 36 MB on a phone, so it stays loaded; only the system's low-memory signal releases it (`Boot`, `Theme.ClearCache`).
+- **Screens open without a hitch.** While the first screen stands, `Theme.Preload` reads the pictures the other screens use
+  (`Resources/art-preload.txt`; add a new screen's pictures there, `tests/unit/artPreload.test.ts` checks the names) and
+  `Sfx.Warm` makes the pack's sounds on another thread. A choice that repaints a screen keeps every list where it was
+  (`Win.KeepPlace`, called by the scroll helpers); opening another screen starts at its top (`Win.ForgetScrolls`).
 - **Battery.** On phones and tablets the game runs at 60 fps while something moves (a touch, a move, a piece
   sliding) and drops to 30 fps when idle. The screen stays on during a match only.
 - **Player Settings** (`Assets/Scripts/Editor/MobileSetup.cs`). These are applied on the first open and from
@@ -131,8 +135,7 @@ every other screen and picks up where it stopped; a new pick crossfades. It stay
 `Editor/ProjectSetup.cs` `MusicImporter` imports the files as streamed Vorbis (quality 0.6, 44.1 kHz).
 
 Settings → Audio: **Sound** (on/off), effects and music volume, **Menu music** (‹ track ›). The same on/off switch is
-the speaker on the main menu: the last of the four equal plates under PLAY on phones (Profile · Shop · Settings · Sound) and
-an icon left of the exit icon on the desktop top bar. Off silences music, effects, check calls and the film's sound
+the Sound plate of the main menu, the last of its four equal plates (Profile · Shop · Settings · Sound). Off silences music, effects, check calls and the film's sound
 (`Settings.EffectsVolume`); the choice is saved.
 
 ### Rules and AI
@@ -338,14 +341,17 @@ sent as a bearer token; the server's rules are in [docs/online.md](../docs/onlin
   its colours, each with name / flag + civilization / score on one baseline and a gold thread under the three;
   places 4–10 on one even grid (rank · portrait · name · flag · score, ranked games under the score) with gold
   threads between them; your own place lit by a soft gold glow with a YOU tag on both boards; the podium rises, the
-  places slide in, sparks drift up and the cloth sways unless animations are off and a stone dock in the window design: the five mode plates in a well (one selected;
-  a double click starts it), then Profile, PLAY and Settings. The boards come from the web server
+  places slide in, sparks drift up and the cloth sways unless animations are off. The boards come from the web server
   (`GET /api/leaderboard`, refreshed every 20 s; the achievement points are reported first with `POST /api/progress`
-  when signed in) and show a note while loading, when unreachable or empty. The Ranked tab shows the MMR and record
-  in the well and PLAY becomes Find Match. On phones the menu uses the upright form ([PHONE-LAYOUT.md](PHONE-LAYOUT.md)): the two leaderboard banners side by
-  side, the modes in one strip, PLAY, four equal plates and the friends bar under them, and the player's civilization in the top bar.
-  Friends (`App/Social.cs`): the own status is Online, Busy (friends see it, but cannot invite) or Offline; on phones it is
-  set on the friends bar and the list is a sheet over the menu, elsewhere both are in the Friends window.
+  when signed in) and show a note while loading, when unreachable or empty.
+  The bottom menu is one design on every device (`App/Menu.Bottom.cs`, the web's `src/menu-dock.css`): it stands free on
+  the painting over a soft shade, at most 1240 units wide: a see-through strip with the five modes (a tap selects, a
+  double tap starts; on the Ranked tab MMR, wins, losses and win rate), PLAY / Find Match as the only gold plate with what it
+  starts under its name, Profile · Shop · Settings · Sound as four equal plates (two on each side of PLAY; on phones in a
+  row under it) and the friends bar (own status, Friends, how many are online). On phones the menu uses the upright form ([PHONE-LAYOUT.md](PHONE-LAYOUT.md)): the two leaderboard banners side by
+  side over the same bottom menu, and the player's civilization in the top bar.
+  Friends (`App/Social.cs`): the own status is Online, Busy (friends see it, but cannot invite) or Offline; it is
+  set on the friends bar or in the friend list, which is a sheet over the menu on phones and a window elsewhere.
   In a WebGL build the exit button shows a notice to close the tab; on iOS it is hidden. The match screen's title
   carries the crown.
 - Wording as on the web: Lessons, Vs computer, Vs players, Ranked and MMR (no "Single", "Tutorial" or "Rating").

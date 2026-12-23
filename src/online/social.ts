@@ -12,6 +12,9 @@ const SCREEN_EVERY = 20_000;
 const INVITE_LIVES = 60_000;
 
 export type SocialState = 'loading' | 'ready' | 'guest' | 'offline';
+/** What the player shows their friends: online, online but not to be invited, or as if away. */
+export type OwnStatus = 'online' | 'busy' | 'offline';
+export const OWN_STATUSES: readonly OwnStatus[] = ['online', 'busy', 'offline'];
 export interface FriendCall {
   matchId: string;
   tc: string;
@@ -21,7 +24,7 @@ export interface FriendCall {
 export class Social {
   state: SocialState = 'loading';
   code = '';
-  hidden = false;
+  status: OwnStatus = 'online';
   friends: FriendInfo[] = [];
   requests: PlayerInfo[] = [];
   /** The sportsmanship board (null: not loaded). */
@@ -34,7 +37,7 @@ export class Social {
   onRequest: (from: PlayerInfo) => void = () => undefined;
   private listeners = new Set<() => void>();
   private last = 0;
-  private busy = false;
+  private reading = false;
   private again = false;
   private invite: (FriendCall & { at: number }) | null = null;
   private sentAs = '';
@@ -67,7 +70,8 @@ export class Social {
         this.asked.clear();
         this.given.clear();
         this.code = '';
-        this.hidden = false;
+        this.status = 'online';
+        this.statusEdits++;
         this.state = 'loading';
         void this.refresh();
         this.stay();
@@ -97,20 +101,22 @@ export class Social {
       this.state = this.client.account === null ? 'guest' : this.client.status === 'unavailable' ? 'offline' : 'loading';
       return this.changed();
     }
-    if (this.busy) {
+    if (this.reading) {
       this.again = true;
       return;
     }
-    this.busy = true;
+    this.reading = true;
+    const edits = this.statusEdits;
     const r = await this.client.friends();
-    this.busy = false;
+    this.reading = false;
     if (r.ok && this.signedIn) {
       const known = this.state === 'ready';
       const fresh = r.body.requests.filter((x) => !this.requests.some((y) => y.id === x.id));
       this.friends = r.body.friends;
       this.requests = r.body.requests;
       this.code = r.body.code ?? '';
-      this.hidden = r.body.hidden;
+      // an answer asked for before the player changed the status does not undo the change
+      if (edits === this.statusEdits && !this.sending) this.status = r.body.hidden ? 'offline' : r.body.busy ? 'busy' : 'online';
       this.state = 'ready';
       if (known && fresh.length) this.onRequest(fresh[0]);
     } else if (!r.ok && this.state !== 'ready') this.state = 'offline';
@@ -119,6 +125,36 @@ export class Social {
       this.again = false;
       void this.refresh();
     }
+  }
+
+  private sending = false;
+  private statusEdits = 0;
+  /** Shows the chosen status at once and tells the server; quick changes are sent one after another, the last one
+   *  counts. Returns the error when the server did not take it (the status is then what friends really see). */
+  async setStatus(s: OwnStatus): Promise<string | null> {
+    if (!this.signedIn || s === this.status) return null;
+    let known = this.status;
+    this.status = s;
+    this.changed();
+    if (this.sending) return null;
+    this.sending = true;
+    const me = this.client.me?.id;
+    let sent: OwnStatus;
+    let error: string | null = null;
+    do {
+      sent = this.status;
+      const r = await this.client.setPresence(sent === 'offline', sent === 'busy');
+      if (r.ok) known = sent;
+      else error = r.error;
+    } while (!error && sent !== this.status && this.signedIn && this.client.me?.id === me);
+    this.sending = false;
+    this.statusEdits++;
+    if (error && this.signedIn && this.client.me?.id === me) {
+      this.status = known;
+      this.changed();
+    }
+    void this.refresh();
+    return error;
   }
 
   takeBoards(b: Boards): void {

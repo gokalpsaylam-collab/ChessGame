@@ -11,7 +11,7 @@
  *   unless the address has `?intro`. A film that has not started after 6 s is given up.
  * The file is not stored by the service worker: an offline launch simply opens the game.
  */
-import { settings } from '../settings/SettingsManager';
+import { settings, sfxLevel } from '../settings/SettingsManager';
 import { t } from '../i18n/i18n';
 import { icon } from './icons';
 
@@ -54,7 +54,7 @@ export function playIntro(): Promise<void> {
       </div>`;
     const video = root.querySelector('video')!;
     const soundBtn = root.querySelector<HTMLButtonElement>('[data-intro="sound"]')!;
-    const volume = settings.get().sfxVolume;
+    const volume = sfxLevel(settings.get());
     let finished = false;
 
     const finish = (fade: boolean) => {

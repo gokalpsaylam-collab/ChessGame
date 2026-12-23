@@ -14,6 +14,7 @@ import { h, esc, icon } from './kit';
 import { appBar, windowHead, footBar, plate } from './window';
 import { socialError, versus } from './social';
 import type { Ack, ClientEvent, MatchView, OnlineClient, PlayerInfo } from '../online/OnlineClient';
+import { keepScroll } from './keepScroll';
 
 export type LobbyKind = 'friend' | 'queue';
 
@@ -307,6 +308,13 @@ export class LobbyView {
 
   private paint(): void {
     if (!this.el) return;
+    // searching or the room opens at its top; a choice on the same page stays where it is
+    if (this.el.dataset.at === this.phase.at) keepScroll(this.el, () => this.draw());
+    else this.draw();
+    this.el.dataset.at = this.phase.at;
+  }
+
+  private draw(): void {
     this.paintedAt = performance.now();
     const kind = this.deps.kind;
     const net = this.deps.client.status;

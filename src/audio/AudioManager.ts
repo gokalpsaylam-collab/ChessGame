@@ -7,7 +7,7 @@
  * Background music is used only if assets/sounds/music.* exists.
  */
 import { assets } from '../assets/AssetManager';
-import { settings } from '../settings/SettingsManager';
+import { musicLevel, settings, sfxLevel } from '../settings/SettingsManager';
 import { renderSound, SOUND_PACKS, type SoundName, type SoundPackId } from './soundPacks';
 
 export type { SoundName, SoundPackId };
@@ -26,8 +26,8 @@ export class AudioManager {
 
   constructor() {
     settings.onChange((s) => {
-      if (this.music) this.music.volume = s.musicVolume;
-      if (this.music && s.musicVolume === 0) this.music.pause();
+      if (this.music) this.music.volume = musicLevel(s);
+      if (this.music && musicLevel(s) === 0) this.music.pause();
       else if (this.music && this.musicRequested && this.music.paused) void this.music.play().catch(() => {});
       this.prepare(s.soundPack);
     });
@@ -39,7 +39,7 @@ export class AudioManager {
     if (musicUrl) {
       this.music = new Audio(musicUrl);
       this.music.loop = true;
-      this.music.volume = settings.get().musicVolume;
+      this.music.volume = musicLevel(settings.get());
     }
   }
 
@@ -95,7 +95,7 @@ export class AudioManager {
 
   startMusic(): void {
     this.musicRequested = true;
-    if (this.music && settings.get().musicVolume > 0 && this.music.paused) {
+    if (this.music && musicLevel(settings.get()) > 0 && this.music.paused) {
       void this.music.play().catch(() => {});
     }
   }
@@ -121,7 +121,7 @@ export class AudioManager {
   play(name: SoundName, pack: SoundPackId = settings.get().soundPack): void {
     this.log.push({ name, pack });
     if (this.log.length > 50) this.log.shift();
-    const vol = settings.get().sfxVolume;
+    const vol = sfxLevel(settings.get());
     const ctx = this.ctx;
     if (vol <= 0 || !ctx) return;
     if (ctx.state !== 'running') {

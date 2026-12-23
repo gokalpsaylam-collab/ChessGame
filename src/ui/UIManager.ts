@@ -17,6 +17,7 @@ import { QUICK_PHRASES, PHRASE_GAP_MS, aiAnswer, isQuickPhrase, type AiAnswer, t
 import { social } from '../online/social';
 import { FriendsView } from './FriendsView';
 import { face, playerCard, rateBox, rosette, socialError } from './social';
+import { keepScroll, readScroll } from './keepScroll';
 import { OnlineMatch, type OnlineNotice, type WatchCommand } from '../online/OnlineMatch';
 import { LobbyView, webLink, type LobbyKind } from './LobbyView';
 import { MenuView, playModes, type PlayMode } from './MenuView';
@@ -114,7 +115,7 @@ export class UIManager {
     openShop: () => this.openShop('menu'),
     openFriends: () => this.show('friends'),
     showMenu: () => this.show('menu'),
-    toast: (m) => this.toast(m),
+    toast: (m, tone) => this.toast(m, tone),
     syncRating: (r) => this.syncRating(r),
   });
   /** What the match screen is running right now. */
@@ -137,6 +138,8 @@ export class UIManager {
   private puzzle: Puzzle | null = null;
   /** The Tutorial window's tab. */
   private tutorialTab: TutorialTab = 'lessons';
+  /** Where its list stood when a lesson was opened from it. */
+  private tutorialPlace: { tab: TutorialTab; put: (root: ParentNode) => void } | null = null;
   /** Unique id of the local game on the board (Single / same device): its result is applied once. */
   private resultId = '';
   /** What the last finished lesson or match earned (shown in its result window). */
@@ -723,16 +726,20 @@ export class UIManager {
   private lessonPicker(tab = this.tutorialTab): void {
     this.tutorialTab = tab;
     const start = (go: () => void) => {
+      this.tutorialPlace = { tab: this.tutorialTab, put: readScroll(content) };
       this.closeModal();
       go();
     };
-    const content = tutorialWindow(tab, {
+    const content: HTMLElement = tutorialWindow(tab, {
       tab: (x) => (this.tutorialTab = x),
       lesson: (id) => start(() => void this.startLesson(id)),
       puzzle: (id, daily) => start(() => void this.startPuzzle(id, daily)),
       close: () => this.closeModal(),
     });
     this.openModal(content, () => this.closeModal());
+    // back from a lesson: the list stands where it was left
+    if (this.tutorialPlace?.tab === tab) this.tutorialPlace.put(content);
+    this.tutorialPlace = null;
   }
 
   /** Opens a puzzle: the solver's side only, each right move answered by the defender's scripted reply. */
@@ -937,7 +944,9 @@ export class UIManager {
     }[id]();
     el.classList.add('screen', `screen-${id}`);
     if (changed) el.classList.add('enter');
-    this.app.replaceChildren(el);
+    // drawn again (a new language, a new list of friends): the player stays where they were; a match keeps its own order
+    if (changed || id === 'game') this.app.replaceChildren(el);
+    else keepScroll(this.app, () => this.app.replaceChildren(el));
     // a new screen opens at its top: on a short phone browser the page scrolls, and the last screen's
     // position (the Start button at the foot of the setup) would open the match with the opponent out of view
     if (changed) window.scrollTo(0, 0);
