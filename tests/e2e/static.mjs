@@ -111,6 +111,22 @@ try {
   // legal pages and offline support work under the sub-path
   const legal = await page.evaluate(async () => (await fetch('./legal/gizlilik.html')).status);
   check('the privacy policy is served beside the game', legal === 200, String(legal));
+  const pages = await page.evaluate(async () => {
+    const bad = [];
+    const seen = new Set();
+    const queue = ['gizlilik.html', 'privacy.html'];
+    while (queue.length) {
+      const name = queue.pop();
+      if (seen.has(name)) continue;
+      seen.add(name);
+      const res = await fetch(`./legal/${name}`);
+      if (!res.ok) { bad.push(name); continue; }
+      const doc = new DOMParser().parseFromString(await res.text(), 'text/html');
+      for (const a of doc.querySelectorAll('a[href]')) { const h = a.getAttribute('href'); if (/^[a-z-]+\.html$/.test(h)) queue.push(h); }
+    }
+    return { bad, n: seen.size };
+  });
+  check('every legal page (privacy, terms, support, deletion, licenses in two languages) is there and linked', pages.n === 10 && !pages.bad.length, JSON.stringify(pages));
   const sw = await page.evaluate(async () => {
     const r = await navigator.serviceWorker?.getRegistration();
     return r ? new URL(r.scope).pathname : null;

@@ -200,7 +200,7 @@ namespace ChessCiv.App
 
         const string SsoLead = "Sign in for Ranked and cloud saves. As a guest you can create, join or watch a game and view the leaderboards.";
         const string SsoNote = "Already signed in on another device? Choose the same account here and that progress comes to this device.";
-        const string Consent = "By continuing you accept the terms of use and confirm you have read the privacy policy.";
+        const string Consent = "By continuing you accept the terms of use, confirm you have read the privacy policy and that you are at least 13 or have a parent's permission.";
 
         void AccountTab(RectTransform body, AccountInfo acc)
         {

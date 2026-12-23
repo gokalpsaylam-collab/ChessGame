@@ -227,6 +227,8 @@ export class Accounts {
       );
       await tx.query('DELETE FROM sessions WHERE player_id = $1', [playerId]);
       await tx.query('DELETE FROM blocks WHERE player_id = $1', [playerId]);
+      // nobody is left to act on; reports the player sent stay until they are reviewed, without the name
+      await tx.query('DELETE FROM reports WHERE reported_id = $1', [playerId]);
       await this.o.social?.().forget(tx, playerId);
       await tx.query('DELETE FROM oauth_identities WHERE player_id = $1', [playerId]);
       await tx.query('DELETE FROM oauth_states WHERE player_id = $1', [playerId]);
@@ -237,6 +239,31 @@ export class Accounts {
     this.o.service.fairChanged();
     this.o.service.endSessions(playerId);
     log('account_deleted');
+  }
+
+  /** What the privacy policy says is not kept for good (hourly, server/app.ts): the answers kept for repeated commands
+   *  (two days), reviewed reports (180 days), and guests whose device has not come back for 180 days (their session is
+   *  gone, so nobody can delete them any more). Accounts, and old accounts that still have an address, are never touched. */
+  async retention(): Promise<{ commands: number; reports: number; guests: number }> {
+    const db = this.o.db;
+    const commands = await db.query(`DELETE FROM match_commands WHERE created_at < now() - interval '2 days'`);
+    const reports = await db.query(`DELETE FROM reports WHERE handled_at < now() - interval '180 days'`);
+    const old = await db.query<{ id: string }>(
+      `SELECT p.id FROM players p
+        WHERE p.account_at IS NULL AND p.deleted_at IS NULL AND p.email IS NULL AND p.phone IS NULL AND p.last_seen_at < now() - interval '180 days'
+          AND NOT EXISTS (SELECT 1 FROM sessions s WHERE s.player_id = p.id)
+        ORDER BY p.last_seen_at LIMIT 200`,
+    );
+    let guests = 0;
+    for (const { id } of old.rows) {
+      try {
+        await this.deletePlayer(id);
+        guests++;
+      } catch (e) {
+        if (!(e instanceof AccountError)) throw e; // a game still open: next time
+      }
+    }
+    return { commands: commands.rowCount ?? 0, reports: reports.rowCount ?? 0, guests };
   }
 
   // ───────────────────────── cloud save ─────────────────────────

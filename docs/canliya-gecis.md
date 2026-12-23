@@ -229,26 +229,34 @@ Mağazalar bir **gizlilik politikası adresi** ister. Türkiye'de **KVKK** gere�
 Oyunun topladığı veriler (politikaya yazılacaklar):
 - Giriş yapılırsa: Google'ın ya da Apple'ın verdiği hesap kimliği (değişmeyen bir numara) ve paylaşılan e-posta adresi. Şifre ve telefon numarası **toplanmaz**; şifreyi Google ya da Apple yönetir.
 - Oyun verisi: kullanıcı adı, medeniyet, maçlar (hamleler, sonuç, MMR), ilerleme ve başarımlar.
-- Oturum belirteci (yalnızca özeti saklanır). IP adresi saklanmaz; yalnızca hız sınırı için geçici ve tek yönlü özeti kullanılır.
+- Oturum belirteci (yalnızca özeti saklanır). Oyun IP adresi saklamaz (hız sınırı için geçici ve tek yönlü özeti kullanılır); öndeki web sunucusu (nginx) erişim günlüğünde tutar.
 - Reklam, izleme ya da üçüncü taraf analitiği **yoktur**.
 - Oyuncu verisini oyundan indirebilir (**Verilerimi indir**) ve hesabını oyundan silebilir (**Hesabı sil**). Apple, hesap açılabilen uygulamalarda uygulama içinden silmeyi şart koşar; bu hazırdır.
 - Maçlar 365 gün saklanır (`ARCHIVE_DAYS`).
 
-**Taslaklar hazır:** `public/legal/` altında Türkçe ve İngilizce gizlilik politikası (KVKK aydınlatma metni) ve kullanım koşulları var. Web oyunuyla birlikte yayınlanırlar:
+**Metinler hazır:** `public/legal/` altında Türkçe ve İngilizce gizlilik politikası (KVKK aydınlatma metni), kullanım koşulları, destek, hesap silme ve açık kaynak lisansları sayfaları var. Web oyunuyla birlikte yayınlanırlar:
 
 | Sayfa | Türkçe | İngilizce |
 |---|---|---|
 | Gizlilik politikası | `/legal/gizlilik.html` | `/legal/privacy.html` |
 | Kullanım koşulları | `/legal/kosullar.html` | `/legal/terms.html` |
+| Destek | `/legal/destek.html` | `/legal/support.html` |
+| Hesap ve veri silme (Google Play ister) | `/legal/hesap-silme.html` | `/legal/delete-account.html` |
+| Açık kaynak lisansları | `/legal/lisanslar.html` | `/legal/licenses.html` |
 
 Oyun içinde **Ayarlar** ekranının altından ve hesap açma formundan bu sayfalara bağlantı verilir (Unity: Ayarlar'daki **Gizlilik / Destek / Koşullar** düğmeleri ve Hesap ekranındaki eşit boyutlu üç düğme; web: Ayarlar ve Hesap ekranındaki üç gömülü rozet). Mağazalara gizlilik politikası adresi olarak `https://chesscivilization.com/legal/privacy.html` (Türkçe: `gizlilik.html`), destek adresi olarak `https://chesscivilization.com/legal/support.html` (Türkçe: `destek.html`) yazılır.
 
-Yayından önce sizin doldurmanız gerekenler (sayfalarda sarı işaretli `[…]` alanlar):
-- unvan, adres, destek e-posta adresi, tarih;
-- sunucu sağlayıcısı ve ülkesi; hata raporlama hizmeti (Sentry) ve ülkesi; hata raporlarının saklama süresi;
-- yaş sınırı (öneri: 13) ve yetkili mahkeme.
+Sayfalardaki süreler sunucunun gerçekten yaptığı şeylerdir; birini değiştirirseniz öbürünü de değiştirin:
 
-Bunları doldurduktan sonra metni bir hukukçuya göstermeniz önerilir: taslak, oyunun gerçekte tuttuğu verilere göre yazıldı ama hukuki görüş değildir. Mobil uygulamalarda bağlantılar `VITE_PUBLIC_URL` adresine (Unity'de `Core/Legal.cs` → `SiteUrl`) gider; bu adres boşsa uygulamanın içindeki kopya açılır (Unity'de çevrimiçi sunucu adresi kullanılır).
+| Politikadaki söz | Nerede |
+|---|---|
+| Hamleler 365 gün | `ARCHIVE_DAYS`, `purgeArchive` (`server/matchService.ts`) |
+| Oturum 180 gün | `sweepInvites` (`server/matchService.ts`) |
+| Dönmeyen misafir 180 gün, incelenen şikâyet 180 gün, komut yanıtları 2 gün | `retention` (`server/accounts.ts`, saatte bir) |
+| Yedekler en çok 14 gün | yukarıdaki `crontab` satırı (`-mtime +14 -delete`); sunucu dışına kopyalanan yedekler de 14 günde silinmeli |
+| Web sunucusunun günlüğü en çok 14 gün | nginx: `/etc/logrotate.d/nginx` (`daily`, `rotate 14`); Caddy varsayılan olarak erişim günlüğü tutmaz |
+
+Metinler oyunun gerçekte tuttuğu verilere göre yazıldı ama hukuki görüş değildir. Bir hukukçuya sorulacak başlıca konu: KVKK md. 9'a göre Almanya'daki sunucuya aktarım (barındırma şirketiyle standart sözleşme ve Kurul'a bildirim gerekip gerekmediği). Mobil uygulamalarda bağlantılar `VITE_PUBLIC_URL` adresine (Unity'de `Core/Legal.cs` → `SiteUrl`) gider; bu adres boşsa uygulamanın içindeki kopya açılır (Unity'de çevrimiçi sunucu adresi kullanılır).
 
 ### Google ve Apple ile giriş (ücretsiz)
 

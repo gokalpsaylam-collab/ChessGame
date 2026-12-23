@@ -11,7 +11,7 @@ namespace ChessCiv.App
 {
     public class WelcomeScreen : ScreenBase
     {
-        const string Consent = "By continuing you accept the terms of use and confirm you have read the privacy policy.";
+        const string Consent = "By continuing you accept the terms of use, confirm you have read the privacy policy and that you are at least 13 or have a parent's permission.";
         const string Why = "With an account your progress is saved, follows you to every device, and Ranked opens. Guests can sign in later.";
 
         NetClient net;

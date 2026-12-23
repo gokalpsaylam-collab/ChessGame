@@ -432,7 +432,7 @@ export const en: Record<string, string> = {
   'legal.nav': 'Privacy, support and terms',
   'legal.privacyLink': 'privacy policy',
   'legal.termsLink': 'terms of use',
-  "legal.consent": "By continuing you accept the {terms} and confirm you have read the {privacy}.",
+  "legal.consent": "By continuing you accept the {terms}, confirm you have read the {privacy} and that you are at least 13 or have a parent's permission.",
   'settings.appInstalled': 'Running as an app.',
   'settings.install': 'Install',
   'settings.offlineReady': 'Ready offline.',

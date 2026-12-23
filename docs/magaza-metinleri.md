@@ -367,13 +367,15 @@ Bu yanıtlar oyunun bugünkü koduna göre. Sunucuya yeni bir hizmet eklerseniz 
 - Uygulamanın gerçek özelliklerini yaş anketinde belirtin. Sonucu App Store Connect her bölge için hesaplar. Hesap oluşturma ve çevrimiçi oyun için gizlilik metnindeki yaş veya ebeveyn izni koşulunu ayrıca açıklayın.
 
 **Google Play → Veri güvenliği**
-- Veri toplanıyor mu: evet. Hepsi **isteğe bağlı** (Google ya da Apple ile giriş yapan oyuncu için).
+- Veri toplanıyor mu: evet. Oyun internete bağlı açılınca misafir kaydı oluşturur; bu yüzden kullanıcı kimliği, oyuncu adı ve uygulama etkinliği **zorunlu** ("kullanıcılar bu toplamayı kapatamaz") olarak işaretlenmeli. Yalnızca e-posta adresi **isteğe bağlıdır** (Google ya da Apple ile giriş yapan oyuncu).
+  - Kişisel bilgiler → Ad: oyuncunun yazdığı takma ad (gerçek ad istenmez). Amaç: uygulama işlevselliği.
   - Kişisel bilgiler → E-posta adresi (Google'ın ya da Apple'ın paylaştığı). Amaç: hesap yönetimi.
-  - Kişisel bilgiler → Kullanıcı kimlikleri (hesap kimliği). Amaç: uygulama işlevselliği, hesap yönetimi.
-  - Uygulama etkinliği → Diğer kullanıcı içeriği / uygulama içi etkinlik (maçlar, puanlar, ilerleme). Amaç: uygulama işlevselliği.
+  - Kişisel bilgiler → Kullanıcı kimlikleri (misafir kaydının ya da hesabın kimliği). Amaç: uygulama işlevselliği, hesap yönetimi.
+  - Uygulama etkinliği → Diğer kullanıcı içeriği / uygulama içi etkinlik (maçlar, puanlar, ilerleme, rakibe verilen yıldızlar, arkadaş listesi). Amaç: uygulama işlevselliği.
 - Üçüncü taraflarla paylaşılıyor mu: hayır.
 - Aktarım sırasında şifreleniyor mu: evet (HTTPS/WSS).
-- Kullanıcı verilerinin silinmesini isteyebilir mi: evet. Oyun içinde **Hesabı sil** ve **Verilerimi indir** var. Silme için web adresi olarak gizlilik sayfasını gösterin.
+- Kullanıcı verilerinin silinmesini isteyebilir mi: evet. Oyun içinde **Hesabı sil** ve **Verilerimi indir** var. Formdaki **hesap silme adresi**: `https://chesscivilization.com/legal/delete-account.html` (Türkçe: `hesap-silme.html`). Aynı adres "hesabı silmeden bazı verileri silme" sorusu için de geçerlidir.
+- Satın alma geçmişi: Android'de satış yok, işaretlenmez.
 - Reklam kimliği: kullanılmıyor.
 
 **App Store → App Privacy**
@@ -393,6 +395,8 @@ Bu yanıtlar oyunun bugünkü koduna göre. Sunucuya yeni bir hizmet eklerseniz 
 - Pazarlama URL'si (isteğe bağlı): `https://chesscivilization.com`
 - Gizlilik politikası URL'si: `https://chesscivilization.com/legal/privacy.html` (Türkçe: `gizlilik.html`)
 - Kullanım koşulları: `https://chesscivilization.com/legal/terms.html` (Türkçe: `kosullar.html`)
+- Hesap ve veri silme: `https://chesscivilization.com/legal/delete-account.html` (Türkçe: `hesap-silme.html`)
+- Açık kaynak lisansları: `https://chesscivilization.com/legal/licenses.html` (Türkçe: `lisanslar.html`)
 
 **App Store inceleme notu (App Review Information → Notes)**
 
@@ -424,7 +428,7 @@ The phone layout is portrait by default. Tablets normally use landscape. Both ha
 
 6. To delete the signed-in game account, open Profile > Account & games > Account > Delete account and confirm. Past games may remain in opponents' archives under Deleted player. Download my data is on the same tab. Guests can delete their guest record separately.
 
-7. In-app purchase: the civilization chosen with the profile is fixed. The consumable "Civilization Change" changes it once. Open Shop on the main menu (or Profile > Appearance > Change civilization), choose another civilization and tap Buy. The change is applied at once: banner, avatars and piece looks. It is cosmetic; name, progress, achievements and rating stay. No account is needed. Internet access is required: our server verifies the signed transaction. An unused change waits in the Shop and moves to the player's account at sign-in. "Check my purchases" in the Shop delivers a paid purchase that was interrupted.
+7. In-app purchase: the civilization chosen with the profile is fixed. The consumable "Civilization Change" changes it once. Open Shop on the main menu (or Profile > Collection > Shop), choose another civilization and tap Buy. The change is applied at once: banner, avatars and piece looks. It is cosmetic; name, progress, achievements and rating stay. No account is needed. Internet access is required: our server verifies the signed transaction. An unused change waits in the Shop and moves to the player's account at sign-in. "Check my purchases" in the Shop delivers a paid purchase that was interrupted.
 
 Services and changes
 

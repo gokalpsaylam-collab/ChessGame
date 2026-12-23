@@ -114,7 +114,7 @@ Uygulama jetonu kayıtlı verilerinin yanında (`cc.online.token`) tutar.
    - açıklama;
    - gizlilik politikası adresi;
    - yaş derecelendirmesi;
-   - "App Privacy" bölümü: veri toplanmaz. Çevrimiçi oyun açıksa misafir adı ve hamleler yalnızca oyun için sunucuda tutulur.
+   - "App Privacy" bölümü: hazır yanıtlar [`magaza-metinleri.md`](magaza-metinleri.md) → "App Store → App Privacy".
 
 ## Lisans
 

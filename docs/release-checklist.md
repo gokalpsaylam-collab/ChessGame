@@ -101,5 +101,10 @@ Yavaş ağın kendisi otomatik olarak sınanıyor: `npm run test:e2e:network` ik
 - [ ] `LICENSE` (MIT) ve üçüncü taraf paket lisansları güncel (oyunda GPL bileşen yok; motor Kale bizim).
 - [x] `public/legal/` sayfalarındaki tüm `[…]` alanları dolduruldu (`grep -n 'class="fill"' public/legal/*.html` boş döner) ve `.fill` işaretleri kaldırıldı; tarih güncel.
 - [ ] Mobil derlemede `VITE_PUBLIC_URL`, Unity'de `Core/Legal.cs` → `SiteUrl` yayındaki adres; Ayarlar → Gizlilik politikası bağlantısı tarayıcıda doğru sayfayı açıyor.
+- [ ] Google Play → Veri güvenliği → hesap silme adresi `…/legal/delete-account.html`.
+- [ ] Müzik, görsel ve tanıtım filminin ticari kullanım hakkını gösteren belgeler saklandı (yapay zekâ aracıysa o tarihteki plan ve koşullar).
+- [ ] App Store Connect → Business: AB Dijital Hizmetler Yasası "trader" durumu bildirildi (tüccar seçilirse adres, telefon ve e-posta mağaza sayfasında görünür).
+- [ ] Sunucuda günlük yedek çalışıyor ve 14 günden eski yedek ile web sunucusu günlüğü siliniyor (politika bunu söylüyor).
+- [ ] Açık şikâyetlere günde bir bakılıyor ya da `REPORT_WEBHOOK_URL` bildirimi kurulu (politika 24 saat diyor).
 - [ ] Mağaza girişlerindeki gizlilik politikası adresi `…/legal/gizlilik.html` (İngilizce mağaza metni için `…/legal/privacy.html`).
 - [ ] Gizlilik: sunucu günlüklerinde (`journalctl`, kapsayıcı günlükleri) oturum belirteci, çerez, davet/izleme kodu, ad, hızlı mesaj, IP, e-posta adresi, sağlayıcı kimliği ya da giriş kodu yok.

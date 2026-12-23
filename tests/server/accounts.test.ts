@@ -385,6 +385,41 @@ describe('archive and data export', () => {
     expect(r.body.games[0].moves).toHaveLength(2);
     expect(r.body.devicesSignedIn).toBe(1);
     expect(r.body.progress).toBeNull();
+    expect(r.body.purchases).toEqual([]);
+    expect(r.body.social).toMatchObject({ onlineStatusHidden: false, busy: false, friends: [], starsGiven: [] });
+  });
+});
+
+describe('what is not kept for good', () => {
+  it('drops old command answers, long reviewed reports and guests who never came back; accounts stay', async () => {
+    const a = await client('Hesap', true);
+    const b = await client('Misafir');
+    const c = await client('Taze');
+    const g = await finishedGame(a, b);
+    await a.api('POST', '/api/reports', { playerId: b.welcome.you.id, matchId: g.id, reason: 'name' });
+    expect(await app.accounts.retention()).toEqual({ commands: 0, reports: 0, guests: 0 });
+
+    await db.query(`UPDATE match_commands SET created_at = now() - interval '3 days'`);
+    await db.query(`UPDATE reports SET handled_at = now() - interval '181 days'`);
+    await db.query(`UPDATE players SET last_seen_at = now() - interval '181 days' WHERE id = ANY($1::uuid[])`, [[a.welcome.you.id, b.welcome.you.id]]);
+    const first = await app.accounts.retention();
+    expect(first.commands).toBeGreaterThan(0);
+    expect(first).toMatchObject({ reports: 1, guests: 0 }); // the guest's session is still there
+
+    await db.query('DELETE FROM sessions WHERE player_id = ANY($1::uuid[])', [[a.welcome.you.id, b.welcome.you.id]]);
+    expect(await app.accounts.retention()).toEqual({ commands: 0, reports: 0, guests: 1 });
+    const names = await db.query('SELECT name FROM players WHERE id = ANY($1::uuid[]) ORDER BY name', [[a.welcome.you.id, b.welcome.you.id, c.welcome.you.id]]);
+    expect(names.rows.map((x) => x.name)).toEqual(['Deleted', 'Hesap', 'Taze']);
+    expect((await db.query('SELECT result FROM matches WHERE id = $1', [g.id])).rows[0].result).toBe('0-1');
+  });
+
+  it('reports about a player go with the player', async () => {
+    const a = await client('A');
+    const b = await client('B');
+    const g = await finishedGame(a, b);
+    await a.api('POST', '/api/reports', { playerId: b.welcome.you.id, matchId: g.id, reason: 'name' });
+    await b.api('POST', '/api/account/delete', {});
+    expect((await db.query('SELECT 1 FROM reports')).rowCount).toBe(0);
   });
 });
 

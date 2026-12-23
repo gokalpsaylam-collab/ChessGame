@@ -420,3 +420,7 @@ Rastgelelikli seviyeler her kök hamlesini puanlar ve puanlara tohumlu (tekrarla
 ## Kapsam dışı (v1)
 
 v1'de çevrimiçi mod, hesap ve sunucu yoktu. Bunlar sonradan eklendi; ayrıntılar [docs/online.md](docs/online.md). Mağaza, özel yetenekler, savaş animasyonları ve 3D hâlâ kapsam dışıdır. "Çıkış" düğmesi yalnızca masaüstü (Electron vb.) kabuğunda görünür; tarayıcıda gizlidir.
+
+## Lisans
+
+Kaynak kod MIT lisanslıdır ([LICENSE](LICENSE)). Oyunun adı, logosu, görselleri, filmi, müzikleri ve sesleri bu lisansın dışındadır ([ASSETS-LICENSE.md](ASSETS-LICENSE.md)). Üçüncü taraf bileşenler: `public/legal/lisanslar.html`.

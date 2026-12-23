@@ -123,7 +123,7 @@ namespace ChessCiv.Core
             ["Sign out on this device"] = "Bu cihazdan çık",
             ["Signed in"] = "Giriş yapıldı",
             ["Already signed in on another device? Choose the same account here and that progress comes to this device."] = "Başka bir cihazda giriş yaptın mı? Burada aynı hesabı seçersen o ilerleme bu cihaza gelir.",
-            ["By continuing you accept the terms of use and confirm you have read the privacy policy."] = "Devam ederek kullanım koşullarını kabul etmiş ve gizlilik politikasını okumuş olursun.",
+            ["By continuing you accept the terms of use, confirm you have read the privacy policy and that you are at least 13 or have a parent's permission."] = "Devam ederek kullanım koşullarını kabul etmiş, gizlilik politikasını okumuş ve en az 13 yaşında olduğunu ya da velinden izin aldığını onaylamış olursun.",
             ["Delete your account? Your progress, rating and sessions are erased and you leave the boards. An unused civilization change is lost. Past games stay in your opponents' archives as \"Deleted player\". This cannot be undone."] = "Hesabın silinsin mi? İlerlemen, puanın ve oturumların silinir, sıralamalardan çıkarsın. Kullanılmamış medeniyet değişikliği hakkın da kaybolur. Geçmiş maçlar rakiplerinin arşivinde \"Silinmiş oyuncu\" olarak kalır. Bu geri alınamaz.",
             ["Finish signing in on the {0} page in your browser, then come back here."] = "Girişi tarayıcıda açılan {0} sayfasında tamamla, sonra buraya dön.",
             ["Not shared"] = "Paylaşılmadı",

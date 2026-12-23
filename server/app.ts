@@ -210,6 +210,9 @@ export function createApp(opts: AppOptions): App {
     social: () => social,
   });
   const social = new Social({ db: opts.db, service, now: opts.now });
+  // once at the start and every hour: data past the time the privacy policy gives it
+  let retentionTimer: NodeJS.Timeout | undefined;
+  const keep = () => accounts.retention().catch((e) => report('sweep_failed', e));
   const shop = new Shop({ db: opts.db, service, appleRoot: opts.appleRoot });
   // shared by every process (a load balancer may send each attempt elsewhere)
   const sessionLimit = new SharedRateLimiter(opts.db, opts.inviteSecret, 'session', 10, 10 / 60); // per IP: 10 sessions, refills 10/min
@@ -680,11 +683,15 @@ export function createApp(opts: AppOptions): App {
     accounts,
     async listen(port, host = '127.0.0.1') {
       await service.restore();
+      void keep();
+      retentionTimer = setInterval(() => void keep(), 3_600_000);
+      retentionTimer.unref();
       await new Promise<void>((resolve) => server.listen(port, host, resolve));
       const addr = server.address();
       return typeof addr === 'object' && addr ? addr.port : port;
     },
     async close() {
+      clearInterval(retentionTimer);
       // sockets first (their players are marked gone), then this process leaves the cluster
       for (const ws of wss.clients) ws.terminate();
       for (let i = 0; i < 50 && sockets.size; i++) await new Promise((r) => setTimeout(r, 20));
@@ -695,6 +702,7 @@ export function createApp(opts: AppOptions): App {
     },
     /** Test hook: the process dies without saying goodbye (rows stay until another process times it out). */
     async crash() {
+      clearInterval(retentionTimer);
       service.crash();
       for (const ws of wss.clients) ws.terminate();
       await new Promise<void>((resolve) => wss.close(() => resolve()));

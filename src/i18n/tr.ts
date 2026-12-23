@@ -600,7 +600,7 @@ export const tr: Record<string, string> = {
   'legal.nav': 'Gizlilik, destek ve koşullar',
   'legal.privacyLink': 'gizlilik politikasını',
   'legal.termsLink': 'kullanım koşullarını',
-  "legal.consent": "Devam ederek {terms} kabul etmiş ve {privacy} okumuş olursun.",
+  "legal.consent": "Devam ederek {terms} kabul etmiş, {privacy} okumuş ve en az 13 yaşında olduğunu ya da velinden izin aldığını onaylamış olursun.",
   'settings.appInstalled': 'Uygulama olarak açık.',
   'settings.install': 'Yükle',
   'settings.offlineReady': 'Çevrimdışı hazır.',
