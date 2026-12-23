@@ -30,7 +30,8 @@ namespace ChessCiv.EditorTools
             SceneSetup.EnsureScene();
             MobileSetup.Apply();
             // "-androidArch x86_64": a copy that runs on the CI emulator without ARM translation; never for the store
-            if (Arg("-androidArch") == "x86_64") PlayerSettings.Android.targetArchitectures = AndroidArchitecture.X86_64;
+            bool emulator = Arg("-androidArch") == "x86_64";
+            if (emulator) PlayerSettings.Android.targetArchitectures = AndroidArchitecture.X86_64;
             Icons();
             PlayerSettings.bundleVersion = Version;
             PlayerSettings.Android.bundleVersionCode = code;
@@ -45,6 +46,8 @@ namespace ChessCiv.EditorTools
                 target = BuildTarget.Android,
                 targetGroup = BuildTargetGroup.Android,
                 options = BuildOptions.None,
+                // the emulator copy can test itself (App/SelfTest.cs); the store bundle never holds that code
+                extraScriptingDefines = emulator ? new[] { "CHESS_SELFTEST" } : null,
             });
             var s = report.summary;
             Debug.Log($"[BuildAndroid] {s.result}: {s.totalErrors} errors, {s.totalWarnings} warnings, {s.totalSize / (1024 * 1024)} MB, version code {code} → {path}");
