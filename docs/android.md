@@ -4,7 +4,8 @@
 
 - `android-aab`: Google Play paketi, imzasız. Yükleme anahtarıyla imzalanır: `jarsigner -keystore chess-upload.jks chess-civilizations.aab upload`. Anahtar ve şifresi depoya ya da iş akışına konmaz.
 - `android-apk`: telefona doğrudan kurulan deneme sürümü (Play'e yüklenmez).
-- `android-screens`: uygulamanın öykünücüdeki ekran görüntüleri.
+
+Ekran görüntüleri ayrı bir iş akışıdır (**Android screens**). Öykünücü için `arch = x86_64` ile alınmış bir deneme derlemesi ister; telefon derlemesi (`arm64`) öykünücünün çevirisinde kapanabiliyor.
 
 Sürüm kodu (`versionCode`) 100 + çalışma numarasıdır; her derleme yüklenebilir. Android'de medeniyet paketi satılmaz (`App/Iap.cs` yalnızca App Store'a bağlıdır).
 
