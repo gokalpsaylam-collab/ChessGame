@@ -5,7 +5,7 @@
  *   COLLECTION    civilization (identity: banner, avatar, battle cry) and the three independent
  *                 match looks – board, hall, piece set – each locked/open by MMR, with a preview
  *   ACHIEVEMENTS  every achievement with its progress, target, points and completion
- *   ARMY          the civilization's characters
+ *   ARMY          the civilization's characters (opened from the collection)
  * A left column always shows who the player is (banner, avatar, name, rank, civilization).
  *
  * Everything edits a draft: SAVE CHANGES commits it, CANCEL discards it (asking first when

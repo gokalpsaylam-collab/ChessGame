@@ -520,6 +520,7 @@ static string LangTr(Func<string> f) { Lang.Set("tr"); try { return f(); } final
         var av = Boards.From(Json.Parse("{\"ranked\":[{\"name\":\"A\",\"civ\":\"japanese\",\"score\":9,\"avatar\":\"japanese-3\",\"games\":27},{\"name\":\"B\",\"civ\":\"roman\",\"score\":8,\"avatar\":\"../x\"}],\"achievement\":[]}"));
         Check("leaderboard: a valid avatar and the rated games are kept, a bad avatar dropped",
             av.Ranked[0].Avatar == "japanese-3" && av.Ranked[0].Games == 27 && av.Ranked[1].Avatar == null && av.Ranked[1].Games == -1);
+        Check("next MMR reward: looks and rank steps in order, then none", Balance.NextMmr(1000) == 1060 && Balance.NextMmr(1125) == 1200 && Balance.NextMmr(1200) == 1400 && Balance.NextMmr(1650) == 1800 && Balance.NextMmr(1800) == 0);
         Check("leaderboard: a missing body gives two empty boards", Boards.From(null).Ranked.Count == 0 && Boards.From(Json.Parse("{}")).Achievement.Count == 0);
         // quick phrases: the same ids, in the same order, as the web game and the server (src/online/phrases.ts)
         var tsPhrases = System.IO.File.ReadAllText(System.IO.Path.Combine(AppContext.BaseDirectory, "../../../../../src/online/phrases.ts"));

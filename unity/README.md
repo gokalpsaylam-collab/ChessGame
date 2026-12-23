@@ -301,12 +301,14 @@ sent as a bearer token; the server's rules are in [docs/online.md](../docs/onlin
 ## Progress and collection
 
 - One level for the whole profile from all game points (level L needs 25·(L−1)·L points). Titles and frames
-  open by level; each civilization keeps its own chosen title and frame. Old saves: their XP becomes game
+  open together in six steps (`Balance.RankTiers`): levels 1 and 10, then a highest ranked MMR of 1200, 1400, 1600 and
+  1800. The two finest frames (Conqueror's Laurel, Sovereign's Crown) are also worn in the menu, in the match and on the
+  friends list; each civilization keeps its own chosen title and frame. Old saves: their XP becomes game
   points at half value (once), the old board and civilization hall move to the look, a shared hall becomes the
   menu theme with the same painting.
 - 54 achievements (Lessons and puzzles, Vs computer, Vs players, skills, game points, civilization collection) with tiers and
   achievement points, shown in the profile's ACHIEVEMENTS tab. The ranked ones are shown as "Online only".
-- Collection (APPEARANCE): board, hall and pieces are chosen separately. Classic board and hall and the
+- Collection: board, hall and pieces are chosen separately. Classic board and hall and the
   Ivory & Ebony pieces are open from the start, Cut Stone at level 3, Palace Seal at level 5. A civilization's
   own boards, halls and piece set are shown only while playing it. They open with the highest ranked MMR
   (1060 / 1120 / 1200), as in the web game.
@@ -364,14 +366,15 @@ sent as a bearer token; the server's rules are in [docs/online.md](../docs/onlin
   as the web's letter-spacing) never break between their letters and close up when even the smallest size is too wide.
 - Every menu uses the same window design as the web game (`App/Window.cs`: app bar, framed
   window, stone/gold plates, foot bar). The Player Profile window shows the active civilization's
-  banner, name and tag in its head and has the PROFILE / APPEARANCE / ACHIEVEMENTS / YOUR ARMY toggle; the
+  banner, name and tag in its head and has the PROFILE / STATISTICS / COLLECTION / ACHIEVEMENTS toggle (YOUR ARMY opens from the collection); the
   username is edited under the avatar. The portrait and the name carry small gold pencil buttons;
-  clicking the portrait opens the avatar picker under it. APPEARANCE shows a live preview (hall +
-  board + pieces) beside the collection (rows of board, hall and piece tiles with their lock levels) and the
-  menu themes under them. Notices use the game's serif
-  on dark leather in a thin gold frame. PROFILE
-  lists the profile frames (with a preview) and the six ranks (Recruit, Novice, Tactician,
-  Sentinel, Regent, Sovereign) with their insignia; locked ones show a lock and level. YOUR ARMY
+  clicking the portrait opens the avatar picker under it. The tabs are drawn in
+  `App/Profile.Parts.cs` for the desktop and the phone alike. PROFILE is the road of ranks: six frames over six titles
+  (Recruit, Novice, Tactician, Sentinel, Regent, Sovereign) with a line between them that shows how far the player is; a
+  closed frame can be tried on the own picture. STATISTICS shows the record, the rating with its next reward, the points
+  and the match history. COLLECTION has the stage (match or main menu) beside four rows of tiles, all on one screen; a
+  closed tile is only shown on the stage. ACHIEVEMENTS has a tab for each family and medals of iron, bronze and gold.
+  Notices use the game's serif on dark leather in a thin gold frame. YOUR ARMY
   shows the civilization's six pieces in the Ivory or Obsidian set; the cards rise in one after another and a
   selected piece is lifted for study.
 - Match screen: each banner is the civilization's own long banner (`Civ/<civ>/banner-plain`, drawn as

@@ -102,8 +102,8 @@ namespace ChessCiv.App
                     int n = r.wins + r.losses + r.draws;
                     y = Win.Para(c, "Record", $"{Lang.T("Wins")} {r.wins} · {Lang.T("Losses")} {r.losses} · {Lang.T("Draws")} {r.draws} · {Lang.T("Win Rate")} {(n > 0 ? Mathf.RoundToInt(100f * r.wins / n) : 0)}%", Pad, y, Inner, L.Min, Win.Muted);
                 }
-                int next = new[] { Balance.CosmeticMmr(CosmeticCategory.Board), Balance.CosmeticMmr(CosmeticCategory.Hall), Balance.CosmeticMmr(CosmeticCategory.Pieces) }.FirstOrDefaultAbove(r.peak);
-                y = Win.Para(c, "Next", next > 0 ? Lang.F("{0} MMR to go", next - r.peak) : Lang.T("Every civilization cosmetic is open."), Pad, y, Inner, L.Min, Win.Muted, FontStyle.Italic);
+                int next = Balance.NextMmr(r.peak);
+                y = Win.Para(c, "Next", next > 0 ? Lang.F("{0} MMR to go", next - r.peak) : Lang.T("Every rank is yours."), Pad, y, Inner, L.Min, Win.Muted, FontStyle.Italic);
             }
             Win.Status(f, Lang.T("Ranked Online"), Lang.T("You are paired with a player who chose the same time control."));
             var b = Win.Actions(f, (Lang.T("Back"), false, Exit), (Lang.T("Find opponent"), true, Search));

@@ -452,8 +452,8 @@ namespace ChessCiv.App
                 var rec = Ui.Label(t, "Record", $"{Lang.T("Wins")} {r.wins}   ·   {Lang.T("Losses")} {r.losses}   ·   {Lang.T("Draws")} {r.draws}   ·   {Lang.T("Win Rate")} {(n > 0 ? Mathf.RoundToInt(100f * r.wins / n) : 0)}%", Theme.Name, 20, Win.Muted, TextAnchor.MiddleLeft);
                 rec.rectTransform.At(30, -176, w - 60, 30, 0, 1);
             }
-            int next = new[] { Balance.CosmeticMmr(CosmeticCategory.Board), Balance.CosmeticMmr(CosmeticCategory.Hall), Balance.CosmeticMmr(CosmeticCategory.Pieces) }.FirstOrDefaultAbove(r.peak);
-            var nx = Ui.Label(t, "Next", next > 0 ? Lang.F("{0} MMR to go", next - r.peak) : Lang.T("Every civilization cosmetic is open."), Theme.Name, 19, Win.Muted, TextAnchor.MiddleLeft, FontStyle.Italic);
+            int next = Balance.NextMmr(r.peak);
+            var nx = Ui.Label(t, "Next", next > 0 ? Lang.F("{0} MMR to go", next - r.peak) : Lang.T("Every rank is yours."), Theme.Name, 19, Win.Muted, TextAnchor.MiddleLeft, FontStyle.Italic);
             nx.rectTransform.At(30, -222, w - 60, 30, 0, 1);
         }
 
@@ -579,15 +579,5 @@ namespace ChessCiv.App
         MatchView lastSeen;
         // remember when the shown room arrived (for the expiry countdown)
         void Note() { if (view != lastSeen) { lastSeen = view; viewAt = Time.unscaledTime; } }
-    }
-
-    static class LobbyExt
-    {
-        /// <summary>The first value above <paramref name="v"/> (0 if none).</summary>
-        public static int FirstOrDefaultAbove(this int[] values, int v)
-        {
-            foreach (var x in values) if (x > v) return x;
-            return 0;
-        }
     }
 }

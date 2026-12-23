@@ -57,6 +57,15 @@ namespace ChessCiv.Core
             return top;
         }
 
+        /// <summary>The next rating that opens something after the highest MMR reached (a civilization look, or a frame with its title); 0 = all open.</summary>
+        public static int NextMmr(int peak)
+        {
+            int next = 0;
+            foreach (var c in Categories) { int m = CosmeticMmr(c); if (m > peak && (next == 0 || m < next)) next = m; }
+            foreach (var t in RankTiers) if (t.mmr > peak && (next == 0 || t.mmr < next)) next = t.mmr;
+            return next;
+        }
+
         public static int PointsForLevel(int level) { int n = Math.Max(0, level - 1); return LevelStep * n * (n + 1); }
         public static int LevelFromPoints(int points) { int l = 1; while (PointsForLevel(l + 1) <= points) l++; return l; }
     }
