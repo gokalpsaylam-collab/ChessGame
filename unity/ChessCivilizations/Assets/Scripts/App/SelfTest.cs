@@ -1,7 +1,8 @@
 // Compiled only into the emulator build (Editor/BuildAndroid.cs, "-androidArch x86_64"): never in a store build.
 // Started with the intent extra "selftest" it drives the game on its own and writes lines "[selftest] …" to the log:
 //   run    how long every screen takes to open (three rounds) and whether a choice moves the list it sits in
-//   phone, desk   a filled menu in that layout, for pictures (made-up friends; nothing is sent)
+//   phone, desk   a filled menu in that layout, for pictures (made-up friends; nothing is sent); phonestatus, deskstatus:
+//                 with the choice of the own status open
 #if CHESS_SELFTEST
 using System.Collections;
 using System.Collections.Generic;
@@ -34,7 +35,7 @@ namespace ChessCiv.App
             p.progress.hasRating = true;
             p.progress.rating = new RatingMirror { mmr = 1248, peak = 1400, games = 31, wins = 18, losses = 10, draws = 3, hasRecord = true };
             Store.Settings.introVideo = false;
-            Store.Settings.phoneLayout = mode == "desk" ? 2 : 0;
+            Store.Settings.phoneLayout = mode.StartsWith("desk") ? 2 : 0;
             Store.SaveProfile(); Store.SaveSettings();
         }
 
@@ -55,6 +56,8 @@ namespace ChessCiv.App
 
         IEnumerator Pose()
         {
+            // offline the friend list would close again; this runs before the menu paints
+            Social.Changed += () => Social.State = Social.Load.Ready;
             Social.State = Social.Load.Ready;
             Social.Code = "KURT2345";
             (string name, Civ civ, FriendState state)[] all = { ("Ares", Civ.Roman, FriendState.Online), ("Hana", Civ.Japanese, FriendState.Playing), ("Nefer", Civ.Egyptian, FriendState.Offline) };
@@ -63,6 +66,7 @@ namespace ChessCiv.App
                 Social.Friends.Add(new SocialPlayer { Info = new PlayerInfo { Id = name, Name = name, Civ = Catalog.Get(civ).Key, Mmr = 1100 }, State = state });
             app.Show(ScreenId.Menu);
             yield return new WaitForSecondsRealtime(1);
+            if (mode.EndsWith("status")) Press("OwnStatus");
             Log("POSED " + mode);
         }
 

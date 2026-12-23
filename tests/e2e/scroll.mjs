@@ -75,6 +75,28 @@ async function run(w, h, phone) {
     }
     check(`${w}×${h} ${name}: ${used} choices, the screen stays where it is`, used > 1 && !moved.length, moved.join(' · '));
   }
+  // the collection's tabs, scrolled up to the top edge: the longest way down, and the contents differ in length
+  await page.goto(URL);
+  await page.waitForSelector('.screen-menu');
+  await profile('appearance');
+  const jumps = [];
+  const cats = ['board', 'hall', 'pieces', 'theme'];
+  for (const from of cats) for (const to of cats) if (from !== to) {
+    const by = await page.evaluate(async ([from, to]) => {
+      const frame = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+      const tab = (c) => document.querySelector(`[data-col-cat="${c}"]`);
+      tab(from).click();
+      await frame();
+      tab(to).scrollIntoView({ block: 'start' });
+      await frame();
+      const before = tab(to).getBoundingClientRect().top;
+      tab(to).click();
+      await frame();
+      return tab(to).getBoundingClientRect().top - before;
+    }, [from, to]);
+    if (Math.abs(by) > 2) jumps.push(`${from}>${to} ${Math.round(by)}`);
+  }
+  check(`${w}×${h} collection: another tab, chosen from far down, stays under the finger`, !jumps.length, jumps.join(' · '));
   await ctx.close();
 }
 try {

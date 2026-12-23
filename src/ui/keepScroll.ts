@@ -40,6 +40,7 @@ export function keepScroll(root: HTMLElement, paint: () => void, held = ''): voi
   const around: { el: Element; top: number; left: number }[] = [];
   for (let el: Element | null = root; el; el = el.parentElement) if (el.scrollTop || el.scrollLeft) around.push({ el, top: el.scrollTop, left: el.scrollLeft });
   const was = held ? root.querySelector(held)?.getBoundingClientRect().top : undefined;
+  if (was !== undefined) root.style.paddingBottom = '';
   paint();
   inside(root);
   for (const { el, top, left } of around) {
@@ -48,10 +49,17 @@ export function keepScroll(root: HTMLElement, paint: () => void, held = ''): voi
   }
   const now = was === undefined ? null : root.querySelector(held);
   if (!now) return;
+  const off = () => now.getBoundingClientRect().top - was!;
   // the lists around it, from the inside out, take up what it moved
   for (let el = now.parentElement; el; el = el.parentElement) {
-    const by = now.getBoundingClientRect().top - was!;
-    if (Math.abs(by) < 1) return;
-    if (el === document.scrollingElement || (el.scrollHeight > el.clientHeight && /auto|scroll/.test(getComputedStyle(el).overflowY))) el.scrollTop += by;
+    if (Math.abs(off()) < 1) return;
+    if (el !== document.scrollingElement && !(el.scrollHeight > el.clientHeight && /auto|scroll/.test(getComputedStyle(el).overflowY))) continue;
+    el.scrollTop += off();
+    // the new content is too short to be scrolled that far: room under it until the next paint
+    if (off() >= 1 && el.scrollTop > 0 && el !== root && el.contains(root)) {
+      root.style.transitionProperty = 'none'; // the room must be there at once
+      root.style.paddingBottom = `${parseFloat(getComputedStyle(root).paddingBottom) + Math.ceil(off())}px`;
+      el.scrollTop += off();
+    }
   }
 }
