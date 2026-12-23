@@ -158,10 +158,14 @@ namespace ChessCiv.App
                 var b = Ui.Picture(card.transform, "Banner" + i, Theme.Banner(Catalog.Civs[i].Id));
                 b.rectTransform.At(22 + i * (bw - 10), -20, bw, bh, 0, 1);
             }
-            var price = Ui.Label(card.transform, "Price", Iap.Price ?? Iap.ListPrice, Theme.Display, Compact ? 40 : 46, Win.GoldHi, TextAnchor.MiddleRight);
-            price.rectTransform.At(-24, -28, 230, 56, 1, 1);
-            var per = Ui.Label(card.transform, "Per", Lang.T("one change"), Theme.Name, small, Win.Text, TextAnchor.MiddleRight, FontStyle.Italic);
-            per.rectTransform.At(-24, -82, 230, 28, 1, 1);
+            // a price only where the pack can be bought (Google Play allows no hint at another store)
+            if (Iap.Supported)
+            {
+                var price = Ui.Label(card.transform, "Price", Iap.Price ?? Iap.ListPrice, Theme.Display, Compact ? 40 : 46, Win.GoldHi, TextAnchor.MiddleRight);
+                price.rectTransform.At(-24, -28, 230, 56, 1, 1);
+                var per = Ui.Label(card.transform, "Per", Lang.T("one change"), Theme.Name, small, Win.Text, TextAnchor.MiddleRight, FontStyle.Italic);
+                per.rectTransform.At(-24, -82, 230, 28, 1, 1);
+            }
 
             // under the banners on a phone, beside them on a wide window
             float tx = Compact ? 22 : 258, ty = Compact ? -128 : -20, tw = Compact ? w - 44 : w - 258 - 270;
@@ -198,8 +202,9 @@ namespace ChessCiv.App
                 : state == State.Loading ? Lang.T("Checking your changes…")
                 : credits > 0 ? Lang.F("Unused changes: {0}. Choose a civilization and apply it.", credits)
                 : noStore ? Lang.T("The App Store is not selling the pack right now. Nothing was charged; choose your civilization and tap Buy to ask again.")
-                : Iap.Supported ? Lang.T("Choose a civilization, then buy. The App Store takes the payment; the change is applied at once.")
-                : Lang.T("The pack is sold in the iPhone and iPad app. A change you bought there on this account can be used here too.");
+                : Iap.Supported ? Lang.T("Choose a civilization, then buy. The App Store takes the payment; the change is applied at once and cannot be undone.")
+                    + (Net.Client.Account == null ? " " + Lang.T("Do you have an account? Sign in before you buy: a change used as a guest stays with the guest profile.") : "")
+                : Lang.T("The pack is not sold in this version. An unused change on your account can be used here.");
             var color = error != null || offline || noStore ? Theme.Danger : credits > 0 ? Win.GoldHi : Win.Text;
             y = Flow(c, "Own", text, x, y, w, Compact ? L.Min : 19, color);
             if (error == null && (offline || noStore))
