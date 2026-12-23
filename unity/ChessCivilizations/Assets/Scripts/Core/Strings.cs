@@ -186,6 +186,8 @@ namespace ChessCiv.Core
             ["+{0} game point"] = "+{0} oyun puanı",
             ["+{0} game pts"] = "+{0} oyun puanı",
             ["2–18 characters"] = "2–18 karakter",
+            ["Enter a name of 2–18 characters."] = "2–18 karakterlik bir ad yaz.",
+            ["Your name needs 2–18 characters."] = "Adın 2–18 karakter olmalı.",
             ["2–18 characters. Shown on your profile and in matches."] = "2–18 karakter. Profilinde ve maçlarda görünür.",
             ["50-move rule (claimed)"] = "50 hamle kuralı (istendi)",
             ["75-move rule"] = "75 hamle kuralı",
