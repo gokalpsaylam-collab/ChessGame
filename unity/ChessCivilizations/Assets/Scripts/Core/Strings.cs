@@ -25,7 +25,7 @@ namespace ChessCiv.Core
             ["Civilization piece sets"] = "Medeniyet taş setleri",
             ["Last: {0} (+{1})"] = "Son: {0} (+{1})",
             ["No achievement yet"] = "Henüz başarım yok",
-            ["Achievement points"] = "Başarım puanları",
+            ["Achievement points"] = "Başarım puanı",
             ["All achievements"] = "Tüm başarımlar",
             ["Statistics"] = "İstatistikler",
             ["Collection"] = "Koleksiyon",
