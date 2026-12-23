@@ -22,6 +22,8 @@
  *   GET  /api/account/export   everything kept about the player, as JSON
  *   GET  /api/matches          the player's finished games (?before=<endedAt>&limit=)
  *   GET  /api/matches/:id      one of them with its moves
+ *   GET|POST /api/friends, DELETE /api/friends/:id, POST /api/friends/respond|privacy   friends (server/social.ts)
+ *   POST /api/ratings          {matchId, stars} → the opponent's sportsmanship
  *   GET|POST /api/blocks, DELETE /api/blocks/:id   blocked players
  *   POST /api/reports          {playerId, matchId, reason, block?}
  *   /api/shop…                 the civilization change: state, redeem, use, Apple's refund notices (server/shop.ts)
@@ -42,10 +44,11 @@ import type { Db } from './db';
 import { MatchService, type Leaderboard, type ServiceOptions } from './matchService';
 import { Accounts, AccountError, type OAuthOutcome } from './accounts';
 import { Shop } from './shop';
+import { Social } from './social';
 import { OAuth, isProvider, type OAuthOptions } from './oauth';
 import { RateLimiter, SharedRateLimiter } from './rateLimit';
 import { report, reportStats } from './report';
-import { parseCommand, cleanName, cleanCiv, cleanAvatar } from './validate';
+import { parseCommand, cleanName, cleanCiv, cleanAvatar, cleanTitle } from './validate';
 import { log } from './log';
 import { ACHIEVEMENTS } from '../src/progress/achievements';
 
@@ -204,7 +207,9 @@ export function createApp(opts: AppOptions): App {
     now: opts.now,
     oauth: opts.oauth ? new OAuth({ now: opts.now, ...opts.oauth }) : undefined,
     reportWebhookUrl: opts.reportWebhookUrl,
+    social: () => social,
   });
+  const social = new Social({ db: opts.db, service, now: opts.now });
   const shop = new Shop({ db: opts.db, service, appleRoot: opts.appleRoot });
   // shared by every process (a load balancer may send each attempt elsewhere)
   const sessionLimit = new SharedRateLimiter(opts.db, opts.inviteSecret, 'session', 10, 10 / 60); // per IP: 10 sessions, refills 10/min
@@ -334,7 +339,7 @@ export function createApp(opts: AppOptions): App {
         const existing = token ? await service.playerByToken(token) : null;
         if (existing && (await service.isBanned(existing.id))) return json(res, 403, { error: 'banned' }, cors);
         if (existing) {
-          const p = await service.updatePlayer(existing.id, name, civ, avatar);
+          const p = await service.updatePlayer(existing.id, name, civ, avatar, cleanTitle(body?.title));
           board = null; // a new name, civilization or avatar shows on the boards at once
           // the web cookie slides: a device used at least every half year stays signed in
           return json(res, 200, { player: p, account: await accounts.publicAccount(p.id) }, app ? cors : { 'set-cookie': cookieHeader(token!) });
@@ -342,6 +347,8 @@ export function createApp(opts: AppOptions): App {
         if (!(await sessionLimit.take(clientIp(req)))) return json(res, 429, { error: 'rate_limited' }, cors);
         const fresh = randomBytes(32).toString('base64url');
         const p = await service.createPlayer(fresh, name, civ, avatar);
+        const title = cleanTitle(body?.title);
+        if (title) await service.updatePlayer(p.id, name, civ, avatar, title);
         log('session_created');
         // the app keeps the token itself; the web page gets the HttpOnly cookie and never sees it
         if (app) return json(res, 200, { player: p, token: fresh, account: null }, cors);
@@ -367,7 +374,7 @@ export function createApp(opts: AppOptions): App {
       const pub = (rows: Leaderboard['ranked']) => rows.map((r) => ({ name: r.name, civ: r.civ, ...(r.avatar ? { avatar: r.avatar } : {}), score: r.score, ...(r.games != null ? { games: r.games } : {}), ...(me && r.id === me ? { you: true } : {}) }));
       // the asking player's own place on both boards (not cached: it is theirs alone)
       const standing = me ? await service.standing(me) : null;
-      return json(res, 200, { ranked: pub(board.data.ranked), achievement: pub(board.data.achievement), ...(standing ? { me: standing } : {}) }, { ...cors, 'cache-control': 'no-store' });
+      return json(res, 200, { ranked: pub(board.data.ranked), achievement: pub(board.data.achievement), fair: board.data.fair.map((r, i) => ({ ...pub([r])[0], score: Math.round(r.score * 100) / 100, votes: board!.data.fair[i].votes })), ...(standing ? { me: standing } : {}) }, { ...cors, 'cache-control': 'no-store' });
     }
     if (url.pathname === '/api/progress') {
       const app = fromApp(req);
@@ -421,7 +428,7 @@ export function createApp(opts: AppOptions): App {
       }
       return json(res, 200, { ok: true });
     }
-    if (/^\/api\/(auth|account|matches|blocks|reports|shop)(\/|$)/.test(url.pathname)) return accountRoute(req, res, url);
+    if (/^\/api\/(auth|account|matches|blocks|reports|shop|friends|ratings)(\/|$)/.test(url.pathname)) return accountRoute(req, res, url);
     if (opts.staticDir && (req.method === 'GET' || req.method === 'HEAD')) return serveStatic(opts.staticDir, url.pathname, res);
     json(res, 404, { error: 'not_found' });
   }
@@ -499,7 +506,7 @@ export function createApp(opts: AppOptions): App {
           return json(res, 200, { ok: true }, app ? cors : { 'set-cookie': clearCookie() });
         }
         case 'GET /api/account/export':
-          return json(res, 200, { ...(await accounts.exportData(me.id)), purchases: await shop.list(me.id) }, { ...cors, 'content-disposition': 'attachment; filename="chess-civilizations-data.json"' });
+          return json(res, 200, { ...(await accounts.exportData(me.id)), purchases: await shop.list(me.id), social: await social.exported(me.id) }, { ...cors, 'content-disposition': 'attachment; filename="chess-civilizations-data.json"' });
         case 'GET /api/matches': {
           const before = Number(url.searchParams.get('before')) || undefined;
           const limit = Number(url.searchParams.get('limit')) || 20;
@@ -523,6 +530,25 @@ export function createApp(opts: AppOptions): App {
           return json(res, 200, { ok: true }, cors);
         case 'DELETE /api/blocks/:id':
           await accounts.unblock(me.id, idParam);
+          return json(res, 200, { ok: true }, cors);
+        case 'GET /api/friends':
+          return json(res, 200, await social.list(me.id), cors);
+        case 'POST /api/friends':
+          // a friend code is guessed as slowly as an invite code
+          if (body.code !== undefined && !(await joinLimit.take(me.id))) return json(res, 429, { error: 'rate_limited' }, cors);
+          return json(res, 200, { result: await social.request(me.id, body) }, cors);
+        case 'POST /api/friends/respond':
+          await social.respond(me.id, body);
+          return json(res, 200, { ok: true }, cors);
+        case 'POST /api/friends/privacy':
+          await social.setHidden(me.id, body.hidden);
+          return json(res, 200, { ok: true }, cors);
+        case 'DELETE /api/friends/:id':
+          await social.remove(me.id, idParam);
+          return json(res, 200, { ok: true }, cors);
+        case 'POST /api/ratings':
+          await social.rate(me.id, body);
+          board = null;
           return json(res, 200, { ok: true }, cors);
         case 'POST /api/reports':
           await accounts.report(me.id, body);
@@ -619,7 +645,7 @@ export function createApp(opts: AppOptions): App {
       const parsed = parseCommand(raw);
       if (!parsed.ok) return ws.send(JSON.stringify({ type: 'ack', requestId: parsed.requestId ?? null, ok: false, error: parsed.error }));
       const cmd = parsed.cmd;
-      if (!cmdLimit.take(playerId) || ((cmd.type === 'room.join' || cmd.type === 'match.watch') && !(await joinLimit.take(playerId))))
+      if (!cmdLimit.take(playerId) || ((cmd.type === 'room.join' || cmd.type === 'match.watch' || cmd.type === 'friend.invite') && !(await joinLimit.take(playerId))))
         return ws.send(JSON.stringify({ type: 'ack', requestId: cmd.requestId, ok: false, error: 'rate_limited' }));
       const ack = await service.handle(playerId, cmd, { rttMs: opts.fixedRttMs ?? rtt.estimate() });
       if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(ack));

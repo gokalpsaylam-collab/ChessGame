@@ -17,6 +17,7 @@ import { log } from './log';
 import { maskEmail } from './auth';
 import { achievementPoints, mergeCloudSaves, normalizeCloudSave, type CloudSave } from '../src/online/cloudSave';
 import type { MatchService } from './matchService';
+import type { Social } from './social';
 import { shownName } from './validate';
 import { ChessEngine } from '../src/core/ChessEngine';
 
@@ -42,6 +43,8 @@ export class AccountError extends Error {
 export interface AccountsOptions {
   db: Db;
   service: MatchService;
+  /** Friends and stars: what they know of a player goes with the account. */
+  social?: () => Social;
   secret: string;
   now?: () => number;
   /** Sign in with Google / Apple; without it there are no accounts on this server. */
@@ -231,12 +234,14 @@ export class Accounts {
       );
       await tx.query('DELETE FROM sessions WHERE player_id = $1', [playerId]);
       await tx.query('DELETE FROM blocks WHERE player_id = $1', [playerId]);
+      await this.o.social?.().forget(tx, playerId);
       await tx.query('DELETE FROM oauth_identities WHERE player_id = $1', [playerId]);
       await tx.query('DELETE FROM oauth_states WHERE player_id = $1', [playerId]);
       // the store's transaction stays (so it cannot be used again, and for refunds), without the player
       await tx.query('UPDATE purchases SET player_id = NULL WHERE player_id = $1', [playerId]);
     });
     await this.o.service.forget(playerId);
+    this.o.service.fairChanged();
     this.o.service.endSessions(playerId);
     log('account_deleted');
   }
@@ -269,6 +274,7 @@ export class Accounts {
       if (stored) save.profile = { ...save.profile, civ: stored.profile.civ };
       if (body.replace === true) await tx.query('UPDATE players SET ach_points = 0 WHERE id = $1', [playerId]);
       await this.writeSave(tx, playerId, save);
+      this.o.service.forgetName(playerId);
       return { save, savedAt: this.now() };
     });
   }
@@ -397,6 +403,7 @@ export class Accounts {
     const n = await this.o.db.query<{ n: number }>('SELECT count(*)::int AS n FROM blocks WHERE player_id = $1', [playerId]);
     if (n.rows[0].n >= MAX_BLOCKS) throw new AccountError('too_many_blocks');
     await this.o.db.query('INSERT INTO blocks (player_id, blocked_id) VALUES ($1, $2) ON CONFLICT DO NOTHING', [playerId, other]);
+    await this.o.db.query('DELETE FROM friendships WHERE a_id = LEAST($1::uuid, $2::uuid) AND b_id = GREATEST($1::uuid, $2::uuid)', [playerId, other]);
     // whoever is blocked leaves the queue pairing as it is; a pending pairing is not undone
     log('blocked');
   }

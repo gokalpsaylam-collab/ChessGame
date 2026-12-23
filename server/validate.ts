@@ -43,6 +43,9 @@ export type Command =
   | { type: 'match.claimAbandon'; requestId: string; matchId: string; version: number; outcome: 'win' | 'draw' }
   | { type: 'match.say'; requestId: string; matchId: string; phrase: QuickPhrase }
   | { type: 'match.watch'; requestId: string; code: string }
+  | { type: 'friend.watch'; requestId: string; playerId: string }
+  | { type: 'friend.invite'; requestId: string; matchId: string; playerId: string }
+  | { type: 'friend.join'; requestId: string; matchId: string }
   | { type: 'match.unwatch'; requestId: string; matchId: string }
   | { type: 'match.spectators'; requestId: string; matchId: string; allow: boolean };
 
@@ -76,6 +79,10 @@ const SCHEMAS: Record<Command['type'], { req: Record<string, FieldCheck>; opt?: 
   'match.say': { req: { matchId: UUID, phrase: isQuickPhrase } },
   // spectators: a watch code opens a read-only, delayed view; either player can close the match to them
   'match.watch': { req: { code: isStr(/^[A-Za-z0-9-]{4,16}$/) } },
+  // friends (server/social.ts): watch a friend's game, call a friend to an own open room, answer such a call
+  'friend.watch': { req: { playerId: UUID } },
+  'friend.invite': { req: { matchId: UUID, playerId: UUID } },
+  'friend.join': { req: { matchId: UUID } },
   'match.unwatch': { req: { matchId: UUID } },
   'match.spectators': { req: { matchId: UUID, allow: (v) => typeof v === 'boolean' } },
 };
@@ -138,4 +145,9 @@ export function cleanAvatar(v: unknown, civ: string): string | null {
   if (typeof v !== 'string') return null;
   const m = /^([a-z]+)-([1-9])$/.exec(v);
   return m && m[1] === civ ? v : null;
+}
+
+/** The rank a player shows (src/profile/catalog.ts TITLES); anything else is not stored. */
+export function cleanTitle(v: unknown): string | null {
+  return typeof v === 'string' && ['recruit', 'novice', 'tactician', 'sentinel', 'regent', 'sovereign'].includes(v) ? v : null;
 }

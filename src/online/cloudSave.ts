@@ -42,7 +42,8 @@ export interface CloudSave {
     avatar: number;
     look: { board: string; hall: string; pieces: string };
     menuThemeId: string;
-    ranks: Record<Civ, { titleId: string; frameId: string }>;
+    /** `chosen`: the player picked this rank themselves; otherwise it rises with the level. */
+    ranks: Record<Civ, { titleId: string; frameId: string; chosen?: true }>;
     onboarded: boolean;
     createdAt: string;
   };
@@ -76,7 +77,7 @@ export function normalizeCloudSave(raw: unknown): CloudSave | null {
   const ranks = {} as CloudSave['profile']['ranks'];
   for (const c of CIVS) {
     const x = obj(ranksIn[c]);
-    ranks[c] = { titleId: id(x.titleId) || 'recruit', frameId: id(x.frameId) || 'iron' };
+    ranks[c] = { titleId: id(x.titleId) || 'recruit', frameId: id(x.frameId) || 'iron', ...(x.chosen === true ? { chosen: true as const } : {}) };
   }
   const statsIn = obj(r.stats);
   const stats = {} as CloudSave['stats'];

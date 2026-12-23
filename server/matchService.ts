@@ -18,7 +18,7 @@ import { createHash, createHmac, randomUUID, randomInt } from 'node:crypto';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { ChessEngine, STARTING_FEN, type Color, type Square } from '../src/core/ChessEngine';
 import { canStillMate } from '../src/core/rules';
-import { RATING, rate } from '../src/core/balance';
+import { LEVEL_STEP, RATING, rate } from '../src/core/balance';
 import { withTx, type Db, type Tx } from './db';
 import { log } from './log';
 import { report } from './report';
@@ -74,6 +74,12 @@ export interface PlayerInfo {
   id: string;
   name: string;
   civ: string;
+  /** What others see beside the name: portrait ("turkish-2"), rank, MMR (after the first rated game) and the
+   *  opponents' stars (shown from five givers on; `place` 1–10 on the sportsmanship board). */
+  avatar?: string;
+  title?: string;
+  mmr?: number;
+  fair?: { score: number; votes: number; place?: number };
 }
 
 /** One leaderboard row: the player's public name, civilization id, chosen avatar (if sent) and score;
@@ -89,11 +95,14 @@ export interface BoardRow {
 export interface Standing {
   ranked: { rank: number; of: number; score: number; games: number } | null;
   achievement: { rank: number; of: number; score: number } | null;
+  fair: { rank: number; of: number; score: number; votes: number } | null;
 }
 /** Leaderboard rows as stored in the server cache: the player id stays on the server (see app.ts). */
 export interface Leaderboard {
   ranked: (BoardRow & { id: string })[];
   achievement: (BoardRow & { id: string })[];
+  /** Sportsmanship: the mean of the stars, with the number of givers. */
+  fair: (BoardRow & { id: string; votes: number })[];
 }
 
 /** A player's ranked rating: current MMR, the highest ever reached and the number of rated games. */
@@ -161,8 +170,9 @@ export interface Ack {
   error?: string;
   match?: MatchView | null;
   queued?: string | null;
-  /** session.sync: the player's rating. */
+  /** session.sync: the player's rating, and the player as others see them. */
   rating?: Rating;
+  me?: PlayerInfo;
   /** match.watch: the match now watched and how far behind its pictures run. */
   watching?: string;
   delayMs?: number;
@@ -204,6 +214,19 @@ export interface ServiceOptions {
 }
 
 type Listener = (playerId: string, msg: unknown) => void;
+
+const round2 = (x: number) => Math.round(x * 100) / 100;
+/** SQL: on the sportsmanship board (accounts with enough givers, see server/social.ts). */
+const FAIR_LISTED = 'fair_weight IS NOT NULL AND account_at IS NOT NULL AND deleted_at IS NULL AND banned_at IS NULL';
+/** A rank the save's own points do not reach is shown as the one they do. */
+const RANKS: [string, number][] = [['recruit', 1], ['novice', 3], ['tactician', 6], ['sentinel', 10], ['regent', 15], ['sovereign', 20]];
+export function earnedTitle(id: string, points: unknown): string {
+  const want = RANKS.find(([r]) => r === id) ?? RANKS[0];
+  if (!points || typeof points !== 'object') return want[0];
+  const total = Object.values(points).reduce((s: number, n) => s + (Number(n) || 0), 0);
+  const level = Math.floor((1 + Math.sqrt(1 + (8 * total) / (2 * LEVEL_STEP))) / 2);
+  return want[1] <= level ? want[0] : RANKS.filter(([, l]) => l <= level).at(-1)![0];
+}
 
 const LIVE: MatchStatus[] = ['open', 'pending', 'active'];
 const sha256 = (s: string) => createHash('sha256').update(s).digest();
@@ -454,7 +477,7 @@ export class MatchService {
   }
 
   /** A message to one player wherever they are connected. */
-  private send(playerId: string, msg: unknown): void {
+  send(playerId: string, msg: unknown): void {
     if (this.local.has(playerId)) this.listener(playerId, msg);
     this.notify({ k: 'to', p: playerId, m: msg });
   }
@@ -544,7 +567,7 @@ export class MatchService {
   }
 
   /** Players (of these ids) with a socket on a live process. */
-  private async onlineSet(ids: (string | null)[]): Promise<Set<string>> {
+  async onlineSet(ids: (string | null)[]): Promise<Set<string>> {
     const want = ids.filter((x): x is string => !!x);
     if (!want.length) return new Set();
     const r = await this.db.query<{ player_id: string }>(
@@ -582,7 +605,6 @@ export class MatchService {
       [sha256(token)],
     );
     const p = r.rows[0] ?? null;
-    if (p) this.players.set(p.id, { p, at: this.now() });
     return p;
   }
 
@@ -599,19 +621,18 @@ export class MatchService {
        SELECT * FROM p`,
       [sha256(token), name, civ, avatar],
     );
-    this.players.set(r.rows[0].id, { p: r.rows[0], at: this.now() });
     return r.rows[0];
   }
 
-  async updatePlayer(id: string, name: string, civ: string, avatar: string | null = null): Promise<PlayerInfo> {
+  async updatePlayer(id: string, name: string, civ: string, avatar: string | null = null, title: string | null = null): Promise<PlayerInfo> {
     // a name the operator replaced (scripts/admin.ts rename) stays: the player's own renames are ignored
     // an account's civilization is the one in its save (chosen once); an avatar of another civilization falls to the emblem
     const r = await this.db.query<PlayerInfo>(
       `UPDATE players SET name = CASE WHEN name_locked THEN name ELSE $2 END, civ = COALESCE(cloud_save->'profile'->>'civ', $3),
-              avatar = CASE WHEN COALESCE(cloud_save->'profile'->>'civ', $3) = $3 THEN $4 END WHERE id = $1 RETURNING id, name, civ`,
-      [id, name, civ, avatar],
+              avatar = CASE WHEN COALESCE(cloud_save->'profile'->>'civ', $3) = $3 THEN $4 END, title = COALESCE($5, title) WHERE id = $1 RETURNING id, name, civ`,
+      [id, name, civ, avatar, title],
     );
-    this.players.set(id, { p: r.rows[0], at: this.now() });
+    this.players.delete(id);
     return r.rows[0];
   }
 
@@ -624,21 +645,26 @@ export class MatchService {
    *  Only the public name, civilization, avatar, score and game count leave the server – never an id or a token. */
   async leaderboard(limit = 10): Promise<Leaderboard> {
     const q = (sql: string) =>
-      this.db.query<{ id: string; name: string; civ: string; avatar: string | null; score: string | number; games?: string | number }>(sql, [limit]).then((r) =>
-        r.rows.map((x) => ({ id: x.id, name: shownName(x.name), civ: x.civ, avatar: x.avatar ?? null, score: Number(x.score), ...(x.games != null ? { games: Number(x.games) } : {}) })),
+      this.db.query<{ id: string; name: string; civ: string; avatar: string | null; score: string | number; games?: string | number; votes?: number }>(sql, [limit]).then((r) =>
+        r.rows.map((x) => ({ id: x.id, name: shownName(x.name), civ: x.civ, avatar: x.avatar ?? null, score: Number(x.score), ...(x.games != null ? { games: Number(x.games) } : {}), votes: x.votes ?? 0 })),
       );
-    const [ranked, achievement] = await Promise.all([
+    const [ranked, achievement, fair] = await Promise.all([
       q('SELECT id, name, civ, avatar, mmr AS score, rated_games AS games FROM players WHERE rated_games > 0 AND deleted_at IS NULL AND banned_at IS NULL ORDER BY mmr DESC, rated_games DESC, created_at ASC LIMIT $1'),
       q('SELECT id, name, civ, avatar, ach_points AS score FROM players WHERE ach_points > 0 AND deleted_at IS NULL AND banned_at IS NULL ORDER BY ach_points DESC, created_at ASC LIMIT $1'),
+      q(`SELECT id, name, civ, avatar, fair_score AS score, fair_votes AS votes FROM players WHERE ${FAIR_LISTED} ORDER BY fair_weight DESC, fair_votes DESC, created_at ASC LIMIT $1`),
     ]);
-    return { ranked, achievement };
+    return { ranked, achievement, fair };
   }
 
   /** The player's own place on both boards (same order as `leaderboard`), out of how many are listed there;
    *  null on a board the player is not on yet (no rated game / no achievement points). */
   async standing(id: string): Promise<Standing> {
-    const r = await this.db.query<{ mmr: number; rated_games: number; ach_points: number; rrank: string; rof: string; arank: string; aof: string }>(
-      `SELECT me.mmr, me.rated_games, me.ach_points,
+    const r = await this.db.query<{ mmr: number; rated_games: number; ach_points: number; fair_score: number | null; fair_votes: number; listed: boolean; frank: string; fof: string; rrank: string; rof: string; arank: string; aof: string }>(
+      `SELECT me.mmr, me.rated_games, me.ach_points, me.fair_score, me.fair_votes,
+         (me.fair_weight IS NOT NULL AND me.account_at IS NOT NULL) AS listed,
+         (SELECT count(*) FROM players WHERE ${FAIR_LISTED} AND (fair_weight > me.fair_weight OR (fair_weight = me.fair_weight AND (fair_votes > me.fair_votes
+           OR (fair_votes = me.fair_votes AND created_at < me.created_at))))) AS frank,
+         (SELECT count(*) FROM players WHERE ${FAIR_LISTED}) AS fof,
          (SELECT count(*) FROM players o WHERE o.rated_games > 0 AND o.deleted_at IS NULL AND (o.mmr > me.mmr OR (o.mmr = me.mmr AND (o.rated_games > me.rated_games
            OR (o.rated_games = me.rated_games AND o.created_at < me.created_at))))) AS rrank,
          (SELECT count(*) FROM players WHERE rated_games > 0 AND deleted_at IS NULL) AS rof,
@@ -648,15 +674,16 @@ export class MatchService {
       [id],
     );
     const x = r.rows[0];
-    if (!x) return { ranked: null, achievement: null };
+    if (!x) return { ranked: null, achievement: null, fair: null };
     return {
       ranked: x.rated_games > 0 ? { rank: Number(x.rrank) + 1, of: Number(x.rof), score: x.mmr, games: x.rated_games } : null,
       achievement: x.ach_points > 0 ? { rank: Number(x.arank) + 1, of: Number(x.aof), score: x.ach_points } : null,
+      fair: x.listed ? { rank: Number(x.frank) + 1, of: Number(x.fof), score: round2(x.fair_score!), votes: x.fair_votes } : null,
     };
   }
 
   /** A socket of this player connected; returns the welcome payload. */
-  async connected(playerId: string): Promise<{ match: MatchView | null; queued: string | null; rating: Rating }> {
+  async connected(playerId: string): Promise<{ match: MatchView | null; queued: string | null; rating: Rating; me: PlayerInfo }> {
     this.local.set(playerId, (this.local.get(playerId) ?? 0) + 1);
     await this.db.query(
       'INSERT INTO player_sockets (player_id, node_id, n) VALUES ($1, $2, 1) ON CONFLICT (player_id, node_id) DO UPDATE SET n = player_sockets.n + 1',
@@ -672,7 +699,7 @@ export class MatchService {
     if (live) await this.pushPresence(live, playerId);
     const queued = await this.queuedTc(playerId);
     if (queued) void this.tryPair();
-    return { match: live ? await this.view(live, playerId) : null, queued, rating: await this.ratingOf(playerId) };
+    return { match: live ? await this.view(live, playerId) : null, queued, rating: await this.ratingOf(playerId), me: await this.publicInfo(playerId) };
   }
 
   /** A socket closed. Clocks keep running; a searching player leaves the queue after a short grace. */
@@ -690,6 +717,7 @@ export class MatchService {
     await this.stopWatching(playerId);
     if (await this.isOnline(playerId)) return; // still connected through another process
     await this.markAway(playerId);
+    await this.db.query('UPDATE players SET last_seen_at = now() WHERE id = $1', [playerId]);
     if (!this.closed && (await this.queuedTc(playerId))) {
       const t = setTimeout(() => {
         this.queueDrop.delete(playerId);
@@ -750,6 +778,11 @@ export class MatchService {
     this.stats.commands++;
     try {
       if (cmd.type === 'room.join') return await this.joinRoom(playerId, cmd.requestId, cmd.code);
+      if (cmd.type === 'friend.join') {
+        const row = await this.load(this.db, cmd.matchId).catch(() => null);
+        if (!row || row.kind !== 'invite' || !(await this.friends(playerId, row.creator_id))) throw new CommandError('invite_invalid');
+        return await this.joinRoom(playerId, cmd.requestId, this.inviteCode(row.id));
+      }
       const ack = await this.locks.run(keys, () => this.dispatch(playerId, cmd, net));
       if (cmd.type === 'queue.join' && ack.ok) void this.tryPair();
       return ack;
@@ -773,7 +806,7 @@ export class MatchService {
     switch (cmd.type) {
       case 'session.sync': {
         const live = await this.liveMatchOf(playerId);
-        return ack(live ? await this.view(live, playerId) : null, { queued: await this.queuedTc(playerId), rating: await this.ratingOf(playerId) });
+        return ack(live ? await this.view(live, playerId) : null, { queued: await this.queuedTc(playerId), rating: await this.ratingOf(playerId), me: await this.publicInfo(playerId) });
       }
       case 'match.sync': {
         const row = await this.load(this.db, cmd.matchId);
@@ -854,6 +887,22 @@ export class MatchService {
       }
       case 'match.watch':
         return this.watch(playerId, cmd.code, ack);
+      case 'friend.watch': {
+        // a friend's game, without its code; friendless, hidden or idle players all look the same
+        const row = (await this.friends(playerId, cmd.playerId)) && !(await this.hidden(cmd.playerId)) ? await this.liveMatchOf(cmd.playerId) : null;
+        if (!row || row.status !== 'active') throw new CommandError('friend_not_playing');
+        return this.watchMatch(playerId, row, ack);
+      }
+      case 'friend.invite': {
+        // a friend who is here is told of this player's open room; they join it with friend.join
+        const row = await this.load(this.db, cmd.matchId);
+        if (row.creator_id !== playerId) throw new CommandError('not_a_member');
+        if (row.status !== 'open') throw new CommandError('not_waiting', row.id);
+        if (!(await this.friends(playerId, cmd.playerId)) || (await this.hidden(cmd.playerId)) || !(await this.isOnline(cmd.playerId))) throw new CommandError('friend_offline');
+        if (await this.liveMatchOf(cmd.playerId)) throw new CommandError('friend_busy');
+        this.send(cmd.playerId, { type: 'friend_invite', matchId: row.id, tc: tcId(row), from: await this.publicInfo(playerId) });
+        return ack(null);
+      }
       case 'match.unwatch': {
         await this.stopWatching(playerId, cmd.matchId);
         return ack(null);
@@ -992,6 +1041,10 @@ export class MatchService {
     const found = await this.db.query<MatchRow>(`SELECT * FROM matches WHERE watch_code_hash = $1 AND status IN ('pending','active') ORDER BY created_at DESC LIMIT 1`, [sha256(code)]);
     const row = found.rows[0];
     if (!row) throw new CommandError('watch_invalid');
+    return this.watchMatch(playerId, row, ack);
+  }
+
+  private async watchMatch(playerId: string, row: MatchRow, ack: (m: MatchView | null, extra?: Partial<Ack>) => Ack): Promise<Ack> {
     if (row.creator_id === playerId || row.opponent_id === playerId) throw new CommandError('watch_own_match');
     if (row.watch_closed_creator || row.watch_closed_opponent) throw new CommandError('watch_closed');
     // a player who blocked you (or whom you blocked) is not watchable: it looks like a wrong code
@@ -1497,6 +1550,28 @@ export class MatchService {
     return r.rows[0];
   }
 
+  private async friends(a: string, b: string): Promise<boolean> {
+    const r = await this.db.query("SELECT 1 FROM friendships WHERE a_id = LEAST($1::uuid, $2::uuid) AND b_id = GREATEST($1::uuid, $2::uuid) AND status = 'accepted'", [a, b]);
+    return !!r.rowCount;
+  }
+
+  /** The player hides being online from friends (or is banned). */
+  private async hidden(id: string): Promise<boolean> {
+    const r = await this.db.query<{ h: boolean }>('SELECT presence_hidden OR banned_at IS NOT NULL AS h FROM players WHERE id = $1', [id]);
+    return r.rows[0]?.h ?? true;
+  }
+
+  /** The games these players are in now, for their friends' lists. */
+  async gamesOf(ids: string[]): Promise<Map<string, { kind: 'ranked' | 'friend'; tc: string; canWatch: boolean }>> {
+    const out = new Map<string, { kind: 'ranked' | 'friend'; tc: string; canWatch: boolean }>();
+    if (!ids.length) return out;
+    const r = await this.db.query<MatchRow>("SELECT * FROM matches WHERE status = 'active' AND (creator_id = ANY($1::uuid[]) OR opponent_id = ANY($1::uuid[]))", [ids]);
+    for (const m of r.rows)
+      for (const id of [m.creator_id, m.opponent_id])
+        if (id && ids.includes(id)) out.set(id, { kind: m.kind === 'queue' ? 'ranked' : 'friend', tc: tcId(m), canWatch: !m.watch_closed_creator && !m.watch_closed_opponent });
+    return out;
+  }
+
   /** Either player blocked the other. */
   private async blocked(a: string, b: string, q: Db | Tx = this.db): Promise<boolean> {
     const r = await q.query('SELECT 1 FROM blocks WHERE (player_id = $1 AND blocked_id = $2) OR (player_id = $2 AND blocked_id = $1) LIMIT 1', [a, b]);
@@ -1548,12 +1623,52 @@ export class MatchService {
     return eng;
   }
 
-  /** Name and civilization, cached briefly (another process may have changed them). */
+  private fairTop: { at: number; ids: string[] } | null = null;
+  /** Somebody received a star: means and places are read anew. */
+  fairChanged(): void {
+    this.fairTop = null;
+    this.players.clear();
+  }
+
+  /** The ten best-rated opponents, in order (they carry the laurel); read at most every 10 s. */
+  private async fairPlaces(): Promise<string[]> {
+    const t = this.now();
+    if (!this.fairTop || t - this.fairTop.at >= 10_000 || t < this.fairTop.at) {
+      const r = await this.db.query<{ id: string }>(`SELECT id FROM players WHERE ${FAIR_LISTED} ORDER BY fair_weight DESC, fair_votes DESC, created_at ASC LIMIT 10`);
+      this.fairTop = { at: t, ids: r.rows.map((x) => x.id) };
+    }
+    return this.fairTop.ids;
+  }
+
+  /** The player as everyone sees them (the stored name filtered). */
+  async publicInfo(id: string): Promise<PlayerInfo> {
+    const p = await this.playerInfo(id);
+    return { ...p, name: shownName(p.name) };
+  }
+
+  /** What others see of a player, cached briefly (another process may have changed it). */
   private async playerInfo(id: string): Promise<PlayerInfo> {
     const cached = this.players.get(id);
     if (cached && this.now() - cached.at < 10_000 && this.now() >= cached.at) return cached.p;
-    const r = await this.db.query<PlayerInfo>('SELECT id, name, civ FROM players WHERE id = $1', [id]);
-    const p = r.rows[0] ?? { id, name: 'Guest', civ: 'turkish' };
+    const r = await this.db.query<{ id: string; name: string; civ: string; avatar: string | null; title: string | null; mmr: number; rated_games: number; fair_score: number | null; fair_votes: number; listed: boolean; points: unknown }>(
+      `SELECT id, name, civ, avatar, COALESCE(cloud_save->'profile'->'ranks'->civ->>'titleId', title) AS title, mmr, rated_games, fair_score, fair_votes,
+              fair_weight IS NOT NULL AS listed, cloud_save->'progress'->'points' AS points FROM players WHERE id = $1`,
+      [id],
+    );
+    const x = r.rows[0];
+    let p: PlayerInfo = { id, name: 'Guest', civ: 'turkish' };
+    if (x) {
+      const place = x.listed ? (await this.fairPlaces()).indexOf(id) + 1 : 0;
+      p = {
+        id,
+        name: x.name,
+        civ: x.civ,
+        ...(x.avatar ? { avatar: x.avatar } : {}),
+        ...(x.title ? { title: earnedTitle(x.title, x.points) } : {}),
+        ...(x.rated_games > 0 ? { mmr: x.mmr } : {}),
+        ...(x.listed ? { fair: { score: round2(x.fair_score!), votes: x.fair_votes, ...(place ? { place } : {}) } } : {}),
+      };
+    }
     this.players.set(id, { p, at: this.now() });
     if (this.players.size > 20_000) this.players.clear();
     return p;
@@ -1566,6 +1681,8 @@ export class MatchService {
     const you: Color | null = row.white_id === playerId ? 'w' : row.black_id === playerId ? 'b' : null;
     const creator = await this.playerInfo(row.creator_id);
     const opp = row.opponent_id ? await this.playerInfo(row.opponent_id) : null;
+    // a rated game that just ended: the new MMR beside both names at once
+    const now = (p: PlayerInfo): PlayerInfo => (row.rating && 'w' in row.rating ? { ...p, mmr: row.rating[row.white_id === p.id ? 'w' : 'b'].after } : p);
     const online = shared?.online ?? (await this.onlineSet([row.creator_id, row.opponent_id]));
     const { side, left } = this.remaining(row);
     const clocks = { w: row.clock_w_ms, b: row.clock_b_ms, running: row.status === 'active' ? side : null };
@@ -1578,8 +1695,8 @@ export class MatchService {
       tc: { id: tcId(row), initialMs: row.tc_initial_ms, incrementMs: row.tc_increment_ms },
       you,
       role,
-      creator: { ...creator, name: shownName(creator.name), online: online.has(creator.id) },
-      opponent: opp ? { ...opp, name: shownName(opp.name), online: online.has(opp.id) } : null,
+      creator: { ...now(creator), name: shownName(creator.name), online: online.has(creator.id) },
+      opponent: opp ? { ...now(opp), name: shownName(opp.name), online: online.has(opp.id) } : null,
       white: row.white_id,
       black: row.black_id,
       ready: role !== 'opponent' ? { you: row.ready_creator, opponent: row.ready_opponent } : { you: row.ready_opponent, opponent: row.ready_creator },
@@ -1634,6 +1751,8 @@ export class MatchService {
 
   /** The state to the members and spectators connected through this process. */
   private async deliver(row: MatchRow): Promise<void> {
+    // ratings changed: the next game shows the new ones
+    if (row.status === 'finished') for (const pid of [row.creator_id, row.opponent_id]) if (pid) this.players.delete(pid);
     const members = [row.creator_id, row.opponent_id].filter((pid): pid is string => !!pid && this.local.has(pid));
     // what both views share, asked once
     const shared = members.length

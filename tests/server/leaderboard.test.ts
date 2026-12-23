@@ -96,7 +96,7 @@ describe('leaderboards', () => {
     await db.query(`UPDATE players SET mmr = 1100 - (substring(name from 8))::int, rated_games = 2 WHERE name LIKE 'Player %'`);
     const mine = async (c: Client) => ((await (await fetch(`${base}/api/leaderboard`, { headers: { cookie: c.cookie } })).json()) as any).me;
     // Player 3: the 3rd best rating among the guests, behind the 30 stored players → 33rd of 40
-    expect(await mine(cs[2])).toEqual({ ranked: { rank: 33, of: 40, score: 1097, games: 2 }, achievement: { rank: 33, of: 40, score: 480 } });
+    expect(await mine(cs[2])).toEqual({ ranked: { rank: 33, of: 40, score: 1097, games: 2 }, achievement: { rank: 33, of: 40, score: 480 }, fair: null });
     // a player not on a board yet gets null there; without a session there is no `me`
     await db.query(`UPDATE players SET rated_games = 0 WHERE name = 'Player 1'`);
     expect((await mine(cs[0])).ranked).toBeNull();
