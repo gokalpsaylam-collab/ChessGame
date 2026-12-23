@@ -255,8 +255,38 @@ namespace ChessCiv.App
         static void BackInPlace(RectTransform content)
         {
             var view = (RectTransform)content.parent;
-            if (places.TryGetValue(view.name, out float at))
-                content.anchoredPosition = new Vector2(content.anchoredPosition.x, Mathf.Clamp(at, 0, Mathf.Max(0, content.sizeDelta.y - view.rect.height)));
+            if (!places.TryGetValue(view.name, out float at)) return;
+            float height = view.rect.height, room = Mathf.Max(0, content.sizeDelta.y - height), to = Mathf.Clamp(at, 0, room);
+            content.anchoredPosition = new Vector2(content.anchoredPosition.x, to);
+            // the choice just tapped stays under the finger, also when something above it got taller or the list shorter
+            var (was, now) = Held(content);
+            if (now == null) return;
+            float off = (was.position.y - now.position.y) / content.lossyScale.y;
+            if (Mathf.Abs(off) < 1) return;
+            to = Mathf.Max(0, to + off);
+            // a list that is now too short to be scrolled that far gets room at its end until it is drawn again
+            if (to > room) content.sizeDelta = new Vector2(content.sizeDelta.x, to + height);
+            content.anchoredPosition = new Vector2(content.anchoredPosition.x, to);
+            places[view.name] = to;
+        }
+
+        /// <summary>The control tapped last, in the list being replaced (it is only gone at the end of the frame), and the same one
+        /// in the new list. Nulls when it was not in this list or not in sight.</summary>
+        static (Transform was, Transform now) Held(RectTransform content)
+        {
+            var events = UnityEngine.EventSystems.EventSystem.current;
+            var was = events != null && events.currentSelectedGameObject != null ? events.currentSelectedGameObject.transform : null;
+            var list = was != null ? was.GetComponentInParent<ScrollRect>() : null;
+            if (list == null || list.content == content || list.viewport == null || list.viewport.name != content.parent.name) return (null, null);
+            if (!list.viewport.rect.Contains((Vector2)list.viewport.InverseTransformPoint(was.position))) return (null, null);
+            Transform now = null;
+            foreach (var s in content.GetComponentsInChildren<Selectable>())
+            {
+                if (s.name != was.name) continue;
+                if (now != null) return (null, null);   // two of that name: no telling which
+                now = s.transform;
+            }
+            return (was, now);
         }
 
         /// <summary>A list built by hand (its height already set) keeps its place the same way, under its viewport's name.</summary>

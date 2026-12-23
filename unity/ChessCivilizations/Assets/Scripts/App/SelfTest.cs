@@ -10,6 +10,7 @@ using System.Diagnostics;
 using System.Linq;
 using ChessCiv.Core;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.UI;
 
 namespace ChessCiv.App
@@ -135,11 +136,13 @@ namespace ChessCiv.App
                     if (b == null) continue;
                     float room = s.content.rect.height - s.viewport.rect.height;
                     if (room < 40) continue;
-                    // bring the choice to the middle, as a player would before tapping it
+                    // every other choice near the top edge, the rest in the middle, as a player may have them when tapping
                     float mid = -s.content.InverseTransformPoint(b.transform.position).y;
-                    float at = Mathf.Clamp(mid - s.viewport.rect.height / 2, 0, room);
+                    float at = Mathf.Clamp(mid - (names.IndexOf(n) % 2 == 0 ? 60 : s.viewport.rect.height / 2), 0, room);
                     s.content.anchoredPosition = new Vector2(s.content.anchoredPosition.x, at);
                     for (int i = 0; i < 3; i++) yield return null;
+                    float before = b.transform.position.y;
+                    EventSystem.current.SetSelectedGameObject(b.gameObject);   // a real tap does this first
                     b.onClick.Invoke();
                     for (int i = 0; i < 5; i++) yield return null;
                     bool away = app.ScreenLayer.GetChild(app.ScreenLayer.childCount - 1).name != here || app.ModalLayer.childCount > 0;
@@ -147,8 +150,11 @@ namespace ChessCiv.App
                     s = Longest();
                     if (s == null) continue;
                     tested++;
-                    float want = Mathf.Min(at, Mathf.Max(0, s.content.rect.height - s.viewport.rect.height)), now = s.content.anchoredPosition.y;
-                    if (Mathf.Abs(now - want) > 4) { moved++; off.Add($"{n} {want:0}→{now:0}"); }
+                    // the choice itself must still stand where it was tapped; one that is gone leaves the list where it stood
+                    var same = s.content.GetComponentsInChildren<Button>().FirstOrDefault(x => x.name == n);
+                    float by = same != null ? (same.transform.position.y - before) / s.content.lossyScale.y
+                        : s.content.anchoredPosition.y - Mathf.Min(at, Mathf.Max(0, s.content.rect.height - s.viewport.rect.height));
+                    if (Mathf.Abs(by) > 4) { moved++; off.Add($"{n} {by:0}"); }
                 }
                 Log($"scroll {name}: {names.Count} choices, moved {off.Count} {string.Join(", ", off.Take(6))}");
             }

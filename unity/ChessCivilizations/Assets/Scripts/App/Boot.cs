@@ -148,6 +148,7 @@ namespace ChessCiv.App
             CanvasRoot = (RectTransform)canvasGo.transform;
 
             var bgHolder = Ui.Rect("Background", CanvasRoot).Fill();
+            bgHolder.gameObject.AddComponent<Canvas>();   // it moves in every frame: on its own canvas the screens over it are not batched again each time
             bgHolder.gameObject.AddComponent<UnityEngine.UI.RectMask2D>();
             // the painting hangs on a slow camera dolly (web: .hall-cam); HallMotion keeps it still when dimmed or with animations off
             var hallCam = Ui.Rect("HallCam", bgHolder).Fill();
