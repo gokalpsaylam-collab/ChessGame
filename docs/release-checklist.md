@@ -54,6 +54,15 @@ Yavaş ağın kendisi otomatik olarak sınanıyor: `npm run test:e2e:network` ik
 - [ ] Hesap silme bir onay sorusuyla yapılır; rakibin arşivinde maç "Silinmiş oyuncu" olarak kalır.
 - [ ] Sunucu günlüklerinde e-posta, sağlayıcı kimliği ya da kod yok (`journalctl -u chess-civ | grep -E "@|state=|code="` boş).
 
+## 2a. Arkadaşlar ve centilmenlik (iki hesap, iki cihaz)
+
+- [ ] Sıralı maçta rakip bulma ekranı iki oyuncunun gerçek portresini, rütbesini ve MMR'sini gösterir; maç şeridinde de aynısı görünür.
+- [ ] Sonuç ekranında yıldız verilir ("Teşekkürler!") ve **Arkadaş ekle** çalışır; diğer cihazda istek bildirimi ve ana menüde sayı görünür.
+- [ ] İstek kabul edilince iki cihaz birbirini çevrimiçi görür; **Davet et** diğer cihazda çağrı penceresi açar, **Katıl** odaya götürür.
+- [ ] Biri başka biriyle oynarken diğeri **İzle** ile maçı gecikmeli görür; oyuncu izlemeyi kapatınca izleyici menüye döner.
+- [ ] Ayarlar → **Çevrimiçi durumumu gizle** açıkken arkadaş çevrimdışı görünür.
+- [ ] Bilgisayara karşı maçta hazır sohbet gönderilir, bilgisayar cevap verir.
+
 ## 2b. Mağaza (iPhone, TestFlight: Sandbox, para çekilmez)
 
 - [ ] App Store Connect: Paid Apps sözleşmesi, banka ve vergi bilgileri tamam; ürün `com.chesscivilizations.game.civchange` var ve fiyatı 2,99 USD.

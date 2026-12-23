@@ -10,6 +10,8 @@ import type { MatchController } from '../game/MatchController';
 import type { Ack, Color, MatchView, NetStatus, OnlineClient } from './OnlineClient';
 import { PHRASE_GAP_MS, type QuickPhrase } from './phrases';
 
+export type WatchCommand = { type: 'match.watch'; code: string } | { type: 'friend.watch'; playerId: string };
+
 export type OnlineNotice =
   | { type: 'rejected'; error: string }
   | { type: 'info' }
@@ -39,11 +41,11 @@ export class OnlineMatch implements MatchController {
   /** Players: how many watch now (from the view, then from the server's count pushes). */
   spectatorCount = 0;
 
-  /** @param watchCode  spectators: the code they watch with (sent again after a reconnect) */
+  /** @param watching  spectators: the command they watch with, by code or by friend (sent again after a reconnect) */
   constructor(
     private client: OnlineClient,
     view: MatchView,
-    readonly watchCode: string | null = null,
+    readonly watching: WatchCommand | null = null,
   ) {
     this.view = view;
     this.spectatorCount = view.watch?.count ?? 0;
@@ -70,7 +72,7 @@ export class OnlineMatch implements MatchController {
         this.net = e.status;
         this.notify({ type: 'info' });
         // back online: make sure nothing was missed while away (a spectator simply watches again)
-        if (e.status === 'online' && this.spectating && this.watchCode) void this.client.send({ type: 'match.watch', code: this.watchCode }).catch(() => undefined);
+        if (e.status === 'online' && this.spectating && this.watching) void this.client.send(this.watching).catch(() => undefined);
         else if (e.status === 'online') void this.client.send({ type: 'match.sync', matchId: this.view.id }).catch(() => undefined);
       }
     });
@@ -110,6 +112,11 @@ export class OnlineMatch implements MatchController {
   /** Spectators: stop watching. */
   unwatch(): void {
     if (this.spectating) void this.client.send({ type: 'match.unwatch', matchId: this.view.id }, 5000).catch(() => undefined);
+  }
+
+  /** Players: this player as the server shows them (rank, MMR, stars). */
+  get mine() {
+    return this.view.role === 'creator' ? this.view.creator : this.view.opponent;
   }
 
   get playerColor(): Color {

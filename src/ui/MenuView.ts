@@ -5,6 +5,8 @@
  */
 import { exitApp, isNativeIOS } from '../platform/native';
 import { online, type Boards, type Rating } from '../online/OnlineClient';
+import { social } from '../online/social';
+import { laurel } from './social';
 import { hallMarkup, paintHall, type HallState } from './hallOfChampions';
 import { assets } from '../assets/AssetManager';
 import { settings } from '../settings/SettingsManager';
@@ -48,6 +50,7 @@ export interface MenuHost {
   openProfile(): void;
   openSettings(): void;
   openShop(): void;
+  openFriends(): void;
   /** Draw the menu again (after the civilization changed). */
   showMenu(): void;
   toast(message: string): void;
@@ -104,9 +107,10 @@ export class MenuView {
             .map((id) => `<button class="mm-tab" role="tab" id="mm-tab-${id}" data-tab="${id}" aria-controls="mm-panel" aria-selected="${this.menuTab === id}" tabindex="${this.menuTab === id ? 0 : -1}">${esc(t(`menu.tab.${id}`))}</button>`)
             .join('')}
         </div>
-        ${online.available ? `<button class="mm-shop" data-act="shop" aria-label="${esc(t('shop.open'))}" title="${esc(t('shop.open'))}">${icon('shop')}<span>${esc(t('shop.open'))}</span></button>` : ''}
+        ${online.available ? `<button class="mm-shop mm-friends" data-act="friends" aria-label="${esc(t('friends.title'))}" title="${esc(t('friends.title'))}">${icon('users')}<span>${esc(t('friends.title'))}</span><b class="mm-count" hidden></b></button>
+        <button class="mm-shop" data-act="shop" aria-label="${esc(t('shop.open'))}" title="${esc(t('shop.open'))}">${icon('shop')}<span>${esc(t('shop.open'))}</span></button>` : ''}
         <div class="mm-who">
-          <button class="mm-avatar" data-act="profile" tabindex="-1" aria-hidden="true">${identity(p, 'sm')}</button>
+          <button class="mm-avatar" data-act="profile" tabindex="-1" aria-hidden="true">${identity(p, 'sm')}<span class="mm-laurel"></span></button>
           <div class="mm-who-text">
             <button class="mm-player" data-act="profile" aria-label="${esc(t('menu.profile'))}: ${esc(name)}"><b class="uname">${esc(name)}</b></button>
             ${civFlagHtml(p.civ, 'civ-flag mm-civsel')}
@@ -130,6 +134,8 @@ export class MenuView {
         </nav>
       </section>`;
     this.menuEl = el;
+    this.paintSocial();
+    const offSocial = social.onChange(() => this.paintSocial());
     this.paintMenuTab();
     // strips that scroll sideways (the boards on narrow screens, the modes) fade on the side where more is waiting
     const scrollState = (s: HTMLElement) => {
@@ -212,6 +218,7 @@ export class MenuView {
       if (act === 'profile') this.host.openProfile();
       if (act === 'settings') this.host.openSettings();
       if (act === 'shop') this.host.openShop();
+      if (act === 'friends') this.host.openFriends();
       if (act === 'exit') {
         if (exitApp()) return;
         window.close();
@@ -229,6 +236,7 @@ export class MenuView {
       clearInterval(boardTimer);
       document.removeEventListener('visibilitychange', onVisible);
       offMotion();
+      offSocial();
       reduce?.removeEventListener?.('change', onReduce);
       ro.disconnect();
       this.watchMenuScroll = null;
@@ -249,12 +257,32 @@ export class MenuView {
       .then(() => online.leaderboard())
       .then((b) => {
         if (!this.menuEl) return;
-        if (b) this.boards = b;
+        if (b) {
+          this.boards = b;
+          social.takeBoards(b);
+          // a place on the boards means a session: who it belongs to decides the friend list
+          if (b.me && online.account === undefined) void online.checkSession();
+        }
         this.paintBoards(b ? 'ready' : 'offline');
       });
   }
 
   private boards: Boards | null = null;
+
+  /** The friends who are here (a gold rim while a request waits), and the player's own laurel. */
+  private paintSocial(): void {
+    const el = this.menuEl;
+    if (!el) return;
+    const n = el.querySelector<HTMLElement>('.mm-count');
+    if (n) {
+      n.hidden = !social.here && !social.requests.length;
+      n.textContent = String(social.requests.length || social.here);
+      n.classList.toggle('has-request', social.requests.length > 0);
+      n.title = social.requests.length ? t('friends.requests') : t('friends.here', { n: social.here, total: social.friends.length });
+    }
+    const mine = social.board?.me?.fair;
+    el.querySelector('.mm-laurel')!.innerHTML = laurel(online.card?.fair ?? (mine ? { score: mine.score, votes: mine.votes, place: mine.rank } : undefined));
+  }
 
   /** Writes both halls: podium and plates, highest score first, ten at most. */
   private paintBoards(state: HallState): void {
@@ -348,7 +376,7 @@ export class MenuView {
         off();
         if (e.rating) this.host.syncRating(e.rating);
         else done('ready');
-        if (ours && !e.match && !e.queued) online.disconnect();
+        if (ours && !online.account && !e.match && !e.queued) online.disconnect();
       } else if (e.type === 'status' && e.status === 'unavailable') {
         off();
         if (ours) online.disconnect();

@@ -1,0 +1,154 @@
+/**
+ * Friends and sportsmanship: what this device knows (the friend list as the server last told it, the board of the
+ * opponents rated best) and keeps fresh while the menu or the friends screen is open. The same in the Unity game:
+ * App/Social.cs. A signed-in player stays connected, so friends see them online and can call them to a game.
+ */
+import { online, type Boards, type FriendInfo, type OnlineClient, type PlayerInfo } from './OnlineClient';
+import { civRank, cleanUsername, profiles, type ProfileStore } from '../profile/ProfileStore';
+
+const MENU_EVERY = 60_000;
+const SCREEN_EVERY = 20_000;
+/** An unanswered call to a room is dropped after a minute. */
+const INVITE_LIVES = 60_000;
+
+export type SocialState = 'loading' | 'ready' | 'guest' | 'offline';
+export interface FriendCall {
+  matchId: string;
+  tc: string;
+  from: PlayerInfo;
+}
+
+export class Social {
+  state: SocialState = 'loading';
+  code = '';
+  hidden = false;
+  friends: FriendInfo[] = [];
+  requests: PlayerInfo[] = [];
+  /** The sportsmanship board (null: not loaded). */
+  board: Pick<Boards, 'fair' | 'me'> | null = null;
+  /** Asked on this page: the button stays on "Request sent". */
+  readonly asked = new Set<string>();
+  /** The stars given on this page, by match. */
+  readonly given = new Map<string, number>();
+  /** A new friend request came in while the list was known. */
+  onRequest: (from: PlayerInfo) => void = () => undefined;
+  private listeners = new Set<() => void>();
+  private last = 0;
+  private busy = false;
+  private again = false;
+  private invite: (FriendCall & { at: number }) | null = null;
+  private sentAs = '';
+
+  constructor(private client: OnlineClient, private store: ProfileStore) {}
+
+  get signedIn(): boolean {
+    return !!this.client.account;
+  }
+  get here(): number {
+    return this.friends.filter((f) => f.state !== 'offline').length;
+  }
+  isFriend(id: string): boolean {
+    return this.friends.some((f) => f.id === id);
+  }
+  onChange(l: () => void): () => void {
+    this.listeners.add(l);
+    return () => this.listeners.delete(l);
+  }
+
+  /** `tick` is called every second with the screen on show; `busy()`: no friend's call may open now. */
+  start(): void {
+    this.client.title = civRank(this.store.get()).titleId;
+    this.client.on((e) => {
+      if (e.type === 'friends' || e.type === 'welcome') void this.refresh();
+      if (e.type === 'friend_invite') this.invite = { matchId: e.matchId, tc: e.tc, from: e.from, at: Date.now() };
+      if (e.type === 'account') {
+        this.friends = [];
+        this.requests = [];
+        this.asked.clear();
+        this.given.clear();
+        this.code = '';
+        this.hidden = false;
+        this.state = 'loading';
+        void this.refresh();
+        this.stay();
+      }
+    });
+    // others see the name, portrait and rank as they are now: a change goes to the server at once
+    this.store.onChange((p) => {
+      const title = civRank(p).titleId;
+      this.client.title = title;
+      const key = [p.username, p.civ, p.avatarId, title].join('|');
+      if (key === this.sentAs || !this.client.me || !this.store.isOnboarded()) return;
+      this.sentAs = key;
+      void this.client.nameSession(cleanUsername(p.username), p.civ, p.avatarId);
+    });
+  }
+
+  /** A signed-in player keeps the connection open. */
+  private stay(): void {
+    if (!this.signedIn || !this.store.isOnboarded() || this.client.status !== 'idle') return;
+    const p = this.store.get();
+    void this.client.connect(cleanUsername(p.username), p.civ, p.avatarId);
+  }
+
+  async refresh(): Promise<void> {
+    this.last = Date.now();
+    if (!this.signedIn) {
+      this.state = this.client.account === null ? 'guest' : this.client.status === 'unavailable' ? 'offline' : 'loading';
+      return this.changed();
+    }
+    if (this.busy) {
+      this.again = true;
+      return;
+    }
+    this.busy = true;
+    const r = await this.client.friends();
+    this.busy = false;
+    if (r.ok && this.signedIn) {
+      const known = this.state === 'ready';
+      const fresh = r.body.requests.filter((x) => !this.requests.some((y) => y.id === x.id));
+      this.friends = r.body.friends;
+      this.requests = r.body.requests;
+      this.code = r.body.code ?? '';
+      this.hidden = r.body.hidden;
+      this.state = 'ready';
+      if (known && fresh.length) this.onRequest(fresh[0]);
+    } else if (!r.ok && this.state !== 'ready') this.state = 'offline';
+    this.changed();
+    if (this.again) {
+      this.again = false;
+      void this.refresh();
+    }
+  }
+
+  takeBoards(b: Boards): void {
+    this.board = { fair: b.fair, me: b.me };
+    this.changed();
+  }
+  async loadBoard(): Promise<void> {
+    const b = await this.client.leaderboard();
+    if (b) this.takeBoards(b);
+  }
+
+  /** Now and then the list is read again where it is shown. */
+  poll(screen: string): void {
+    const every = screen === 'friends' ? SCREEN_EVERY : screen === 'menu' ? MENU_EVERY : 0;
+    if (every && this.signedIn && document.visibilityState === 'visible' && Date.now() - this.last > every) void this.refresh();
+  }
+  /** A friend's call still open, taken once. */
+  takeCall(): FriendCall | null {
+    const c = this.invite;
+    this.invite = null;
+    return c && Date.now() - c.at < INVITE_LIVES ? c : null;
+  }
+  get hasCall(): boolean {
+    return !!this.invite;
+  }
+
+  private changed(): void {
+    this.listeners.forEach((l) => l());
+  }
+}
+
+/** Shared instance (started by UIManager). */
+export const social = new Social(online, profiles);

@@ -21,6 +21,30 @@ export interface PlayerInfo {
   name: string;
   civ: string;
   online?: boolean;
+  /** What others see beside the name: portrait ("turkish-2"), rank, MMR (after the first rated game) and the stars
+   *  opponents gave (from five givers on; `place`: 1–10 on the sportsmanship board). */
+  avatar?: string;
+  title?: string;
+  mmr?: number;
+  fair?: Fair;
+}
+export interface Fair {
+  score: number;
+  votes: number;
+  place?: number;
+}
+
+export interface FriendInfo extends PlayerInfo {
+  state: 'online' | 'playing' | 'offline';
+  game?: { kind: 'ranked' | 'friend'; tc: string; canWatch: boolean };
+  /** Minutes since they were here (absent when they hide it). */
+  lastSeen?: number;
+}
+export interface FriendList {
+  code: string | null;
+  hidden: boolean;
+  friends: FriendInfo[];
+  requests: PlayerInfo[];
 }
 
 export interface MatchView {
@@ -119,6 +143,8 @@ export interface Ack {
   match?: MatchView | null;
   queued?: string | null;
   rating?: Rating;
+  /** session.sync: this player as others see them. */
+  me?: PlayerInfo;
   /** match.watch: the match now watched, and the spectator delay. */
   watching?: string;
   delayMs?: number;
@@ -126,12 +152,14 @@ export interface Ack {
 
 type ServerMsg =
   | Ack
-  | { type: 'welcome'; you: PlayerInfo; match: MatchView | null; queued: string | null; serverNow: number; rating?: Rating }
+  | { type: 'welcome'; you: PlayerInfo; match: MatchView | null; queued: string | null; serverNow: number; rating?: Rating; me?: PlayerInfo }
   | { type: 'state'; match: MatchView }
   | { type: 'presence'; matchId: string; online: boolean; claimAt?: number | null; serverNow?: number }
   | { type: 'phrase'; matchId: string; phrase: string }
   | { type: 'spectators'; matchId: string; count: number }
   | { type: 'watch_end'; matchId: string; reason: string }
+  | { type: 'friends' }
+  | { type: 'friend_invite'; matchId: string; tc: string; from: PlayerInfo }
   | { type: 'session_end' }
   | { type: 'banned' };
 
@@ -145,6 +173,10 @@ export type ClientEvent =
   | { type: 'phrase'; matchId: string; phrase: QuickPhrase }
   /** How many people watch the player's match now. */
   | { type: 'spectators'; matchId: string; count: number }
+  /** The friend list changed (a request, an answer, a friend gone). */
+  | { type: 'friends' }
+  /** A friend calls this player to their room. */
+  | { type: 'friend_invite'; matchId: string; tc: string; from: PlayerInfo }
   /** A player closed the watched match to spectators. */
   | { type: 'watch_end'; matchId: string; reason: string }
   /** Signed in, signed up, changed, signed out or deleted: the account as it is now (null: a guest).
@@ -176,8 +208,10 @@ export interface Standing {
 export interface Boards {
   ranked: BoardRow[];
   achievement: BoardRow[];
+  /** The ten opponents rated best to play with, in the server's order. */
+  fair: (BoardRow & { votes: number })[];
   /** Only with a session: the player's place on each board (null while they are not on that board). */
-  me?: { ranked: Standing | null; achievement: Standing | null };
+  me?: { ranked: Standing | null; achievement: Standing | null; fair: (Standing & { votes: number }) | null };
 }
 
 export class OnlineClient {
@@ -185,6 +219,10 @@ export class OnlineClient {
   /** The game's operator closed online play for this player (the server answers "banned"). */
   banned = false;
   me: PlayerInfo | null = null;
+  /** This player as others see them (null before the server told). */
+  card: PlayerInfo | null = null;
+  /** The rank the profile shows: sent with the session. */
+  title: string | null = null;
   /** The account this device is signed in to (undefined until the server has answered once). */
   account: AccountInfo | null | undefined = undefined;
   private ws: WebSocket | null = null;
@@ -252,7 +290,7 @@ export class OnlineClient {
       method: 'POST',
       credentials: this.tokenAuth ? 'omit' : 'same-origin',
       headers,
-      body: JSON.stringify(this.profile),
+      body: JSON.stringify({ ...this.profile, ...(this.title ? { title: this.title } : {}) }),
     });
     if (res.status === 403) {
       const err = await res.json().catch(() => null);
@@ -328,8 +366,13 @@ export class OnlineClient {
         if (!x || !int(x.rank) || !int(x.of) || x.rank < 1 || x.rank > x.of || !Number.isFinite(x.score)) return null;
         return { rank: x.rank, of: x.of, score: x.score!, ...(int(x.games) ? { games: x.games } : {}) };
       };
-      const me = body?.me && typeof body.me === 'object' ? { ranked: place(body.me.ranked), achievement: place(body.me.achievement) } : undefined;
-      return { ranked: rows(body?.ranked), achievement: rows(body?.achievement), ...(me ? { me } : {}) };
+      const withVotes = <T>(src: unknown, x: T | null): (T & { votes: number }) | null => {
+        const votes = (src as { votes?: unknown } | null)?.votes;
+        return x && int(votes) ? { ...x, votes } : null;
+      };
+      const fair = (Array.isArray(body?.fair) ? body.fair : []).flatMap((r) => withVotes(r, rows([r])[0] ?? null) ?? []);
+      const me = body?.me && typeof body.me === 'object' ? { ranked: place(body.me.ranked), achievement: place(body.me.achievement), fair: withVotes(body.me.fair, place(body.me.fair)) } : undefined;
+      return { ranked: rows(body?.ranked), achievement: rows(body?.achievement), fair, ...(me ? { me } : {}) };
     } catch {
       return null;
     }
@@ -432,6 +475,7 @@ export class OnlineClient {
     this.reportedPoints = null;
     if (b.player) {
       this.me = b.player;
+      this.card = null;
       this.profile = { ...this.profile, name: b.player.name };
       this.emit({ type: 'account', account: this.account, name: b.player.name });
       this.reconnect();
@@ -490,6 +534,29 @@ export class OnlineClient {
     return this.call('DELETE', `/api/blocks/${encodeURIComponent(playerId)}`);
   }
 
+  // ───────── friends and stars (server/social.ts) ─────────
+  friends(): Promise<ApiResult<FriendList>> {
+    return this.call('GET', '/api/friends');
+  }
+  /** Sends a request to a player, or to the owner of a friend code (or accepts theirs). */
+  addFriend(who: { playerId: string } | { code: string }): Promise<ApiResult<{ result: 'sent' | 'accepted' | 'already' }>> {
+    return this.call('POST', '/api/friends', who);
+  }
+  answerFriend(playerId: string, accept: boolean): Promise<ApiResult> {
+    return this.call('POST', '/api/friends/respond', { playerId, accept });
+  }
+  removeFriend(playerId: string): Promise<ApiResult> {
+    return this.call('DELETE', `/api/friends/${encodeURIComponent(playerId)}`);
+  }
+  /** Friends then see this player as offline. */
+  hideStatus(hidden: boolean): Promise<ApiResult> {
+    return this.call('POST', '/api/friends/privacy', { hidden });
+  }
+  /** 1–5 stars for the opponent of a finished game; sending again changes them. */
+  rateOpponent(matchId: string, stars: number): Promise<ApiResult> {
+    return this.call('POST', '/api/ratings', { matchId, stars });
+  }
+
   report(req: { playerId: string; matchId: string; reason: 'cheating' | 'abuse' | 'name' | 'other'; block?: boolean }): Promise<ApiResult> {
     return this.call('POST', '/api/reports', req);
   }
@@ -498,6 +565,7 @@ export class OnlineClient {
   private forgetSession(): void {
     if (this.tokenAuth) this.token = null;
     this.me = null;
+    this.card = null;
     this.account = null;
     this.reportedPoints = null;
     this.emit({ type: 'account', account: null });
@@ -573,6 +641,7 @@ export class OnlineClient {
     if (msg.type === 'welcome') {
       this.retry = 0;
       this.me = msg.you;
+      if (msg.me) this.card = msg.me;
       this.setStatus('online');
       this.emit({ type: 'welcome', you: msg.you, match: msg.match, queued: msg.queued, rating: msg.rating });
       // anything sent while offline goes out again with its original request id
@@ -584,6 +653,7 @@ export class OnlineClient {
       if (!f) return;
       clearTimeout(f.timer);
       this.inflight.delete(msg.requestId);
+      if (msg.me) this.card = msg.me;
       f.resolve(msg);
       if (msg.match) this.emit({ type: 'state', match: msg.match, receivedAt: performance.now() });
       return;
@@ -593,6 +663,8 @@ export class OnlineClient {
     if (msg.type === 'phrase' && typeof msg.matchId === 'string' && isQuickPhrase(msg.phrase)) this.emit({ type: 'phrase', matchId: msg.matchId, phrase: msg.phrase });
     if (msg.type === 'spectators' && typeof msg.matchId === 'string' && Number.isInteger(msg.count) && msg.count >= 0) this.emit({ type: 'spectators', matchId: msg.matchId, count: msg.count });
     if (msg.type === 'watch_end' && typeof msg.matchId === 'string') this.emit({ type: 'watch_end', matchId: msg.matchId, reason: String(msg.reason) });
+    if (msg.type === 'friends') this.emit({ type: 'friends' });
+    if (msg.type === 'friend_invite' && typeof msg.matchId === 'string' && typeof msg.from?.name === 'string') this.emit(msg);
     // signed out everywhere (or deleted) from another device: this one is a guest again
     if (msg.type === 'session_end') this.forgetSession();
     // the operator banned this player: the server closes the socket next; no reconnecting

@@ -140,6 +140,9 @@ Arkadaşınla çevrimiçi oyna
 Dereceli maçlara katıl
 Apple veya Google ile giriş yaparak aynı süreyi seçen rakiplerle eşleş ve dereceni takip et. Hesabınla ilerlemeni cihazların arasında eşitleyebilirsin.
 
+Arkadaşlarınla oyna
+Keyif aldığın rakibe maçtan sonra yıldız ver, arkadaş listene ekle. Arkadaşlarının çevrimiçi ya da oyunda olduğunu gör, davet et veya maçını izle. En iyi on rakip portresinde defne taşır.
+
 Hamlelerini incele
 Maç arşivinden bitmiş bir çevrimiçi oyunu aç, hamleleri yeniden oynat ve kritik konumları analiz et.
 
@@ -190,6 +193,9 @@ Create a private room and share its code. Use a watch code to follow a game when
 
 Play Ranked
 Sign in with Apple or Google to find a ranked opponent using the same time control. Track your rating and sync your progress across devices.
+
+Play with friends
+Give opponents you enjoyed playing one to five stars and add them to your friend list. See who is online or in a game, invite them or watch their game. The ten best-rated opponents carry a laurel around their portrait.
 
 Review your moves
 Open a finished online match in your game archive to replay the moves and analyse key positions.
@@ -375,6 +381,7 @@ Bu yanıtlar oyunun bugünkü koduna göre. Sunucuya yeni bir hizmet eklerseniz 
 - Contact Info → Email Address: kullanıcıya bağlı (Linked), amaç App Functionality. (Telefon numarası artık toplanmıyor; formda işaretliyse kaldırın.)
 - Identifiers → User ID: kullanıcıya bağlı, amaç App Functionality.
 - User Content → Gameplay Content (ya da Other User Content): kullanıcıya bağlı, amaç App Functionality.
+- User Content → Other User Content: rakibe verilen yıldızlar; Contacts (telefon rehberi) **toplanmaz** – arkadaş listesi oyun içi bir listedir ve yukarıdaki User ID / Gameplay Content kapsamındadır.
 - Purchases → Purchase History: kullanıcıya bağlı, amaç App Functionality (medeniyet değişikliğinin satın alındığı kaydı; ödeme bilgisi gelmez).
 - Crash/Diagnostics: uygulamada yok. Sentry yalnızca sunucuda ve kişisel veri içermiyor.
 - Hesap silme: uygulama içinden (Apple'ın şartı, hazır).
@@ -423,7 +430,7 @@ Services and changes
 
 The game uses chesscivilization.com for guest sessions, real-time online play, matchmaking, leaderboards, ratings, cloud saves, game archives and moderation. Apple and Google provide authentication. Purchases use StoreKit 2 only; there is no third-party payment or analytics SDK. There is no external chess AI service.
 
-If a sign-in service cannot be reached, its button stays visible but disabled, with a retry action. This version adds the Shop (step 7).
+If a sign-in service cannot be reached, its button stays visible but disabled, with a retry action. This version adds the Shop (step 7), a friend list and opponent ratings. Friends and ratings need an account: after an online game the result window offers one to five stars and "Add as friend"; Friends on the main menu shows who is online or in a game, invites a friend and watches a friend's game with a short delay. Players cannot send free text; blocking a player also removes the friendship, and Settings > Hide my online status hides presence.
 
 Support https://chesscivilization.com/legal/support.html
 Privacy https://chesscivilization.com/legal/privacy.html

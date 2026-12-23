@@ -225,8 +225,22 @@ namespace ChessCiv.App
             if (v.Finished) return;
             phase = Phase.Room; view = v;
             // paired by the queue: get ready right away (both sides do), the game starts when both are
-            if (v.Kind == "queue" && !v.ReadyYou) _ = net.Send("match.ready", new Dictionary<string, object> { ["matchId"] = v.Id, ["version"] = v.Version });
+            // – after a moment to see who it is; no clock runs yet
+            if (v.Kind == "queue" && !v.ReadyYou)
+            {
+                if (paired.id != v.Id) { paired = (v.Id, Time.unscaledTime + PairingShown); app.StartCoroutine(ReadyLater(v.Id)); }
+                else if (Time.unscaledTime >= paired.readyAt) SendReady(v);
+            }
             Paint();
+        }
+
+        const float PairingShown = 2.5f;
+        (string id, float readyAt) paired;
+        void SendReady(MatchView v) => _ = net.Send("match.ready", new Dictionary<string, object> { ["matchId"] = v.Id, ["version"] = v.Version });
+        System.Collections.IEnumerator ReadyLater(string id)
+        {
+            yield return new WaitForSecondsRealtime(PairingShown);
+            if (root != null && phase == Phase.Room && view != null && view.Id == id && !view.ReadyYou) SendReady(view);
         }
 
         // ───────── actions ─────────

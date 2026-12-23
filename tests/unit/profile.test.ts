@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest';
-import { ProfileStore, defaultProfile, normalize, winRate, cleanUsername, rankedSummary } from '../../src/profile/ProfileStore';
+import { ProfileStore, defaultProfile, normalize, winRate, cleanUsername, rankedSummary, withTitle } from '../../src/profile/ProfileStore';
+import { aiAnswer } from '../../src/online/phrases';
+import { stampBlock } from '../../src/profile/cloudProfile';
 import { levelFromXp, levelProgress, xpForLevel } from '../../src/profile/progression';
 import { avatarsFor, AVATARS, BACKGROUNDS, BOARDS } from '../../src/profile/catalog';
 import { visibleChoices, CLASSIC_LOOK } from '../../src/profile/looks';
@@ -246,7 +248,7 @@ describe('ProfileStore', () => {
     expect(levelFromXp(p.xp)).toBe(levelFromXp(350));
     expect(p.look).toEqual(CLASSIC_LOOK);
     expect(p.menuThemeId).toBe('endless-observatory'); // the old menu hall moves to the first starter theme
-    expect(p.titleId).toBe('recruit'); // level 3 (350 pts) – tactician needs level 6
+    expect(p.titleId).toBe('novice'); // level 3 (350 pts): the highest open rank – tactician needs level 6
   });
 
   it('locks frames and titles above the player level', () => {
@@ -255,28 +257,46 @@ describe('ProfileStore', () => {
     expect(normalize(p).titleId).toBe('recruit');
   });
 
-  it('maps titles from older saves onto the current ranks', () => {
-    const old = (titleId: string) => {
-      const { ranks: _r, progress: _p, ...rest } = { ...defaultProfile(), titleId, xp: 100000 };
-      return normalize(rest as never);
-    };
-    expect(old('squire').titleId).toBe('novice');
-    expect(old('emperor').titleId).toBe('sovereign');
+  it('an older save shows the highest rank its level opens, whatever title it held', () => {
+    const { ranks: _r, progress: _p, ...rest } = { ...defaultProfile(), titleId: 'squire', xp: 100000 };
+    expect(normalize(rest as never).titleId).toBe('sovereign');
   });
 
   it('every civilization shares the same level (game points are per player, not per civilization)', () => {
     const s = new ProfileStore(new MemoryStorage());
     for (let i = 0; i < 6; i++) s.applyResult(...match('victory', 'checkmate', 'hard'));
     expect(s.get().xp).toBe(240);
-    const d = s.draft();
-    d.titleId = 'novice';
-    s.save(d);
+    // level 3: the rank has risen to the highest open one, for every civilization
     expect(s.get().titleId).toBe('novice');
     const j = s.draft();
     j.civ = 'japanese';
     s.save(j);
     expect(s.get().xp).toBe(240);
     expect(s.get().ranks.turkish.titleId).toBe('novice');
+    expect(s.get().titleId).toBe('novice');
+  });
+
+  it('a rank rises with the level unless a lower one was chosen', () => {
+    const storage = new MemoryStorage();
+    const s = new ProfileStore(storage);
+    for (let i = 0; i < 6; i++) s.applyResult(...match('victory', 'checkmate', 'hard'));
+    s.save(withTitle(s.draft(), 'recruit'));
+    expect(s.get().titleId).toBe('recruit');
+    for (let i = 0; i < 20; i++) s.applyResult(...match('victory', 'checkmate', 'hard'));
+    expect(levelFromXp(s.get().xp)).toBeGreaterThanOrEqual(6);
+    expect(s.get().titleId).toBe('recruit');
+    expect(new ProfileStore(storage).get().titleId).toBe('recruit'); // also after a restart
+    expect(s.get().ranks.roman.titleId).toBe('tactician');
+    // the highest one again: it goes on rising
+    s.save(withTitle(s.draft(), 'tactician'));
+    expect(s.get().ranks.turkish.chosen).toBeUndefined();
+  });
+
+  it('a rank that rose by itself is no change of the profile to sync; a chosen one is', () => {
+    const p = normalize({ ...defaultProfile(), civ: 'turkish' });
+    const risen = { ...p, ranks: { ...p.ranks, turkish: { ...p.ranks.turkish, titleId: 'novice' } } };
+    expect(stampBlock(risen)).toBe(stampBlock(p));
+    expect(stampBlock({ ...p, ranks: { ...p.ranks, turkish: { ...p.ranks.turkish, chosen: true } } })).not.toBe(stampBlock(p));
   });
 
   it('reset wipes everything', () => {
@@ -385,5 +405,15 @@ describe('the civilization is chosen once', () => {
     expect(store.save({ ...store.draft(), username: 'Nova', civ: 'roman' })).toMatchObject({ username: 'Nova', civ: 'japanese' });
     store.reset();
     expect(store.save({ ...store.draft(), username: 'Atlas', civ: 'roman', onboarded: true }).civ).toBe('roman');
+  });
+});
+
+describe('the computer answers quick phrases', () => {
+  it('answers fit the phrase and how the game stands', () => {
+    expect(aiAnswer('hello', false, false)).toBe('hello');
+    expect(aiAnswer('thanks', false, false)).toBe('ai_welcome');
+    expect(aiAnswer('rematch', false, false)).toBe('ai_finish_first');
+    expect(aiAnswer('rematch', true, false)).toBe('ai_gladly');
+    expect([aiAnswer('well_played', false, false), aiAnswer('well_played', true, true), aiAnswer('well_played', true, false)]).toEqual(['thanks', 'well_played', 'ai_learned']);
   });
 });

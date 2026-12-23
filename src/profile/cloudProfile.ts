@@ -16,7 +16,7 @@ function avatarNumber(id: string | null): number {
 /** The part of a save that says who the player looks like (its change time decides which device wins). */
 export function profileBlock(p: Profile): CloudSave['profile'] {
   const ranks = {} as CloudSave['profile']['ranks'];
-  for (const c of CIVS) ranks[c] = { titleId: p.ranks[c]?.titleId ?? p.titleId, frameId: p.ranks[c]?.frameId ?? p.frameId };
+  for (const c of CIVS) ranks[c] = { titleId: p.ranks[c]?.titleId ?? p.titleId, frameId: p.ranks[c]?.frameId ?? p.frameId, ...(p.ranks[c]?.chosen ? { chosen: true as const } : {}) };
   return {
     username: p.username,
     civ: p.civ,
@@ -27,6 +27,14 @@ export function profileBlock(p: Profile): CloudSave['profile'] {
     onboarded: p.onboarded,
     createdAt: p.createdAt,
   };
+}
+
+/** What a change of the profile block is measured by: a rank that rose with the level is no change of the player's, so
+ *  a device that has been away does not become the newest one by it. */
+export function stampBlock(p: Profile): string {
+  const b = profileBlock(p);
+  const ranks = Object.fromEntries(Object.entries(b.ranks).map(([c, r]) => [c, r.chosen ? r : { frameId: r.frameId }]));
+  return JSON.stringify({ ...b, ranks });
 }
 
 export function toCloud(p: Profile, puzzles: PuzzleProgress, updatedAt: number): CloudSave {
@@ -56,7 +64,7 @@ export function fromCloud(save: CloudSave, current: Profile = defaultProfile(), 
   const s = save.profile;
   const civ = s.civ as CivilizationId;
   const ranks = {} as Profile['ranks'];
-  for (const c of CIVS) ranks[c as CivilizationId] = { xp: 0, titleId: s.ranks[c].titleId, frameId: s.ranks[c].frameId };
+  for (const c of CIVS) ranks[c as CivilizationId] = { xp: 0, titleId: s.ranks[c].titleId, frameId: s.ranks[c].frameId, ...(s.ranks[c].chosen ? { chosen: true as const } : {}) };
   const progress = {
     ...current.progress,
     points: { ...save.progress.points },

@@ -16,7 +16,7 @@ import { cloud } from '../online/cloudSync';
 import { civilizations } from '../civ/CivilizationManager';
 import { assets } from '../assets/AssetManager';
 import { getLanguage, t } from '../i18n/i18n';
-import { profiles, normalize, cleanUsername, usernameError, winRate, type Profile, type ProfileStore } from '../profile/ProfileStore';
+import { profiles, normalize, withTitle, cleanUsername, usernameError, winRate, type Profile, type ProfileStore } from '../profile/ProfileStore';
 import { rankInsignia } from './ranks';
 import { AVATARS, TITLES, FRAMES, BACKGROUNDS, BOARDS, findById, avatarsFor } from '../profile/catalog';
 import { levelProgress } from '../profile/progression';
@@ -27,6 +27,8 @@ import { tierFor, type CosmeticCategory } from '../core/balance';
 import type { CivilizationId } from '../civ/CivilizationManager';
 import { h, esc, icon, hangingBanner, bannerImg, civStyle, ringPortrait } from './kit';
 import { appBar, toggle, plate, footBar, sectionHead } from './window';
+import { fairText, laurel, stars } from './social';
+import { online } from '../online/OnlineClient';
 import { pieceAsset, type PieceStyle } from '../board/pieceArt';
 import { MatchPreview } from './preview';
 import { STARTER_THEMES, findTheme, themeImage, themeState, type MenuTheme } from '../profile/menuThemes';
@@ -102,7 +104,7 @@ export class ProfileView {
 
   isDirty(): boolean {
     const saved = this.store.get();
-    const choices = (p: Readonly<Profile>) => JSON.stringify(Object.entries(p.ranks).map(([c, r]) => [c, r.titleId, r.frameId]));
+    const choices = (p: Readonly<Profile>) => JSON.stringify(Object.entries(p.ranks).map(([c, r]) => [c, r.titleId, r.frameId, !!r.chosen]));
     return (
       EDITABLE.some((k) => (k === 'username' ? cleanUsername(this.draft.username) : this.draft[k]) !== saved[k]) ||
       choices(this.draft) !== choices(saved) ||
@@ -169,7 +171,7 @@ export class ProfileView {
     box.innerHTML = `
       <div class="pf-idcard" data-civ="${d.civ}">
       <div class="pf-avatar">
-        <button class="pf-avatar-btn" data-act="edit-avatar" aria-expanded="${this.avatarOpen}" aria-label="${esc(t('pw.changeAvatar'))}" title="${esc(t('pw.changeAvatar'))}">${this.ringed(d)}</button>
+        <button class="pf-avatar-btn" data-act="edit-avatar" aria-expanded="${this.avatarOpen}" aria-label="${esc(t('pw.changeAvatar'))}" title="${esc(t('pw.changeAvatar'))}">${this.ringed(d)}${laurel(online.card?.fair)}</button>
         <button class="pf-edit pf-edit-avatar" data-act="edit-avatar" tabindex="-1" aria-hidden="true" title="${esc(t('pw.changeAvatar'))}">${icon('edit')}</button>
         ${this.avatarOpen ? this.avatarHTML() : ''}
       </div>
@@ -177,6 +179,7 @@ export class ProfileView {
         <span class="pf-name-row"><input id="profile-username" class="pf-name-input" type="text" maxlength="18" autocomplete="nickname" spellcheck="false" value="${esc(this.draft.username)}" aria-label="${esc(t('profile.username'))}" placeholder="${esc(t('profile.username'))}"><button type="button" class="pf-edit pf-edit-name" data-act="edit-name" aria-label="${esc(t('pw.editName'))}" title="${esc(t('pw.editName'))}">${icon('edit')}</button></span>
         <small>${esc(t('profile.usernameHint'))}</small></label>
       </div>
+      ${online.card ? `<p class="pf-fair" title="${esc(t('fair.title'))}">${stars(online.card.fair?.score)}<span>${esc(fairText(online.card.fair))}</span></p>` : ''}
       <div class="pf-rank">
         <div class="pf-rank-head">${rankInsignia(title.id, 42)}<div><span class="pf-rank-kicker">${esc(t('pw.currentRank'))}</span><b>${esc(title.name)}</b></div></div>
         <div class="pf-rank-level"><span><small>${esc(t('pw.level'))}</small><b>${two(lp.level)}</b></span><span class="pf-rank-xp" title="${esc(t('pts.game'))}"><b>${lp.into}</b> / ${lp.needed}</span></div>
@@ -605,7 +608,10 @@ export class ProfileView {
       this.el.querySelector<HTMLElement>('.pf-avatar-btn')?.focus({ preventScroll: true });
       return;
     }
-    if (ds.titlePick) return this.setDraft({ titleId: ds.titlePick });
+    if (ds.titlePick) {
+      this.draft = withTitle(this.draft, ds.titlePick);
+      return this.setDraft({});
+    }
     if (ds.framePick) return this.setDraft({ frameId: ds.framePick });
 
     switch (ds.act) {

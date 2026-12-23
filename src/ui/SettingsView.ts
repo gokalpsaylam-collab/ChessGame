@@ -5,6 +5,9 @@
 import { audio, SOUND_PACKS, type SoundPackId } from '../audio/AudioManager';
 import { settings } from '../settings/SettingsManager';
 import { applyLanguage, getLanguage, LANGUAGE_NAMES, t, type Lang } from '../i18n/i18n';
+import { online } from '../online/OnlineClient';
+import { social } from '../online/social';
+import { socialError } from './social';
 import { icon, type IconName } from './icons';
 import { h, esc } from './kit';
 import { appBar, windowHead, sectionHead, footBar, plate } from './window';
@@ -14,6 +17,7 @@ import { canInstall, install, offlineStatus, onAppStateChange, runsInstalled } f
 export interface SettingsHost {
   /** Draws the screen again (after the language changed) and returns it. */
   redraw(): HTMLElement | null;
+  toast(message: string, tone?: 'ok' | 'warn'): void;
   /** Leaves the screen (back to the match in progress, else the menu). */
   back(): void;
 }
@@ -55,6 +59,8 @@ export function settingsScreen(host: SettingsHost): HTMLElement {
           ${toggle('animations', 'sparkle', t('settings.animations'), t('settings.animHint'))}
           ${toggle('introVideo', 'play', t('settings.intro'), t('settings.introHint'))}
           ${toggle('backgroundMotion', 'image', t('settings.bgMotion'), t('settings.bgMotionHint'))}
+          ${social.state === 'ready' ? `<label class="setting">${icon('users')}<span class="setting-text"><span class="setting-label">${esc(t('settings.hideStatus'))}</span><span class="setting-hint">${esc(t('settings.hideStatusHint'))}</span></span>
+      <input type="checkbox" class="toggle" ${social.hidden ? 'checked' : ''} data-role="hide-status"></label>` : ''}
           <div class="setting setting-packs setting-lang" role="group" aria-labelledby="lang-label">${icon('globe')}<span class="setting-text"><span class="setting-label" id="lang-label">${esc(t('settings.language'))}</span><span class="setting-hint">${esc(t('settings.languageHint'))}</span></span>
             <div class="pack-options w-well" role="radiogroup" aria-labelledby="lang-label">${(['en', 'tr'] as const).map(
               (l) => `<button class="plate pack-opt lang-opt ${s.language === l ? 'selected gold' : ''}" role="radio" aria-checked="${s.language === l}" data-lang="${l}" lang="${l}">
@@ -83,6 +89,15 @@ export function settingsScreen(host: SettingsHost): HTMLElement {
     const key = input.dataset.key;
     if (key === 'showLegalMoves' || key === 'animations' || key === 'voiceLines' || key === 'backgroundMotion' || key === 'opponentPhrases' || key === 'introVideo') settings.update({ [key]: input.checked });
     if (key === 'sfxVolume') audio.play('move');
+    if (input.dataset.role === 'hide-status') {
+      const hidden = input.checked;
+      social.hidden = hidden;
+      void online.hideStatus(hidden).then((r) => {
+        if (r.ok) return social.refresh();
+        social.hidden = input.checked = !hidden;
+        host.toast(socialError(r.error), 'warn');
+      });
+    }
   });
   el.addEventListener('click', (e) => {
     const lb = (e.target as HTMLElement).closest<HTMLElement>('[data-lang]');

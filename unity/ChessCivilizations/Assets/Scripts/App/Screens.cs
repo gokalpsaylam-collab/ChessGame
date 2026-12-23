@@ -63,7 +63,7 @@ namespace ChessCiv.App
 
         void PaintFriends()
         {
-            if (root != null && friendsPlate != null) SocialUi.CountDot(friendsPlate, Social.OnlineCount, Social.Requests.Count > 0, !Compact);
+            if (root != null && friendsPlate != null) SocialUi.CountDot(friendsPlate, Social.Requests.Count > 0 ? Social.Requests.Count : Social.OnlineCount, Social.Requests.Count > 0, !Compact);
         }
 
         void OnWelcome(PlayerInfo me, MatchView m, string queued, OnlineRating rating)

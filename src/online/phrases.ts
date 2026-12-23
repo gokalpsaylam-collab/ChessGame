@@ -11,3 +11,18 @@ export const isQuickPhrase = (v: unknown): v is QuickPhrase => typeof v === 'str
 
 /** At most one phrase per player in this many milliseconds (the server enforces it; the picker waits too). */
 export const PHRASE_GAP_MS = 3000;
+
+/** What the computer says back (its own answers are not in the players' picker; the Unity port: AiPhrases). */
+export type AiAnswer = QuickPhrase | 'ai_welcome' | 'ai_happens' | 'ai_take_time' | 'ai_finish_first' | 'ai_gladly' | 'ai_you_too' | 'ai_learned';
+export function aiAnswer(phrase: QuickPhrase, over: boolean, aiWon: boolean): AiAnswer {
+  switch (phrase) {
+    case 'good_luck': return 'ai_you_too';
+    case 'nice_move': return 'thanks';
+    case 'thanks': return 'ai_welcome';
+    case 'oops': return 'ai_happens';
+    case 'thinking': return 'ai_take_time';
+    case 'well_played': return !over ? 'thanks' : aiWon ? 'well_played' : 'ai_learned';
+    case 'rematch': return over ? 'ai_gladly' : 'ai_finish_first';
+    default: return 'hello';
+  }
+}

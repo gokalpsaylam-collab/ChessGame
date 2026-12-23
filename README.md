@@ -193,6 +193,8 @@ Oyun puanı (mod başına), başarım puanı (54 başarım) ve MMR (yalnızca s�
 DATABASE_URL=postgres://chess:chess-dev@localhost:5432/chess_dev npm run server
 ```
 
+**Arkadaşlar ve centilmenlik:** hesabı olan oyuncular arkadaş ekler (maç sonundan, oyuncu kartından ya da kodla), kimin çevrimiçi ve oyunda olduğunu görür, davet eder ve maçını izler. Maçtan sonra rakibe 1–5 yıldız verilir; en iyi on oyuncu portresinde defne taşır. Ayrıntılar: [docs/online.md](docs/online.md) → Arkadaşlar ve centilmenlik.
+
 **Güvenli sohbet:** çevrimiçi maçta serbest metin yoktur; oyuncular sekiz sabit hızlı mesajdan birini gönderir (sancağın üstünde 4 sn balon, 3 sn'de bir, Ayarlar → Rakip mesajları ile gizlenebilir). Kullanıcı adları Türkçe ve İngilizce bir dil filtresinden geçer (benzer görünen harfler, uzatmalar ve araya konan noktalar dahil); yetkili gibi görünen adlar da reddedilir. Ayrıntılar: [docs/online.md](docs/online.md) → Ad filtresi, Hızlı mesajlar.
 
 **İzleyici modu:** oyuncular maç menüsünden izleme bağlantısını (`#watch=KOD`) ya da 10 karakterlik kodu paylaşır; arkadaşlar lobide **Maç izle** ile girer. İzleyici tahtayı salt okunur ve 3 sn gecikmeli görür, oyuncular "N kişi izliyor" göstergesini görür ve herhangi biri maçı izleyicilere kapatabilir. Sunucu maç başına 50 izleyiciyle sınırlar, izleyiciden gelen her komutu reddeder ve izleme kodunu günlüğe yazmaz. Ayrıntılar: [docs/online.md](docs/online.md) → İzleyici modu.

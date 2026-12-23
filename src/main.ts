@@ -17,6 +17,7 @@ import '@fontsource/spectral/latin-ext-800.css';
 import './styles.css';
 import './match.css';
 import './frames.css';
+import './social.css';
 import { restoreNativeStorage } from './platform/native';
 import { registerApp } from './pwa/register';
 

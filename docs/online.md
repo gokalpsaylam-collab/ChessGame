@@ -164,6 +164,21 @@ WHERE r.handled_at IS NULL ORDER BY r.created_at;
 - Arayüz: maç ekranının üst çubuğunda konuşma balonu düğmesi (telefonda araç sırasında); seçilen mesaj gönderenin sancağının üstünde, rakibin ekranında da rakip sancağının üstünde 4 saniye balon olarak görünür.
 - Ayarlar → **Rakip mesajları** kapatılırsa gelen mesajlar gösterilmez (kendi mesajların yine gider).
 
+- Bilgisayara karşı maçta da aynı düğme vardır: bilgisayar yaklaşık 1 saniye sonra uygun bir cevap verir (`aiAnswer`, Unity'de `AiPhrases`). Bu konuşma cihazda kalır.
+
+### Arkadaşlar ve centilmenlik
+
+Tablolar ve sütunlar `server/migrations/014_social.sql` içindedir (sunucu açılışta kendisi uygular); mantık `server/social.ts`, istemciler `src/online/social.ts` + `src/ui/FriendsView.ts` + `src/ui/social.ts` ve Unity'de `App/Social.cs`.
+
+- **Oyuncu bilgisi:** maçtaki iki oyuncu artık gerçek bilgisiyle gelir: `avatar`, `title` (rütbe), `mmr` (ilk sıralı maçtan sonra) ve `fair { score, votes, place? }`. Rütbe seviyeyle kendiliğinden yükselir; oyuncu daha düşük bir rütbe seçtiyse (`ranks[civ].chosen`) o kalır.
+- **Yıldız:** `POST /api/ratings { matchId, stars }`, 1–5. Hesap gerekir; en az 2 hamlelik, son 7 günde bitmiş maç; aynı oyuncuya haftada en çok 3 maç; aynı maçta yeniden göndermek yıldızı değiştirir. Hatalar: `bad_match`, `bad_stars`, `account_required`, `not_found`, `too_short`, `too_late`, `rated_enough`.
+- Ortalama, **en az 5 farklı** oyuncu yıldız verince görünür; her veren bir kez sayılır (kendi yıldızlarının ortalamasıyla). Tablo sırası (`fair_weight`) az oyda 4'e doğru çekilir. `GET /api/leaderboard` yanıtındaki `fair` ilk 10'u, `me.fair` kendi sıranı verir. İlk 10 defne taşır: 1 altın, 2–3 gümüş, 4–10 bronz.
+- **Arkadaşlar:** `GET /api/friends` (kod, gizlilik, liste, istekler), `POST /api/friends { playerId | code }`, `POST /api/friends/respond { playerId, accept }`, `DELETE /api/friends/:id`, `POST /api/friends/privacy { hidden }`. Listedeki `state`: `online`, `playing` (`game: { kind, tc, canWatch }`) ya da `offline` (`lastSeen`, dakika). Durumunu gizleyen oyuncu çevrimdışı görünür, izlenemez ve davet edilemez. Engellemek arkadaşlığı bitirir.
+- **WebSocket:** `friend.watch { playerId }` (kod istemeden izler; gecikme ve sınırlar izleme koduyla aynı), `friend.invite { matchId, playerId }` (kendi açık odasına çağırır), `friend.join { matchId }`. Sunucudan: `{ type: 'friends' }` (liste değişti) ve `{ type: 'friend_invite', matchId, tc, from }`. İstemci davete 60 saniye içinde, oyuncu maçta değilken sorar.
+- Giriş yapmış oyuncu menüde de bağlı kalır; arkadaşları onu böyle çevrimiçi görür. Liste menüde 60, arkadaşlar ekranında 20 saniyede bir yenilenir.
+- Sıralı eşleşmede iki oyuncu 2,5 saniye boyunca karşılıklı gösterilir, sonra maç başlar (saat o sırada işlemez).
+- Hesap silinince arkadaşlıklar, kod ve verilen ya da alınan yıldızlar silinir; "Verilerimi indir" bunları içerir.
+
 ### İzleyici modu
 
 - Oyuncular kendi maçlarını arkadaşlarına izletebilir. Maç menüsünde **İzleme bağlantısını kopyala** (`…/#watch=KOD`, Unity'de **İzleme kodunu kopyala**) ve **İzleyicilere kapat / aç** vardır.

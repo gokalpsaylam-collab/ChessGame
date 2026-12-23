@@ -12,7 +12,8 @@ import { isNative, publicWebUrl } from '../platform/native';
 import { t } from '../i18n/i18n';
 import { h, esc, icon } from './kit';
 import { appBar, windowHead, footBar, plate } from './window';
-import type { Ack, ClientEvent, MatchView, OnlineClient } from '../online/OnlineClient';
+import { socialError, versus } from './social';
+import type { Ack, ClientEvent, MatchView, OnlineClient, PlayerInfo } from '../online/OnlineClient';
 
 export type LobbyKind = 'friend' | 'queue';
 
@@ -26,6 +27,8 @@ export interface LobbyDeps {
   joinCode?: string;
   /** Queue only: start searching (default time control) as soon as the server answers – "Find Match". */
   autoSearch?: boolean;
+  /** Friend games: the friend to call as soon as the room is open. */
+  invited?: PlayerInfo;
   /** The match is active (or already finished): open the match screen. */
   play(view: MatchView): void;
   /** Watch someone else's game with its watch code. */
@@ -37,6 +40,8 @@ export interface LobbyDeps {
 }
 
 const FRIEND_TCS = ['3+2', '5+3', '10+0', '15+10'];
+/** How long a ranked pairing shows both players before the game starts (no clock runs yet). */
+const PAIRING_MS = 2500;
 const QUEUE_TCS = ['5+3', '10+0'];
 
 type Phase =
@@ -55,6 +60,8 @@ export class LobbyView {
   private ticker = 0;
   private code = '';
   private watchCode = '';
+  private paired: { id: string; readyAt: number } | null = null;
+  private readyTimer = 0;
 
   constructor(private deps: LobbyDeps) {
     this.tc = deps.kind === 'friend' ? '10+0' : '5+3';
@@ -89,6 +96,7 @@ export class LobbyView {
   dispose(): void {
     this.off?.();
     clearInterval(this.ticker);
+    clearTimeout(this.readyTimer);
   }
 
   /** Leaving the lobby: a search is cancelled, an open room is closed. */
@@ -143,8 +151,20 @@ export class LobbyView {
     if (v.status === 'finished') return;
     this.phase = { at: 'room', view: v };
     // paired by the queue: get ready right away (both sides do), the game starts when both are
-    if (v.kind === 'queue' && !v.ready.you) void this.deps.client.send({ type: 'match.ready', matchId: v.id, version: v.version }).catch(() => undefined);
+    // – after a moment to see who it is
+    if (v.kind === 'queue' && !v.ready.you) {
+      if (this.paired?.id !== v.id) {
+        this.paired = { id: v.id, readyAt: Date.now() + PAIRING_MS };
+        clearTimeout(this.readyTimer);
+        this.readyTimer = window.setTimeout(() => this.autoReady(v.id), PAIRING_MS);
+      } else if (Date.now() >= this.paired.readyAt) this.autoReady(v.id);
+    }
     this.paint();
+  }
+
+  private autoReady(id: string): void {
+    const v = this.phase.at === 'room' ? this.phase.view : null;
+    if (v?.id === id && !v.ready.you) void this.deps.client.send({ type: 'match.ready', matchId: v.id, version: v.version }).catch(() => undefined);
   }
 
   // ───────────────────────── actions ─────────────────────────
@@ -194,6 +214,17 @@ export class LobbyView {
     if (ack?.ok && ack.match) this.onView(ack.match);
   }
 
+  /** The invited friend is told; whatever comes of it, the room and its code stay open. */
+  private async callFriend(matchId: string): Promise<void> {
+    const friend = this.deps.invited;
+    if (!friend) return;
+    const ack = await this.deps.client.send({ type: 'friend.invite', matchId, playerId: friend.id }).catch(() => null);
+    if (ack?.ok) return this.deps.toast(t('friends.invited', { name: friend.name }));
+    this.deps.invited = undefined;
+    this.deps.toast(socialError(ack?.error ?? 'offline'));
+    this.paint();
+  }
+
   private async onClick(e: Event): Promise<void> {
     const target = e.target as HTMLElement;
     const opt = target.closest<HTMLElement>('[data-tc],[data-color]');
@@ -214,8 +245,9 @@ export class LobbyView {
         return this.deps.menu();
       case 'create': {
         const ack = await this.run({ type: 'room.create', tc: this.tc, color: this.color });
-        if (ack?.ok && ack.match) this.onView(ack.match);
-        return;
+        if (!ack?.ok || !ack.match) return;
+        this.onView(ack.match);
+        return this.callFriend(ack.match.id);
       }
       case 'join':
         return this.join();
@@ -335,12 +367,12 @@ export class LobbyView {
     }
     return `<div class="lb-grid">
         <div class="lb-card w-well">
-          <h3 class="lb-h">${esc(t('lobby.createRoom'))}</h3>
+          <h3 class="lb-h">${esc(this.createLabel())}</h3>
           <h4 class="option-label">${icon('swords')}<span>${esc(t('lobby.timeControl'))}</span></h4>
           <div class="segmented lb-seg">${tcs}</div>
           <h4 class="option-label">${icon('shield')}<span>${esc(t('setup.color'))}</span></h4>
           <div class="segmented lb-seg">${seg('color', 'random', t('lobby.colorRandom'))}${seg('color', 'w', t('setup.white'))}${seg('color', 'b', t('setup.black'))}</div>
-          <div class="lb-actions">${plate(t('lobby.createRoom'), { act: 'create', gold: true, icon: 'crown', attrs: dis(false) })}</div>
+          <div class="lb-actions">${plate(t(this.deps.invited ? 'friends.invite' : 'lobby.createRoom'), { act: 'create', gold: true, icon: 'crown', attrs: dis(false) })}</div>
         </div>
         <div class="lb-card w-well">
           <h3 class="lb-h">${esc(t('lobby.joinRoom'))}</h3>
@@ -359,9 +391,14 @@ export class LobbyView {
       </div>`;
   }
 
+  private createLabel(): string {
+    return this.deps.invited ? t('friends.inviteThem', { name: this.deps.invited.name }) : t('lobby.createRoom');
+  }
+
   private roomHTML(v: MatchView, dis: (c: boolean) => string): string {
     const opp = v.role === 'creator' ? v.opponent : v.creator;
     const host = v.role === 'creator';
+    const me = (host ? v.creator : v.opponent) ?? this.deps.client.me;
     const player = (name: string, ready: boolean, you: boolean, online = true) =>
       `<li class="lb-player ${ready ? 'ready' : ''}"><span class="lb-dot ${online ? 'on' : ''}" aria-hidden="true"></span><b class="uname">${esc(name)}</b>${you ? `<small>${esc(t('lobby.you'))}</small>` : ''}
         <span class="lb-ready">${ready ? `${icon('check')}${esc(t('lobby.ready'))}` : esc(t('lobby.notReady'))}</span></li>`;
@@ -376,11 +413,11 @@ export class LobbyView {
             <p class="lb-hint">${esc(t('lobby.expiresIn'))} <span data-role="expires"></span></p>
           </div>`
         : '';
-    const waiting = v.status === 'open' ? t('lobby.waitingFriend') : !v.ready.you ? t(v.kind === 'queue' ? 'lobby.found' : 'lobby.pressReady') : t('lobby.waitingReady');
+    const waiting = v.status === 'open' ? (this.deps.invited ? t('friends.waiting', { name: this.deps.invited.name }) : t('lobby.waitingFriend')) : v.kind === 'queue' ? t('lobby.found') : !v.ready.you ? t('lobby.pressReady') : t('lobby.waitingReady');
     return `<div class="lb-card lb-room w-well">
         <p class="lb-meta"><span class="lb-tc">${esc(v.tc.id)}</span> · ${esc(t(v.kind === 'queue' ? 'lobby.rated' : 'lobby.private'))}</p>
         ${share}
-        <ul class="lb-players">${player(this.deps.client.me?.name ?? this.deps.name, v.ready.you, true)}${opp ? player(opp.name, v.ready.opponent, false, opp.online !== false) : `<li class="lb-player lb-empty"><span class="lb-spinner sm" aria-hidden="true"></span>${esc(t('lobby.emptySeat'))}</li>`}</ul>
+        ${v.kind === 'queue' && opp && me ? versus(me, opp) : `<ul class="lb-players">${player(this.deps.client.me?.name ?? this.deps.name, v.ready.you, true)}${opp ? player(opp.name, v.ready.opponent, false, opp.online !== false) : `<li class="lb-player lb-empty"><span class="lb-spinner sm" aria-hidden="true"></span>${esc(t('lobby.emptySeat'))}</li>`}</ul>`}
         <p class="lb-wait" role="status" aria-live="polite">${esc(waiting)}</p>
         <div class="lb-actions">
           ${v.kind === 'invite' && v.status === 'pending' && !v.ready.you ? plate(t('lobby.readyBtn'), { act: 'ready', gold: true, icon: 'check', attrs: dis(false) }) : ''}

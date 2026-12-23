@@ -14,13 +14,15 @@
  */
 import { online, type OnlineClient } from './OnlineClient';
 import { normalizeCloudSave, type CloudSave } from './cloudSave';
-import { fromCloud, profileBlock, toCloud } from '../profile/cloudProfile';
+import { fromCloud, stampBlock, toCloud } from '../profile/cloudProfile';
 import { defaultProfile, normalize, profiles, type Profile, type ProfileStore } from '../profile/ProfileStore';
 import type { CivilizationId } from '../civ/CivilizationManager';
 import { loadPuzzleProgress, storePuzzleProgress, type PuzzleProgress } from '../progress/puzzleProgress';
 
 const STASH_KEY = 'chess-civilizations.guestStash.v1';
 const STAMP_KEY = 'chess-civilizations.cloudStamp.v1';
+/** The form of the stored block (2: without the ranks that rise by themselves). */
+const FORM = 2;
 const DELAY_MS = 3000;
 
 const store = {
@@ -49,7 +51,7 @@ export class CloudSync {
   private sending = false;
   private again = false;
   /** When the profile block (name, civilization, looks) last changed here, and what it was. */
-  private stamp: { at: number; block: string };
+  private stamp: { at: number; block: string; form?: number };
 
   constructor(
     private client: OnlineClient,
@@ -57,12 +59,12 @@ export class CloudSync {
   ) {
     const saved = (() => {
       try {
-        return JSON.parse(store.get(STAMP_KEY) ?? 'null') as { at?: number; block?: string } | null;
+        return JSON.parse(store.get(STAMP_KEY) ?? 'null') as { at?: number; block?: string; form?: number } | null;
       } catch {
         return null;
       }
     })();
-    this.stamp = { at: Number(saved?.at) || 0, block: typeof saved?.block === 'string' ? saved.block : '' };
+    this.stamp = { at: Number(saved?.at) || 0, block: typeof saved?.block === 'string' ? saved.block : '', form: saved ? saved.form : FORM };
   }
 
   start(): void {
@@ -77,9 +79,11 @@ export class CloudSync {
   /** What this device would send now. */
   current(): CloudSave {
     const p = this.profiles.get() as Profile;
-    const block = JSON.stringify(profileBlock(p));
+    const block = stampBlock(p);
     if (block !== this.stamp.block) {
-      this.stamp = { at: Math.max(Date.now(), this.stamp.at + 1), block };
+      // an earlier version kept another form of it: that alone is no change
+      const at = this.stamp.form === FORM ? Math.max(Date.now(), this.stamp.at + 1) : this.stamp.at;
+      this.stamp = { at, block, form: FORM };
       store.set(STAMP_KEY, JSON.stringify(this.stamp));
     }
     return toCloud(p, loadPuzzleProgress(), this.stamp.at);
@@ -187,7 +191,7 @@ export class CloudSync {
     try {
       this.profiles.replace(profile);
       storePuzzleProgress(puzzles);
-      this.stamp = { at: save.updatedAt, block: JSON.stringify(profileBlock(this.profiles.get() as Profile)) };
+      this.stamp = { at: save.updatedAt, block: stampBlock(this.profiles.get() as Profile), form: FORM };
       store.set(STAMP_KEY, JSON.stringify(this.stamp));
     } finally {
       this.applying = false;

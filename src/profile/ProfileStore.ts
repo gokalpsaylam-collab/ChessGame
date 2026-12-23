@@ -10,8 +10,8 @@ import { nameProblem } from '../moderation/nameFilter';
 import type { CivilizationId } from '../civ/CivilizationManager';
 import type { Color, GameOverReason } from '../core/ChessEngine';
 import type { Difficulty } from '../ai/AIController';
-import { AVATARS, BOARDS, FRAMES, LEGACY_TITLES, PIECE_SETS, TITLES, findById, pieceSetsFor } from './catalog';
-import { levelFromXp, type Outcome } from './progression';
+import { AVATARS, BOARDS, FRAMES, PIECE_SETS, TITLES, findById, pieceSetsFor } from './catalog';
+import { levelFromXp, titleFor, type Outcome } from './progression';
 import { applyResult, emptyProgress, normalizeProgress, syncRating, totalPoints, type Mode, type Progress, type RatingMirror, type Report, type ResultEvent } from '../progress/progress';
 import type { CosmeticCategory } from '../core/balance';
 import { CLASSIC_LOOK, validLook, type Look } from './looks';
@@ -48,6 +48,8 @@ export interface CivRank {
   xp: number;
   titleId: string;
   frameId: string;
+  /** The player picked a rank below the highest open one; otherwise the rank rises with the level. */
+  chosen?: true;
 }
 
 export interface Profile {
@@ -76,6 +78,13 @@ export interface Profile {
   history: MatchRecord[];
   createdAt: string;
   onboarded: boolean;
+}
+
+/** A draft whose active civilization shows this rank: below the highest open one it stays when the level rises. */
+export function withTitle(p: Profile, titleId: string): Profile {
+  const { chosen: _, ...rank } = civRank(p);
+  const chosen = titleId !== titleFor(levelFromXp(p.xp)).id;
+  return { ...p, titleId, ranks: { ...p.ranks, [p.civ]: { ...rank, titleId, ...(chosen ? { chosen: true as const } : {}) } } };
 }
 
 export type MatchSummary = Report;
@@ -164,7 +173,7 @@ export function normalize(p: Profile): Profile {
   const ranks = emptyRanks();
   for (const c of CIVS) {
     const r = (hadRanks ? (p.ranks as Partial<Record<CivilizationId, Partial<CivRank>>>)[c] : undefined) ?? {};
-    ranks[c] = { xp: points, titleId: r.titleId ?? TITLES[0].id, frameId: r.frameId ?? FRAMES[0].id };
+    ranks[c] = { xp: points, titleId: r.titleId ?? TITLES[0].id, frameId: r.frameId ?? FRAMES[0].id, ...(r.chosen ? { chosen: true as const } : {}) };
   }
   if (!hadRanks) {
     ranks[out.civ] = { xp: points, titleId: out.titleId, frameId: out.frameId };
@@ -184,12 +193,14 @@ export function normalize(p: Profile): Profile {
     const choose = c === out.civ;
     let titleId = choose ? out.titleId : r.titleId;
     let frameId = choose ? out.frameId : r.frameId;
-    if (titleId in LEGACY_TITLES) titleId = LEGACY_TITLES[titleId];
     const title = findById(TITLES, titleId);
-    if (!title || title.unlockLevel > lvl) titleId = TITLES[0].id;
+    // the rank rises with the level; only a lower one the player picked themselves stays
+    const top = titleFor(lvl);
+    const chosen = !!r.chosen && !!title && title.unlockLevel < top.unlockLevel;
+    if (!chosen) titleId = top.id;
     const frame = findById(FRAMES, frameId);
     if (!frame || frame.unlockLevel > lvl) frameId = FRAMES[0].id;
-    ranks[c] = { xp: r.xp, titleId, frameId };
+    ranks[c] = { xp: r.xp, titleId, frameId, ...(chosen ? { chosen: true as const } : {}) };
   }
   out.ranks = ranks;
   out.xp = ranks[out.civ].xp;

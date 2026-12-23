@@ -12,9 +12,12 @@ import { AnalysisPanel } from './AnalysisView';
 import { AccountView, type AccountTab } from './AccountView';
 import { GameManager, type GameConfig, type GameEvent, type GameResult } from '../game/GameManager';
 import type { MatchController } from '../game/MatchController';
-import { online, type MatchView, type Rating } from '../online/OnlineClient';
-import { QUICK_PHRASES, isQuickPhrase, type QuickPhrase } from '../online/phrases';
-import { OnlineMatch, type OnlineNotice } from '../online/OnlineMatch';
+import { online, type MatchView, type PlayerInfo, type Rating } from '../online/OnlineClient';
+import { QUICK_PHRASES, PHRASE_GAP_MS, aiAnswer, isQuickPhrase, type AiAnswer, type QuickPhrase } from '../online/phrases';
+import { social } from '../online/social';
+import { FriendsView } from './FriendsView';
+import { face, laurel, playerCard, rateBox, socialError } from './social';
+import { OnlineMatch, type OnlineNotice, type WatchCommand } from '../online/OnlineMatch';
 import { LobbyView, webLink, type LobbyKind } from './LobbyView';
 import { MenuView, playModes, type PlayMode } from './MenuView';
 import { settingsScreen } from './SettingsView';
@@ -57,7 +60,7 @@ import { moveStats, nextUnlock, recordOf, type Report, type ResultEvent } from '
 import { rankedEvent } from '../progress/matchEvents';
 import { tierFor as tierMmr, type CosmeticCategory } from '../core/balance';
 
-type ScreenId = 'menu' | 'welcome' | 'setup' | 'game' | 'settings' | 'profile' | 'onboarding' | 'lobby' | 'account' | 'shop';
+type ScreenId = 'menu' | 'welcome' | 'setup' | 'game' | 'settings' | 'profile' | 'onboarding' | 'lobby' | 'account' | 'shop' | 'friends';
 /** Same-device clock choices (minutes + increment seconds); null = no clock. */
 /** Clock choices of a local game (same device or against the computer): none, 5+0, 10+5. */
 const CLOCKS: ({ minutes: number; increment: number } | null)[] = [null, { minutes: 5, increment: 0 }, { minutes: 10, increment: 5 }];
@@ -109,6 +112,7 @@ export class UIManager {
     openProfile: () => this.openProfile('profile'),
     openSettings: () => this.show('settings'),
     openShop: () => this.openShop('menu'),
+    openFriends: () => this.show('friends'),
     showMenu: () => this.show('menu'),
     toast: (m) => this.toast(m),
     syncRating: (r) => this.syncRating(r),
@@ -196,11 +200,16 @@ export class UIManager {
       if (e.type === 'welcome' && e.rating) this.syncRating(e.rating);
       if (e.type === 'state' && e.match.role === 'spectator') this.onSpectatorState(e.match);
       // signed in on this device: the account's name becomes the profile's (the rest of the look stays the device's)
+      if (e.type === 'account' && e.account) this.playedOnline();
       if (e.type === 'account' && e.name) {
         const cur = profiles.get();
         if (cleanUsername(e.name) && cleanUsername(e.name) !== cleanUsername(cur.username)) profiles.save({ ...profiles.draft(), username: cleanUsername(e.name) });
       }
     });
+    // friends: the list, presence, a friend's call to a game
+    social.onRequest = (from) => this.toast(t('friends.wantsToast', { name: from.name }));
+    social.start();
+    window.setInterval(() => this.tickSocial(), 1000);
     // cosmetics opened earlier (e.g. on another visit) whose notice was not shown yet
     queueMicrotask(() => this.unlockNotice([]));
   }
@@ -299,6 +308,8 @@ export class UIManager {
         // no server (or nothing running): stop trying in the background
         if (e.type === 'welcome' ? !e.match : e.status === 'unavailable') {
           off();
+          // a signed-in player stays connected: friends see them and can call them to a game
+          if (online.account && e.type === 'welcome') return;
           if (this.screen !== 'lobby' && !this.onlineMatch) online.disconnect();
         } else if (e.type === 'welcome') off();
       }
@@ -335,14 +346,70 @@ export class UIManager {
     this.show('lobby');
   }
 
-  private lobbyScreen(): HTMLElement {
-    const p = profiles.get();
+  /** From now on this browser reconnects to the game server by itself (a running game, a signed-in player's friends). */
+  private playedOnline(): void {
     try {
       localStorage.setItem(ONLINE_KEY, '1');
     } catch {
       /* resume after refresh needs storage */
     }
+  }
+
+  // ───────── friends ─────────
+  /** The friend the next room is for. */
+  private invited: PlayerInfo | undefined;
+
+  private friendsScreen(): HTMLElement {
+    const p = profiles.get();
+    void online.ensureSession(cleanUsername(p.username) || t('game.you'), p.civ, p.avatarId).then((ok) => {
+      if (!ok && social.state === 'loading') void social.refresh();
+    });
+    const view = new FriendsView({
+      toast: (m, tone) => this.toast(m, tone),
+      confirm: (m) => this.confirm(m),
+      openModal: (c, onBackdrop) => this.openModal(c, onBackdrop),
+      closeModal: () => this.closeModal(),
+      menu: () => this.show('menu'),
+      account: () => this.openAccount('account'),
+      watch: (f) => void this.watch({ type: 'friend.watch', playerId: f.id }),
+      invite: (f) => {
+        this.invited = f;
+        this.openLobby('friend');
+      },
+    });
+    this.screenCleanup = () => view.dispose();
+    return view.render();
+  }
+
+  /** Every second: the list is read again now and then, and a friend's call waits for a free moment. */
+  private tickSocial(): void {
+    social.poll(this.screen);
+    if (!social.hasCall || this.modal || document.querySelector('.intro') || (this.onlineMatch && !this.onlineMatch.spectating && !this.onlineMatch.gameResult)) return;
+    const call = social.takeCall();
+    if (!call) return;
+    audio.play('gameStart');
+    const el = h('div', 'friend-call', `${face(call.from)}<h2 class="uname">${esc(call.from.name)}</h2><p>${esc(t('friends.call', { tc: call.tc }))}</p>
+      <div class="modal-buttons">${plate(t('friends.callNo'), { act: 'no' })}${plate(t('friends.callJoin'), { act: 'join-friend', gold: true, icon: 'swords' })}</div>`);
+    el.querySelector('[data-act="no"]')!.addEventListener('click', () => this.closeModal());
+    el.querySelector('[data-act="join-friend"]')!.addEventListener('click', () => {
+      this.closeModal();
+      void online.send({ type: 'friend.join', matchId: call.matchId }).catch(() => null).then((ack) => {
+        if (!ack?.ok) return this.toast(socialError(ack?.error ?? 'offline'), 'warn');
+        // the lobby asks the server for the room
+        if (this.screen === 'lobby') return;
+        this.openLobby('friend');
+      });
+    });
+    this.openModal(el, () => this.closeModal());
+  }
+
+  private lobbyScreen(): HTMLElement {
+    const p = profiles.get();
+    this.playedOnline();
+    const invited = this.invited;
+    this.invited = undefined;
     const view = new LobbyView({
+      ...(invited ? { invited } : {}),
       client: online,
       kind: this.lobbyKind,
       name: cleanUsername(p.username) || t('game.you'),
@@ -387,7 +454,7 @@ export class UIManager {
       confirm: (m) => this.confirm(m),
       openModal: (c, onBackdrop, cls) => this.openModal(c, onBackdrop, cls),
       closeModal: () => this.closeModal(),
-      menu: () => this.show(this.previousScreen === 'profile' ? 'profile' : 'menu'),
+      menu: () => this.show(this.previousScreen === 'profile' || this.previousScreen === 'friends' ? this.previousScreen : 'menu'),
     });
     this.accountReport = null;
     this.screenCleanup = () => view.dispose();
@@ -417,10 +484,10 @@ export class UIManager {
   }
 
   /** Opens the match screen on an online match (from the lobby, a reconnect or a rematch). */
-  private enterOnline(v: MatchView, watchCode: string | null = null): void {
+  private enterOnline(v: MatchView, watching: WatchCommand | null = null): void {
     if (this.onlineMatch?.id !== v.id) {
       this.onlineMatch?.dispose();
-      const match = new OnlineMatch(online, v, watchCode ?? (v.role === 'spectator' ? this.onlineMatch?.watchCode ?? null : null));
+      const match = new OnlineMatch(online, v, watching ?? (v.role === 'spectator' ? this.onlineMatch?.watching ?? null : null));
       match.on((e) => this.game === match && this.onGameEvent(e));
       match.onNotice((n) => this.game === match && this.onOnlineNotice(n));
       this.onlineMatch = match;
@@ -447,8 +514,8 @@ export class UIManager {
   }
 
   // ───────── spectators ─────────
-  /** The watch code asked for, until the first (delayed) picture of that match arrives. */
-  private watchPending: { code: string; matchId: string | null } | null = null;
+  /** What was asked to be watched, until the first (delayed) picture of that match arrives. */
+  private watchPending: { cmd: WatchCommand; matchId: string | null } | null = null;
   /** The abandon countdown on screen (seconds), so the banner is redrawn only when it changes. */
   private claimShown: number | null = null;
 
@@ -458,29 +525,33 @@ export class UIManager {
   }
 
   /** Asks the server to watch the game with this code; the game opens with its first picture. */
-  private async startWatching(raw: string): Promise<void> {
-    const code = raw.toUpperCase().replace(/[^A-Z0-9]/g, '');
+  private startWatching(raw: string): Promise<void> {
+    return this.watch({ type: 'match.watch', code: raw.toUpperCase().replace(/[^A-Z0-9]/g, '') });
+  }
+
+  /** Watches by code or a friend's running game. */
+  private async watch(cmd: WatchCommand): Promise<void> {
     if (this.onlineMatch && !this.onlineMatch.spectating && !this.onlineMatch.gameResult) return this.toast(t('watch.err.already_in_match'), 'warn');
     if (this.onlineMatch?.spectating) this.stopWatching();
     const p = profiles.get();
-    try {
-      localStorage.setItem(ONLINE_KEY, '1');
-    } catch {
-      /* resume after refresh needs storage */
-    }
-    this.watchPending = { code, matchId: null };
+    this.playedOnline();
+    this.watchPending = { cmd, matchId: null };
     if (!(await online.connect(cleanUsername(p.username) || t('game.you'), p.civ, p.avatarId))) {
       this.watchPending = null;
       return this.toast(t('watch.err.offline'), 'warn');
     }
-    const ack = await online.send({ type: 'match.watch', code }).catch(() => null);
+    const ack = await online.send(cmd).catch(() => null);
     if (!ack?.ok) {
       this.watchPending = null;
+      if (ack?.error === 'friend_not_playing') {
+        void social.refresh();
+        return this.toast(socialError(ack.error), 'warn');
+      }
       const known = ['watch_invalid', 'watch_closed', 'watch_full', 'watch_own_match', 'already_in_match', 'rate_limited', 'invalid_field'];
       const err = ack?.error === 'invalid_field' ? 'watch_invalid' : ack?.error;
       return this.toast(t(err && known.includes(err) ? `watch.err.${err}` : 'watch.err.other'), 'warn');
     }
-    if (this.watchPending?.code === code) this.watchPending.matchId = ack.watching ?? null;
+    if (this.watchPending?.cmd === cmd) this.watchPending.matchId = ack.watching ?? null;
     this.toast(t('watch.opening', { s: Math.round((ack.delayMs ?? 3000) / 1000) }));
   }
 
@@ -490,7 +561,7 @@ export class UIManager {
     if (w && w.matchId === v.id) {
       this.watchPending = null;
       this.closeModal();
-      return this.enterOnline(v, w.code);
+      return this.enterOnline(v, w.cmd);
     }
     const om = this.onlineMatch;
     if (om?.spectating && om.id !== v.id && this.screen === 'game') {
@@ -536,21 +607,37 @@ export class UIManager {
   // ───────── quick phrases ─────────
   private bubbleTimers: Record<string, number> = {};
   private phraseTimer = 0;
+  private aiAnswerTimer = 0;
+
+  /** Playing against the computer (not a lesson, not two people on one device). */
+  private get vsAi(): boolean {
+    return this.matchMode === 'local' || this.matchMode === 'training';
+  }
 
   /** Sends a quick phrase; the picker's items wait out the gap between two phrases. */
   private sayPhrase(p: QuickPhrase): void {
     const om = this.onlineMatch;
-    if (!om || this.matchMode !== 'online' || !om.say(p)) return;
+    let wait = PHRASE_GAP_MS;
+    if (this.vsAi) {
+      // the computer takes a moment, then answers; a newer phrase replaces an answer still to come
+      clearTimeout(this.aiAnswerTimer);
+      const over = this.game.gameResult;
+      const answer = aiAnswer(p, !!over, !!over && over.winner !== null && over.winner !== this.setup.playerColor);
+      this.aiAnswerTimer = window.setTimeout(() => settings.get().opponentPhrases && this.showBubble('ai', answer), 1100);
+    } else {
+      if (!om || this.matchMode !== 'online' || !om.say(p)) return;
+      wait = om.phraseReadyAt - performance.now();
+    }
     this.showBubble('player', p);
     const opts = document.querySelectorAll<HTMLButtonElement>('.phrase-opt');
     opts.forEach((b) => (b.disabled = true));
     clearTimeout(this.phraseTimer);
-    this.phraseTimer = window.setTimeout(() => opts.forEach((b) => (b.disabled = false)), Math.max(0, om.phraseReadyAt - performance.now()));
+    this.phraseTimer = window.setTimeout(() => opts.forEach((b) => (b.disabled = false)), Math.max(0, wait));
   }
 
   /** A phrase in a speech bubble out of that side's portrait, for four seconds (the text in this game's own language). */
-  private showBubble(who: 'ai' | 'player', p: QuickPhrase): void {
-    if (this.screen !== 'game' || this.matchMode !== 'online') return;
+  private showBubble(who: 'ai' | 'player', p: AiAnswer): void {
+    if (this.screen !== 'game') return;
     const el = document.querySelector<HTMLElement>(`[data-role="bubble-${who}"]`);
     if (!el) return;
     el.textContent = t(`phrase.${p}`);
@@ -567,6 +654,7 @@ export class UIManager {
     Object.values(this.bubbleTimers).forEach((id) => clearTimeout(id));
     this.bubbleTimers = {};
     clearTimeout(this.phraseTimer);
+    clearTimeout(this.aiAnswerTimer);
   }
 
   private onOnlineNotice(n: OnlineNotice): void {
@@ -836,6 +924,7 @@ export class UIManager {
             this.show('settings');
             return this.app.querySelector<HTMLElement>('.screen-settings');
           },
+          toast: (m, tone) => this.toast(m, tone),
           back: () => this.show(this.previousScreen === 'game' && this.game.gameResult === null ? 'game' : 'menu'),
         }),
       profile: () => this.profileScreen(),
@@ -844,6 +933,7 @@ export class UIManager {
       lobby: () => this.lobbyScreen(),
       account: () => this.accountScreen(),
       shop: () => this.shopScreen(),
+      friends: () => this.friendsScreen(),
     }[id]();
     el.classList.add('screen', `screen-${id}`);
     if (changed) el.classList.add('enter');
@@ -1203,6 +1293,7 @@ export class UIManager {
     const onlineMode = this.matchMode === 'online';
     const hotseat = this.matchMode === 'hotseat';
     const lessonMode = this.matchMode === 'lesson';
+    const talk = onlineMode ? !this.spectating : this.vsAi;
     const clocked = onlineMode || (!lessonMode && this.game === this.local && (this.startingClock ?? this.local.hasClock));
     const art = (path: string) => (import.meta.env?.BASE_URL ?? './') + 'assets/' + path;
     // the header's centre line: mode · time control · level (only what is true of this game)
@@ -1248,7 +1339,9 @@ export class UIManager {
       // the computer's exact level, against the computer
       const aiLevel = cfg.level ?? TIER_LEVEL[cfg.difficulty];
       if (who === 'ai' && !onlineMode && !hotseat && !lessonMode) meta.push(t('setup.levelShort', { n: aiLevel }));
-      const titleId = who === 'ai' || this.spectating ? (onlineMode ? 'regent' : AI_RANK[cfg.difficulty]) : civRank(pp, cfg.playerCiv).titleId;
+      // online: the rank and MMR the server gives for that player; else the profile's own rank, or the computer's by its level
+      const info = onlineMode ? this.sideInfo(who) : null;
+      const titleId = onlineMode && (who === 'ai' || this.spectating) ? (info?.title ?? TITLES[0].id) : who === 'ai' ? AI_RANK[cfg.difficulty] : civRank(pp, cfg.playerCiv).titleId;
       const title = findById(TITLES, titleId) ?? TITLES[0];
       const symbol = art(`civilizations/${civId}/symbol.webp`);
       // long names step the type down so the column keeps its shape (and an ellipsis catches the rest)
@@ -1258,12 +1351,12 @@ export class UIManager {
             <span class="mb-banner" aria-hidden="true"></span>
             <div class="mb-content">
               <img class="mb-symbol" src="${symbol}" alt="" draggable="false">
-              <span class="mb-portrait-wrap"><span class="strip-avatar mb-portrait" data-role="avatar-${who}"></span><img class="mb-badge" src="${assets.civImage(civId, 'emblem') ?? symbol}" alt="" draggable="false">${onlineMode && !this.spectating ? `<span class="phrase-bubble" data-role="bubble-${who}" role="status" aria-live="polite" hidden></span>` : ''}</span>
+              <span class="mb-portrait-wrap"><span class="strip-avatar mb-portrait" data-role="avatar-${who}"></span><img class="mb-badge" src="${assets.civImage(civId, 'emblem') ?? symbol}" alt="" draggable="false">${info?.id && (who === 'ai' || this.spectating) ? `<button type="button" class="mb-card" data-act="player-card" data-side="${who}" aria-label="${esc(t('friends.openCard', { name }))}"></button>` : ''}${talk ? `<span class="phrase-bubble" data-role="bubble-${who}" role="status" aria-live="polite" hidden></span>` : ''}</span>
               <span class="strip-text">
                 <span class="strip-name uname" title="${esc(name)}">${esc(name)}</span>
                 <span class="strip-meta"><span class="side-chip side-chip-${color === 'w' ? 'white' : 'black'}" aria-hidden="true"></span>${meta.map(esc).join(' · ')}${who === 'ai' && !onlineMode && !hotseat && !lessonMode ? `<span class="sr-only"> · ${esc(t('game.aiLevel', { level: t('setup.levelName', { n: aiLevel, tier: t(`difficulty.${cfg.difficulty}`) }) }))}</span>` : ''}</span>
               </span>
-              <span class="mb-rank">${rankInsignia(title.id, 96, 'mb-insignia')}<span class="mb-rank-name">${esc(title.name)}</span></span>
+              <span class="mb-rank">${rankInsignia(title.id, 96, 'mb-insignia')}<span class="mb-rank-name">${esc(title.name)}${info?.mmr ? `<span class="mb-mmr"> · ${info.mmr}</span>` : ''}</span></span>
               ${clocked ? clockHtml(who, color) : ''}
               <span class="turn-flag" data-role="turn-${who}">${icon('play')}<span>${esc(t('game.toMoveShort'))}</span></span>
             </div>
@@ -1295,7 +1388,7 @@ export class UIManager {
               : ''
           }
           ${
-            onlineMode && !this.spectating
+            talk
               ? `<div class="phrase-wrap">
             <button class="icon-btn" data-act="phrases" aria-haspopup="menu" aria-expanded="false" aria-controls="phrase-menu" aria-label="${esc(t('phrase.openFull'))}" title="${esc(t('phrase.openFull'))}"><span class="btn-face">${icon('chat')}</span></button>
             <div class="phrase-menu" id="phrase-menu" role="menu" aria-label="${esc(t('phrase.openFull'))}" hidden>${QUICK_PHRASES.map((p) => `<button type="button" role="menuitem" class="phrase-opt" data-phrase="${p}">${esc(t(`phrase.${p}`))}</button>`).join('')}</div>
@@ -1372,17 +1465,19 @@ export class UIManager {
     // Banners: the opponent's civilization portrait and your own picture, both in the same engraved ring.
     // (the civilization portraits come with an oval ring of their own: `is-oval` shows only the picture inside it)
     const portrait = (civ: CivilizationId, g: 'man' | 'woman', alt: string) => ringPortrait(art(`civilizations/${civ}/portrait-${g}.webp`), civ, { cls: 'is-oval', alt });
-    el.querySelector('[data-role="avatar-ai"]')!.innerHTML = portrait(cfg.aiCiv, 'man', t(civilizations.get(cfg.aiCiv).nameKey));
+    const oppInfo = onlineMode ? this.sideInfo('ai') : null;
+    el.querySelector('[data-role="avatar-ai"]')!.innerHTML = oppInfo ? face(oppInfo) : portrait(cfg.aiCiv, 'man', t(civilizations.get(cfg.aiCiv).nameKey));
     // your own side shows your profile picture – the chosen avatar of the civilization you play, else that
     // civilization's emblem
     const own = profiles.get();
     const ownAvatar = findById(AVATARS, own.avatarId);
     const ownUrl = (ownAvatar && ownAvatar.civ === cfg.playerCiv ? assets.avatar(ownAvatar.id) : null) ?? assets.civImage(cfg.playerCiv, 'emblem');
- el.querySelector('[data-role="avatar-player"]')!.innerHTML = this.spectating
-      ? portrait(cfg.playerCiv, 'woman', t(civilizations.get(cfg.playerCiv).nameKey))
-      : ownUrl
-      ? ringPortrait(ownUrl, cfg.playerCiv, { cls: ownAvatar && ownAvatar.civ === cfg.playerCiv ? 'is-avatar' : 'is-emblem' })
-      : portrait(cfg.playerCiv, 'woman', '');
+    const whiteInfo = this.spectating ? this.sideInfo('player') : null;
+    el.querySelector('[data-role="avatar-player"]')!.innerHTML = whiteInfo
+      ? face(whiteInfo)
+      : ownUrl && !this.spectating
+        ? `<span class="soc-face">${ringPortrait(ownUrl, cfg.playerCiv, { cls: ownAvatar && ownAvatar.civ === cfg.playerCiv ? 'is-avatar' : 'is-emblem' })}${onlineMode ? laurel(this.sideInfo('player')?.fair) : ''}</span>`
+        : portrait(cfg.playerCiv, 'woman', '');
     const q = (r: string) => el.querySelector<HTMLElement>(`[data-role="${r}"]`)!;
     this.gameEls = {
       col: el.querySelector('.match-col')!,
@@ -1464,6 +1559,11 @@ export class UIManager {
         setPhrases(false);
         phraseBtn?.focus();
         return this.sayPhrase(said);
+      }
+      if (act === 'player-card') {
+        const info = this.sideInfo(target.closest<HTMLElement>('[data-side]')!.dataset.side as 'ai' | 'player');
+        if (info) this.openModal(playerCard(info, { toast: (m, tone) => this.toast(m, tone), confirm: (m) => this.confirm(m), close: () => this.closeModal() }), () => this.closeModal());
+        return;
       }
       if (act === 'match-menu') return setMenu(menuBtn.getAttribute('aria-expanded') !== 'true');
       if (act === 'restart' || act === 'menu' || act === 'pgn' || act === 'analysis' || act === 'watch-link' || act === 'watch-toggle') setMenu(false);
@@ -1637,6 +1737,13 @@ export class UIManager {
   }
 
   /** The bottom side's name: the profile's, or (watching) white's player. */
+  /** Online: the player whose banner this is, as the server shows them (watching: white below, black above). */
+  private sideInfo(who: 'ai' | 'player'): PlayerInfo | null {
+    const om = this.onlineMatch;
+    if (!om) return null;
+    return (who === 'ai' ? om.opponent : om.spectating ? om.seat('w') : om.mine) ?? null;
+  }
+
   private myName(): string {
     const om = this.matchMode === 'online' ? this.onlineMatch : null;
     if (om?.spectating) return om.seat('w')?.name ?? t('setup.white');
@@ -2342,7 +2449,12 @@ export class UIManager {
         this.openAccount('games', id);
       }
     });
+    // online: how was it to play with them, and are they a friend to keep
+    const opp = onlineMode && !watching ? this.onlineMatch?.opponent : null;
+    const rate = opp?.id ? rateBox(opp, this.onlineMatch!.id, moves.length, (m, tone) => this.toast(m, tone)) : null;
+    if (rate) content.querySelector('.modal-buttons')!.before(rate);
     this.openModal(content, undefined, 'cinematic');
+    content.querySelector<HTMLElement>('.modal-buttons button')?.focus({ preventScroll: true });
     this.refreshRematch();
     if (this.lastReport?.unlocked.length) this.unlockNotice(this.lastReport.unlocked);
   }

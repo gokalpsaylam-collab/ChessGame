@@ -175,7 +175,8 @@ pawn, a reachable pawn or a piece that can get at one is not; the walk gives the
 and who can still mate after a flag fall.
 
 It checks the name filter (flagged, allowed and staff names, the same cases as the web), the quick-phrase ids
-against `src/online/phrases.ts`, and the leaderboard's own place (`me`).
+against `src/online/phrases.ts`, and the leaderboard's own place (`me`). With `CC_TEST_SERVER=http://127.0.0.1:<port>` it also plays the
+friends and stars against a real server (request, accept, presence, invitation, hidden status, stars).
 
 The lessons, puzzles, openings and the name filter's word list are generated from the web game's TypeScript by
 `npx tsx scripts/gen-unity-data.ts` (run from the repository root after changing them).

@@ -20,7 +20,7 @@ mkdirSync(OUT, { recursive: true });
 // fresh database
 const admin = new pg.Client({ connectionString: DB });
 await admin.connect();
-await admin.query('DROP TABLE IF EXISTS purchases, match_commands, matches, players, schema_migrations, server_nodes, player_sockets, player_away, match_queue, spectators, rate_buckets, sessions, auth_codes, blocks, reports, password_resets, oauth_identities, oauth_states CASCADE');
+await admin.query('DROP TABLE IF EXISTS opponent_ratings, friendships, purchases, match_commands, matches, players, schema_migrations, server_nodes, player_sockets, player_away, match_queue, spectators, rate_buckets, sessions, auth_codes, blocks, reports, password_resets, oauth_identities, oauth_states CASCADE');
 await admin.end();
 
 let server = null;
@@ -405,6 +405,15 @@ try {
   check('ranked win: "+30 game points" (VS) and MMR 1000 → 1020 on the winner\'s screen', rw.some((l) => /Vs players victory.*\+30 game points/.test(l)) && rw.some((l) => /MMR.*1020 \(\+20\)/.test(l)), JSON.stringify(rw));
   check('ranked loss: "+8 game points" and MMR 1000 → 980 on the loser\'s screen', rbk.some((l) => /Vs players game played.*\+8 game points/.test(l)) && rbk.some((l) => /MMR.*980 \(-20\)/.test(l)), JSON.stringify(rbk));
   await white.page.screenshot({ path: `${OUT}/online-ranked-result.png` });
+  // ── the result window: stars for the opponent, and add them as a friend ──
+  await white.page.click('.rate-stars [data-stars="5"]');
+  await white.page.waitForFunction(() => /Thank you/.test(document.querySelector('.rate-word')?.textContent ?? ''), null, { timeout: 5000 });
+  check('five stars go to the opponent: "A great opponent · Thank you!"', /A great opponent/.test(await white.page.locator('.rate-word').textContent()) && (await white.page.locator('.rate-stars .on').count()) === 5);
+  await white.page.click('.rate-box [data-act="add-friend"]');
+  await white.page.waitForFunction(() => /Request sent/.test(document.querySelector('.rate-box .plate')?.textContent ?? ''), null, { timeout: 5000 });
+  await black.page.waitForSelector('.toast', { timeout: 8000 }).catch(() => undefined);
+  check('the opponent is told of the friend request', /wants to be your friend/.test((await black.page.locator('.toast').allTextContents()).join(' ')));
+  await white.page.screenshot({ path: `${OUT}/online-result-rated.png` });
   const pw = (await prof(white)).progress, pb = (await prof(black)).progress;
   check('both profiles store the server\'s rating (current, peak, games)', pw.rating.mmr === 1020 && pw.rating.peak === 1020 && pw.rating.games === 1 && pb.rating.mmr === 980 && pb.rating.peak === 1000 && pb.rating.games === 1, JSON.stringify([pw.rating, pb.rating]));
   const db = new pg.Client({ connectionString: DB });
@@ -436,6 +445,89 @@ try {
     check(`menu Ranked tab shows the server's rating ${rating} and record ${values.join(' / ')}`, rk.rating === rating && JSON.stringify(rk.values) === JSON.stringify(values), JSON.stringify(rk));
   }
   await white.page.screenshot({ path: `${OUT}/online-menu-ranked.png` });
+
+  // ── friends: the request, who is here, a call to a game, watching ──
+  await black.page.waitForSelector('.mm-count.has-request:not([hidden])', { timeout: 10000 });
+  check('the menu shows that a friend request waits', true);
+  await black.page.click('.mm-friends');
+  await black.page.waitForSelector('.fr-row [data-act="accept"]', { timeout: 10000 });
+  await black.page.click('[data-act="accept"]');
+  await black.page.waitForSelector('.fr-row .fr-state[data-state="online"]', { timeout: 10000 });
+  await white.page.waitForFunction(() => document.querySelector('.mm-count')?.textContent === '1' && !document.querySelector('.mm-count').hidden, null, { timeout: 10000 });
+  check('accepted: each sees the other online, the menu counts the friends who are here', (await black.page.locator('.fr-row').filter({ hasText: white.name }).count()) === 1);
+  await black.page.screenshot({ path: `${OUT}/online-friends.png` });
+  await black.page.click('.fr-row [data-act="card"]');
+  const card = (await black.page.locator('.pl-card').textContent()).replace(/\s+/g, ' ');
+  check('the player card shows civilization, rank and MMR; stars stay hidden below five givers', /1020 MMR/.test(card) && /Recruit|Novice/.test(card) && /Not rated yet/.test(card), card);
+  await black.page.click('[data-act="close-card"]');
+  await black.page.click('.fr-row [data-act="invite"]');
+  await black.page.waitForSelector('.lobby-friend [data-act="create"]:not([disabled])', { timeout: 10000 });
+  check('Invite opens the friendly game set-up for that friend', new RegExp(`Invite ${white.name}`).test(await black.page.locator('.lobby-friend').textContent()));
+  await black.page.click('[data-color="w"]');
+  await black.page.click('[data-act="create"]');
+  await white.page.waitForSelector('.friend-call', { timeout: 8000 });
+  check('the friend is called, wherever they are', new RegExp(black.name).test(await white.page.locator('.friend-call').textContent()) && /friendly game/.test(await white.page.locator('.friend-call').textContent()));
+  await white.page.screenshot({ path: `${OUT}/online-friend-call.png` });
+  await white.page.click('[data-act="join-friend"]');
+  await Promise.all([white, black].map((p) => p.page.waitForSelector('[data-act="ready"]', { timeout: 10000 })));
+  await white.page.click('[data-act="ready"]');
+  await black.page.click('[data-act="ready"]');
+  await Promise.all([white, black].map((p) => p.page.waitForSelector('.screen-game .piece', { timeout: 10000 })));
+  await move(black, 'e2', 'e4');
+  await waitMoves(white, 1);
+  await white.page.click('.mb-card');
+  await white.page.waitForSelector('.pl-card [data-act="remove-friend"]');
+  check('in a game the opponent\'s portrait opens their card', true);
+  await white.page.click('[data-act="close-card"]');
+  await white.page.click('[data-act="resign"]');
+  await white.page.click('.confirm [data-v="1"]');
+  await Promise.all([white, black].map((p) => p.page.waitForSelector('.modal .result', { timeout: 10000 })));
+  check('a one-move game with a friend asks for neither stars nor a request', (await white.page.locator('.rate-box').count()) === 0);
+  await white.page.click('.modal [data-act="menu"]');
+  await black.page.click('.modal [data-act="menu"]');
+  // black plays a guest; white watches from the list
+  await mode(black, 'friend');
+  await black.page.waitForSelector('.lobby-friend [data-act="create"]:not([disabled])', { timeout: 10000 });
+  await black.page.click('[data-color="w"]');
+  await black.page.click('[data-act="create"]');
+  await black.page.waitForSelector('.lb-code');
+  const link3 = await black.page.locator('[data-role="link"]').inputValue();
+  await C.page.goto(link3);
+  await Promise.all([C, black].map((p) => p.page.waitForSelector('[data-act="ready"]', { timeout: 10000 })));
+  await C.page.click('[data-act="ready"]');
+  await black.page.click('[data-act="ready"]');
+  await Promise.all([C, black].map((p) => p.page.waitForSelector('.screen-game .piece', { timeout: 10000 })));
+  await move(black, 'd2', 'd4');
+  await waitMoves(C, 1);
+  await white.page.click('.mm-friends');
+  await white.page.waitForSelector('.fr-row [data-act="watch"]', { timeout: 25000 });
+  check('a friend who plays shows as "In a game"', /In a game/.test(await white.page.locator('.fr-row').first().textContent()));
+  await white.page.click('.fr-row [data-act="watch"]');
+  await white.page.waitForSelector('.screen-game[data-spectator] .piece', { timeout: 15000 });
+  await waitMoves(white, 1);
+  check('Watch opens the friend\'s game, read only', (await state(white)).moves.join(' ') === 'd4' && (await white.page.locator('[data-act="resign"]').count()) === 0);
+  await white.page.screenshot({ path: `${OUT}/online-friend-watch.png` });
+  await move(C, 'd7', 'd5');
+  await waitMoves(black, 2);
+  await black.page.click('[data-act="resign"]');
+  await black.page.click('.confirm [data-v="1"]');
+  await C.page.waitForSelector('.modal .result', { timeout: 10000 });
+  check('a guest is told that stars and friends need an account', /Sign in to rate/.test(await C.page.locator('.rate-box').textContent()));
+  await C.page.click('.modal [data-act="menu"]');
+  await black.page.click('.modal [data-act="menu"]');
+  // hidden: friends see this player as offline
+  await black.page.goto(URL);
+  await black.page.waitForSelector('.screen-menu');
+  await black.page.waitForSelector('.mm-count:not([hidden])', { timeout: 10000 });
+  await black.page.click('[data-act="settings"]');
+  await black.page.locator('[data-role="hide-status"]').check({ force: true });
+  await white.page.goto(URL);
+  await white.page.waitForSelector('.screen-menu');
+  await white.page.click('.mm-friends');
+  await white.page.waitForSelector('.fr-row .fr-state[data-state="offline"]', { timeout: 25000 });
+  check('"Hide my online status": friends see the player as offline', true);
+  await black.page.locator('[data-role="hide-status"]').uncheck({ force: true });
+  await white.page.click('.w-foot [data-act="back"]');
 
   // ── a vanished opponent: a countdown, then the player still here takes the game ──
   await mode(A, 'friend');
@@ -533,7 +625,7 @@ try {
   check('first launch: the server has the new name and the profile', nm.s.player.name === 'Yenigelen' && nm.save?.profile?.username === 'Yenigelen', JSON.stringify([nm.s.player?.name, nm.save?.profile?.username]));
   // the shop: nothing bought yet; then a bought change (as the App Store purchase leaves it) is used
   await N.page.goto(URL);
-  await N.page.click('.mm-shop');
+  await N.page.click('.mm-shop[data-act="shop"]');
   await N.page.waitForSelector('.shop-window .shop-own .icon');
   check('shop: the pack and its price are shown; without a change nothing can be applied', /\$2\.99/.test(await N.page.textContent('.shop-price')) && (await N.page.locator('[data-act="use"]').isDisabled()));
   const buy = new pg.Client({ connectionString: DB });
@@ -541,7 +633,7 @@ try {
   await buy.query("INSERT INTO purchases (store, transaction_id, product, player_id, bought_at) VALUES ('apple', '1', 'test', $1, now())", [nm.s.player.id]);
   await buy.end();
   await N.page.click('.w-foot [data-act="back"]');
-  await N.page.click('.mm-shop');
+  await N.page.click('.mm-shop[data-act="shop"]');
   await N.page.waitForSelector('.shop-has');
   check('shop: the civilization of now cannot be picked', await N.page.locator('[data-civ-pick="japanese"]').isDisabled());
   await N.page.click('[data-civ-pick="roman"]');

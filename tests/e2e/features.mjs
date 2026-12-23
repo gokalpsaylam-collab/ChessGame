@@ -49,6 +49,13 @@ try {
   check('take back disabled before the first move', await page.locator('[data-act="takeback"]').isDisabled());
   const settle = () => page.waitForFunction(() => !window.__chess.game.isAiThinking && window.__chess.game.engine.turn() === 'w', null, { timeout: 30000 });
 
+  // quick phrases against the computer: it answers after a moment
+  await page.click('[data-act="phrases"]');
+  await page.click('.phrase-opt[data-phrase="thanks"]');
+  const mineSaid = await page.locator('[data-role="bubble-player"]').textContent();
+  await page.waitForSelector('[data-role="bubble-ai"]:not([hidden])', { timeout: 4000 });
+  check('the computer answers a quick phrase', mineSaid === 'Thanks!' && /You're welcome!/.test(await page.locator('[data-role="bubble-ai"]').textContent()), mineSaid);
+
   // drag & drop e2 → e4
   const box = async (sq) => (await page.locator(`.square[data-square="${sq}"]`).boundingBox());
   const a = await box('e2'), b = await box('e4');

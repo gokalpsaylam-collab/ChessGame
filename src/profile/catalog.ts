@@ -144,8 +144,6 @@ export const TITLES: TitleDef[] = [
   { id: 'regent', name: 'Regent', unlockLevel: 15 },
   { id: 'sovereign', name: 'Sovereign', unlockLevel: 20 },
 ];
-/** Titles from older saves, mapped onto the current ranks. */
-export const LEGACY_TITLES: Record<string, string> = { squire: 'novice', commander: 'tactician', strategist: 'sentinel', warlord: 'regent', emperor: 'sovereign' };
 
 export const findById = <T extends { id: string }>(list: T[], id: string | null | undefined): T | undefined => list.find((x) => x.id === id);
 
