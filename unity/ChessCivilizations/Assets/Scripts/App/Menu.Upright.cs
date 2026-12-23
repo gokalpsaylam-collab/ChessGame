@@ -1,7 +1,9 @@
 // Main menu, upright phone form (unity/PHONE-LAYOUT.md), on the portrait canvas:
 //   top bar: pawn mark, PLAY / RANKED tabs; at the right the player's name, the civilization selector and the portrait;
 //   the menu painting behind two cloth banners (the Hall of Champions: Ranked and Achievement);
-//   the stone dock: the modes as plates in two columns (Ranked: the record), the gold PLAY plate, Profile · Shop · settings · sound.
+//   standing free on the painting, only a soft shade behind them: the five modes in one strip (Ranked: the record), the gold
+//   PLAY plate with the chosen mode under its name, Profile · Shop · Settings · Sound as four equal plates, and the friends bar:
+//   the own status (a tap opens Online / Busy / Offline), Friends (a tap opens the list as a sheet), how many are here.
 using ChessCiv.Core;
 using UnityEngine;
 using UnityEngine.UI;
@@ -10,55 +12,46 @@ namespace ChessCiv.App
 {
     public partial class MenuScreen
     {
-        const float UW = Boot.PortraitW, UBar = 104, UPad = 18, UModeH = 72, UMainH = 92, URowH = 72;
+        const float UW = Boot.PortraitW, UBar = 104, UPad = 18, UModeH = 74, UMainH = 112, URowH = 68, UFriendsH = 72;
 
         void BuildUpright(Profile p)
         {
             float H = Boot.Canvas.y;
-            int modeRows = (Modes.Length + 1) / 2;
-            float wellH = modeRows * UModeH + (modeRows - 1) * 8 + 16;
-            float dockH = 18 + wellH + 16 + UMainH + 14 + URowH + 16;
+            // from the bottom: friends, the four plates, PLAY, the modes
+            float rowY = 8 + UFriendsH + 8, mainY = rowY + URowH + 14, modesY = mainY + UMainH + 12, blockH = modesY + UModeH;
 
-            // the two banners between the bar and the dock
-            float hallTop = UBar + 6, hallH = Mathf.Max(220, H - dockH - hallTop - 8);
+            // the two banners between the bar and the buttons; on a tall phone the painting shows under them
+            float hallTop = UBar + 6, hallH = Mathf.Max(220, Mathf.Min(H - blockH - hallTop - 8, UW - 36));
             UprightBay(true, hallTop, hallH);
             UprightBay(false, hallTop, hallH);
 
-            // the dock
-            var dock = Win.Tiled(root, "Dock", Win.StoneTile, Theme.Hex("#8a8290"), true);
-            dock.rectTransform.Place(new Vector2(0, 0), new Vector2(1, 0), new Vector2(0.5f, 0), Vector2.zero, new Vector2(0, dockH));
-            var tint = Ui.Image(dock.transform, "Tint", Color.white, Theme.Gradient(true, 0, new Color(1, 0.94f, 0.82f, 0.05f), new Color(0, 0, 0, 0.25f)));
-            tint.rectTransform.Fill();
-            var gold = Ui.Image(dock.transform, "GoldRule", Color.white, Theme.Gradient(false, 0, new Color(0.49f, 0.36f, 0.15f, 0), Theme.Hex("#7c5d26"), Theme.Hex("#d8b46c"), Theme.Hex("#7c5d26"), new Color(0.49f, 0.36f, 0.15f, 0)));
-            gold.rectTransform.Place(new Vector2(0, 1), new Vector2(1, 1), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(0, 2));
-            dock.Bleed();
-            var gem = Ui.Image(dock.transform, "Gem", Color.white, Diamond);
-            gem.rectTransform.Place(new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(16, 16));
+            // a soft shade under the buttons, down to the screen's edge (no Bleed: its copy would darken a see-through shade twice)
+            var shade = Ui.Image(root, "Shade", Color.white, Theme.Gradient(true, 0, new Color(0.04f, 0.03f, 0.05f, 0), new Color(0.04f, 0.03f, 0.05f, 0.5f), new Color(0.04f, 0.03f, 0.05f, 0.7f), new Color(0.04f, 0.03f, 0.05f, 0.85f)));
+            shade.rectTransform.Place(Vector2.zero, new Vector2(1, 0), new Vector2(0.5f, 0), new Vector2(0, -Boot.Inset.y), new Vector2(2 * Boot.Inset.x, blockH + 120 + Boot.Inset.y));
 
-            var well = Win.Well(dock.transform, "Modes");
-            well.rectTransform.Place(new Vector2(0, 1), new Vector2(1, 1), new Vector2(0.5f, 1), new Vector2(0, -18), new Vector2(-2 * UPad, wellH));
-            modesBody = Ui.Rect("Body", well.transform);
-            modesBody.Fill(8, 8, 8, 8);
-            mainSlot = Ui.Rect("Main", dock.transform);
-            mainSlot.Place(new Vector2(0, 1), new Vector2(1, 1), new Vector2(0.5f, 1), new Vector2(0, -18 - wellH - 16), new Vector2(-2 * UPad - 16, UMainH));
-            var row = Ui.Rect("Row", dock.transform);
-            row.Place(new Vector2(0, 0), new Vector2(1, 0), new Vector2(0.5f, 0), new Vector2(0, 16), new Vector2(-2 * UPad, URowH));
-            // Profile, Shop, then icon plates: settings, the sound switch and, where an app can quit, the exit
-            var cols = Columns(row, HasQuit ? new[] { 0.305f, 0.305f, 0.13f, 0.13f, 0.13f } : new[] { 0.34f, 0.34f, 0.16f, 0.16f }, 12);
+            RectTransform Band(string name, float y, float h) => Ui.Rect(name, root).Place(Vector2.zero, new Vector2(1, 0), new Vector2(0.5f, 0), new Vector2(0, y), new Vector2(-2 * UPad, h));
+            var strip = Ui.Image(root, "Modes", Color.white, StripSprite, true);
+            strip.type = Image.Type.Sliced;
+            strip.rectTransform.Place(Vector2.zero, new Vector2(1, 0), new Vector2(0.5f, 0), new Vector2(0, modesY), new Vector2(-2 * UPad, UModeH));
+            modesBody = Ui.Rect("Body", strip.transform);
+            modesBody.Fill();
+            mainSlot = Band("Main", mainY, UMainH);
+            var cols = Columns(Band("Row", rowY, URowH), new[] { 0.25f, 0.25f, 0.25f, 0.25f }, 8);
             UprightPlate(cols[0], Lang.T("Profile"), "user", () => app.Show(ScreenId.Profile));
             UprightPlate(cols[1], Lang.T("Shop"), "shop", () => app.OpenShop(ScreenId.Menu));
-            UprightPlate(cols[2], "", "settings", () => app.Show(ScreenId.Settings));
+            UprightPlate(cols[2], Lang.T("Settings"), "settings", () => app.Show(ScreenId.Settings));
             Image soundIcon = null;
-            soundIcon = UprightPlate(cols[3], "", SoundIcon, () => ToggleSound(soundIcon));
-            if (HasQuit) UprightPlate(cols[4], "", "exit", () =>
-            {
-                if (Application.platform == RuntimePlatform.WebGLPlayer) app.Toast(Lang.T("To leave the game, close this browser tab."));
-                else app.Confirm(Lang.T("Quit Chess Civilizations?"), Lang.T("Quit"), Application.Quit);
-            });
+            soundIcon = UprightPlate(cols[3], Lang.T("Sound"), SoundIcon, () => ToggleSound(soundIcon));
+            var friends = PlateIn(Band("Friends", 8, UFriendsH), false, 13);
+            Press(friends, OpenFriends);
+            friendsPlate = friends.rectTransform;
+            friendsFace = Ui.Rect("Face", friends.transform).Fill();
+            PaintFriendsBar();
 
             UprightBar(p);   // last: the civilization list opens over the banners
             PaintTab();
             RefreshBoards(true);
+            if (WithFriends) OpenFriends();
         }
 
         void UprightBar(Profile p)
@@ -124,19 +117,148 @@ namespace ChessCiv.App
             return t;
         }
 
-        /// <summary>A dock plate: icon and label, or the icon alone (returned, so it can change).</summary>
+        /// <summary>One of the four equal plates: icon and name. The icon is returned, so it can change.</summary>
         Image UprightPlate(RectTransform slot, string label, string iconName, UnityEngine.Events.UnityAction act)
         {
             var plate = PlateIn(slot, false, 13);
             Press(plate, act);
-            if (label.Length == 0)
+            return IconName(plate.transform, iconName, label, L.Min, 24, 8, 112, PlateText);
+        }
+
+        /// <summary>An icon and a name centred together, the name shrunk where both would be wider than <paramref name="room"/>.</summary>
+        static Image IconName(Transform parent, string iconName, string label, int size, float iconSize, float gap, float room, Color ink)
+        {
+            var t = Ui.Label(parent, "Label", label, Theme.Name, size, ink, TextAnchor.MiddleLeft);
+            Shade(t, 0.8f, 2);
+            float tw = Mathf.Min(t.preferredWidth + 2, room - iconSize - gap), left = -(iconSize + gap + tw) / 2;
+            t.rectTransform.At(left + iconSize + gap + tw / 2, 0, tw, size * 1.6f);
+            var ic = Ui.Picture(parent, "Icon", Theme.Icon(iconName));
+            ic.color = WGold;
+            ic.rectTransform.At(left + iconSize / 2, 0, iconSize, iconSize);
+            return ic;
+        }
+
+        // ───────── friends ─────────
+        /// <summary>The next menu opens with the friends sheet (Boot.Show sets it).</summary>
+        public static bool WithFriends;
+        FriendsScreen friendsSheet;
+        RectTransform friendsFace, friendsRoot, statusMenu;
+        public bool FriendsOpen => friendsSheet != null;
+
+        /// <summary>The friends bar: the own status at the left, Friends in the middle, how many are here at the right.</summary>
+        void PaintFriendsBar()
+        {
+            if (friendsFace == null) return;
+            Ui.Clear(friendsFace);
+            IconLabel(friendsFace, "users", Lang.T("Friends"), Theme.Display, 21, 0.12f, 28, 12, PlateText, WGold, false);
+            SocialUi.CountDot(friendsPlate, Social.Requests.Count, Social.Requests.Count > 0, true);
+            if (Social.State != Social.Load.Ready) return;   // a guest, or no connection: the sheet says what to do
+
+            var chip = Ui.Image(friendsFace, "OwnStatus", new Color(0, 0, 0, 0.001f), null, true);
+            chip.rectTransform.At(4, 0, 170, UFriendsH, 0, 0.5f);
+            var b = chip.gameObject.AddComponent<Button>();
+            b.transition = Selectable.Transition.None;
+            b.onClick.AddListener(() => { Sfx.Play(SoundName.Select); OpenStatus(); });
+            var pill = Ui.Image(chip.transform, "Pill", Color.white, ChipSprite);
+            pill.type = Image.Type.Sliced;
+            pill.rectTransform.At(10, 0, 150, 44, 0, 0.5f);
+            var name = Ui.Label(pill.transform, "Name", SocialUi.StateName(Social.Status), Theme.Name, L.Min, WIvory, TextAnchor.MiddleLeft);
+            float tw = Mathf.Min(name.preferredWidth + 2, 94), left = -(13 + 8 + tw + 8 + 12) / 2;
+            SocialUi.Light(pill.transform, Social.Status, 13).At(left + 6.5f, 0, 13, 13);
+            name.rectTransform.At(left + 21 + tw / 2, 0, tw, 28);
+            var arrow = Ui.Image(pill.transform, "Arrow", Theme.Hex("#d9bd85"), Chevron(true));
+            arrow.rectTransform.At(left + 21 + tw + 14, 0, 12, 12);
+
+            if (Social.Friends.Count == 0) return;
+            int n = Social.OnlineCount;
+            var here = Ui.Label(friendsFace, "Here", Lang.F("{0} online", n), Theme.Name, L.Min, n > 0 ? Theme.Hex("#cfe8c9") : WMuted, TextAnchor.MiddleRight);
+            float hw = Mathf.Min(here.preferredWidth + 2, 126);
+            here.rectTransform.At(-22, 0, hw, 28, 1, 0.5f);
+            SocialUi.Light(friendsFace, n > 0 ? FriendState.Online : FriendState.Offline, 11).At(-22 - hw - 8, 0, 11, 11, 1, 0.5f);
+        }
+
+        /// <summary>Online, Busy or Offline, each with what it means, over the friends bar; a tap beside it closes it.</summary>
+        void OpenStatus()
+        {
+            CloseStatus();
+            const float ItemH = L.Touch, W = 384;
+            var shade = Ui.Image(root, "StatusMenu", new Color(0.02f, 0.015f, 0.01f, 0.35f), null, true);
+            shade.rectTransform.Fill(-Boot.Inset.x, -Boot.Inset.z, -Boot.Inset.x, -Boot.Inset.y);
+            statusMenu = shade.rectTransform;
+            var away = shade.gameObject.AddComponent<Button>();
+            away.transition = Selectable.Transition.None;
+            away.onClick.AddListener(CloseStatus);
+            var edge = Ui.Image(shade.transform, "Edge", Theme.Hex("#b98d49"), Theme.Rounded, true);
+            edge.rectTransform.At(UPad + Boot.Inset.x, 8 + UFriendsH + 4 + Boot.Inset.y, W, SocialUi.OwnStates.Length * ItemH + 16, 0, 0);
+            Ui.Image(edge.transform, "Ground", Theme.Hex("#17110e"), Theme.Rounded).rectTransform.Fill(1.5f, 1.5f, 1.5f, 1.5f);
+            for (int i = 0; i < SocialUi.OwnStates.Length; i++)
             {
-                var ic = Ui.Picture(plate.transform, "Icon", Theme.Icon(iconName));
-                ic.color = WGold; ic.rectTransform.At(0, 0, 28, 28);
-                return ic;
+                var s = SocialUi.OwnStates[i];
+                bool on = s == Social.Status;
+                var item = Ui.Image(edge.transform, "Status" + s, on ? Theme.Hex("#3a2d1f") : new Color(0, 0, 0, 0.001f), Theme.Rounded, true);
+                item.rectTransform.At(8, -8 - i * ItemH, W - 16, ItemH, 0, 1);
+                SocialUi.Light(item.transform, s, 16).At(16, 0, 16, 16, 0, 0.5f);
+                var t = Ui.Label(item.transform, "Name", SocialUi.StateName(s), Theme.Name, L.Small, on ? WGoldHi : WIvory, TextAnchor.MiddleLeft);
+                t.rectTransform.At(46, 14, W - 74, 31, 0, 0.5f);
+                var note = Ui.Label(item.transform, "Note", Lang.T(s == FriendState.Online ? "Friends can invite you" : s == FriendState.Busy ? "Seen online, no invitations" : "Friends see you as offline"), Theme.Name, L.Min, Theme.Hex("#c9b896"), TextAnchor.MiddleLeft);
+                note.rectTransform.At(46, -14, W - 74, 28, 0, 0.5f);
+                var b = item.gameObject.AddComponent<Button>();
+                b.targetGraphic = item;
+                b.onClick.AddListener(() => { Sfx.Play(SoundName.Select); CloseStatus(); Social.SetStatus(app, s); });
             }
-            IconLabel(plate.transform, iconName, label, Theme.Display, L.Min, 0.16f, 24, 12, PlateText, WGold, false);
-            return null;
+        }
+
+        void CloseStatus()
+        {
+            if (statusMenu != null) Object.Destroy(statusMenu.gameObject);
+            statusMenu = null;
+        }
+
+        /// <summary>The friend list as a sheet over the menu (FriendsScreen, which the desktop shows as a window).</summary>
+        void OpenFriends()
+        {
+            WithFriends = false;
+            if (friendsSheet != null) return;
+            friendsRoot = Ui.Rect("FriendsSheet", root).Fill();
+            friendsSheet = new FriendsScreen { Compact = true, Close = CloseFriends };
+            friendsSheet.Attach(app, friendsRoot);
+            friendsSheet.Build();
+        }
+
+        void CloseFriends()
+        {
+            friendsSheet?.Leave();
+            friendsSheet = null;
+            if (friendsRoot != null) Object.Destroy(friendsRoot.gameObject);
+            friendsRoot = null;
+        }
+
+        /// <summary>Back closes what is open over the menu first.</summary>
+        public override bool OnEscape()
+        {
+            if (statusMenu != null) { CloseStatus(); return true; }
+            if (friendsSheet != null) { CloseFriends(); return true; }
+            return false;
+        }
+
+        // ───────── grounds ─────────
+        static Sprite stripSprite, chipSprite;
+        static Sprite StripSprite => stripSprite != null ? stripSprite : stripSprite = Framed(10, new Color(0.055f, 0.043f, 0.063f, 0.62f), new Color(0.79f, 0.6f, 0.31f, 0.55f));
+        static Sprite ChipSprite => chipSprite != null ? chipSprite : chipSprite = Framed(21, Theme.Hex("#15100e"), Theme.Hex("#8a6a34"));
+
+        /// <summary>A rounded plate with a hairline edge, 9-sliced; its fill may be see-through.</summary>
+        static Sprite Framed(int radius, Color fill, Color edge)
+        {
+            const int K = 3;   // pixels per unit, sharp on a phone's display
+            int size = 2 * radius + 4, border = (radius + 1) * K;
+            float c = size / 2f, half = c - radius;
+            return Draw(size * K, size * K, (x, y) =>
+            {
+                x /= K; y /= K;
+                float dx = Mathf.Max(0, Mathf.Abs(x - c) - half), dy = Mathf.Max(0, Mathf.Abs(y - c) - half);
+                float inside = radius - Mathf.Sqrt(dx * dx + dy * dy);
+                return inside < 0 ? new Color(edge.r, edge.g, edge.b, 0) : inside < 1.2f ? edge : fill;
+            }, 100 * K, new Vector4(border, border, border, border));
         }
 
         /// <summary>A cloth banner of the Hall of Champions, half the width, hanging from the top bar.</summary>
@@ -162,7 +284,7 @@ namespace ChessCiv.App
             var eye = Ui.Picture(bay, "Enlarge", Theme.Icon("eye"));
             eye.color = new Color(0.94f, 0.84f, 0.63f, 0.8f);
             eye.raycastTarget = false;
-            eye.rectTransform.At(-3.4f * u - 4, -2.4f * u - 2, 22, 22, 1, 1);
+            eye.rectTransform.At(0, 0.165f * height, 24, 24, 0.5f, 0);   // on the tail, clear of the title and the places
         }
 
         /// <summary>One board enlarged over the menu (full width, larger type); a tap anywhere closes it.</summary>
@@ -190,52 +312,51 @@ namespace ChessCiv.App
             PaintBoards(boardState);
         }
 
-        /// <summary>The five modes as plates in two columns (the last one across both); one tap starts a mode.</summary>
+        /// <summary>The five modes of the strip: the short name on it, and the line under PLAY.</summary>
+        static readonly (string name, string sub)[] UprightModes =
+        {
+            ("Computer", "vs Computer"), ("Local", "Local Match"), ("Friend", "With a friend"), ("Lessons", "Lessons"), ("Custom", "Custom Position"),
+        };
+
+        /// <summary>The modes side by side on the strip. A tap chooses one, PLAY starts it (as does a second tap within 0.4 s).</summary>
         void PaintModesUpright()
         {
-            float w = (UW - 2 * UPad - 16 - 8) / 2;
+            float w = (UW - 2 * UPad) / Modes.Length;
             for (int i = 0; i < Modes.Length; i++)
             {
-                var m = Modes[i];
                 int idx = i;
-                bool wide = false;   // the friends stand beside the last mode
-                var slot = Ui.Rect("Mode" + i, modesBody);
-                slot.At((i % 2) * (w + 8), -(i / 2) * (UModeH + 8), wide ? 2 * w + 8 : w, UModeH, 0, 1);
                 bool sel = i == playMode;
-                var plate = PlateIn(slot, sel, 12);
-                IconLabel(plate.transform, m.icon, Lang.T(m.title), Theme.Display, L.Min, 0.1f, 24, 10, sel ? PlateInk : PlateText, sel ? Theme.Hex("#3a250c") : WGold, sel);
-                var label = plate.transform.Find("Label") as RectTransform;
-                if (label != null)
+                var cell = Ui.Image(modesBody, "Mode" + i, sel ? new Color(0.89f, 0.76f, 0.53f, 0.16f) : new Color(0, 0, 0, 0.001f), null, true);
+                cell.rectTransform.At(i * w + 3, 0, w - 6, UModeH - 6, 0, 0.5f);
+                var ic = Ui.Picture(cell.transform, "Icon", Theme.Icon(Modes[i].icon));
+                ic.color = sel ? WGoldHi : WGold;
+                ic.rectTransform.At(0, 13, 26, 26);
+                var t = Ui.Label(cell.transform, "Label", Lang.T(UprightModes[i].name), Theme.Name, L.Min, sel ? Theme.Hex("#ffe3a0") : PlateText, TextAnchor.MiddleCenter);
+                t.rectTransform.At(0, -17, w - 10, 28);
+                Shade(t, 0.8f, 2);
+                if (sel)
                 {
-                    // a long name ("Play vs Computer", "Özel Pozisyon") shrinks to the plate rather than running out of it
-                    var t = label.GetComponent<Text>();
-                    float room = (wide ? 2 * w + 8 : w) - 24 - 10 - 24;
-                    if (t.preferredWidth > room) { t.horizontalOverflow = HorizontalWrapMode.Wrap; t.resizeTextForBestFit = true; t.resizeTextMinSize = 12; t.resizeTextMaxSize = 15; label.sizeDelta = new Vector2(room, label.sizeDelta.y); label.anchoredPosition = new Vector2(17, 0); plate.transform.Find("Icon").GetComponent<RectTransform>().anchoredPosition = new Vector2(-room / 2 - 5, 0); }
+                    var line = Ui.Image(cell.transform, "Chosen", WGoldHi);
+                    line.rectTransform.Place(Vector2.zero, new Vector2(1, 0), new Vector2(0.5f, 0), Vector2.zero, new Vector2(0, 3));
                 }
-                Press(plate, () =>
+                var b = cell.gameObject.AddComponent<Button>();
+                b.transition = Selectable.Transition.None;
+                b.onClick.AddListener(() =>
                 {
+                    Sfx.Play(SoundName.Select);
+                    bool twice = lastClickMode == idx && Time.unscaledTime - lastClick < 0.4f;
+                    lastClick = Time.unscaledTime; lastClickMode = idx;
+                    if (twice) { OpenMode(idx); return; }
+                    if (playMode == idx) return;
                     playMode = idx;
-                    OpenMode(idx);
+                    PaintTab();
                 });
             }
-            FriendsPlate(w);
         }
 
-        /// <summary>Friends beside the last mode, with how many of them are here now.</summary>
-        void FriendsPlate(float w)
-        {
-            int i = Modes.Length;
-            var slot = Ui.Rect("Friends", modesBody);
-            slot.At((i % 2) * (w + 8), -(i / 2) * (UModeH + 8), w, UModeH, 0, 1);
-            var plate = PlateIn(slot, false, 12);
-            IconLabel(plate.transform, "users", Lang.T("Friends"), Theme.Display, L.Min, 0.1f, 24, 10, PlateText, WGold, false);
-            Press(plate, () => app.Show(ScreenId.Friends));
-            friendsPlate = plate.rectTransform;
-            PaintFriends();
-        }
-
-        /// <summary>The ranked record in the dock's well: MMR large, then wins · losses · win rate, then a note.</summary>
-        void RankedRecordUpright(RectTransform body)
+        /// <summary>The ranked record on the strip, in four equal cells. Returns the line under Find Match: a note about the
+        /// connection or the record where there is one.</summary>
+        string RankedRecordUpright(RectTransform body)
         {
             var p = Store.Profile;
             int mmr = 0, wins = 0, losses = 0, draws = 0, games = 0;
@@ -246,50 +367,27 @@ namespace ChessCiv.App
             const string dash = "–";
             string note = loading ? Lang.T("Loading your ranked record…")
                 : !live && !has ? Lang.T("The ranked server cannot be reached right now.")
-                : live && Net.Client.Account == null ? Lang.T("Ranked requires sign-in. Guests can play a friend.")
-                : games == 0 ? Lang.T("No ranked games yet – Find Match starts your first rated game.")
+                : live && Net.Client.Account == null ? Lang.T("Sign in to play ranked games.")
+                : games == 0 ? Lang.T("Find Match starts your first rated game.")
                 : !live ? Lang.T("Offline – showing your last known record.") : "";
             bool showRecord = has && record && games > 0;
             int played = wins + losses + draws;
             string rate = played > 0 ? (System.Math.Round(1000.0 * wins / played) / 10).ToString(System.Globalization.CultureInfo.InvariantCulture) + "%" : dash;
 
-            // the rating on the middle axis, the record in three equal columns under it, the note below; the block sits in
-            // the middle of the well whether or not there is a note
-            float bw = UW - 2 * UPad - 16, bh = (Modes.Length + 1) / 2 * (UModeH + 8) - 8;
-            float noteH = note.Length > 0 ? 58 : 0;
-            float top = -Mathf.Max(4, (bh - (28 + 54 + 14 + 26 + 40 + noteH)) / 2);
-            var lab = Ui.Label(body, "RatingLabel", Ui.Track(Lang.Upper(Lang.T("MMR")), 0.18f), Theme.Display, L.Min, Theme.Hex("#e9d9b8"), TextAnchor.MiddleCenter);
-            lab.rectTransform.At(0, top, 160, 28, 0.5f, 1);
-            var val = Ui.Label(body, "Rating", loading ? "…" : has ? mmr.ToString() : dash, Theme.Name, 46, Amber, TextAnchor.MiddleCenter);
-            val.rectTransform.At(0, top - 24, 260, 58, 0.5f, 1);
-            Shade(val, 0.5f, 2);
-            foreach (int s in new[] { -1, 1 })
+            string[] heads = { Lang.T("MMR"), Lang.T("Wins"), Lang.T("Losses"), Lang.T("Win Rate") };
+            string none = loading || !has ? dash : "0";
+            string[] vals = { loading ? "…" : has ? mmr.ToString() : dash, showRecord ? wins.ToString() : none, showRecord ? losses.ToString() : none, showRecord ? rate : dash };
+            float cw = (UW - 2 * UPad) / heads.Length;
+            for (int i = 0; i < heads.Length; i++)
             {
-                var g0 = Theme.Hex("#c99a4e", 0); var g1 = Theme.Hex("#c99a4e", 0.7f);
-                var wing = Ui.Image(body, s < 0 ? "WingL" : "WingR", Color.white, s < 0 ? Theme.Gradient(false, 0, g0, g1) : Theme.Gradient(false, 0, g1, g0));
-                wing.rectTransform.At(s * 170, top - 54, 150, 1.5f, 0.5f, 1);
+                var h = Ui.Label(body, "Head" + i, heads[i], Theme.Name, L.Min, Theme.Hex("#e3d2b0"), TextAnchor.MiddleCenter);
+                h.rectTransform.At(i * cw + 5, 17, cw - 10, 28, 0, 0.5f);
+                var v = Ui.Label(body, "Value" + i, vals[i], Theme.Display, 26, i == 0 ? Amber : WIvory, TextAnchor.MiddleCenter);
+                v.rectTransform.At(i * cw + 5, -13, cw - 10, 40, 0, 0.5f);
+                Shade(v, 0.5f, 2);
+                if (i > 0) Ui.Image(body, "Split" + i, Theme.Hex("#c99a4e", 0.35f)).rectTransform.At(i * cw - 0.75f, 0, 1.5f, 46, 0, 0.5f);
             }
-            string[] heads = { Lang.T("Wins"), Lang.T("Losses"), Lang.T("Win Rate") };
-            string[] vals = { showRecord ? wins.ToString() : loading || !has ? dash : "0", showRecord ? losses.ToString() : loading || !has ? dash : "0", showRecord ? rate : dash };
-            float cw = bw / 3, y3 = top - 28 - 54 - 14;
-            for (int i = 0; i < 3; i++)
-            {
-                var h = Ui.Label(body, "Head" + i, Ui.Track(Lang.Upper(heads[i]), 0.04f), Theme.Display, 16, Theme.Hex("#e3d2b0"), TextAnchor.MiddleCenter);
-                h.rectTransform.At(i * cw + 4, y3, cw - 8, 26, 0, 1);
-                var v = Ui.Label(body, "Value" + i, vals[i], Theme.Display, 30, WIvory, TextAnchor.MiddleCenter);
-                v.rectTransform.At(i * cw + 4, y3 - 24, cw - 8, 40, 0, 1);
-                if (i > 0)
-                {
-                    var split = Ui.Image(body, "Split" + i, Theme.Hex("#c99a4e", 0.35f));
-                    split.rectTransform.At(i * cw - 0.75f, y3 - 6, 1.5f, 54, 0, 1);
-                }
-            }
-            if (note.Length > 0)
-            {
-                var n = Ui.Label(body, "Note", note, Theme.Name, L.Min, Theme.Hex("#f1e2c2"), TextAnchor.MiddleCenter);
-                n.horizontalOverflow = HorizontalWrapMode.Wrap;
-                n.rectTransform.At(0, y3 - 68, bw - 32, 56, 0.5f, 1);
-            }
+            return note.Length > 0 ? note : Lang.T("Ranked game");
         }
     }
 }

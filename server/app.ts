@@ -541,7 +541,7 @@ export function createApp(opts: AppOptions): App {
           await social.respond(me.id, body);
           return json(res, 200, { ok: true }, cors);
         case 'POST /api/friends/privacy':
-          await social.setHidden(me.id, body.hidden);
+          await social.setPrivacy(me.id, body);
           return json(res, 200, { ok: true }, cors);
         case 'DELETE /api/friends/:id':
           await social.remove(me.id, idParam);

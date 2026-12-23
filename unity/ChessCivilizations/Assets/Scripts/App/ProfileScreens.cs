@@ -722,13 +722,10 @@ namespace ChessCiv.App
             Paint();
         }
 
-        async void HideStatus(bool hide)
+        void HideStatus(bool hide)
         {
-            Social.Hidden = hidden = hide;
-            var r = await Net.Client.HideStatus(hide);
-            if (r.Ok) return;
-            app.Toast(Social.Error(r.Error));
-            Social.Refresh();
+            hidden = hide;   // the switch already shows it: no repaint
+            Social.SetStatus(app, hide ? FriendState.Offline : FriendState.Online);
         }
 
         void Paint()

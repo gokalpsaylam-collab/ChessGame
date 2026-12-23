@@ -131,7 +131,7 @@ every other screen and picks up where it stopped; a new pick crossfades. It stay
 `Editor/ProjectSetup.cs` `MusicImporter` imports the files as streamed Vorbis (quality 0.6, 44.1 kHz).
 
 Settings → Audio: **Sound** (on/off), effects and music volume, **Menu music** (‹ track ›). The same on/off switch is
-the speaker on the main menu: an icon plate in the phone dock (Profile · Shop, then icon plates for settings and the speaker, plus Quit on Android) and
+the speaker on the main menu: the last of the four equal plates under PLAY on phones (Profile · Shop · Settings · Sound) and
 an icon left of the exit icon on the desktop top bar. Off silences music, effects, check calls and the film's sound
 (`Settings.EffectsVolume`); the choice is saved.
 
@@ -180,7 +180,7 @@ and who can still mate after a flag fall.
 
 It checks the name filter (flagged, allowed and staff names, the same cases as the web), the quick-phrase ids
 against `src/online/phrases.ts`, and the leaderboard's own place (`me`). With `CC_TEST_SERVER=http://127.0.0.1:<port>` it also plays the
-friends and stars against a real server (request, accept, presence, invitation, hidden status, stars).
+friends and stars against a real server (request, accept, presence, invitation, busy and hidden status, stars).
 
 The lessons, puzzles, openings and the name filter's word list are generated from the web game's TypeScript by
 `npx tsx scripts/gen-unity-data.ts` (run from the repository root after changing them).
@@ -343,7 +343,9 @@ sent as a bearer token; the server's rules are in [docs/online.md](../docs/onlin
   (`GET /api/leaderboard`, refreshed every 20 s; the achievement points are reported first with `POST /api/progress`
   when signed in) and show a note while loading, when unreachable or empty. The Ranked tab shows the MMR and record
   in the well and PLAY becomes Find Match. On phones the menu uses the upright form ([PHONE-LAYOUT.md](PHONE-LAYOUT.md)): the two leaderboard banners side by
-  side, the dock under them, and the player's civilization in the top bar.
+  side, the modes in one strip, PLAY, four equal plates and the friends bar under them, and the player's civilization in the top bar.
+  Friends (`App/Social.cs`): the own status is Online, Busy (friends see it, but cannot invite) or Offline; on phones it is
+  set on the friends bar and the list is a sheet over the menu, elsewhere both are in the Friends window.
   In a WebGL build the exit button shows a notice to close the tab; on iOS it is hidden. The match screen's title
   carries the crown.
 - Wording as on the web: Lessons, Vs computer, Vs players, Ranked and MMR (no "Single", "Tutorial" or "Rating").

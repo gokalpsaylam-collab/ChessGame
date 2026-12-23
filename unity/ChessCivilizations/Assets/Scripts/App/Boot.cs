@@ -323,6 +323,9 @@ namespace ChessCiv.App
 
         public void Show(ScreenId id)
         {
+            // on phones the friends are a sheet over the main menu, which stays open when the menu is built again
+            MenuScreen.WithFriends = Compact && id == ScreenId.Friends || id == ScreenId.Menu && current is MenuScreen open && open.FriendsOpen;
+            if (MenuScreen.WithFriends) id = ScreenId.Menu;
             current?.Leave();
             CloseModal();
             Ui.Clear(ScreenLayer);
