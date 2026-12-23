@@ -83,7 +83,8 @@ namespace ChessCiv.App
             var avatar = Ui.Image(bar.transform, "Avatar", new Color(0, 0, 0, 0.001f), null, true);
             avatar.rectTransform.At(-UPad, 0, Av, Av, 1, 0.5f);
             PlayerFrame.Round(avatar.transform, "Ring", Theme.Avatar(p.Civ, p.avatar), Av, PlayerFrame.GoldHi, PlayerFrame.GoldLo, Theme.Hex(Catalog.Get(p.Civ).Primary)).Fill();
-            SocialUi.Laurel(avatar.rectTransform, Social.Me?.Fair);
+            myPortrait = avatar.rectTransform;
+            SocialUi.Laurel(myPortrait, Social.Me?.Fair);
             var ab = avatar.gameObject.AddComponent<Button>();
             ab.targetGraphic = avatar;
             ab.onClick.AddListener(() => { Sfx.Play(SoundName.Select); app.Show(ScreenId.Profile); });
@@ -229,7 +230,8 @@ namespace ChessCiv.App
             var plate = PlateIn(slot, false, 12);
             IconLabel(plate.transform, "users", Lang.T("Friends"), Theme.Display, L.Min, 0.1f, 24, 10, PlateText, WGold, false);
             Press(plate, () => app.Show(ScreenId.Friends));
-            SocialUi.CountDot(plate.transform, Social.OnlineCount, Social.Requests.Count > 0);
+            friendsPlate = plate.rectTransform;
+            PaintFriends();
         }
 
         /// <summary>The ranked record in the dock's well: MMR large, then wins · losses · win rate, then a note.</summary>

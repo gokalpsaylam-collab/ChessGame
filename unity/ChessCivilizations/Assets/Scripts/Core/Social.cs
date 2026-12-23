@@ -1,5 +1,7 @@
 // Friends and sportsmanship, as the server tells them.
 using System.Collections.Generic;
+using System.Net.Http;
+using System.Threading.Tasks;
 
 namespace ChessCiv.Core
 {
@@ -35,7 +37,68 @@ namespace ChessCiv.Core
         public string GameKind, GameTc;
         public bool CanWatch, You;
         /// <summary>Offline: how long ago they were last here, in minutes.</summary>
-        public int LastSeenMinutes;
+        public int LastSeenMinutes = -1;   // -1: not told
+
+        public static SocialPlayer From(object o)
+        {
+            var d = o as Dictionary<string, object>;
+            if (Json.Str(d, "id") == null) return null;
+            var state = Json.Str(d, "state");
+            var g = Json.Obj(d, "game");
+            return new SocialPlayer
+            {
+                Info = PlayerInfo.From(d),
+                State = state == "playing" ? FriendState.Playing : state == "online" ? FriendState.Online : FriendState.Offline,
+                GameKind = Json.Str(g, "kind"), GameTc = Json.Str(g, "tc") ?? "", CanWatch = Json.Bool(g, "canWatch"),
+                LastSeenMinutes = Json.Has(d, "lastSeen") ? System.Math.Max(0, Json.Int(d, "lastSeen")) : -1,
+            };
+        }
+    }
+
+    /// <summary>GET /api/friends (server/social.ts): the own code, whether friends see this player, and both lists.</summary>
+    public class FriendList
+    {
+        public string Code = "";
+        public bool Hidden;
+        public List<SocialPlayer> Friends = new List<SocialPlayer>(), Requests = new List<SocialPlayer>();
+
+        public static FriendList From(Dictionary<string, object> o)
+        {
+            var l = new FriendList { Code = Json.Str(o, "code") ?? "", Hidden = Json.Bool(o, "hidden") };
+            foreach (var x in Json.Arr(o, "friends") ?? new List<object>()) if (SocialPlayer.From(x) is SocialPlayer f) l.Friends.Add(f);
+            foreach (var x in Json.Arr(o, "requests") ?? new List<object>()) if (SocialPlayer.From(x) is SocialPlayer r) l.Requests.Add(r);
+            return l;
+        }
+    }
+
+    public partial class NetClient
+    {
+        /// <summary>A request came, was accepted, or a friendship ended: read the list again.</summary>
+        public event System.Action FriendsChanged;
+        /// <summary>A friend calls this player to their open room: match id, time control, who.</summary>
+        public event System.Action<string, string, PlayerInfo> FriendInvite;
+
+        void HandleSocial(string type, object m)
+        {
+            if (type == "friends") FriendsChanged?.Invoke();
+            else if (Json.Str(m, "matchId") is string id && PlayerInfo.From(Json.Obj(m, "from")) is PlayerInfo from) FriendInvite?.Invoke(id, Json.Str(m, "tc") ?? "", from);
+        }
+
+        public async Task<(ApiResult result, FriendList list)> Friends()
+        {
+            var r = await Call(HttpMethod.Get, "/api/friends");
+            return (r, r.Ok ? FriendList.From(r.Body) : null);
+        }
+
+        /// <summary>Asks someone met in a game to be a friend. Body "result": "sent", "accepted" (they had asked already) or "already".</summary>
+        public Task<ApiResult> AddFriend(string playerId) => Call(HttpMethod.Post, "/api/friends", new Dictionary<string, object> { ["playerId"] = playerId });
+        public Task<ApiResult> AddFriendByCode(string code) => Call(HttpMethod.Post, "/api/friends", new Dictionary<string, object> { ["code"] = code });
+        public Task<ApiResult> AnswerFriend(string playerId, bool accept) => Call(HttpMethod.Post, "/api/friends/respond", new Dictionary<string, object> { ["playerId"] = playerId, ["accept"] = accept });
+        public Task<ApiResult> RemoveFriend(string playerId) => Call(HttpMethod.Delete, "/api/friends/" + System.Uri.EscapeDataString(playerId ?? ""));
+        /// <summary>Friends then see this player as offline.</summary>
+        public Task<ApiResult> HideStatus(bool hidden) => Call(HttpMethod.Post, "/api/friends/privacy", new Dictionary<string, object> { ["hidden"] = hidden });
+        /// <summary>1–5 stars for the opponent of a finished game; sending again changes them.</summary>
+        public Task<ApiResult> RateOpponent(string matchId, int stars) => Call(HttpMethod.Post, "/api/ratings", new Dictionary<string, object> { ["matchId"] = matchId, ["stars"] = stars });
     }
 
     /// <summary>The computer's quick phrases: what it says back. Its own answers are not in the players' picker.</summary>

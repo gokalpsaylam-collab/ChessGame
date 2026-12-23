@@ -116,7 +116,7 @@ namespace ChessCiv.App
         }
 
         /// <summary>Online: the side's MMR (0: not known).</summary>
-        int MmrOf(bool ai) => !Online ? 0 : ai ? ov?.OpponentInfo?.Mmr ?? 0 : Spectating ? ov?.Seat(Side.White)?.Mmr ?? 0 : Net.Rating?.Mmr ?? 0;
+        int MmrOf(bool ai) => !Online ? 0 : ai ? ov?.OpponentInfo?.Mmr ?? 0 : Spectating ? ov?.Seat(Side.White)?.Mmr ?? 0 : ov?.Mine?.Mmr ?? 0;
 
         public override void Build()
         {
@@ -264,7 +264,9 @@ namespace ChessCiv.App
             // (Art/Ui/portrait-ring, cut from the portrait; face oval 187 × 197 at 27, 26 of 238 × 245) – the avatar you
             // chose when you play your profile's civilization, else that civilization's emblem (as the web)
             var wrap = Ui.Rect("Portrait", c).At(0, -72, 200, 210, 0.5f, 1);
-            if (ai || Spectating)   // watching: both sides show their civilization's portrait
+            var info = !Online ? null : ai ? ov?.OpponentInfo : Spectating ? ov?.Seat(Side.White) : ov?.Mine;
+            bool shown = (ai || Spectating) && info?.Avatar != null;   // online: the picture the player chose
+            if ((ai || Spectating) && !shown)
             {
                 var face = Ui.Picture(wrap, "Face", Theme.Art($"Civ/{def.Key}/portrait-{(ai ? "man" : "woman")}"));
                 face.rectTransform.Fill();
@@ -272,7 +274,7 @@ namespace ChessCiv.App
             else
             {
                 var prof = Store.Profile;
-                var own = prof.Civ == civ ? Theme.Avatar(civ, prof.avatar) : Theme.Emblem(civ);
+                var own = shown ? SocialUi.Face(info) : prof.Civ == civ ? Theme.Avatar(civ, prof.avatar) : Theme.Emblem(civ);
                 var oval = Ui.Image(wrap, "Oval", Color.white, Theme.Circle);
                 oval.rectTransform.Place(Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
                 oval.rectTransform.anchorMin = new Vector2(27f / 238, 1 - (26f + 197) / 245); oval.rectTransform.anchorMax = new Vector2((27f + 187) / 238, 1 - 26f / 245);
@@ -281,6 +283,21 @@ namespace ChessCiv.App
                 face.rectTransform.Fill();
                 var ring = Ui.Image(wrap, "Ring", Color.white, Theme.Art("Ui/portrait-ring"));
                 ring.rectTransform.Fill();
+            }
+            SocialUi.Laurel(wrap, info?.Fair);
+            if (info?.Fair.Laurel > 0)
+            {
+                // the wreath needs room between the symbol and the name
+                wrap.At(0, -86, 200, 210, 0.5f, 1); wrap.localScale = new Vector3(0.84f, 0.84f, 1);
+                sym.rectTransform.At(0, -4, ClothW * 0.5f, 48, 0.5f, 1);
+            }
+            if (ai && Online && !Spectating && info != null)
+            {
+                var hit = Ui.Image(wrap, "Card", new Color(0, 0, 0, 0.001f), Theme.Circle, true);
+                hit.rectTransform.Fill();
+                var tap = hit.gameObject.AddComponent<UnityEngine.UI.Button>();
+                tap.targetGraphic = hit;
+                tap.onClick.AddListener(() => { Sfx.Play(SoundName.Select); SocialUi.OpenCard(app, info); });
             }
             // the web's turn badge: a dark pill with a gold rim on the ring's lower edge (shown while it has text)
             var pill = Ui.Image(wrap, "Pill", Theme.Hex("#120c08", 0.92f), Theme.Rounded);
@@ -301,6 +318,7 @@ namespace ChessCiv.App
             string meta = $"{Lang.T(def.Name)} · {Lang.T(side == Side.White ? "White" : "Black")}";
             if (Hotseat) meta = Lang.T(ai ? "Guest" : "Profile") + " · " + meta;
             else if (ai && VsAi) meta += " · " + Lang.F("Lv {0}", aiLevel);
+            if (MmrOf(ai) > 0) meta += $" · {MmrOf(ai)} MMR";
             var m = Ui.Label(c, "Meta", meta, Theme.Name, 17, ink.Meta, TextAnchor.MiddleCenter);
             m.rectTransform.At(0, -312, ClothW - 50, 24, 0.5f, 1);
 

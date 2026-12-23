@@ -89,7 +89,9 @@ namespace ChessCiv.App
             sep.rectTransform.At(-right, 0, 1, 29, 1, 0.5f);
             right += 1 + 82;
             float whoW = Nameplate(bar.rectTransform, p, right);
-            ShopPlate(bar.rectTransform, right + whoW + 40);
+            float shopW = BarPlate(bar.rectTransform, "Shop", "shop", right + whoW + 40, () => app.OpenShop(ScreenId.Menu)).sizeDelta.x;
+            friendsPlate = BarPlate(bar.rectTransform, "Friends", "users", right + whoW + 40 + shopW + 14, () => app.Show(ScreenId.Friends));
+            PaintFriends();
         }
 
         /// <summary>A small muted icon button on the top bar, <paramref name="right"/> units from its right edge.</summary>
@@ -138,6 +140,8 @@ namespace ChessCiv.App
             var avatar = Ui.Image(who, "Avatar", new Color(0, 0, 0, 0.001f), null, true);
             avatar.rectTransform.At(0, 0, Av, Av, 0, 0.5f);
             Medallion(avatar.transform, "Ring", Theme.Avatar(p.Civ, p.avatar), Av).Fill();
+            myPortrait = avatar.rectTransform;
+            SocialUi.Laurel(myPortrait, Social.Me?.Fair);
             var ab = avatar.gameObject.AddComponent<Button>();
             ab.transition = Selectable.Transition.None;
             ab.onClick.AddListener(() => { Sfx.Play(SoundName.Select); app.Show(ScreenId.Profile); });
@@ -160,24 +164,25 @@ namespace ChessCiv.App
             return whoW;
         }
 
-        /// <summary>The shop's way in: a small gold-rimmed tablet beside the nameplate (web: .mm-shop).</summary>
-        void ShopPlate(RectTransform bar, float right)
+        /// <summary>Shop and Friends: small gold-rimmed tablets beside the nameplate (web: .mm-shop).</summary>
+        RectTransform BarPlate(RectTransform bar, string name, string icon, float right, UnityEngine.Events.UnityAction act)
         {
-            var box = Ui.Image(bar, "Shop", Theme.Hex("#1a1310"), null, true);
+            var box = Ui.Image(bar, name, Theme.Hex("#1a1310"), null, true);
             var rim = box.gameObject.AddComponent<Outline>();
             rim.effectColor = Theme.Hex("#e2ba74", 0.6f); rim.effectDistance = new Vector2(1, -1);
-            var text = Ui.Label(box.transform, "Label", Ui.Track(Lang.Upper(Lang.T("Shop")), 0.12f), Theme.Display, 15, WGoldHi, TextAnchor.MiddleLeft);
+            var text = Ui.Label(box.transform, "Label", Ui.Track(Lang.Upper(Lang.T(name)), 0.12f), Theme.Display, 15, WGoldHi, TextAnchor.MiddleLeft);
             text.horizontalOverflow = HorizontalWrapMode.Overflow;
             float tw = text.preferredWidth;
             text.rectTransform.At(44, 0, tw + 4, 26, 0, 0.5f);
-            var ic = Ui.Picture(box.transform, "Icon", Theme.Icon("shop"));
+            var ic = Ui.Picture(box.transform, "Icon", Theme.Icon(icon));
             ic.color = WGoldHi;
             ic.rectTransform.At(16, 0, 19, 19, 0, 0.5f);
             box.rectTransform.At(-right, 0, tw + 62, 42, 1, 0.5f);
             var b = box.gameObject.AddComponent<Button>();
             b.targetGraphic = box;
             var c = b.colors; c.highlightedColor = new Color(1.4f, 1.3f, 1.2f, 1); c.colorMultiplier = 1.4f; b.colors = c;
-            b.onClick.AddListener(() => { Sfx.Play(SoundName.Select); app.OpenShop(ScreenId.Menu); });
+            b.onClick.AddListener(() => { Sfx.Play(SoundName.Select); act(); });
+            return box.rectTransform;
         }
 
         Text DeskTab(RectTransform bar, string name, string text, ref float x, UnityEngine.Events.UnityAction act)
@@ -256,7 +261,7 @@ namespace ChessCiv.App
             await Net.Client.ReportAchievementPoints(Store.Profile.progress.achievementPoints);
             var b = await Net.Client.Leaderboard();
             if (build != menuBuild || root == null || cells[0] == null) return;
-            if (b != null) boards = b;
+            if (b != null) { boards = b; Social.TakeBoards(b); }
             PaintBoards(b != null ? "ready" : "offline");
         }
 

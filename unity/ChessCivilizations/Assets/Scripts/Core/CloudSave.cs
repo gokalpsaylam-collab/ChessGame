@@ -34,13 +34,27 @@ namespace ChessCiv.Core
             return d;
         }
 
+        /// <summary>The profile block without the ranks that only follow the level: what the change time is about. (A level
+        /// reached on another device must not make this device's older name and looks the newest.)</summary>
+        public static string StampBlock(Profile p)
+        {
+            var b = ProfileBlock(p);
+            var ranks = Json.Obj(b, "ranks");
+            for (int i = 0; i < 4; i++) if (!p.ranks[i].chosen) Json.Obj(ranks, CivKey(i)).Remove("titleId");
+            return Json.Write(b);
+        }
+
         /// <summary>Who the player looks like: name, civilization, avatar, looks, titles (its change time decides which device wins).</summary>
         public static Dictionary<string, object> ProfileBlock(Profile p)
         {
             p.Normalize();
             var ranks = new Dictionary<string, object>();
             for (int i = 0; i < 4; i++)
-                ranks[CivKey(i)] = new Dictionary<string, object> { ["titleId"] = p.ranks[i].titleId, ["frameId"] = p.ranks[i].frameId };
+            {
+                var r = new Dictionary<string, object> { ["titleId"] = p.ranks[i].titleId, ["frameId"] = p.ranks[i].frameId };
+                if (p.ranks[i].chosen) r["chosen"] = true;
+                ranks[CivKey(i)] = r;
+            }
             return new Dictionary<string, object>
             {
                 ["username"] = p.username,
@@ -143,7 +157,7 @@ namespace ChessCiv.Core
             for (int i = 0; i < 4; i++)
             {
                 var r = Json.Obj(ranks, CivKey(i));
-                p.ranks.Add(new CivRank { titleId = Json.Str(r, "titleId") ?? "recruit", frameId = Json.Str(r, "frameId") ?? "iron" });
+                p.ranks.Add(new CivRank { titleId = Json.Str(r, "titleId") ?? "recruit", frameId = Json.Str(r, "frameId") ?? "iron", chosen = Json.Bool(r, "chosen") });
             }
             p.titleId = p.ranks[civ].titleId;
             p.frameId = p.ranks[civ].frameId;

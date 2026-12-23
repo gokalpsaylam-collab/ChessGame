@@ -422,7 +422,16 @@ Check("position: a finished PGN is over", PositionInput.Parse("1. f3 e5 2. g4 Qh
     prof.Apply(new ResultEvent { Kind = ResultKind.VsLocal, Id = "vs:a" }, new MatchRecord { outcome = "victory" });
     Check("a repeated match id is not recorded again", prof.matches == 1 && prof.history.Count == 1);
     prof.civ = (int)Civ.Japanese; prof.Normalize();
-    Check("each civilization keeps its own title; the level is shared", prof.titleId == "recruit" && prof.ranks[(int)Civ.Roman].titleId == "novice" && prof.Level == 4);
+    Check("the level is shared, and the rank follows it in every civilization", prof.titleId == "novice" && prof.ranks[(int)Civ.Roman].titleId == "novice" && prof.Level == 4);
+    prof.ChooseTitle("recruit"); prof.Normalize();
+    Check("a lower rank the player picked stays, for that civilization only", prof.titleId == "recruit" && prof.ranks[(int)Civ.Japanese].chosen && prof.ranks[(int)Civ.Roman].titleId == "novice");
+    prof.progress.single += 2000; prof.Normalize();
+    Check("the others rise with the level, the picked one waits", prof.titleId == "recruit" && prof.ranks[(int)Civ.Roman].titleId == Progression.TitleFor(prof.Level).Id && prof.ranks[(int)Civ.Roman].titleId != "novice");
+    var sent = CloudSave.StampBlock(prof);
+    prof.progress.single += 9000; prof.Normalize();
+    Check("a level gained elsewhere is no change of the profile", CloudSave.StampBlock(prof) == sent && !CloudSave.StampBlock(prof).Contains("null"));
+    prof.ChooseTitle(Progression.TitleFor(prof.Level).Id); prof.Normalize();
+    Check("picking the highest rank lets it rise again", !prof.ranks[(int)Civ.Japanese].chosen && CloudSave.StampBlock(prof) != sent);
 }
 
 // same-device record: undo and redo step one move
@@ -678,6 +687,13 @@ static string LangTr(Func<string> f) { Lang.Set("tr"); try { return f(); } final
     Check("cloud save: same content apart from the time", CloudSave.SameContent(back, CloudSave.ToCloud(cp, cz, 99)));
 }
 
+{
+    var fair = Boards.From(Json.Parse("{\"ranked\":[],\"achievement\":[],\"fair\":[{\"name\":\"Ada\",\"civ\":\"turkish\",\"score\":4.9,\"votes\":6},{\"name\":\"Bo\",\"civ\":\"roman\",\"avatar\":\"roman-2\",\"score\":4.95,\"votes\":5,\"you\":true},7],\"me\":{\"ranked\":null,\"achievement\":null,\"fair\":{\"rank\":2,\"of\":2,\"score\":4.95,\"votes\":5}}}"));
+    Check("sportsmanship board: the server's order, places and laurels", fair.Fair.Count == 2 && fair.Fair[0].Info.Name == "Ada" && fair.Fair[0].Info.Fair.Laurel == 1 && fair.Fair[1].Info.Fair.Laurel == 2 && fair.Fair[1].You && fair.MeFair.Place == 2 && fair.MeFair.Score == 4.95);
+    var fl = FriendList.From((System.Collections.Generic.Dictionary<string, object>)Json.Parse("{\"code\":\"ABCD-2345\",\"hidden\":true,\"friends\":[{\"id\":\"x\",\"name\":\"Bo\",\"civ\":\"roman\",\"state\":\"playing\",\"game\":{\"kind\":\"ranked\",\"tc\":\"5+3\",\"canWatch\":true}},{\"id\":\"y\",\"name\":\"Cy\",\"civ\":\"roman\",\"state\":\"offline\",\"lastSeen\":61},{\"name\":\"no id\"}],\"requests\":[]}"));
+    Check("friend list: states, the game to watch, last seen", fl.Code == "ABCD-2345" && fl.Hidden && fl.Friends.Count == 2 && fl.Friends[0].State == FriendState.Playing && fl.Friends[0].CanWatch && fl.Friends[0].GameTc == "5+3" && fl.Friends[1].LastSeenMinutes == 61);
+}
+
 // ───────── online: the real server (set CC_TEST_SERVER, e.g. http://127.0.0.1:4192, with APP_ORIGINS=app://chess-civilizations) ─────────
 var server = Environment.GetEnvironmentVariable("CC_TEST_SERVER");
 if (string.IsNullOrEmpty(server)) Console.WriteLine("SKIP  online integration (CC_TEST_SERVER not set)");
@@ -838,6 +854,36 @@ async System.Threading.Tasks.Task OnlineIntegration(string url)
     Check("integration: PGN of an archived game", pgn.Contains("1. d4 d5") && pgn.Contains("[TimeControl \"600+0\"]"), pgn);
     var (nf, _) = await a.Archived("00000000-0000-4000-8000-000000000000");
     Check("integration: someone else's (or no) game is not found", !nf.Ok && nf.Error == "not_found", nf.Error);
+
+    // sportsmanship and friends (server/social.ts)
+    var early = await a.RateOpponent(qid, 9);
+    var star = await a.RateOpponent(qid, 5);
+    Check("integration: the opponent gets stars (1–5 only)", !early.Ok && early.Error == "bad_stars" && star.Ok, star.Error);
+    int nudged = 0; b.FriendsChanged += () => nudged++;
+    var ask = await a.AddFriend(b.Me.Id);
+    Check("integration: a friend request reaches the other player", ask.Ok && Json.Str(ask.Body, "result") == "sent" && await Until(() => nudged > 0), ask.Error);
+    var (_, inbox) = await b.Friends();
+    Check("integration: the request shows who asks", inbox != null && inbox.Requests.Count == 1 && inbox.Requests[0].Info.Id == a.Me.Id && inbox.Friends.Count == 0 && OnlineRules.NormalizeInvite(inbox.Code) != null);
+    await b.AnswerFriend(a.Me.Id, true);
+    var (_, mineF) = await a.Friends();
+    Check("integration: accepted, they see each other online", mineF.Friends.Count == 1 && mineF.Friends[0].State == FriendState.Online && mineF.Friends[0].Info.Mmr > 0);
+    (string id, string tc, PlayerInfo from) call = (null, null, null);
+    b.FriendInvite += (mid, tcId, from) => call = (mid, tcId, from);
+    var roomF = await a.Send("room.create", F(("tc", "10+0"), ("color", "w")));
+    var inv = await a.Send("friend.invite", F(("matchId", roomF.Match.Id), ("playerId", b.Me.Id)));
+    Check("integration: a friend is called to the room", inv.Ok && await Until(() => call.id == roomF.Match.Id) && call.tc == "10+0" && call.from.Id == a.Me.Id, inv.Error);
+    var come = await b.Send("friend.join", F(("matchId", roomF.Match.Id)));
+    Check("integration: the friend joins without a code", come.Ok && come.Match?.Status == "pending", come.Error);
+    await b.Send("match.leave", F(("matchId", roomF.Match.Id)));
+    await a.Send("match.leave", F(("matchId", roomF.Match.Id)));
+    var idle = await a.Send("friend.watch", F(("playerId", b.Me.Id)));
+    Check("integration: a friend who does not play cannot be watched", !idle.Ok && idle.Error == "friend_not_playing", idle.Error);
+    await a.HideStatus(true);
+    var (_, hiddenF) = await b.Friends();
+    Check("integration: a hidden friend looks offline", hiddenF.Friends[0].State == FriendState.Offline && hiddenF.Friends[0].LastSeenMinutes == -1);
+    await a.HideStatus(false);
+    await a.Send("session.sync");
+    Check("integration: the player's own card has rank and MMR", a.Card != null && a.Card.Id == a.Me.Id && a.Card.Mmr > 0);
 
     // report and block the opponent of a shared game; the block list shows them; unblock
     var rep = await a.Report(qid, b.Me.Id, "abuse", true);

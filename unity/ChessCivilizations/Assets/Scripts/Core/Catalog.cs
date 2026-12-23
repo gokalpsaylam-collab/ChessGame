@@ -141,6 +141,8 @@ namespace ChessCiv.Core
         public int xp;
         public string titleId = "recruit";
         public string frameId = "iron";
+        /// <summary>The player picked a rank below the highest open one; otherwise the rank rises with the level.</summary>
+        public bool chosen;
     }
 
     /// <summary>Player profile (stored as JSON): identity, the look used in matches, the menu theme, game points and
@@ -238,7 +240,9 @@ namespace ChessCiv.Core
             {
                 if (r.titleId != null && Catalog.LegacyTitles.TryGetValue(r.titleId, out var mapped)) r.titleId = mapped;
                 var title = Catalog.Title(r.titleId);
-                r.titleId = title.UnlockLevel <= lvl ? title.Id : Catalog.Titles[0].Id;
+                var top = Progression.TitleFor(lvl);
+                if (title.UnlockLevel >= top.UnlockLevel) r.chosen = false;
+                r.titleId = r.chosen ? title.Id : top.Id;
                 var frame = Catalog.Frame(r.frameId);
                 r.frameId = frame.UnlockLevel <= lvl ? frame.Id : Catalog.Frames[0].Id;
             }
@@ -248,16 +252,20 @@ namespace ChessCiv.Core
             if (history.Count > 50) history.RemoveRange(50, history.Count - 50);
         }
 
+        /// <summary>The player picks the rank they show; anything below the highest open one stays when the level rises.</summary>
+        public void ChooseTitle(string id)
+        {
+            titleId = ranks[civ].titleId = id;
+            ranks[civ].chosen = id != Progression.TitleFor(Level).Id;
+        }
+
         /// <summary>Applies one finished lesson or match (once per result id) and, for a match, its statistics and history.</summary>
         public Report Apply(ResultEvent ev, MatchRecord record = null)
         {
             Normalize();
             var (next, report) = ProgressEngine.Apply(progress, ev);
             if (report.Duplicate) return report;
-            // the rank rises with the level; a lower one the player chose on purpose stays
-            var top = Progression.TitleFor(progress.Level).Id;
-            progress = next;
-            if (titleId == top) titleId = ranks[civ].titleId = Progression.TitleFor(progress.Level).Id;
+            progress = next;   // the rank rises with the level (Normalize below)
             if (record != null)
             {
                 matches++;

@@ -113,7 +113,7 @@ namespace ChessCiv.App
 
         float FriendUpright(Win.Frame f, RectTransform c, float y, bool online)
         {
-            y = Win.PSection(c, Lang.T("Create room"), y);
+            y = Win.PSection(c, invited != null ? Lang.F("Invite {0}", invited.Name) : Lang.T("Create room"), y);
             var cap = Ui.Label(c, "TcLabel", Ui.Spaced(Lang.Upper(Lang.T("Time control")), 1), Theme.BodyBold, L.Min, Win.Muted, TextAnchor.MiddleLeft);
             cap.rectTransform.At(Pad, y, Inner, 26, 0, 1);
             y = TcUpright(c, OnlineRules.FriendTcs, y - 32);
@@ -128,7 +128,7 @@ namespace ChessCiv.App
                 b.GetComponent<RectTransform>().At(Pad + i * (third + 10), y - 32, third, 64, 0, 1);
             }
             y -= 110;
-            var create = Win.Plate(c, "Create", Lang.T("Create room"), true, Create, 18, "crown");
+            var create = Win.Plate(c, "Create", invited != null ? Lang.F("Invite {0}", invited.Name) : Lang.T("Create room"), true, Create, 18, "crown");
             create.GetComponent<RectTransform>().At(Pad, y, Inner, 72, 0, 1);
             create.interactable = online;
             y -= 96;
@@ -163,14 +163,14 @@ namespace ChessCiv.App
             bool host = v.Role == "creator";
             var k = Ui.Label(c, "Kicker", Ui.Spaced(Lang.Upper($"{v.TcId} · {Net.TcName(v.TcId)} · {Lang.T(v.Kind == "queue" ? "ranked" : "private room")}"), 1), Theme.BodyBold, L.Min, Win.Gold, TextAnchor.MiddleLeft);
             k.rectTransform.At(Pad, y, Inner, 26, 0, 1);
-            y = Win.Para(c, "Heading", Lang.T(v.Kind == "queue" ? "Opponent found – starting…" : v.Status == "open" ? "Waiting for your friend to join…" : !v.ReadyYou ? "Press Ready to start." : "Waiting for the other player…"), Pad, y - 32, Inner, 28, Win.Ivory) - 6;
+            y = Win.Para(c, "Heading", v.Status == "open" ? WaitingText : Lang.T(v.Kind == "queue" ? "Opponent found – starting…" : !v.ReadyYou ? "Press Ready to start." : "Waiting for the other player…"), Pad, y - 32, Inner, 28, Win.Ivory) - 6;
 
             var me = net.Me?.Name ?? Store.Profile.DisplayName;
             var opp = v.OpponentInfo;
             if (v.Kind == "queue" && opp != null)
             {
                 // a ranked pairing shows who you meet: portrait, rank, MMR and sportsmanship
-                y = SocialUi.Versus(c, y, Social.Me ?? net.Me ?? new PlayerInfo { Name = me, Civ = Catalog.Get(Store.Profile.Civ).Key }, opp) - 12;
+                y = SocialUi.Versus(c, Pad, y, v.Mine ?? net.Me, opp) - 12;
             }
             else
             {

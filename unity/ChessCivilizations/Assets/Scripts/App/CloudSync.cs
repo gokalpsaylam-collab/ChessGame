@@ -45,13 +45,14 @@ namespace ChessCiv.App
         /// <summary>What this device would send now. The profile block's time is when it last changed here.</summary>
         public static Dictionary<string, object> Current()
         {
-            var block = Json.Write(CloudSave.ProfileBlock(Store.Profile));
+            var block = CloudSave.StampBlock(Store.Profile);
             long at = long.TryParse(PlayerPrefs.GetString(StampKey + ".at", "0"), out var t) ? t : 0;
-            if (block != PlayerPrefs.GetString(StampKey + ".block", ""))
+            if (block != PlayerPrefs.GetString(StampKey + ".block2", ""))
             {
-                at = System.Math.Max(Now, at + 1);
+                // an earlier version kept another form of it: that alone is no change
+                if (!PlayerPrefs.HasKey(StampKey + ".block") || PlayerPrefs.HasKey(StampKey + ".block2")) at = System.Math.Max(Now, at + 1);
                 PlayerPrefs.SetString(StampKey + ".at", at.ToString());
-                PlayerPrefs.SetString(StampKey + ".block", block);
+                PlayerPrefs.SetString(StampKey + ".block2", block);
                 PlayerPrefs.Save();
             }
             return CloudSave.ToCloud(Store.Profile, Store.SolvedPuzzles(), at);
@@ -176,7 +177,7 @@ namespace ChessCiv.App
             {
                 Store.Replace(profile, puzzles);
                 PlayerPrefs.SetString(StampKey + ".at", Json.Long(save, "updatedAt").ToString());
-                PlayerPrefs.SetString(StampKey + ".block", Json.Write(CloudSave.ProfileBlock(Store.Profile)));
+                PlayerPrefs.SetString(StampKey + ".block2", CloudSave.StampBlock(Store.Profile));
                 PlayerPrefs.Save();
             }
             finally { applying = false; }

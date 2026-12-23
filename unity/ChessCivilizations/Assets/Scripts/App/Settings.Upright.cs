@@ -53,6 +53,8 @@ namespace ChessCiv.App
             y = OnOff(c, Lang.T("Battle cries"), Lang.T("Each army calls \"Check!\" in its own language"), y, s.battleCries, v => s.battleCries = v);
             if (Net.Supported)
                 y = OnOff(c, Lang.T("Opponent messages"), Lang.T("Show the quick messages your online opponent sends"), y, s.opponentPhrases, v => s.opponentPhrases = v);
+            if (Social.State == Social.Load.Ready)
+                y = OnOff(c, Lang.T("Hide my online status"), Lang.T("Your friends see you as offline and cannot watch or invite you"), y, Social.Hidden, HideStatus);
             y = OnOff(c, Lang.T("Opening film"), Lang.T("The intro film plays when the game starts (once per launch)"), y, s.introVideo, v => s.introVideo = v);
 
             y = Win.PSection(c, Lang.T("Gameplay"), y - 18, Lang.T("How the board helps you read the game."));

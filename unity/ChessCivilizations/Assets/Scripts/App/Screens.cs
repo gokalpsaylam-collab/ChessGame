@@ -48,13 +48,28 @@ namespace ChessCiv.App
                 Net.Client.Welcome += OnWelcome;
                 Net.Connect();
             }
+            Social.Changed += PaintFriends;
+            Social.Refresh();
         }
 
-        public override void Leave() { if (Net.Configured) Net.Client.Welcome -= OnWelcome; }
+        public override void Leave()
+        {
+            Social.Changed -= PaintFriends;
+            if (Net.Configured) Net.Client.Welcome -= OnWelcome;
+        }
+
+        /// <summary>The portrait on the bar (it carries the laurel) and the friends plate (it carries the count).</summary>
+        RectTransform myPortrait, friendsPlate;
+
+        void PaintFriends()
+        {
+            if (root != null && friendsPlate != null) SocialUi.CountDot(friendsPlate, Social.OnlineCount, Social.Requests.Count > 0, !Compact);
+        }
 
         void OnWelcome(PlayerInfo me, MatchView m, string queued, OnlineRating rating)
         {
             if (root == null) return;
+            if (myPortrait != null) SocialUi.Laurel(myPortrait, me?.Fair);
             // the ranked tab shows the server's numbers as soon as they arrive
             if (rankedTab && rating != null) { Net.Rating = rating; PaintTab(); }
             if (m == null || !m.Active) return;

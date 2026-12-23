@@ -193,7 +193,7 @@ namespace ChessCiv.App
             for (int i = 0; i < Catalog.Titles.Length; i++)
             {
                 var ti = Catalog.Titles[i];
-                var row = OptionRow(c, "Rank" + ti.Id, Lang.T(ti.Name), ti.UnlockLevel, draft.titleId == ti.Id, Pad, y, Inner, () => { draft.titleId = ti.Id; Paint(); });
+                var row = OptionRow(c, "Rank" + ti.Id, Lang.T(ti.Name), ti.UnlockLevel, draft.titleId == ti.Id, Pad, y, Inner, () => { draft.ChooseTitle(ti.Id); Paint(); });
                 var art = Ui.Picture(row, "Insignia", Theme.Art("Ranks/" + ti.Id));
                 art.rectTransform.At(26, 0, 58, 58, 0, 0.5f);
                 if (draft.titleId == ti.Id) art.color = Win.Ink;   // gold on the gold plate would vanish

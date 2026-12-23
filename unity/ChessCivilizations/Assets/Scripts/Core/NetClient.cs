@@ -30,6 +30,8 @@ namespace ChessCiv.Core
         /// <summary>The game's operator closed online play for this player (the server answers "banned").</summary>
         public bool Banned { get; private set; }
         public PlayerInfo Me { get; private set; }
+        /// <summary>This player as the others see them, with MMR and sportsmanship (null until the socket said hello).</summary>
+        public PlayerInfo Card { get; private set; }
         public string BaseUrl { get; private set; } = "";
 
         public event Action<NetStatus> StatusChanged;
@@ -54,7 +56,7 @@ namespace ChessCiv.Core
         bool wanted;
         int retry;
         Task<bool> pending;
-        string name = "Guest", civ = "turkish", avatar;
+        string name = "Guest", civ = "turkish", avatar, title;
         readonly SemaphoreSlim sendLock = new SemaphoreSlim(1, 1);
         readonly Dictionary<string, (string payload, TaskCompletionSource<Ack> done)> inflight = new Dictionary<string, (string, TaskCompletionSource<Ack>)>();
 
@@ -75,13 +77,22 @@ namespace ChessCiv.Core
         bool Open => ws != null && ws.State == WebSocketState.Open;
 
         /// <summary>Creates (or refreshes) the guest session, then opens the socket.</summary>
-        public Task<bool> Connect(string playerName, string playerCiv, string playerAvatar = null)
+        public Task<bool> Connect(string playerName, string playerCiv, string playerAvatar = null, string playerTitle = null)
         {
-            name = playerName; civ = playerCiv; avatar = playerAvatar;
+            name = playerName; civ = playerCiv; avatar = playerAvatar; title = playerTitle;
             wanted = true;
             if (ws != null && (ws.State == WebSocketState.Open || ws.State == WebSocketState.Connecting)) return Task.FromResult(true);
             if (pending != null && !pending.IsCompleted) return pending;
             return pending = Guarded();
+        }
+
+        /// <summary>POST /api/session: who plays on this device (the server filters the name).</summary>
+        StringContent SessionBody()
+        {
+            var o = new Dictionary<string, object> { ["name"] = name, ["civ"] = civ };
+            if (avatar != null) o["avatar"] = avatar;
+            if (title != null) o["title"] = title;
+            return new StringContent(Json.Write(o), Encoding.UTF8, "application/json");
         }
 
         // async all the way, so in Unity every continuation stays on the main thread (no ContinueWith on the pool)
@@ -101,7 +112,7 @@ namespace ChessCiv.Core
             {
                 var req = new HttpRequestMessage(HttpMethod.Post, BaseUrl + "/api/session")
                 {
-                    Content = new StringContent(Json.Write(avatar == null ? new Dictionary<string, object> { ["name"] = name, ["civ"] = civ } : new Dictionary<string, object> { ["name"] = name, ["civ"] = civ, ["avatar"] = avatar }), Encoding.UTF8, "application/json"),
+                    Content = SessionBody(),
                 };
                 req.Headers.TryAddWithoutValidation("Origin", AppOrigin);
                 if (!string.IsNullOrEmpty(token)) req.Headers.TryAddWithoutValidation("Authorization", "Bearer " + token);
@@ -186,7 +197,8 @@ namespace ChessCiv.Core
             {
                 case "welcome":
                     retry = 0;
-                    Me = PlayerInfo.From(Json.Obj(m, "you")) ?? Me;
+                    Me = PlayerInfo.From(Json.Obj(m, "me")) ?? PlayerInfo.From(Json.Obj(m, "you")) ?? Me;
+                    Card = Me;
                     SetStatus(NetStatus.Online);
                     Welcome?.Invoke(Me, MatchView.From(Json.Obj(m, "match")), Json.Str(m, "queued"), OnlineRating.From(Json.Obj(m, "rating")));
                     // anything sent while offline goes out again with its original request id
@@ -203,6 +215,7 @@ namespace ChessCiv.Core
                         if (ack.RequestId == null || !inflight.TryGetValue(ack.RequestId, out f)) return;
                         inflight.Remove(ack.RequestId);
                     }
+                    if (ack.Me != null) Card = ack.Me;
                     f.done.TrySetResult(ack);
                     if (ack.Match != null) State?.Invoke(ack.Match);
                     break;
@@ -224,6 +237,10 @@ namespace ChessCiv.Core
                     break;
                 case "watch_end":
                     if (Json.Str(m, "matchId") is string em) WatchEnd?.Invoke(em);
+                    break;
+                case "friends":
+                case "friend_invite":
+                    HandleSocial(Json.Str(m, "type"), m);
                     break;
                 case "banned":
                     // the operator banned this player: the server closes the socket next; no reconnecting
@@ -316,7 +333,7 @@ namespace ChessCiv.Core
         async Task Later(int delay)
         {
             await Task.Delay(delay);
-            if (wanted && !Open) await Connect(name, civ, avatar);
+            if (wanted && !Open) await Connect(name, civ, avatar, title);
         }
 
         public void Disconnect()

@@ -65,7 +65,7 @@ namespace ChessCiv.App
             {
                 _ = net.Send("match.unwatch", new Dictionary<string, object> { ["matchId"] = ov.Id });
                 Net.Live = null;
-                Net.WatchCode = null;
+                Net.WatchCode = Net.WatchFriend = null;
             }
         }
 
@@ -289,7 +289,12 @@ namespace ChessCiv.App
         {
             if (root == null || ov == null) return;
             // a spectator simply watches again (the server forgets spectators when it restarts)
-            if (Spectating) { if (Net.WatchCode != null) _ = net.Send("match.watch", new Dictionary<string, object> { ["code"] = Net.WatchCode }); return; }
+            if (Spectating) 
+            {
+                if (Net.WatchFriend != null) _ = net.Send("friend.watch", new Dictionary<string, object> { ["playerId"] = Net.WatchFriend });
+                else if (Net.WatchCode != null) _ = net.Send("match.watch", new Dictionary<string, object> { ["code"] = Net.WatchCode });
+                return;
+            }
             if (m != null && m.Id == ov.Id) ApplyOnline(m, true);
             else Resync();
         }
@@ -570,7 +575,7 @@ namespace ChessCiv.App
             yield return new WaitForSeconds(0.9f);
             if (root == null) yield break;
             if (Compact) { OnlineResultUpright(outcome, report); yield break; }
-            var d = app.OpenModal(720, CanReport ? 860 : 790);
+            var d = app.OpenModal(720, CanReport ? 1060 : 790);
             resultDialog = d;
             rematchPlate = false;
             float hy = ResultHead(d, (ov.Moves.Count + 1) / 2);
@@ -579,6 +584,7 @@ namespace ChessCiv.App
             t.rectTransform.At(0, hy - 4, 640, CanReport ? 236 : 200, 0.5f, 1);
             t.horizontalOverflow = HorizontalWrapMode.Wrap;
             t.lineSpacing = 1.15f;
+            if (CanReport) SocialUi.RateOpponent(d, app, ov.OpponentInfo, ov.Id, ov.Moves.Count, -1060 + 180 + 46 + 12 + 206);
 
             rematchBtn = Ui.Button(d, "Rematch", Lang.T("Rematch"), Ui.ButtonKind.Primary, () => Command("match.rematch", null, false));
             rematchBtn.GetComponent<RectTransform>().At(-150, 110, 270, 60, 0.5f, 0);
@@ -624,7 +630,7 @@ namespace ChessCiv.App
             resultDialog = d;
             float y = ResultHead(d, (ov.Moves.Count + 1) / 2);
             y = PDialog.Text(d, "Rewards", string.Join("\n", OnlineResultLines(report)), y - 4, L.Small, Theme.Hex("#e6d6b8"), lineSpacing: 1.15f);
-            if (CanReport) y = SocialUi.RateOpponent(d, app, ov.OpponentInfo, ov.Id, y - 2);
+            if (CanReport) y = SocialUi.RateOpponent(d, app, ov.OpponentInfo, ov.Id, ov.Moves.Count, y - 2);
             y -= 8;
             if (Spectating) { rematchBtn = null; y = PDialog.Row(d, y, (Lang.T("Return to match"), true, app.CloseModal)); }
             else

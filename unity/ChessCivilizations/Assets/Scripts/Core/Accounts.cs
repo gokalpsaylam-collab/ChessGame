@@ -204,9 +204,9 @@ namespace ChessCiv.Core
 
         /// <summary>Gives this device's session the profile just made (its name, civilization and portrait), without the socket.
         /// Nothing to do where there is no session yet: it is made with them later.</summary>
-        public Task<bool> NameSession(string playerName, string playerCiv, string playerAvatar)
+        public Task<bool> NameSession(string playerName, string playerCiv, string playerAvatar, string playerTitle = null)
         {
-            name = playerName; civ = playerCiv; avatar = playerAvatar;
+            name = playerName; civ = playerCiv; avatar = playerAvatar; title = playerTitle;
             return string.IsNullOrEmpty(loadToken?.Invoke()) ? Task.FromResult(false) : EnsureSession();
         }
 
@@ -218,7 +218,7 @@ namespace ChessCiv.Core
             {
                 var req = new HttpRequestMessage(HttpMethod.Post, BaseUrl + "/api/session")
                 {
-                    Content = new StringContent(Json.Write(avatar == null ? new Dictionary<string, object> { ["name"] = name, ["civ"] = civ } : new Dictionary<string, object> { ["name"] = name, ["civ"] = civ, ["avatar"] = avatar }), Encoding.UTF8, "application/json"),
+                    Content = SessionBody(),
                 };
                 req.Headers.TryAddWithoutValidation("Origin", AppOrigin);
                 var old = loadToken?.Invoke();
@@ -282,7 +282,7 @@ namespace ChessCiv.Core
             noSession = false; reportedPoints = null;
             if (player != null)
             {
-                Me = player; name = player.Name;
+                Me = player; Card = null; name = player.Name;
                 SetAccount(AccountInfo.From(Json.Obj(r.Body, "account")), player.Name, force: true);
                 Reconnect();
             }
@@ -386,7 +386,7 @@ namespace ChessCiv.Core
         void ForgetSession()
         {
             saveToken?.Invoke(null);
-            Me = null;
+            Me = null; Card = null;
             reportedPoints = null;
             SetAccount(null, null, force: true);
             Reconnect();
@@ -400,7 +400,7 @@ namespace ChessCiv.Core
             ws = null;
             life?.Cancel();
             if (socket != null) { try { _ = socket.CloseAsync(System.Net.WebSockets.WebSocketCloseStatus.NormalClosure, "session", System.Threading.CancellationToken.None); } catch { } }
-            if (was) { wanted = true; _ = Connect(name, civ, avatar); }
+            if (was) { wanted = true; _ = Connect(name, civ, avatar, title); }
         }
     }
 }

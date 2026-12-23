@@ -193,6 +193,7 @@ namespace ChessCiv.App
             if (rebuildPending && ModalLayer.childCount == 0 && !Intro.Playing) { rebuildPending = false; Show(currentId); }
             Pace();
             current?.Tick();
+            Social.Tick(this, currentId);
             // Esc, and the Android back button (Unity reports it as Escape)
             if (Input.GetKeyDown(KeyCode.Escape) && !Intro.Playing)
             {

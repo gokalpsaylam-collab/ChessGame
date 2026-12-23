@@ -69,7 +69,8 @@ namespace ChessCiv.App
             if (mine != null)
             {
                 draft.username = mine.username; draft.avatar = mine.avatar; draft.look = mine.look;
-                draft.menuThemeId = mine.menuThemeId; draft.frameId = mine.frameId; draft.titleId = mine.titleId;
+                draft.menuThemeId = mine.menuThemeId; draft.frameId = mine.frameId;
+                if (mine.ranks[mine.civ].chosen) draft.ChooseTitle(mine.titleId);
             }
             Paint();
         }
@@ -609,7 +610,7 @@ namespace ChessCiv.App
             for (int i = 0; i < Catalog.Titles.Length; i++)
             {
                 var ti = Catalog.Titles[i];
-                var row = OptionRow(ranks.transform, "Rank" + ti.Id, Lang.T(ti.Name), ti.UnlockLevel, draft.titleId == ti.Id, 24, -52 - i * 64, titleW - 48, () => { draft.titleId = ti.Id; Paint(); });
+                var row = OptionRow(ranks.transform, "Rank" + ti.Id, Lang.T(ti.Name), ti.UnlockLevel, draft.titleId == ti.Id, 24, -52 - i * 64, titleW - 48, () => { draft.ChooseTitle(ti.Id); Paint(); });
                 var art = Ui.Picture(row, "Insignia", Theme.Art("Ranks/" + ti.Id));
                 art.rectTransform.At(8, 0, 46, 46, 0, 0.5f);
                 if (ti.UnlockLevel > draft.Level) art.color = Theme.Hex("#7a7068", 0.85f);
@@ -699,7 +700,35 @@ namespace ChessCiv.App
         // reader where they were, only opening the screen starts at the top
         ScrollRect uprightScroll;
 
-        public override void Build() { uprightScroll = null; Paint(); }
+        public override void Build()
+        {
+            uprightScroll = null;
+            Social.Changed += OnSocial;
+            hidden = Social.Hidden; friends = Social.State;
+            Paint();
+            Social.Refresh();
+        }
+
+        public override void Leave() => Social.Changed -= OnSocial;
+
+        bool hidden;
+        Social.Load friends;
+        /// <summary>The friends switch follows the server; nothing else here is worth a repaint.</summary>
+        void OnSocial()
+        {
+            if (root == null || hidden == Social.Hidden && friends == Social.State) return;
+            hidden = Social.Hidden; friends = Social.State;
+            Paint();
+        }
+
+        async void HideStatus(bool hide)
+        {
+            Social.Hidden = hidden = hide;
+            var r = await Net.Client.HideStatus(hide);
+            if (r.Ok) return;
+            app.Toast(Social.Error(r.Error));
+            Social.Refresh();
+        }
 
         void Paint()
         {
@@ -786,6 +815,9 @@ namespace ChessCiv.App
                 var b = Win.Plate(gameplay, "Phone" + i, forms[i], s.phoneLayout == i, () => { s.phoneLayout = form; Store.SaveSettings(); app.Relayout(); }, 15);
                 b.GetComponent<RectTransform>().At(44 + gw - 390 + i * 130, gy - 292, 120, 50, 0, 1);
             }
+
+            if (Social.State == Social.Load.Ready)
+                Toggle(gameplay, Lang.T("Hide my online status"), Lang.T("Your friends see you as offline and cannot watch or invite you"), 44, gy - 396, gw, Social.Hidden, HideStatus);
 
             Win.Status(f, Lang.T("Changes are saved instantly"), Lang.T("They apply to every match and every civilization."));
             Win.Actions(f, (Lang.T("Privacy"), false, () => app.OpenLegal(LegalPage.Privacy)), (Lang.T("Support"), false, () => app.OpenLegal(LegalPage.Support)),

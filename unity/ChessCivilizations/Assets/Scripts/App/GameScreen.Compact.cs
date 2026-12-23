@@ -190,14 +190,14 @@ namespace ChessCiv.App
             halo.gameObject.SetActive(false);
             var frame = PlayerFrame.Round(strip.transform, "Portrait", art, ring, PlayerFrame.GoldHi, PlayerFrame.GoldLo, primary);
             frame.At(14, 0, ring, ring, 0, 0.5f);
-            var info = !Online ? null : ai ? ov?.OpponentInfo : Spectating ? ov?.Seat(Side.White) : Social.Me;
+            var info = !Online ? null : ai ? ov?.OpponentInfo : Spectating ? ov?.Seat(Side.White) : ov?.Mine;
             SocialUi.Laurel(frame, info?.Fair);
             if (ai && Online && !Spectating && info != null)
             {
                 var tap = frame.gameObject.AddComponent<UnityEngine.UI.Button>();
                 var hit = Ui.Image(frame, "Hit", new Color(0, 0, 0, 0.001f), Theme.Circle, true);
                 hit.rectTransform.Fill(); tap.targetGraphic = hit;
-                tap.onClick.AddListener(() => { Sfx.Play(SoundName.Select); SocialUi.OpenCard(app, info, ov.Id); });
+                tap.onClick.AddListener(() => { Sfx.Play(SoundName.Select); SocialUi.OpenCard(app, info); });
             }
             float seal = ring * 0.34f;
             var sealEdge = Ui.Image(frame, "Seal", PlayerFrame.GoldHi, Theme.Circle);

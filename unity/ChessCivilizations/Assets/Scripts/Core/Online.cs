@@ -40,7 +40,6 @@ namespace ChessCiv.Core
         public RatingMirror Mirror() => new RatingMirror { mmr = Mmr, peak = Math.Max(Peak, Mmr), games = Games, hasRecord = HasRecord, wins = Wins, losses = Losses, draws = Draws };
     }
 
-    /// <summary>One match as the server shows it to this player.</summary>
     /// <summary>One leaderboard row: public name, civilization id, the chosen avatar ("turkish-2", or null), score,
     /// rated games (Ranked board, else -1); `You` marks the asking player's own row.</summary>
     public class BoardRow
@@ -77,7 +76,8 @@ namespace ChessCiv.Core
         }
     }
 
-    /// <summary>The main menu's two boards (web: OnlineClient.leaderboard): ranked MMR and achievement points.</summary>
+    /// <summary>The boards (web: OnlineClient.leaderboard): ranked MMR and achievement points on the main menu, and
+    /// sportsmanship on the friends screen (in the server's order, which weighs the number of votes too).</summary>
     public class Boards
     {
         public const int Rows = 10;
@@ -85,6 +85,9 @@ namespace ChessCiv.Core
         /// <summary>Only with a session (`HasMe`): the player's place on each board, null while they are not on it.</summary>
         public bool HasMe;
         public Standing MeRanked, MeAchievement;
+        public List<SocialPlayer> Fair = new List<SocialPlayer>();
+        /// <summary>The asking player's own sportsmanship (`Place` = the real rank, also below the ten), or null.</summary>
+        public Sportsmanship MeFair;
 
         /// <summary>Reads GET /api/leaderboard; malformed rows are dropped, each board is sorted high to low and cut to ten.</summary>
         public static Boards From(object body)
@@ -92,12 +95,21 @@ namespace ChessCiv.Core
             var b = new Boards();
             b.Ranked = RowsOf(Json.Arr(body, "ranked"));
             b.Achievement = RowsOf(Json.Arr(body, "achievement"));
+            foreach (var o in Json.Arr(body, "fair") ?? new List<object>())
+            {
+                if (b.Fair.Count == Rows || !(o is Dictionary<string, object> d) || Json.Str(d, "name") == null || Json.Str(d, "civ") == null) continue;
+                var p = PlayerInfo.From(d);
+                p.Fair = Sportsmanship.From(d);
+                p.Fair.Place = b.Fair.Count + 1;
+                b.Fair.Add(new SocialPlayer { Info = p, You = Json.Bool(d, "you") });
+            }
             var me = Json.Obj(body, "me");
             if (me != null)
             {
                 b.HasMe = true;
                 b.MeRanked = me.TryGetValue("ranked", out var r) ? Standing.From(r) : null;
                 b.MeAchievement = me.TryGetValue("achievement", out var a) ? Standing.From(a) : null;
+                if (Json.Obj(me, "fair") is Dictionary<string, object> f) { b.MeFair = Sportsmanship.From(f); b.MeFair.Place = Json.Int(f, "rank"); }
             }
             return b;
         }
@@ -121,6 +133,7 @@ namespace ChessCiv.Core
         }
     }
 
+    /// <summary>One match as the server shows it to this player.</summary>
     public class MatchView
     {
         public string Id, Kind, Status, Role, StartFen, Fen, Reason, Result, InviteCode, NextMatchId;
@@ -211,6 +224,8 @@ namespace ChessCiv.Core
         }
         /// <summary>The top banner's player: the opponent, or (watching) black.</summary>
         public PlayerInfo OpponentInfo => Spectating ? Seat(Side.Black) : Role == "creator" ? Opponent : Creator;
+        /// <summary>This player as the server shows them (null while watching).</summary>
+        public PlayerInfo Mine => Spectating ? null : Role == "creator" ? Creator : Opponent;
         public long ClockOf(Side s) => s == Side.White ? ClockW : ClockB;
         public bool Active => Status == "active";
         public bool Finished => Status == "finished";
@@ -225,13 +240,15 @@ namespace ChessCiv.Core
         public MatchView Match;
         public string Queued;
         public OnlineRating Rating;
+        /// <summary>session.sync: this player as the others see them.</summary>
+        public PlayerInfo Me;
         /// <summary>match.watch: the match now watched, and the spectator delay (ms).</summary>
         public string Watching;
         public long DelayMs;
         public static Ack From(Dictionary<string, object> o) => new Ack
         {
             RequestId = Json.Str(o, "requestId"), Ok = Json.Bool(o, "ok"), Error = Json.Str(o, "error"),
-            Match = MatchView.From(Json.Obj(o, "match")), Queued = Json.Str(o, "queued"), Rating = OnlineRating.From(Json.Obj(o, "rating")),
+            Match = MatchView.From(Json.Obj(o, "match")), Queued = Json.Str(o, "queued"), Rating = OnlineRating.From(Json.Obj(o, "rating")), Me = PlayerInfo.From(Json.Obj(o, "me")),
             Watching = Json.Str(o, "watching"), DelayMs = Json.Long(o, "delayMs"),
         };
         public static Ack Failed(string error) => new Ack { Ok = false, Error = error };

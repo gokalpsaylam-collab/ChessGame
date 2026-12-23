@@ -19,6 +19,8 @@ namespace ChessCiv.App
         public static MatchView Live;
         /// <summary>Watching: the normalised watch code (sent again after a reconnect), or null.</summary>
         public static string WatchCode;
+        /// <summary>Watching a friend's game from the friends screen: the friend (asked for again after a reconnect), or null.</summary>
+        public static string WatchFriend;
         /// <summary>The last rating the server sent (null: not known in this run).</summary>
         public static OnlineRating Rating;
 
@@ -35,6 +37,7 @@ namespace ChessCiv.App
                     client = new NetClient(() => PlayerPrefs.GetString(TokenKey, ""), t => { PlayerPrefs.SetString(TokenKey, t); PlayerPrefs.Save(); });
                     client.Welcome += (_, __, ___, rating) => { if (rating != null) SyncRating(rating); };
                     CloudSync.Start(client);
+                    Social.Start(client);
                 }
                 client.SetServer(Configured ? Store.Settings.onlineServer : "");
                 return client;
@@ -48,7 +51,7 @@ namespace ChessCiv.App
             var p = Store.Profile;
             var key = Catalog.Get(p.Civ).Key;
             // the leaderboard portrait: the chosen avatar ("turkish-2"); none for the civilization emblem
-            _ = Client.Connect(p.DisplayName.Length > 0 ? p.DisplayName : "Guest", key, p.avatar > 0 ? key + "-" + p.avatar : null);
+            _ = Client.Connect(p.DisplayName.Length > 0 ? p.DisplayName : "Guest", key, p.avatar > 0 ? key + "-" + p.avatar : null, p.RankOf(p.Civ).titleId);
         }
 
         /// <summary>A profile was just made: a session opened on the sign-in screen has no name of its own yet.</summary>
@@ -57,7 +60,7 @@ namespace ChessCiv.App
             if (!Configured) return;
             var p = Store.Profile;
             var key = Catalog.Get(p.Civ).Key;
-            _ = Client.NameSession(p.DisplayName, key, p.avatar > 0 ? key + "-" + p.avatar : null);
+            _ = Client.NameSession(p.DisplayName, key, p.avatar > 0 ? key + "-" + p.avatar : null, p.RankOf(p.Civ).titleId);
         }
 
         /// <summary>The server's rating for this player: the local mirror, MMR cosmetics and MMR achievements follow it.</summary>
@@ -96,6 +99,7 @@ namespace ChessCiv.App
             "watch_own_match" => "This is your own game.",
             "watch_closed" => "The players closed this game to spectators.",
             "watch_full" => "Too many spectators already – try again later.",
+            "friend_offline" or "friend_busy" => err == "friend_busy" ? "Your friend is in a game." : "Your friend is not here any more.",
             "timeout" => "The server did not answer. Try again.",
             _ => "Something went wrong on the server. Try again.",
         });
@@ -126,6 +130,9 @@ namespace ChessCiv.App
         public static LobbyKind Kind = LobbyKind.Queue;
         /// <summary>Ranked Online: start searching once connected (Find Match on the menu).</summary>
         public static bool AutoSearch;
+        /// <summary>Play a Friend: the friend (from the friends screen) who is called to the room once it is open.</summary>
+        public static PlayerInfo Invited;
+        PlayerInfo invited;
 
         enum Phase { Choose, Room, Searching, Notice }
         Phase phase = Phase.Choose;
@@ -140,6 +147,8 @@ namespace ChessCiv.App
         public override void Build()
         {
             if (Kind == LobbyKind.Friend) tc = "10+0";
+            invited = Kind == LobbyKind.Friend ? Invited : null;
+            Invited = null;
             if (Net.Configured)
             {
                 net = Net.Client;
@@ -260,8 +269,17 @@ namespace ChessCiv.App
         async void Create()
         {
             var ack = await Run("room.create", new Dictionary<string, object> { ["tc"] = tc, ["color"] = color });
-            if (ack != null && ack.Ok && ack.Match != null && root != null) OnView(ack.Match);
+            if (ack == null || !ack.Ok || ack.Match == null || root == null) return;
+            OnView(ack.Match);
+            if (invited == null) return;
+            // the friend is told; whatever comes of it, the room and its code stay open
+            var call = await net.Send("friend.invite", new Dictionary<string, object> { ["matchId"] = ack.Match.Id, ["playerId"] = invited.Id });
+            if (root == null) return;
+            if (call.Ok) app.Toast(Lang.F("{0} was invited.", invited.Name));
+            else { invited = null; app.Toast(Net.LobbyError(call.Error)); Paint(); }
         }
+
+        string WaitingText => invited != null ? Lang.F("Waiting for {0} to join…", invited.Name) : Lang.T("Waiting for your friend to join…");
 
         async void Join()
         {
@@ -280,7 +298,7 @@ namespace ChessCiv.App
             if (c == null) { app.Toast(Net.LobbyError("watch_invalid")); return; }
             var ack = await Run("match.watch", new Dictionary<string, object> { ["code"] = c });
             if (ack == null || !ack.Ok || root == null) return;
-            Net.WatchCode = c;
+            Net.WatchCode = c; Net.WatchFriend = null;
             if (ack.Match != null) { watchPending = ack.Match.Id; if (ack.Match.Spectating) OnView(ack.Match); }
             else app.Toast(Lang.T("Connecting to the game…"));
         }
@@ -427,7 +445,7 @@ namespace ChessCiv.App
         void FriendChoose(Win.Frame f, bool online)
         {
             const float colW = 640;
-            float y = Win.SectionHead(f.Body, "", Lang.T("Create room"), "", -26);
+            float y = Win.SectionHead(f.Body, "", invited != null ? Lang.F("Invite {0}", invited.Name) : Lang.T("Create room"), "", -26);
             Win.Caption(f.Body, "TcLabel", Lang.T("Time control"), 44, y + 6, 400);
             TcPlates(f.Body, OnlineRules.FriendTcs, 44, y - 22, colW);
             Win.Caption(f.Body, "ColorLabel", Lang.T("Your side"), 44, y - 132, 400);
@@ -438,7 +456,7 @@ namespace ChessCiv.App
                 var b = Win.Plate(f.Body, "Color" + id, names[i], color == id, () => { color = id; Paint(); }, 16);
                 b.GetComponent<RectTransform>().At(44 + i * 216, y - 160, 204, 56, 0, 1);
             }
-            var create = Win.Plate(f.Body, "Create", Lang.T("Create room"), true, Create, 18, "crown");
+            var create = Win.Plate(f.Body, "Create", invited != null ? Lang.F("Invite {0}", invited.Name) : Lang.T("Create room"), true, Create, 18, "crown");
             create.GetComponent<RectTransform>().At(44, y - 250, 320, 62, 0, 1);
             create.interactable = online;
 
@@ -478,14 +496,18 @@ namespace ChessCiv.App
             var v = view;
             bool host = v.Role == "creator";
             float y = Win.SectionHead(f.Body, $"{v.TcId} · {Net.TcName(v.TcId)} · {Lang.T(v.Kind == "queue" ? "ranked" : "private room")}",
-                Lang.T(v.Status == "open" ? "Waiting for your friend to join…" : !v.ReadyYou ? (v.Kind == "queue" ? "Opponent found – starting…" : "Press Ready to start.") : "Waiting for the other player…"), "", -26);
+                v.Status == "open" ? WaitingText : Lang.T(v.Kind == "queue" ? "Opponent found – starting…" : !v.ReadyYou ? "Press Ready to start." : "Waiting for the other player…"), "", -26);
 
             // the two seats
             var me = net.Me?.Name ?? Store.Profile.DisplayName;
-            Seat(f.Body, 0, y, me, v.ReadyYou, true, true);
-            var opp = v.OpponentInfo;
-            if (opp != null) Seat(f.Body, 1, y, opp.Name, v.ReadyOpponent, false, opp.Online);
-            else Seat(f.Body, 1, y, Lang.T("Free seat"), false, false, false, true);
+            if (v.Kind == "queue" && v.OpponentInfo != null) SocialUi.Versus(f.Body, (1500 - (Boot.PortraitW - 2 * Win.PPad)) / 2, y, v.Mine ?? net.Me, v.OpponentInfo);
+            else
+            {
+                Seat(f.Body, 0, y, me, v.ReadyYou, true, true);
+                var opp = v.OpponentInfo;
+                if (opp != null) Seat(f.Body, 1, y, opp.Name, v.ReadyOpponent, false, opp.Online);
+                else Seat(f.Body, 1, y, Lang.T("Free seat"), false, false, false, true);
+            }
 
             // the invite code (host, room open)
             if (host && v.Status == "open" && !string.IsNullOrEmpty(v.InviteCode))
