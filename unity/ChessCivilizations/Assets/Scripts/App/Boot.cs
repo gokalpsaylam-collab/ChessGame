@@ -158,6 +158,7 @@ namespace ChessCiv.App
             ModalLayer = Ui.Rect("Modal", CanvasRoot).Fill();
             ToastLayer = Ui.Rect("Toasts", CanvasRoot).Fill();
             gameObject.AddComponent<FocusRing>().Init(this);
+            if (Application.platform == RuntimePlatform.Android) gameObject.AddComponent<SystemBars>();
             Compact = DetectCompact();
             ApplyOrientation();
             Fit();

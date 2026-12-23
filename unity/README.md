@@ -52,6 +52,8 @@ Already in the project:
   does the same for Google Play: the adaptive icon (`Assets/Branding/android-icon-*.png`), an AAB, and two manifest
   entries: the Back key keeps working on Android 16 and `chesscivilizations://signin` returns from the sign-in page.
   The workflow `android.yml` in the same private repository runs it; the owner signs the bundle.
+- **Navigation buttons.** Android brings them back with the keyboard and leaves them over the game's bottom buttons;
+  `App/SystemBars.cs` hides them again.
 - **Platform rules.** On iOS there is no Exit button (Apple's guidelines). On Android the system Back key on the
   main menu asks to quit. `Assets/Plugins/iOS/PrivacyInfo.xcprivacy` declares no tracking, the data an online account
   keeps (e-mail from Google or Apple, user id, games; app functionality only) and the UserDefaults reason CA92.1 (PlayerPrefs
