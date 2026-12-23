@@ -58,8 +58,9 @@ namespace ChessCiv.App
             if (Net.Configured) Net.Client.Welcome -= OnWelcome;
         }
 
-        /// <summary>The portrait on the bar (it carries the laurel) and the friends plate (it carries the count).</summary>
-        RectTransform myPortrait, friendsPlate;
+        /// <summary>Puts the sportsmanship rosette before the name on the bar; the friends plate carries the count.</summary>
+        System.Action<Sportsmanship> markName;
+        RectTransform friendsPlate;
 
         void PaintFriends()
         {
@@ -69,7 +70,7 @@ namespace ChessCiv.App
         void OnWelcome(PlayerInfo me, MatchView m, string queued, OnlineRating rating)
         {
             if (root == null) return;
-            if (myPortrait != null) SocialUi.Laurel(myPortrait, me?.Fair);
+            markName?.Invoke(me?.Fair);
             // the ranked tab shows the server's numbers as soon as they arrive
             if (rankedTab && rating != null) { Net.Rating = rating; PaintTab(); }
             if (m == null || !m.Active) return;

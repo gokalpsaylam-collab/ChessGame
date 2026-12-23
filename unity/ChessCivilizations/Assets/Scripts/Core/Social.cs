@@ -14,8 +14,8 @@ namespace ChessCiv.Core
         public double Score;
         public int Votes, Place;
         public bool Shown => Votes >= MinVotes;
-        /// <summary>1 gold, 2 silver, 3 bronze laurel (places 4–10); 0 none.</summary>
-        public int Laurel => Place < 1 || Place > 10 ? 0 : Place == 1 ? 1 : Place <= 3 ? 2 : 3;
+        /// <summary>1 gold, 2 silver, 3 bronze rosette (places 4–10); 0 none.</summary>
+        public int Rosette => Place < 1 || Place > 10 ? 0 : Place == 1 ? 1 : Place <= 3 ? 2 : 3;
         public static Sportsmanship From(Dictionary<string, object> o)
         {
             var s = new Sportsmanship();

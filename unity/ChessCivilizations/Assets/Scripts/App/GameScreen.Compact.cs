@@ -191,7 +191,6 @@ namespace ChessCiv.App
             var frame = PlayerFrame.Round(strip.transform, "Portrait", art, ring, PlayerFrame.GoldHi, PlayerFrame.GoldLo, primary);
             frame.At(14, 0, ring, ring, 0, 0.5f);
             var info = !Online ? null : ai ? ov?.OpponentInfo : Spectating ? ov?.Seat(Side.White) : ov?.Mine;
-            SocialUi.Laurel(frame, info?.Fair);
             if (ai && Online && !Spectating && info != null)
             {
                 var tap = frame.gameObject.AddComponent<UnityEngine.UI.Button>();
@@ -232,6 +231,7 @@ namespace ChessCiv.App
             float line = tall ? 34 : three ? 27 : Mathf.Min(32, stripH * 0.4f), y0 = three ? line : line / 2;
             var n = Ui.Label(strip.transform, "Name", Ui.Track(Lang.Upper(name), 0.06f), Theme.Display, L.Small, Win.Ivory, TextAnchor.MiddleLeft);
             n.rectTransform.At(tx, y0, SW - tx - rightW, 30, 0, 0.5f);
+            SocialUi.Mark(n, info?.Fair, 29);
             string meta = $"{Lang.T(def.Name)} · {Lang.T(side == Side.White ? "White" : "Black")}";
             if (Hotseat) meta = Lang.T(ai ? "Guest" : "Profile") + " · " + meta;
             else if (ai && VsAi) meta += " · " + Lang.F("Lv {0}", aiLevel);

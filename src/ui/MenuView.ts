@@ -6,7 +6,7 @@
 import { exitApp, isNativeIOS } from '../platform/native';
 import { online, type Boards, type Rating } from '../online/OnlineClient';
 import { social } from '../online/social';
-import { laurel } from './social';
+import { rosette } from './social';
 import { hallMarkup, paintHall, type HallState } from './hallOfChampions';
 import { assets } from '../assets/AssetManager';
 import { settings } from '../settings/SettingsManager';
@@ -110,9 +110,9 @@ export class MenuView {
         ${online.available ? `<button class="mm-shop mm-friends" data-act="friends" aria-label="${esc(t('friends.title'))}" title="${esc(t('friends.title'))}">${icon('users')}<span>${esc(t('friends.title'))}</span><b class="mm-count" hidden></b></button>
         <button class="mm-shop" data-act="shop" aria-label="${esc(t('shop.open'))}" title="${esc(t('shop.open'))}">${icon('shop')}<span>${esc(t('shop.open'))}</span></button>` : ''}
         <div class="mm-who">
-          <button class="mm-avatar" data-act="profile" tabindex="-1" aria-hidden="true">${identity(p, 'sm')}<span class="mm-laurel"></span></button>
+          <button class="mm-avatar" data-act="profile" tabindex="-1" aria-hidden="true">${identity(p, 'sm')}</button>
           <div class="mm-who-text">
-            <button class="mm-player" data-act="profile" aria-label="${esc(t('menu.profile'))}: ${esc(name)}"><b class="uname">${esc(name)}</b></button>
+            <button class="mm-player" data-act="profile" aria-label="${esc(t('menu.profile'))}: ${esc(name)}"><b class="uname"><span class="mm-rosette"></span>${esc(name)}</b></button>
             ${civFlagHtml(p.civ, 'civ-flag mm-civsel')}
           </div>
         </div>
@@ -269,7 +269,7 @@ export class MenuView {
 
   private boards: Boards | null = null;
 
-  /** The friends who are here (a gold rim while a request waits), and the player's own laurel. */
+  /** The friends who are here (a gold rim while a request waits), and the player's own rosette. */
   private paintSocial(): void {
     const el = this.menuEl;
     if (!el) return;
@@ -281,7 +281,7 @@ export class MenuView {
       n.title = social.requests.length ? t('friends.requests') : t('friends.here', { n: social.here, total: social.friends.length });
     }
     const mine = social.board?.me?.fair;
-    el.querySelector('.mm-laurel')!.innerHTML = laurel(online.card?.fair ?? (mine ? { score: mine.score, votes: mine.votes, place: mine.rank } : undefined));
+    el.querySelector('.mm-rosette')!.innerHTML = rosette(online.card?.fair ?? (mine ? { score: mine.score, votes: mine.votes, place: mine.rank } : undefined));
   }
 
   /** Writes both halls: podium and plates, highest score first, ten at most. */

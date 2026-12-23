@@ -1020,7 +1020,7 @@ export const tr: Record<string, string> = {
   'fair.empty': "Henüz yeterince puan alan yok. İlk on oyuncu burada görünür.",
   'fair.offline': "Sıralama için oyun sunucusuna bağlantı gerekir.",
   'fair.mine': "{score} ortalamayla {n}. sıradasın.",
-  'fair.order': "Sıralama, ortalamaya ve kaç oyuncunun puan verdiğine bakar. İlk on oyuncu defne taşır.",
+  'fair.order': "Sıralama, ortalamaya ve kaç oyuncunun puan verdiğine bakar. İlk on oyuncu, isminin başında rozet taşır.",
   'social.err.account_required': "Rakibe puan vermek ve arkadaş eklemek için giriş yap.",
   'social.err.friend_guest': "Bu oyuncunun henüz hesabı yok, bu yüzden eklenemiyor.",
   'social.err.friend_code_invalid': "Bu arkadaş kodu geçerli değil.",

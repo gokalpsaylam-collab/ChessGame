@@ -962,7 +962,7 @@ export const en: Record<string, string> = {
   'fair.empty': "Nobody has enough ratings yet. The first ten players appear here.",
   'fair.offline': "The board needs a connection to the game server.",
   'fair.mine': "You are number {n} with {score}.",
-  'fair.order': "The order considers the average and how many players gave it. The first ten carry the laurel.",
+  'fair.order': "The order considers the average and how many players gave it. The first ten carry the rosette before their name.",
   'social.err.account_required': "Sign in to rate opponents and add friends.",
   'social.err.friend_guest': "This player has no account yet, so they cannot be added.",
   'social.err.friend_code_invalid': "That friend code is not valid.",

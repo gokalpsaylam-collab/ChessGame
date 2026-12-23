@@ -141,7 +141,7 @@ Dereceli maçlara katıl
 Apple veya Google ile giriş yaparak aynı süreyi seçen rakiplerle eşleş ve dereceni takip et. Hesabınla ilerlemeni cihazların arasında eşitleyebilirsin.
 
 Arkadaşlarınla oyna
-Keyif aldığın rakibe maçtan sonra yıldız ver, arkadaş listene ekle. Arkadaşlarının çevrimiçi ya da oyunda olduğunu gör, davet et veya maçını izle. En iyi on rakip portresinde defne taşır.
+Keyif aldığın rakibe maçtan sonra yıldız ver, arkadaş listene ekle. Arkadaşlarının çevrimiçi ya da oyunda olduğunu gör, davet et veya maçını izle. En iyi on rakip, isminin başında rozet taşır.
 
 Hamlelerini incele
 Maç arşivinden bitmiş bir çevrimiçi oyunu aç, hamleleri yeniden oynat ve kritik konumları analiz et.
@@ -195,7 +195,7 @@ Play Ranked
 Sign in with Apple or Google to find a ranked opponent using the same time control. Track your rating and sync your progress across devices.
 
 Play with friends
-Give opponents you enjoyed playing one to five stars and add them to your friend list. See who is online or in a game, invite them or watch their game. The ten best-rated opponents carry a laurel around their portrait.
+Give opponents you enjoyed playing one to five stars and add them to your friend list. See who is online or in a game, invite them or watch their game. The ten best-rated opponents carry a rosette before their name.
 
 Review your moves
 Open a finished online match in your game archive to replay the moves and analyse key positions.

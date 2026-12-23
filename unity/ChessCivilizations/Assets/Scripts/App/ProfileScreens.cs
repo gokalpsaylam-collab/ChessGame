@@ -138,6 +138,7 @@ namespace ChessCiv.App
             input.onValueChanged.AddListener(NameEdited);
             input.onEndEdit.AddListener(NameEdited);
             input.textComponent.rectTransform.Fill(40, 0, 40, 0);
+            SocialUi.MarkField(input, Social.Me?.Fair, 30, 34);
             EditBadge(col, "NameEdit", 123, -266, 30, () => { input.Select(); input.ActivateInputField(); });
             var hint = Ui.Label(col, "Hint", Lang.T("2–18 characters"), Theme.Name, 15, error.Length > 0 ? Theme.Danger : Win.Muted, TextAnchor.MiddleCenter);
             hint.rectTransform.At(0, -314, IdW, 22, 0, 1);

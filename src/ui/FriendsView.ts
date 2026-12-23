@@ -8,7 +8,7 @@ import { online, type FriendInfo, type PlayerInfo } from '../online/OnlineClient
 import { social } from '../online/social';
 import { appBar, footBar, plate, toggle, windowHead } from './window';
 import { esc, h, heading } from './kit';
-import { civOf, face, friendAnswer, playerCard, socialError, stars } from './social';
+import { civOf, face, friendAnswer, playerCard, socialError, rosette, stars } from './social';
 
 export interface FriendsDeps {
   toast(message: string, tone?: 'ok' | 'warn'): void;
@@ -69,7 +69,7 @@ export class FriendsView {
 
   private row(p: PlayerInfo, state: string, line: string, actions: string): string {
     const dot = state === 'request' ? '' : `<i class="fr-dot" data-state="${state}"></i>`;
-    return `<li class="fr-row"><button class="fr-who" data-act="card" data-id="${esc(p.id)}">${face(p, dot)}<span class="fr-text"><b class="uname">${esc(p.name)}</b>
+    return `<li class="fr-row"><button class="fr-who" data-act="card" data-id="${esc(p.id)}">${face(p, dot)}<span class="fr-text"><b class="uname">${rosette(p.fair)}${esc(p.name)}</b>
       <span class="fr-state" data-state="${state}">${esc(line)}</span><span class="fr-fair">${stars(p.fair?.score)}${esc(p.fair ? p.fair.score.toFixed(1) : t('fair.none'))}</span></span></button><span class="fr-acts">${actions}</span></li>`;
   }
 
@@ -102,7 +102,7 @@ export class FriendsView {
     const mine = b?.me?.fair;
     const rows = (b?.fair ?? []).map((r, i) => {
       const p = { id: '', name: r.name, civ: r.civ, avatar: r.avatar, fair: { score: r.score, votes: r.votes, place: i + 1 } };
-      return `<li class="fr-row fb-row ${r.you ? 'is-you' : ''}"><button class="fr-who" data-act="board-card" data-id="${i}"><span class="fb-place">${i + 1}</span>${face(p)}<span class="fr-text"><b class="uname">${esc(r.name)}${r.you ? ` <small>${esc(t('lobby.you'))}</small>` : ''}</b>
+      return `<li class="fr-row fb-row ${r.you ? 'is-you' : ''}"><button class="fr-who" data-act="board-card" data-id="${i}"><span class="fb-place">${i + 1}</span>${face(p)}<span class="fr-text"><b class="uname">${rosette(p.fair)}${esc(r.name)}${r.you ? ` <small>${esc(t('lobby.you'))}</small>` : ''}</b>
         <span class="fr-state">${esc(t(civilizations.get(civOf(r.civ)).nameKey))} · ${esc(t('fair.votes', { n: r.votes }))}</span></span><span class="fb-score"><b>${r.score.toFixed(2)}</b>${stars(r.score)}</span></button></li>`;
     });
     return `<h3 class="fr-h"><span>${esc(t('fair.board'))}</span><small>${esc(t('fair.ofFive'))}</small></h3>

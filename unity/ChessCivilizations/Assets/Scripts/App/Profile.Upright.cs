@@ -102,6 +102,7 @@ namespace ChessCiv.App
             input.GetComponent<RectTransform>().At(0, -20 - Av - 14, nw, 68, 0.5f, 1);
             input.textComponent.alignment = TextAnchor.MiddleCenter;
             if (input.placeholder is Text ph) ph.alignment = TextAnchor.MiddleCenter;
+            SocialUi.MarkField(input, Social.Me?.Fair, 34, 18);
             input.onValueChanged.AddListener(NameEdited);
             input.onEndEdit.AddListener(NameEdited);
             var hint = Ui.Label(card0, "Hint", Lang.T("2–18 characters"), Theme.Name, L.Min, error.Length > 0 ? Theme.Danger : Win.Muted, TextAnchor.MiddleCenter);

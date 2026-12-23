@@ -1,19 +1,25 @@
-/* Friends, stars and the laurel of the ten opponents rated best (ui/social.ts, ui/FriendsView.ts). */
+/* Friends, stars and the rosette of the ten opponents rated best (ui/social.ts, ui/FriendsView.ts). */
 :root { --lr-gold: #ffcf4d; --lr-silver: #eef4ff; --lr-bronze: #d9803c; }
 
-/* ── a portrait with its laurel ── */
+/* ── a portrait ── */
 .soc-face { position: relative; display: block; flex: none; width: var(--face, 56px); aspect-ratio: 1; }
 .mb-portrait .soc-face { width: auto; height: 100%; }
-.laurel { --lc: var(--lr-gold); position: absolute; inset: -15%; z-index: 2; pointer-events: none; }
-.laurel[data-laurel="2"], .fair-place[data-laurel="2"] { --lc: var(--lr-silver); }
-.laurel[data-laurel="3"], .fair-place[data-laurel="3"] { --lc: var(--lr-bronze); }
-.laurel::before { content: ''; position: absolute; inset: 8%; z-index: -1; border-radius: 50%; box-shadow: 0 0 14px 2px color-mix(in srgb, var(--lc) 60%, transparent); }
-.laurel::after { content: ''; position: absolute; inset: 0; background: url('/assets/ui/match/laurel-silver.webp') center / 100% 100% no-repeat, var(--lc); background-blend-mode: multiply; -webkit-mask: url('/assets/ui/match/laurel-silver.webp') center / 100% 100% no-repeat; mask: url('/assets/ui/match/laurel-silver.webp') center / 100% 100% no-repeat; }
-.laurel b { position: absolute; z-index: 1; left: 50%; top: 0; width: 26%; aspect-ratio: 1; translate: -50% 0; color: var(--lc); filter: drop-shadow(0 1px 1px #000); }
-.laurel .icon { display: block; width: 100%; height: 100%; fill: currentColor; stroke: #3a2408; stroke-width: 1.4; }
+
+/* ── the rosette at the beginning of a name (scripts/build-fair-rosette.mjs) ── */
+.rosette { display: inline-block; width: 1.05em; height: 1.3em; margin: -0.3em 0.3em -0.3em 0; vertical-align: -0.28em; background: url('/assets/ui/match/fair-1.webp') center / contain no-repeat; }
+.rosette[data-tier="2"] { background-image: url('/assets/ui/match/fair-2.webp'); }
+.rosette[data-tier="3"] { background-image: url('/assets/ui/match/fair-3.webp'); }
+/* names cut with an ellipsis: room for the ribbon's tips inside the clip */
+.screen-game .mb-side .strip-name:has(.rosette), .fr-text b:has(.rosette) { padding-block: 0.18em; margin-block: -0.18em; }
+.pf-name-mark { position: absolute; z-index: 1; inset: 0 34px; display: flex; align-items: center; justify-content: center; pointer-events: none; overflow: hidden; white-space: pre; font: 500 clamp(22px, 2.1vw, 28px)/1.15 var(--f-name); }
+.pf-name-mark .rosette { flex: none; margin-block: 0; }
+.pf-name-mark > span { visibility: hidden; }
+.pf-name-row .pf-name-mark + .pf-name-input { padding-left: calc(34px + 1.35em); }
 .mm-avatar { position: relative; }
 .pf-avatar { position: relative; }
 .fair-place { --lc: var(--lr-gold); display: block; font: 600 14px/1.25 var(--f-name); color: var(--lc); }
+.fair-place[data-tier="2"] { --lc: var(--lr-silver); }
+.fair-place[data-tier="3"] { --lc: var(--lr-bronze); }
 
 /* ── stars ── */
 .stars { position: relative; display: inline-block; flex: none; font-size: 15px; line-height: 0; color: #5b4a37; white-space: nowrap; vertical-align: -0.12em; }

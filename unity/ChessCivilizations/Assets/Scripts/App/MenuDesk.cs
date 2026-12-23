@@ -126,28 +126,36 @@ namespace ChessCiv.App
         /// <summary>The avatar in a thin gold ring; beside it, on one left edge, the name and the civilization.</summary>
         float Nameplate(RectTransform bar, Profile p, float right)
         {
-            const float Av = 48, Gap = 14;
+            const float Av = 48, Gap = 14, Rosette = 22;
             var who = Ui.Rect("Who", bar);
             var name = Ui.Label(who, "Name", p.DisplayName, Theme.BodyBold, 17, WIvory, TextAnchor.MiddleLeft);
             name.horizontalOverflow = HorizontalWrapMode.Overflow;
-            float nameW = Mathf.Min(220, name.preferredWidth + 2);
+            float nameW = Mathf.Min(220, name.preferredWidth + 2), room = SocialUi.MarkRoom(Social.Me?.Fair, Rosette);
             var civName = Ui.Label(who, "CivName", Lang.T(Catalog.Get(p.Civ).Name), Theme.Name, 14, Theme.Hex("#d9c39a"), TextAnchor.MiddleLeft);
             civName.horizontalOverflow = HorizontalWrapMode.Overflow;
             float civNameW = Mathf.Min(180, civName.preferredWidth + 2), civW = 18 + 6 + civNameW + 4;
-            float textW = Mathf.Max(nameW, civW), whoW = Av + Gap + textW;
+            float textW = Mathf.Max(nameW + room, civW), whoW = Av + Gap + textW;
             who.At(-right, 0, whoW, Av, 1, 0.5f);
 
             var avatar = Ui.Image(who, "Avatar", new Color(0, 0, 0, 0.001f), null, true);
             avatar.rectTransform.At(0, 0, Av, Av, 0, 0.5f);
             Medallion(avatar.transform, "Ring", Theme.Avatar(p.Civ, p.avatar), Av).Fill();
-            myPortrait = avatar.rectTransform;
-            SocialUi.Laurel(myPortrait, Social.Me?.Fair);
             var ab = avatar.gameObject.AddComponent<Button>();
             ab.transition = Selectable.Transition.None;
             ab.onClick.AddListener(() => { Sfx.Play(SoundName.Select); app.Show(ScreenId.Profile); });
 
             name.raycastTarget = true;
             name.rectTransform.At(Av + Gap, 11.5f, nameW, 22, 0, 0.5f);
+            markName = f =>
+            {
+                // the block grows to the left, into the gap beside it, when the place arrives after the menu is up
+                float r = SocialUi.MarkRoom(f, Rosette);
+                who.sizeDelta = new Vector2(Av + Gap + Mathf.Max(nameW + r, civW), Av);
+                SocialUi.Mark(name, null, Rosette);
+                name.rectTransform.At(Av + Gap, 11.5f, nameW + r, 22, 0, 0.5f);
+                SocialUi.Mark(name, f, Rosette);
+            };
+            markName(Social.Me?.Fair);
             var nb = name.gameObject.AddComponent<Button>();
             nb.targetGraphic = name;
             Hover(nb, WIvory, WGoldHi);

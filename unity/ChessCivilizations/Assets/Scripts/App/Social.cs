@@ -1,5 +1,5 @@
 // Friends and sportsmanship (Core/Social.cs): what the device knows, and the pieces the screens share – stars, the
-// laurel around a portrait, the rating row of the result window, a player's card, the pairing's two players.
+// rosette before a name, the rating row of the result window, a player's card, the pairing's two players.
 using System.Collections.Generic;
 using System.Linq;
 using ChessCiv.Core;
@@ -113,6 +113,7 @@ namespace ChessCiv.App
             var d = PDialog.Open(app);
             SocialUi.Portrait(d, from, 130).At(0, -40, 130, 130, 0.5f, 1);
             float y = PDialog.Title(d, from.Name, -186, 34, Win.GoldHi);
+            SocialUi.Mark(d.Find("Title").GetComponent<Text>(), from.Fair, 40);
             y = PDialog.Text(d, "Message", Lang.F("invites you to a friendly game · {0}", tc), y, L.Body, Win.Ivory);
             y = PDialog.Row(d, y - 8, (Lang.T("Not now"), false, app.CloseModal), (Lang.T("Join"), true, () => { app.CloseModal(); Join(app, id); }));
             PDialog.Finish(d, y);
@@ -165,32 +166,55 @@ namespace ChessCiv.App
 
     public static class SocialUi
     {
-        static readonly Color[] LaurelInk = { Theme.Hex("#ffcf4d"), Theme.Hex("#eef4ff"), Theme.Hex("#d9803c") };
+        static readonly Color[] PlaceInk = { Theme.Hex("#ffcf4d"), Theme.Hex("#eef4ff"), Theme.Hex("#d9803c") };
         static readonly Color StarOn = Theme.Hex("#f5c95f"), StarOff = Theme.Hex("#4a3d31");
         public static readonly Color Green = Theme.Hex("#7fc47a"), Amber = Theme.Hex("#e8b04a"), Grey = Theme.Hex("#6d6259");
 
-        /// <summary>The wreath of the ten best-rated opponents around a portrait – gold for the first, silver for the second
-        /// and third, bronze to the tenth – with a star on its upper edge. Nothing for everyone else.</summary>
-        public static void Laurel(RectTransform portrait, Sportsmanship fair)
+        const float MarkW = 0.8f, MarkGap = 0.26f;   // of the rosette's height
+        static string MarkArt(Sportsmanship fair) => "Ui/fair-" + fair.Rosette;
+
+        /// <summary>The rosette of the ten best-rated opponents at the beginning of a name (gold for the first, silver for
+        /// the second and third, bronze to the tenth; nothing for everyone else). The label's right edge stays and a centred
+        /// name stays centred together with it, so nothing else moves. May be called again when the place changes.</summary>
+        public static void Mark(Text name, Sportsmanship fair, float h)
         {
-            foreach (var part in new[] { "LaurelGlow", "Laurel", "LaurelStar" })
-                if (portrait.Find(part) is Transform old) { old.name = "Old"; Object.Destroy(old.gameObject); }
-            if (fair == null || fair.Laurel == 0) return;
-            float s = portrait.sizeDelta.x;
-            var ink = LaurelInk[fair.Laurel - 1];
-            var glow = Ui.Image(portrait, "LaurelGlow", new Color(ink.r, ink.g, ink.b, 0.55f), Theme.Art("Ui/soft-light"));
-            glow.rectTransform.At(0, 0, s * 1.55f, s * 1.55f);
-            glow.transform.SetAsFirstSibling();
-            var w = Ui.Picture(portrait, "Laurel", Theme.Art("Ui/laurel-silver"));
-            w.color = ink;
-            w.rectTransform.At(0, 0, s * 1.24f, s * 1.24f);
-            float m = s * 0.3f;
-            var seal = Ui.Image(portrait, "LaurelStar", ink, Theme.Circle);
-            seal.rectTransform.At(0, s * 0.53f, m, m);
-            var core = Ui.Image(seal.transform, "Core", Theme.Hex("#2a1a10"), Theme.Circle);
-            core.rectTransform.Fill(1.5f, 1.5f, 1.5f, 1.5f);
-            var star = Ui.Picture(core.transform, "Star", Theme.Icon("star"));
-            star.color = ink; star.rectTransform.Fill(m * 0.17f, m * 0.17f, m * 0.17f, m * 0.17f);
+            var rt = name.rectTransform;
+            float w = h * MarkW, gap = h * MarkGap, take = w + gap;
+            if (rt.Find("FairMark") is Transform old)
+            {
+                old.name = "Old"; Object.Destroy(old.gameObject);
+                rt.sizeDelta += new Vector2(take, 0);
+                rt.anchoredPosition -= new Vector2(take * (1 - rt.pivot.x), 0);
+            }
+            if (fair == null || fair.Rosette == 0) return;
+            rt.sizeDelta -= new Vector2(take, 0);
+            rt.anchoredPosition += new Vector2(take * (1 - rt.pivot.x), 0);
+            var pic = Ui.Picture(rt, "FairMark", Theme.Art(MarkArt(fair)));
+            if (name.alignment == TextAnchor.MiddleCenter) pic.rectTransform.At(-Mathf.Min(name.preferredWidth, rt.sizeDelta.x) / 2 - gap - w / 2, 0, w, h);
+            else pic.rectTransform.At(-take, 0, w, h, 0, 0.5f);
+        }
+
+        /// <summary>The width <see cref="Mark"/> takes from a name.</summary>
+        public static float MarkRoom(Sportsmanship fair, float h) => fair == null || fair.Rosette == 0 ? 0 : h * (MarkW + MarkGap);
+
+        /// <summary>The same rosette before a centred name that is being edited; it follows the text.</summary>
+        public static void MarkField(InputField input, Sportsmanship fair, float h, float pad)
+        {
+            if (fair == null || fair.Rosette == 0) return;
+            float w = h * MarkW, gap = h * MarkGap, take = w + gap;
+            var text = input.textComponent;
+            text.rectTransform.Fill(pad + take, 0, pad, 0);
+            var ruler = Ui.Label(input.transform, "Ruler", "", text.font, text.fontSize, Color.clear, TextAnchor.MiddleCenter, text.fontStyle);
+            ruler.rectTransform.Fill(pad + take, 0, pad, 0);
+            var pic = Ui.Picture(ruler.transform, "FairMark", Theme.Art(MarkArt(fair)));
+            void Seat(string v)
+            {
+                ruler.text = v;
+                float room = input.GetComponent<RectTransform>().sizeDelta.x - 2 * pad - take;
+                pic.rectTransform.At(-Mathf.Min(ruler.preferredWidth, room) / 2 - gap - w / 2, 0, w, h);
+            }
+            Seat(input.text);
+            input.onValueChanged.AddListener(Seat);
         }
 
         /// <summary>Five stars with the score filled in (tenths too).</summary>
@@ -238,7 +262,6 @@ namespace ChessCiv.App
         public static RectTransform Portrait(Transform parent, PlayerInfo p, float size)
         {
             var r = PlayerFrame.Round(parent, "Portrait", Face(p), size, PlayerFrame.GoldHi, PlayerFrame.GoldLo, Theme.Hex(Catalog.Get(p.CivEnum).Primary));
-            Laurel(r, p.Fair);
             return r;
         }
 
@@ -333,18 +356,19 @@ namespace ChessCiv.App
             Portrait(d, p, 190).At(0, y, 190, 190, 0.5f, 1);
             y -= 212;
             y = PDialog.Title(d, Lang.Upper(p.Name), y, 40, Win.GoldHi);
+            Mark(d.Find("Title").GetComponent<Text>(), p.Fair, 46);
             y = PDialog.Text(d, "Civ", Lang.T(Catalog.Get(p.CivEnum).Name) + (p.Title != null ? " · " + Lang.T(Catalog.Title(p.Title).Name) : "") + (p.Mmr > 0 ? $" · {p.Mmr} MMR" : ""), y + 4, L.Small, Theme.Hex("#cdb48c"));
             var well = Win.Well(d, "Fair");
-            float h = p.Fair.Laurel > 0 ? 158 : 118;
+            float h = p.Fair.Rosette > 0 ? 158 : 118;
             well.rectTransform.At(0, y, PDialog.Inner, h, 0.5f, 1);
             var k = Ui.Label(well.transform, "Kicker", Ui.Spaced(Lang.Upper(Lang.T("Sportsmanship")), 1), Theme.BodyBold, L.Min, Win.Gold, TextAnchor.MiddleCenter);
             k.rectTransform.At(0, -10, 400, 26, 0.5f, 1);
             Stars(well.transform, 0, -40, 34, p.Fair.Shown ? p.Fair.Score : 0, 0.5f, 1);
             var t = Ui.Label(well.transform, "Text", FairText(p.Fair), Theme.Name, L.Small, Win.Ivory, TextAnchor.MiddleCenter);
             t.rectTransform.At(0, -80, 400, 28, 0.5f, 1);
-            if (p.Fair.Laurel > 0)
+            if (p.Fair.Rosette > 0)
             {
-                var pl = Ui.Label(well.transform, "Place", Lang.F("Number {0} on the sportsmanship board", p.Fair.Place), Theme.Name, L.Min, LaurelInk[p.Fair.Laurel - 1], TextAnchor.MiddleCenter, FontStyle.Bold);
+                var pl = Ui.Label(well.transform, "Place", Lang.F("Number {0} on the sportsmanship board", p.Fair.Place), Theme.Name, L.Min, PlaceInk[p.Fair.Rosette - 1], TextAnchor.MiddleCenter, FontStyle.Bold);
                 pl.rectTransform.At(0, -114, 460, 28, 0.5f, 1);
             }
             y -= h + 14;
@@ -387,6 +411,7 @@ namespace ChessCiv.App
             const float tx = 178;
             var n = Ui.Label(box, "Name", $"{p.Name}{(you ? $"  <size=17><color=#a3927b>{Lang.T("you")}</color></size>" : "")}", Theme.Display, 30, Win.Ivory, TextAnchor.MiddleLeft);
             n.rectTransform.At(tx, 52, W - tx - 12, 40, 0, 0.5f);
+            Mark(n, p.Fair, 34);
             var title = Catalog.Title(p.Title);   // the first rank until the server knows one
             var ins = Ui.Picture(box, "Insignia", Theme.Art("Ranks/" + title.Id));
             ins.rectTransform.At(tx - 2, 14, 30, 30, 0, 0.5f);
@@ -395,9 +420,9 @@ namespace ChessCiv.App
             Stars(box, tx, -22, 24, p.Fair.Shown ? p.Fair.Score : 0);
             var ft = Ui.Label(box, "Fair", FairText(p.Fair), Theme.Name, 17, Win.Text, TextAnchor.MiddleLeft);
             ft.rectTransform.At(tx + 148, -22, W - tx - 152, 28, 0, 0.5f);
-            if (p.Fair.Laurel > 0)
+            if (p.Fair.Rosette > 0)
             {
-                var pl = Ui.Label(box, "Place", Lang.F("Sportsmanship board: number {0}", p.Fair.Place), Theme.Name, 17, LaurelInk[p.Fair.Laurel - 1], TextAnchor.MiddleLeft, FontStyle.Bold);
+                var pl = Ui.Label(box, "Place", Lang.F("Sportsmanship board: number {0}", p.Fair.Place), Theme.Name, 17, PlaceInk[p.Fair.Rosette - 1], TextAnchor.MiddleLeft, FontStyle.Bold);
                 pl.rectTransform.At(tx, -54, W - tx - 12, 26, 0, 0.5f);
             }
             return y - H;
@@ -604,6 +629,7 @@ namespace ChessCiv.App
             }
             var n = Ui.Label(row, "Name", p.Name, Theme.Name, L.Body, Win.Ivory, TextAnchor.MiddleLeft, FontStyle.Bold);
             n.rectTransform.At(120, 30, 270, 32, 0, 0.5f);
+            SocialUi.Mark(n, p.Fair, 29);
             var s = Ui.Label(row, "State", line, Theme.Name, 17, ink, TextAnchor.MiddleLeft);
             s.rectTransform.At(120, 0, 270, 26, 0, 0.5f);
             SocialUi.Stars(row, 120, -30, 17, p.Fair.Shown ? p.Fair.Score : 0);
@@ -630,6 +656,7 @@ namespace ChessCiv.App
                 SocialUi.Portrait(row, info, 72).At(68, 0, 72, 72, 0, 0.5f);
                 var n = Ui.Label(row, "Name", info.Name + (lit ? $"  <size=16><color=#cdb48c>{Lang.T("you")}</color></size>" : ""), Theme.Name, L.Body, Win.Ivory, TextAnchor.MiddleLeft, FontStyle.Bold);
                 n.rectTransform.At(162, 16, 230, 32, 0, 0.5f);
+                SocialUi.Mark(n, info.Fair, 29);
                 var m = Ui.Label(row, "Votes", $"{Lang.T(Catalog.Get(info.CivEnum).Name)} · {Lang.F("{0} ratings", info.Fair.Votes)}", Theme.Name, 17, Win.Muted, TextAnchor.MiddleLeft);
                 m.rectTransform.At(162, -18, 230, 26, 0, 0.5f);
                 var s = Ui.Label(row, "Score", info.Fair.Score.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture), Theme.Display, 30, Win.GoldHi, TextAnchor.MiddleRight);
@@ -639,7 +666,7 @@ namespace ChessCiv.App
             }
             var me = Social.MyFair;
             if (me != null && me.Place > Social.Top.Count) y = Win.Para(c, "Mine", Lang.F("You are number {0} with {1}.", me.Place, me.Score.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)), Pad, y - 4, Inner, L.Small, Win.GoldHi) - 4;
-            return Win.Para(c, "Order", Lang.T("The order considers the average and how many players gave it. The first ten carry the laurel."), Pad, y - 4, Inner, L.Min, Win.Muted);
+            return Win.Para(c, "Order", Lang.T("The order considers the average and how many players gave it. The first ten carry the rosette before their name."), Pad, y - 4, Inner, L.Min, Win.Muted);
         }
     }
 }

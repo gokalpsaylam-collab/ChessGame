@@ -27,7 +27,7 @@ import { tierFor, type CosmeticCategory } from '../core/balance';
 import type { CivilizationId } from '../civ/CivilizationManager';
 import { h, esc, icon, hangingBanner, bannerImg, civStyle, ringPortrait } from './kit';
 import { appBar, toggle, plate, footBar, sectionHead } from './window';
-import { fairText, laurel, stars } from './social';
+import { fairText, rosette, stars } from './social';
 import { online } from '../online/OnlineClient';
 import { pieceAsset, type PieceStyle } from '../board/pieceArt';
 import { MatchPreview } from './preview';
@@ -168,15 +168,16 @@ export class ProfileView {
     const lp = levelProgress(d.xp);
     const title = findById(TITLES, d.titleId) ?? TITLES[0];
     const two = (n: number) => String(n).padStart(2, '0');
+    const mark = rosette(online.card?.fair);
     box.innerHTML = `
       <div class="pf-idcard" data-civ="${d.civ}">
       <div class="pf-avatar">
-        <button class="pf-avatar-btn" data-act="edit-avatar" aria-expanded="${this.avatarOpen}" aria-label="${esc(t('pw.changeAvatar'))}" title="${esc(t('pw.changeAvatar'))}">${this.ringed(d)}${laurel(online.card?.fair)}</button>
+        <button class="pf-avatar-btn" data-act="edit-avatar" aria-expanded="${this.avatarOpen}" aria-label="${esc(t('pw.changeAvatar'))}" title="${esc(t('pw.changeAvatar'))}">${this.ringed(d)}</button>
         <button class="pf-edit pf-edit-avatar" data-act="edit-avatar" tabindex="-1" aria-hidden="true" title="${esc(t('pw.changeAvatar'))}">${icon('edit')}</button>
         ${this.avatarOpen ? this.avatarHTML() : ''}
       </div>
       <label class="pf-name-field"><span class="w-label">${esc(t('pw.player'))}</span>
-        <span class="pf-name-row"><input id="profile-username" class="pf-name-input" type="text" maxlength="18" autocomplete="nickname" spellcheck="false" value="${esc(this.draft.username)}" aria-label="${esc(t('profile.username'))}" placeholder="${esc(t('profile.username'))}"><button type="button" class="pf-edit pf-edit-name" data-act="edit-name" aria-label="${esc(t('pw.editName'))}" title="${esc(t('pw.editName'))}">${icon('edit')}</button></span>
+        <span class="pf-name-row">${mark ? `<span class="pf-name-mark" aria-hidden="true">${mark}<span>${esc(d.username)}</span></span>` : ''}<input id="profile-username" class="pf-name-input" type="text" maxlength="18" autocomplete="nickname" spellcheck="false" value="${esc(this.draft.username)}" aria-label="${esc(t('profile.username'))}" placeholder="${esc(t('profile.username'))}"><button type="button" class="pf-edit pf-edit-name" data-act="edit-name" aria-label="${esc(t('pw.editName'))}" title="${esc(t('pw.editName'))}">${icon('edit')}</button></span>
         <small>${esc(t('profile.usernameHint'))}</small></label>
       </div>
       ${online.card ? `<p class="pf-fair" title="${esc(t('fair.title'))}">${stars(online.card.fair?.score)}<span>${esc(fairText(online.card.fair))}</span></p>` : ''}
@@ -560,12 +561,16 @@ export class ProfileView {
   private fitName(): void {
     const input = this.el.querySelector<HTMLInputElement>('#profile-username');
     if (!input) return;
+    // the rosette stands before the centred name: a hidden copy of the text beside it keeps its place while typing
+    const copy = this.el.querySelector<HTMLElement>('.pf-name-mark');
+    if (copy) copy.lastElementChild!.textContent = input.value;
     input.style.fontSize = '';
     let size = parseFloat(getComputedStyle(input).fontSize);
     while (input.scrollWidth > input.clientWidth && size > 14) {
       size -= 1;
       input.style.fontSize = `${size}px`;
     }
+    if (copy) copy.style.fontSize = `${size}px`;
   }
 
   private validUsername(): boolean {

@@ -16,7 +16,7 @@ import { online, type MatchView, type PlayerInfo, type Rating } from '../online/
 import { QUICK_PHRASES, PHRASE_GAP_MS, aiAnswer, isQuickPhrase, type AiAnswer, type QuickPhrase } from '../online/phrases';
 import { social } from '../online/social';
 import { FriendsView } from './FriendsView';
-import { face, laurel, playerCard, rateBox, socialError } from './social';
+import { face, playerCard, rateBox, rosette, socialError } from './social';
 import { OnlineMatch, type OnlineNotice, type WatchCommand } from '../online/OnlineMatch';
 import { LobbyView, webLink, type LobbyKind } from './LobbyView';
 import { MenuView, playModes, type PlayMode } from './MenuView';
@@ -388,7 +388,7 @@ export class UIManager {
     const call = social.takeCall();
     if (!call) return;
     audio.play('gameStart');
-    const el = h('div', 'friend-call', `${face(call.from)}<h2 class="uname">${esc(call.from.name)}</h2><p>${esc(t('friends.call', { tc: call.tc }))}</p>
+    const el = h('div', 'friend-call', `${face(call.from)}<h2 class="uname">${rosette(call.from.fair)}${esc(call.from.name)}</h2><p>${esc(t('friends.call', { tc: call.tc }))}</p>
       <div class="modal-buttons">${plate(t('friends.callNo'), { act: 'no' })}${plate(t('friends.callJoin'), { act: 'join-friend', gold: true, icon: 'swords' })}</div>`);
     el.querySelector('[data-act="no"]')!.addEventListener('click', () => this.closeModal());
     el.querySelector('[data-act="join-friend"]')!.addEventListener('click', () => {
@@ -1353,7 +1353,7 @@ export class UIManager {
               <img class="mb-symbol" src="${symbol}" alt="" draggable="false">
               <span class="mb-portrait-wrap"><span class="strip-avatar mb-portrait" data-role="avatar-${who}"></span><img class="mb-badge" src="${assets.civImage(civId, 'emblem') ?? symbol}" alt="" draggable="false">${info?.id && (who === 'ai' || this.spectating) ? `<button type="button" class="mb-card" data-act="player-card" data-side="${who}" aria-label="${esc(t('friends.openCard', { name }))}"></button>` : ''}${talk ? `<span class="phrase-bubble" data-role="bubble-${who}" role="status" aria-live="polite" hidden></span>` : ''}</span>
               <span class="strip-text">
-                <span class="strip-name uname" title="${esc(name)}">${esc(name)}</span>
+                <span class="strip-name uname" title="${esc(name)}">${rosette(info?.fair)}${esc(name)}</span>
                 <span class="strip-meta"><span class="side-chip side-chip-${color === 'w' ? 'white' : 'black'}" aria-hidden="true"></span>${meta.map(esc).join(' · ')}${who === 'ai' && !onlineMode && !hotseat && !lessonMode ? `<span class="sr-only"> · ${esc(t('game.aiLevel', { level: t('setup.levelName', { n: aiLevel, tier: t(`difficulty.${cfg.difficulty}`) }) }))}</span>` : ''}</span>
               </span>
               <span class="mb-rank">${rankInsignia(title.id, 96, 'mb-insignia')}<span class="mb-rank-name">${esc(title.name)}${info?.mmr ? `<span class="mb-mmr"> · ${info.mmr}</span>` : ''}</span></span>
@@ -1476,7 +1476,7 @@ export class UIManager {
     el.querySelector('[data-role="avatar-player"]')!.innerHTML = whiteInfo
       ? face(whiteInfo)
       : ownUrl && !this.spectating
-        ? `<span class="soc-face">${ringPortrait(ownUrl, cfg.playerCiv, { cls: ownAvatar && ownAvatar.civ === cfg.playerCiv ? 'is-avatar' : 'is-emblem' })}${onlineMode ? laurel(this.sideInfo('player')?.fair) : ''}</span>`
+        ? `<span class="soc-face">${ringPortrait(ownUrl, cfg.playerCiv, { cls: ownAvatar && ownAvatar.civ === cfg.playerCiv ? 'is-avatar' : 'is-emblem' })}</span>`
         : portrait(cfg.playerCiv, 'woman', '');
     const q = (r: string) => el.querySelector<HTMLElement>(`[data-role="${r}"]`)!;
     this.gameEls = {

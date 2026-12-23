@@ -1,5 +1,5 @@
 /**
- * The pieces the friends and sportsmanship features share: stars, the laurel of the ten opponents rated best, a
+ * The pieces the friends and sportsmanship features share: stars, the rosette of the ten opponents rated best, a
  * player's card, the rating row of the result window and a friend's call. The Unity game's: App/Social.cs (SocialUi).
  */
 import { assets } from '../assets/AssetManager';
@@ -15,19 +15,20 @@ export const civOf = (id: string): CivilizationId => (civilizations.isValid(id) 
 export const titleName = (id?: string) => (findById(TITLES, id ?? '') ?? TITLES[0]).name;
 
 /** 1 gold (first), 2 silver (second and third), 3 bronze (to the tenth), 0 none. */
-export const laurelOf = (f?: Fair): 0 | 1 | 2 | 3 => (!f?.place || f.place > 10 ? 0 : f.place === 1 ? 1 : f.place <= 3 ? 2 : 3);
+export const rosetteOf = (f?: Fair): 0 | 1 | 2 | 3 => (!f?.place || f.place > 10 ? 0 : f.place === 1 ? 1 : f.place <= 3 ? 2 : 3);
 
-/** The wreath laid over a portrait whose box is positioned (nothing for everyone outside the ten). */
-export function laurel(f?: Fair): string {
-  const l = laurelOf(f);
-  return l ? `<i class="laurel" data-laurel="${l}" title="${esc(t('fair.place', { n: f!.place! }))}"><b>${icon('star')}</b></i>` : '';
+/** The rosette at the beginning of a name (nothing for everyone outside the ten). */
+export function rosette(f?: Fair): string {
+  const l = rosetteOf(f);
+  const label = l ? esc(t('fair.place', { n: f!.place! })) : '';
+  return l ? `<i class="rosette" data-tier="${l}" role="img" aria-label="${label}" title="${label}"></i>` : '';
 }
 
 export function face(p: PlayerInfo, extra = ''): string {
   const civ = civOf(p.civ);
   const a = findById(AVATARS, p.avatar ?? null);
   const own = a && a.civ === civ ? assets.avatar(a.id) : null;
-  return `<span class="soc-face">${ringPortrait(own ?? assets.civImage(civ, 'emblem') ?? '', civ, { cls: own ? 'is-avatar' : 'is-emblem' })}${laurel(p.fair)}${extra}</span>`;
+  return `<span class="soc-face">${ringPortrait(own ?? assets.civImage(civ, 'emblem') ?? '', civ, { cls: own ? 'is-avatar' : 'is-emblem' })}${extra}</span>`;
 }
 
 /** Five stars with the score filled in (tenths too). */
@@ -117,9 +118,9 @@ export function playerCard(p: PlayerInfo, deps: { toast: Toast; close(): void; c
   const friend = known && social.isFriend(p.id);
   const el = h('div', 'pl-card', `
     ${face(p)}
-    <h2 class="uname">${esc(p.name)}</h2>
+    <h2 class="uname">${rosette(p.fair)}${esc(p.name)}</h2>
     <p class="pl-card-meta">${esc([t(civilizations.get(civOf(p.civ)).nameKey), p.title ? titleName(p.title) : '', p.mmr ? `${p.mmr} MMR` : ''].filter(Boolean).join(' · '))}</p>
-    <div class="pl-card-fair w-well"><span class="w-kicker">${esc(t('fair.title'))}</span>${stars(p.fair?.score)}<b>${esc(fairText(p.fair))}</b>${laurelOf(p.fair) ? `<span class="fair-place" data-laurel="${laurelOf(p.fair)}">${esc(t('fair.place', { n: p.fair!.place! }))}</span>` : ''}</div>
+    <div class="pl-card-fair w-well"><span class="w-kicker">${esc(t('fair.title'))}</span>${stars(p.fair?.score)}<b>${esc(fairText(p.fair))}</b>${rosetteOf(p.fair) ? `<span class="fair-place" data-tier="${rosetteOf(p.fair)}">${esc(t('fair.place', { n: p.fair!.place! }))}</span>` : ''}</div>
     <div class="modal-buttons">${friend ? plate(t('friends.remove'), { act: 'remove-friend' }) : known ? addButton(p) : ''}${plate(t('common.close'), { act: 'close-card', gold: true })}</div>`);
   el.addEventListener('click', (e) => {
     const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-act]');
@@ -139,9 +140,9 @@ export function playerCard(p: PlayerInfo, deps: { toast: Toast; close(): void; c
 /** The two players of a pairing, crossed swords between them. */
 export function versus(me: PlayerInfo, opp: PlayerInfo): string {
   const side = (p: PlayerInfo, you: boolean) => `<div class="vs-side" data-civ="${civOf(p.civ)}">${face(p)}<div>
-      <b class="uname">${esc(p.name)}</b>${you ? ` <small>${esc(t('lobby.you'))}</small>` : ''}
+      <b class="uname">${rosette(p.fair)}${esc(p.name)}</b>${you ? ` <small>${esc(t('lobby.you'))}</small>` : ''}
       <span class="vs-rank">${esc(titleName(p.title))} · <strong>${esc(p.mmr ? `${p.mmr} MMR` : t('fair.firstRanked'))}</strong></span>
       <span class="vs-fair">${stars(p.fair?.score)}${esc(fairText(p.fair))}</span>
-      ${laurelOf(p.fair) ? `<span class="fair-place" data-laurel="${laurelOf(p.fair)}">${esc(t('fair.place', { n: p.fair!.place! }))}</span>` : ''}</div></div>`;
+      ${rosetteOf(p.fair) ? `<span class="fair-place" data-tier="${rosetteOf(p.fair)}">${esc(t('fair.place', { n: p.fair!.place! }))}</span>` : ''}</div></div>`;
   return `<div class="vs-pair">${side(me, true)}<span class="vs-swords" aria-hidden="true">${icon('swords')}</span>${side(opp, false)}</div>`;
 }

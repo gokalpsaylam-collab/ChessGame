@@ -689,7 +689,7 @@ static string LangTr(Func<string> f) { Lang.Set("tr"); try { return f(); } final
 
 {
     var fair = Boards.From(Json.Parse("{\"ranked\":[],\"achievement\":[],\"fair\":[{\"name\":\"Ada\",\"civ\":\"turkish\",\"score\":4.9,\"votes\":6},{\"name\":\"Bo\",\"civ\":\"roman\",\"avatar\":\"roman-2\",\"score\":4.95,\"votes\":5,\"you\":true},7],\"me\":{\"ranked\":null,\"achievement\":null,\"fair\":{\"rank\":2,\"of\":2,\"score\":4.95,\"votes\":5}}}"));
-    Check("sportsmanship board: the server's order, places and laurels", fair.Fair.Count == 2 && fair.Fair[0].Info.Name == "Ada" && fair.Fair[0].Info.Fair.Laurel == 1 && fair.Fair[1].Info.Fair.Laurel == 2 && fair.Fair[1].You && fair.MeFair.Place == 2 && fair.MeFair.Score == 4.95);
+    Check("sportsmanship board: the server's order, places and rosettes", fair.Fair.Count == 2 && fair.Fair[0].Info.Name == "Ada" && fair.Fair[0].Info.Fair.Rosette == 1 && fair.Fair[1].Info.Fair.Rosette == 2 && fair.Fair[1].You && fair.MeFair.Place == 2 && fair.MeFair.Score == 4.95);
     var fl = FriendList.From((System.Collections.Generic.Dictionary<string, object>)Json.Parse("{\"code\":\"ABCD-2345\",\"hidden\":true,\"friends\":[{\"id\":\"x\",\"name\":\"Bo\",\"civ\":\"roman\",\"state\":\"playing\",\"game\":{\"kind\":\"ranked\",\"tc\":\"5+3\",\"canWatch\":true}},{\"id\":\"y\",\"name\":\"Cy\",\"civ\":\"roman\",\"state\":\"offline\",\"lastSeen\":61},{\"name\":\"no id\"}],\"requests\":[]}"));
     Check("friend list: states, the game to watch, last seen", fl.Code == "ABCD-2345" && fl.Hidden && fl.Friends.Count == 2 && fl.Friends[0].State == FriendState.Playing && fl.Friends[0].CanWatch && fl.Friends[0].GameTc == "5+3" && fl.Friends[1].LastSeenMinutes == 61);
 }

@@ -83,8 +83,6 @@ namespace ChessCiv.App
             var avatar = Ui.Image(bar.transform, "Avatar", new Color(0, 0, 0, 0.001f), null, true);
             avatar.rectTransform.At(-UPad, 0, Av, Av, 1, 0.5f);
             PlayerFrame.Round(avatar.transform, "Ring", Theme.Avatar(p.Civ, p.avatar), Av, PlayerFrame.GoldHi, PlayerFrame.GoldLo, Theme.Hex(Catalog.Get(p.Civ).Primary)).Fill();
-            myPortrait = avatar.rectTransform;
-            SocialUi.Laurel(myPortrait, Social.Me?.Fair);
             var ab = avatar.gameObject.AddComponent<Button>();
             ab.targetGraphic = avatar;
             ab.onClick.AddListener(() => { Sfx.Play(SoundName.Select); app.Show(ScreenId.Profile); });
@@ -92,6 +90,8 @@ namespace ChessCiv.App
             float textR = UPad + Av + 12, blockW = Mathf.Min(UW - textR - x - 4, 190);
             var name = Ui.Label(bar.transform, "Name", p.DisplayName, Theme.Name, L.Small, WIvory, TextAnchor.MiddleCenter, FontStyle.Bold);
             name.rectTransform.At(-textR, 21, blockW, 32, 1, 0.5f);
+            markName = f => SocialUi.Mark(name, f, 28);
+            markName(Social.Me?.Fair);
             var nb = name.gameObject.AddComponent<Button>();
             name.raycastTarget = true; nb.targetGraphic = name;
             nb.onClick.AddListener(() => { Sfx.Play(SoundName.Select); app.Show(ScreenId.Profile); });

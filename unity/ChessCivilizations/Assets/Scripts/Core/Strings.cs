@@ -850,7 +850,7 @@ namespace ChessCiv.Core
             ["Nobody has enough ratings yet. The first ten players appear here."] = "Henüz yeterince puan alan yok. İlk on oyuncu burada görünür.",
             ["The board needs a connection to the game server."] = "Sıralama için oyun sunucusuna bağlantı gerekir.",
             ["You are number {0} with {1}."] = "{1} ortalamayla {0}. sıradasın.",
-            ["The order considers the average and how many players gave it. The first ten carry the laurel."] = "Sıralama, ortalamaya ve kaç oyuncunun puan verdiğine bakar. İlk on oyuncu defne taşır.",
+            ["The order considers the average and how many players gave it. The first ten carry the rosette before their name."] = "Sıralama, ortalamaya ve kaç oyuncunun puan verdiğine bakar. İlk on oyuncu, isminin başında rozet taşır.",
             ["{0} was invited."] = "{0} davet edildi.",
             ["Waiting for {0} to join…"] = "{0} bekleniyor…",
             ["Invite {0}"] = "{0} oyuncusunu davet et",

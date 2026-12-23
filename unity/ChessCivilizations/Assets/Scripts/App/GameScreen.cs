@@ -284,13 +284,6 @@ namespace ChessCiv.App
                 var ring = Ui.Image(wrap, "Ring", Color.white, Theme.Art("Ui/portrait-ring"));
                 ring.rectTransform.Fill();
             }
-            SocialUi.Laurel(wrap, info?.Fair);
-            if (info?.Fair.Laurel > 0)
-            {
-                // the wreath needs room between the symbol and the name
-                wrap.At(0, -86, 200, 210, 0.5f, 1); wrap.localScale = new Vector3(0.84f, 0.84f, 1);
-                sym.rectTransform.At(0, -4, ClothW * 0.5f, 48, 0.5f, 1);
-            }
             if (ai && Online && !Spectating && info != null)
             {
                 var hit = Ui.Image(wrap, "Card", new Color(0, 0, 0, 0.001f), Theme.Circle, true);
@@ -313,8 +306,9 @@ namespace ChessCiv.App
                 : Online ? OpponentName : Hotseat ? Lang.T("Guest") : mode == MatchMode.Lesson ? Lang.T(puzzle != null ? "Defender" : "Lesson") : Lang.T(def.AiNames[(int)level]);
             var n = Ui.Label(c, "Name", Ui.Track(Lang.Upper(name), 0.06f), Theme.Display, 22, ink.Name, TextAnchor.MiddleCenter);
             n.fontStyle = FontStyle.Bold;
-            n.rectTransform.At(0, -283, ClothW - 40, 32, 0.5f, 1);
+            n.rectTransform.At(0, -283, ClothW - (info?.Fair?.Rosette > 0 ? 72 : 40), 32, 0.5f, 1);
             n.horizontalOverflow = HorizontalWrapMode.Wrap; n.resizeTextForBestFit = true; n.resizeTextMinSize = 14; n.resizeTextMaxSize = 22;
+            SocialUi.Mark(n, info?.Fair, 28);
             string meta = $"{Lang.T(def.Name)} · {Lang.T(side == Side.White ? "White" : "Black")}";
             if (Hotseat) meta = Lang.T(ai ? "Guest" : "Profile") + " · " + meta;
             else if (ai && VsAi) meta += " · " + Lang.F("Lv {0}", aiLevel);
