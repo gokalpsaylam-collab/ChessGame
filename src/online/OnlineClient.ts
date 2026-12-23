@@ -36,6 +36,8 @@ export interface Fair {
 
 export interface FriendInfo extends PlayerInfo {
   state: 'online' | 'playing' | 'offline';
+  /** Here, but does not want to be invited now. */
+  busy?: boolean;
   game?: { kind: 'ranked' | 'friend'; tc: string; canWatch: boolean };
   /** Minutes since they were here (absent when they hide it). */
   lastSeen?: number;

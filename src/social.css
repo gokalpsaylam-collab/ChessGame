@@ -84,10 +84,12 @@
 .fr-state { font: 500 15px/1.25 var(--f-name); color: #a3927b; }
 .fr-state[data-state="online"] { color: #8fd08a; }
 .fr-state[data-state="playing"] { color: #f2c55c; }
+.fr-state[data-state="busy"] { color: #ee8f7c; }
 .fr-fair { display: flex; align-items: center; gap: 6px; font: 500 14px/1.2 var(--f-name); color: #cdb48c; }
 .fr-dot { position: absolute; z-index: 3; right: -1px; bottom: -1px; width: 14px; height: 14px; border-radius: 50%; background: #6f6457; box-shadow: 0 0 0 2.5px #17110e; }
 .fr-dot[data-state="online"] { background: #63c25c; }
 .fr-dot[data-state="playing"] { background: #f2c55c; }
+.fr-dot[data-state="busy"] { background: #e0705c; }
 .fr-acts { flex: none; display: flex; gap: 8px; }
 .fr-acts .plate { min-height: 44px; padding-inline: 12px; font-size: 13px; letter-spacing: 0.06em; }
 .fr-acts .fr-no { min-width: 44px; padding-inline: 4px; }

@@ -38,7 +38,7 @@ export function stars(score = 0): string {
 }
 export const fairText = (f?: Fair) => (f ? `${f.score.toFixed(1)} · ${t('fair.votes', { n: f.votes })}` : t('fair.none'));
 
-const ERRORS = ['account_required', 'friend_guest', 'friend_code_invalid', 'friend_code_own', 'friends_full', 'rate_limited', 'too_short', 'too_late', 'rated_enough', 'offline', 'friend_not_playing', 'friend_offline', 'friend_busy', 'watch_closed', 'watch_full', 'already_in_match', 'invite_invalid'];
+const ERRORS = ['account_required', 'friend_guest', 'friend_code_invalid', 'friend_code_own', 'friends_full', 'rate_limited', 'too_short', 'too_late', 'rated_enough', 'offline', 'friend_not_playing', 'friend_offline', 'friend_busy', 'friend_dnd', 'watch_closed', 'watch_full', 'already_in_match', 'invite_invalid'];
 export const socialError = (code?: string) => t(`social.err.${code && ERRORS.includes(code) ? code : 'other'}`);
 export const friendAnswer = (result: string, name = '') =>
   result === 'accepted' ? (name ? t('friends.nowWith', { name }) : t('friends.now')) : result === 'already' ? t('friends.already') : name ? t('friends.sentTo', { name }) : t('friends.sent');

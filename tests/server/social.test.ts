@@ -152,7 +152,7 @@ describe('friends', () => {
     const a = await client('A');
     const b = await client('B');
     const guest = await client('G', false);
-    expect(await friendsOf(guest)).toEqual({ code: null, hidden: false, friends: [], requests: [] });
+    expect(await friendsOf(guest)).toEqual({ code: null, hidden: false, busy: false, friends: [], requests: [] });
     const code = (await friendsOf(b)).code;
     expect(code).toMatch(/^[A-Z2-9]{4}-[A-Z2-9]{4}$/);
     expect((await friendsOf(b)).code).toBe(code);
@@ -245,5 +245,30 @@ describe('friends', () => {
     expect((await c.send({ type: 'friend.join', matchId: room.id })).error).toBe('invite_invalid');
     const j = await b.send({ type: 'friend.join', matchId: room.id });
     expect(j.match).toMatchObject({ id: room.id, status: 'pending' });
+  });
+
+  it('busy: friends see the player online, but cannot invite them; hidden wins over busy', async () => {
+    const a = await client('A');
+    const b = await client('B');
+    await befriend(a, b);
+    const status = (body: object) => b.api('POST', '/api/friends/privacy', body);
+    const seen = async () => (await friendsOf(a)).friends[0];
+    const room = (await a.send({ type: 'room.create', tc: '10+0', color: 'random' })).match;
+    const invite = async () => a.send({ type: 'friend.invite', matchId: room.id, playerId: idOf(b) });
+    expect((await seen()).busy).toBeUndefined();
+    expect((await status({ hidden: false, busy: true })).status).toBe(200);
+    expect(await friendsOf(b)).toMatchObject({ hidden: false, busy: true });
+    expect(await seen()).toMatchObject({ state: 'online', busy: true });
+    expect((await invite()).error).toBe('friend_dnd');
+    // an older client sends only "hidden": busy stays, and is not told while the player is hidden
+    await status({ hidden: true });
+    expect((await seen()).state).toBe('offline');
+    expect((await seen()).busy).toBeUndefined();
+    expect((await invite()).error).toBe('friend_offline');
+    await status({ hidden: false });
+    expect((await seen()).busy).toBe(true);
+    await status({ busy: false });
+    expect((await invite()).ok).toBe(true);
+    for (const bad of [{}, { busy: 'yes' }, { hidden: 1, busy: true }]) expect((await status(bad)).body.error).toBe('bad_body');
   });
 });

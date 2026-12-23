@@ -26,7 +26,8 @@ namespace ChessCiv.Core
         }
     }
 
-    public enum FriendState { Offline, Online, Playing }
+    /// <summary>Busy: here, but not to be invited. The player's own status is Online, Busy or Offline (hidden from friends).</summary>
+    public enum FriendState { Offline, Busy, Online, Playing }
 
     /// <summary>One friend, one request or one place on the sportsmanship board.</summary>
     public class SocialPlayer
@@ -48,23 +49,23 @@ namespace ChessCiv.Core
             return new SocialPlayer
             {
                 Info = PlayerInfo.From(d),
-                State = state == "playing" ? FriendState.Playing : state == "online" ? FriendState.Online : FriendState.Offline,
+                State = state == "playing" ? FriendState.Playing : state == "online" ? Json.Bool(d, "busy") ? FriendState.Busy : FriendState.Online : FriendState.Offline,
                 GameKind = Json.Str(g, "kind"), GameTc = Json.Str(g, "tc") ?? "", CanWatch = Json.Bool(g, "canWatch"),
                 LastSeenMinutes = Json.Has(d, "lastSeen") ? System.Math.Max(0, Json.Int(d, "lastSeen")) : -1,
             };
         }
     }
 
-    /// <summary>GET /api/friends (server/social.ts): the own code, whether friends see this player, and both lists.</summary>
+    /// <summary>GET /api/friends (server/social.ts): the own code, whether friends see this player and may invite them, and both lists.</summary>
     public class FriendList
     {
         public string Code = "";
-        public bool Hidden;
+        public bool Hidden, Busy;
         public List<SocialPlayer> Friends = new List<SocialPlayer>(), Requests = new List<SocialPlayer>();
 
         public static FriendList From(Dictionary<string, object> o)
         {
-            var l = new FriendList { Code = Json.Str(o, "code") ?? "", Hidden = Json.Bool(o, "hidden") };
+            var l = new FriendList { Code = Json.Str(o, "code") ?? "", Hidden = Json.Bool(o, "hidden"), Busy = Json.Bool(o, "busy") };
             foreach (var x in Json.Arr(o, "friends") ?? new List<object>()) if (SocialPlayer.From(x) is SocialPlayer f) l.Friends.Add(f);
             foreach (var x in Json.Arr(o, "requests") ?? new List<object>()) if (SocialPlayer.From(x) is SocialPlayer r) l.Requests.Add(r);
             return l;
@@ -95,8 +96,8 @@ namespace ChessCiv.Core
         public Task<ApiResult> AddFriendByCode(string code) => Call(HttpMethod.Post, "/api/friends", new Dictionary<string, object> { ["code"] = code });
         public Task<ApiResult> AnswerFriend(string playerId, bool accept) => Call(HttpMethod.Post, "/api/friends/respond", new Dictionary<string, object> { ["playerId"] = playerId, ["accept"] = accept });
         public Task<ApiResult> RemoveFriend(string playerId) => Call(HttpMethod.Delete, "/api/friends/" + System.Uri.EscapeDataString(playerId ?? ""));
-        /// <summary>Friends then see this player as offline.</summary>
-        public Task<ApiResult> HideStatus(bool hidden) => Call(HttpMethod.Post, "/api/friends/privacy", new Dictionary<string, object> { ["hidden"] = hidden });
+        /// <summary>Hidden: friends see this player as offline. Busy: friends see them, but cannot invite them.</summary>
+        public Task<ApiResult> SetStatus(bool hidden, bool busy) => Call(HttpMethod.Post, "/api/friends/privacy", new Dictionary<string, object> { ["hidden"] = hidden, ["busy"] = busy });
         /// <summary>1–5 stars for the opponent of a finished game; sending again changes them.</summary>
         public Task<ApiResult> RateOpponent(string matchId, int stars) => Call(HttpMethod.Post, "/api/ratings", new Dictionary<string, object> { ["matchId"] = matchId, ["stars"] = stars });
     }
