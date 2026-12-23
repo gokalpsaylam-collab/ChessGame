@@ -173,6 +173,7 @@ namespace ChessCiv.App
                     b.transform.Find("Label").GetComponent<RectTransform>().offsetMin = new Vector2(4, 0);
                     b.transform.Find("Label").GetComponent<RectTransform>().offsetMax = new Vector2(-4, 0);
                     b.GetComponent<RectTransform>().At(In + i * (pw + gap), -In, pw, plate, 0, 1);
+                    if (plate < 46) b.GetComponent<Image>().pixelsPerUnitMultiplier = 1.8f;   // a thinner edge where the row is low
                     if (i == active) Win.PressIn(b);
                 }
             }

@@ -63,10 +63,12 @@ namespace ChessCiv.App
             return r;
         }
 
-        /// <summary>The chosen plate of a groove: pressed in, shaded from its upper edge.</summary>
+        /// <summary>The chosen plate of a groove: pressed in, shaded from its upper edge. A low plate (short phones) has no room for
+        /// the shade beside its words.</summary>
         public static void PressIn(Button plate)
         {
-            var c = Cut(plate.transform, 0, 6, None, None, 8, 4, 0.75f, 0, Theme.Hex("#281200"));
+            if (plate.GetComponent<RectTransform>().rect.height < 46) return;
+            var c = Cut(plate.transform, 0, 6, None, None, 6, 3, 0.5f, 0, Theme.Hex("#281200"));
             c.rectTransform.Fill(4, 4, 4, 4);
             c.transform.SetAsFirstSibling();
         }

@@ -148,7 +148,8 @@ namespace ChessCiv.App
             var v = Ui.Label(row.transform, "V", none ? Lang.T("Not shared") : val, Theme.Name, L.Body, none ? Win.Muted : Win.Ivory, TextAnchor.MiddleLeft, none ? FontStyle.Italic : FontStyle.Bold);
             v.rectTransform.At(vx, -44, Inner - 18 - vx, 34, 0, 1);
             if (note == null) return y - 102;
-            float h = -Win.Para(row.transform, "Note", note, 18, -80, Inner - 36, L.Min, Win.Sand) + 8;
+            Win.Para(row.transform, "Note", note, 18, -80, Inner - 36, L.Min, Win.Sand);
+            float h = 80 + row.transform.Find("Note").GetComponent<Text>().preferredHeight + 14;
             row.rectTransform.At(Pad, y, Inner, h, 0, 1);
             return y - h - 10;
         }
