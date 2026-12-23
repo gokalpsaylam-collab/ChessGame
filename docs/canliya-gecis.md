@@ -335,9 +335,9 @@ Mağaza açıklamaları (TR/EN, karakter sınırları denetlendi) ve form yanıt
 
 Ayrıntılı adımlar: [`docs/android.md`](android.md). Özetle:
 
-1. GitHub'da **Settings → Secrets and variables → Actions → Variables**: `VITE_ONLINE_SERVER = https://chess.example.com`, `VITE_PUBLIC_URL = https://chess.example.com/`.
-2. **Actions → Build apps → Run workflow**: deneme APK'sı çıkar, telefona kurup deneyin.
-3. Mağaza paketi (imzalı `.aab`) Android Studio'da üretilir (`npm run android`).
+1. Özel derleme deposunda **Actions → Chess Civilizations Android (Unity) → Run workflow**: iPhone'dakiyle aynı Unity oyunu derlenir.
+2. `android-apk` çıktısını telefona kurup deneyin.
+3. `android-aab` çıktısını yükleme anahtarınızla imzalayın (`jarsigner`), Play Console'da **Dahili test** kanalına yükleyin.
 4. Play Console: mağaza girişi, ekran görüntüleri, gizlilik politikası adresi, **Veri güvenliği** formu, içerik derecelendirmesi.
 5. Kişisel hesapta: **12 test kullanıcısıyla 14 gün kapalı test**, sonra üretim başvurusu.
 

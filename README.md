@@ -10,7 +10,7 @@ Türk, Japon, Mısır ve Roma medeniyetleri yalnızca görsel farklılık sağla
 
 **iOS uygulaması (Capacitor):** web oyunu `ios/` klasöründeki Xcode projesiyle iPhone ve iPad uygulaması olarak derlenir (`npm run ios`). Kurulum, çevrimiçi sunucu ayarı, imzalama ve App Store adımları için `docs/ios.md`.
 
-**Android uygulaması (Capacitor):** aynı web oyunu `android/` klasöründeki Android Studio projesiyle derlenir (`npm run android`). Ayrıntı: `docs/android.md`.
+**Android uygulaması:** Google Play sürümü, iPhone gibi Unity'den derlenir (`docs/android.md`). Geliştirme için aynı web oyunu `android/` klasöründeki Android Studio projesiyle derlenir (`npm run android`). Ayrıntı: `docs/android.md`.
 
 **Web sitesi (GitHub Pages):** sunucusuz bir sürüm `npm run build:pages` ile `dist-pages/` klasörüne üretilir ve `.github/workflows/pages.yml` her push'ta testleri çalıştırıp siteyi yayınlar (`https://gokalpsaylam-collab.github.io/ChessGame/`). Çevrimiçi bölümler oyunun kendi sunucusunu (`https://chesscivilization.com`) kullanır; başka bir sunucu için depo değişkeni `VITE_ONLINE_SERVER` ayarlanır. Bütün sürümler (web, iOS, Android, masaüstü) aynı sunucuya bağlandığı için hesap puanı, başarımları ve ilerlemeyi her yerde taşır. Ayrıntı: `docs/canliya-gecis.md` §4.
 

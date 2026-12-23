@@ -41,13 +41,17 @@ Already in the project:
   - bundle id `com.chesscivilizations.game`, which you must **change it to your own** in `MobileSetup.BundleId`;
   - portrait and both landscapes allowed (the game locks phones to portrait and tablets to landscape at run time), status bar hidden;
   - IL2CPP, ARM64 only;
-  - Android min API 24 and target "highest installed";
+  - Android min API 24 and target API 36 (Google Play's minimum since August 2026), internet permission;
   - iOS 15+ (App Store Connect requires it from April 2027);
   - the app icon `Assets/Branding/app-icon.png` (1024 × 1024, the gold pawn).
 - **Command-line iOS export** (`Assets/Scripts/Editor/BuildIOS.cs`). `ChessCiv.EditorTools.BuildIOS.Export` creates the
   scene if needed, applies the mobile Player Settings, sets version 1.0 and writes the Xcode project to the
   folder given by `-customBuildPath`. The private iOS build repository runs it in GitHub Actions (game-ci, Unity
   6000.0.40f1) before archiving, signing and uploading to TestFlight on a Mac runner.
+- **Command-line Android bundle** (`Assets/Scripts/Editor/BuildAndroid.cs`). `ChessCiv.EditorTools.BuildAndroid.Bundle`
+  does the same for Google Play: the adaptive icon (`Assets/Branding/android-icon-*.png`), an AAB, and two manifest
+  entries: the Back key keeps working on Android 16 and `chesscivilizations://signin` returns from the sign-in page.
+  The workflow `android.yml` in the same private repository runs it; the owner signs the bundle.
 - **Platform rules.** On iOS there is no Exit button (Apple's guidelines). On Android the system Back key on the
   main menu asks to quit. `Assets/Plugins/iOS/PrivacyInfo.xcprivacy` declares no tracking, the data an online account
   keeps (e-mail from Google or Apple, user id, games; app functionality only) and the UserDefaults reason CA92.1 (PlayerPrefs
@@ -61,10 +65,8 @@ Still needed on your side:
   - an Apple Developer account (signing team in *Player Settings → iOS*);
   - build the Xcode project from Unity, then archive and upload from Xcode.
 - **Android:**
-  - the Android Build Support module (SDK, NDK and JDK) in Unity Hub;
-  - a keystore (*Player Settings → Publishing Settings*);
-  - a Google Play Console account;
-  - build an **AAB**.
+  - a Google Play Console account and the upload key; sign the workflow's AAB with it (`docs/android.md`);
+  - for builds on your own computer, the Android Build Support module (SDK, NDK and JDK) in Unity Hub.
 - **Both:**
   - store screenshots and store texts; the privacy policy URL is `https://<your site>/legal/gizlilik.html`
     (fill in the `[…]` fields of `public/legal/*.html` first);

@@ -1,4 +1,16 @@
-# Android uygulaması (Capacitor)
+# Android uygulaması
+
+**Google Play'e giden sürüm Unity sürümüdür:** iPhone uygulamasıyla aynı oyun, aynı ekranlar. Özel `chesscivilizations-ios-build` deposunda **Actions → Chess Civilizations Android (Unity) → Run workflow** ile derlenir. Çalışma bitince "Artifacts" altında şunlar olur:
+
+- `android-aab`: Google Play paketi, imzasız. Yükleme anahtarıyla imzalanır: `jarsigner -keystore chess-upload.jks chess-civilizations.aab upload`. Anahtar ve şifresi depoya ya da iş akışına konmaz.
+- `android-apk`: telefona doğrudan kurulan deneme sürümü (Play'e yüklenmez).
+- `android-screens`: uygulamanın öykünücüdeki ekran görüntüleri.
+
+Sürüm kodu (`versionCode`) 100 + çalışma numarasıdır; her derleme yüklenebilir. Android'de medeniyet paketi satılmaz (`App/Iap.cs` yalnızca App Store'a bağlıdır).
+
+Aşağıdaki Capacitor kabuğu web oyununu açar ve ekran düzeni farklıdır; **mağazaya yüklenmez**, yalnızca geliştirme içindir.
+
+## Capacitor kabuğu (web oyunu)
 
 Web oyunu, iOS uygulamasıyla aynı yoldan ([Capacitor](https://capacitorjs.com) 8) bir Android kabuğunda çalışır. Oyunun kodu aynıdır: Vite derlemesi (`dist/`) uygulamanın içine kopyalanır ve Android WebView içinde açılır. Bilgisayara karşı oyun, aynı cihazda maç, dersler, bulmacalar ve bilgisayar rakip (Kale motoru) çevrimdışı çalışır. Çevrimiçi oyun için sunucu adresi derlemeye verilir.
 
