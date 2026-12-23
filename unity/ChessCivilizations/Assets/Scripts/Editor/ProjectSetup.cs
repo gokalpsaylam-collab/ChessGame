@@ -15,8 +15,8 @@ namespace ChessCiv.EditorTools
     {
         void OnPreprocessTexture()
         {
-            // the app icon: uncompressed, so the store icons Unity cuts from it keep their full quality
-            if (assetPath == "Assets/Branding/app-icon.png")
+            // the app icons: uncompressed, so the store icons Unity cuts from them keep their full quality
+            if (assetPath.StartsWith("Assets/Branding/"))
             {
                 var icon = (TextureImporter)assetImporter;
                 icon.textureCompression = TextureImporterCompression.Uncompressed;
@@ -53,7 +53,7 @@ namespace ChessCiv.EditorTools
         }
 
         // Bump when the rules above change so Unity reimports the art.
-        public override uint GetVersion() => 3;
+        public override uint GetVersion() => 4;
     }
 
     /// <summary>The menu music (Assets/Resources/Music): stereo Vorbis, streamed from disk so a 3-minute track costs

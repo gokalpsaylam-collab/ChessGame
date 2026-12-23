@@ -43,7 +43,9 @@ namespace ChessCiv.EditorTools
             PlayerSettings.SetScriptingBackend(NamedBuildTarget.iOS, ScriptingImplementation.IL2CPP);
             PlayerSettings.Android.targetArchitectures = AndroidArchitecture.ARM64;
             PlayerSettings.Android.minSdkVersion = (AndroidSdkVersions)24;          // Android 7.0
-            PlayerSettings.Android.targetSdkVersion = AndroidSdkVersions.AndroidApiLevelAuto; // highest installed
+            PlayerSettings.Android.targetSdkVersion = (AndroidSdkVersions)36;       // Android 16: Google Play's minimum since August 2026
+            PlayerSettings.Android.forceInternetPermission = true;                  // the online game uses .NET sockets, which Unity does not look for
+            PlayerSettings.Android.applicationEntry = AndroidApplicationEntry.Activity;
             // App Store Connect asks for iOS 15 or later from April 2027 (upload warning 90068)
             PlayerSettings.iOS.targetOSVersionString = "15.0";
             // "Sign in with Google / Apple" runs in the browser; its last page offers chesscivilizations://signin to come back
