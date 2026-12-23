@@ -548,7 +548,7 @@ NODE_ENV=production COOKIE_SECURE=1 TRUST_PROXY=1 ALLOWED_ORIGINS=https://chess.
 
 `npm run test:e2e:online` şunları kapsar:
 
-- hesap: misafire sıralı maç uyarısı, Google (açılır pencere) ve Apple (form POST) ile giriş (sağlayıcı sayfaları Playwright ile taklit edilir, sunucu `tests/e2e/server.mts`), maskeli adres, ilerlemenin hesaba geçmesi, iptal edilen giriş, ikinci cihazda aynı hesap
+- hesap: misafire sıralı maç uyarısı, Google (açılır pencere) ve Apple (form POST) ile giriş (sağlayıcı sayfaları Playwright ile taklit edilir, sunucu `tests/e2e/server.mts`), sahibine tam adres, ilerlemenin hesaba geçmesi, iptal edilen giriş, ikinci cihazda aynı hesap
 - davet akışı
 - yenileme
 - sunucunun yeniden başlatılması

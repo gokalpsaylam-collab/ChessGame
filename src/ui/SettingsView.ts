@@ -104,9 +104,14 @@ export function settingsScreen(host: SettingsHost): HTMLElement {
     if (lb) {
       const lang = lb.dataset.lang as Lang;
       if (lang === getLanguage()) return;
+      const top = lb.getBoundingClientRect().top;
       settings.update({ language: lang });
       applyLanguage(lang);
-      host.redraw()?.querySelector<HTMLElement>(`[data-lang="${lang}"]`)?.focus({ preventScroll: true });
+      const now = host.redraw()?.querySelector<HTMLElement>(`[data-lang="${lang}"]`);
+      now?.focus({ preventScroll: true });
+      // the other language breaks its lines elsewhere: the button stays under the finger all the same
+      const body = now?.closest<HTMLElement>('.w-body');
+      if (body) body.scrollTop += now!.getBoundingClientRect().top - top;
       return;
     }
     const b = (e.target as HTMLElement).closest<HTMLElement>('[data-pack]');
