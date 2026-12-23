@@ -56,7 +56,7 @@ namespace ChessCiv.App
             y -= 38;
             int cols = Compact ? 3 : 6;
             float gap = Compact ? 10 : 12, cw = (w - (cols - 1) * gap) / cols;
-            float fh = Compact ? 262 : 226, th = Compact ? 196 : 168;
+            float fh = Compact ? 262 : 250, th = Compact ? 196 : 190;
             for (int i = 0; i < Catalog.Frames.Length; i++)
             {
                 var fd = Catalog.Frames[i];
@@ -67,8 +67,8 @@ namespace ChessCiv.App
                     else tryFrame = trying ? null : fd.Id;
                     Paint();
                 });
-                float art = fd.Art == null ? Mathf.Min(112, cw * 0.62f) : fd.Id == "crown" ? Mathf.Min(92, cw * 0.53f) : Mathf.Min(100, cw * 0.58f);
-                float mid = Compact ? -92 : -86;
+                float art = fd.Art == null ? Mathf.Min(124, cw * 0.62f) : fd.Id == "crown" ? Mathf.Min(102, cw * 0.53f) : Mathf.Min(112, cw * 0.58f);
+                float mid = Compact ? -92 : -98;
                 var ring = PlayerFrame.Round(card, "Ring", Theme.Avatar(draft.Civ, draft.avatar), art, fd, Primary);
                 ring.At(0, mid + art / 2 - (fd.Id == "crown" ? 4 : 0), art, art, 0.5f, 1);
                 if (!open && fd.Art == null) ring.gameObject.AddComponent<CanvasGroup>().alpha = 0.55f;
@@ -96,7 +96,7 @@ namespace ChessCiv.App
                     draft.ChooseTitle(ti.Id); Paint();
                 });
                 var pic = Ui.Picture(card, "Insignia", Theme.Art("Ranks/" + ti.Id));
-                float ph = Compact ? 104 : 104;
+                float ph = Compact ? 104 : 124;
                 pic.rectTransform.At(0, -14, cw - 24, ph, 0.5f, 1);
                 if (!open) pic.color = Theme.Hex("#8f8578", 0.9f);
             }
@@ -306,7 +306,7 @@ namespace ChessCiv.App
                 return new TileInfo
                 {
                     Id = cat + it.Id, Name = Lang.T(LookName(cat, it.Id)), Piece = cat == CosmeticCategory.Pieces,
-                    Art = cat == CosmeticCategory.Board ? Theme.LookBoardThumb(it.Id) : cat == CosmeticCategory.Hall ? (it.Id == Looks.Classic ? ClassicHall : Theme.Hall(it.Id, true)) : Theme.Piece(it.Id, Side.White, PieceType.King),
+                    Art = cat == CosmeticCategory.Board ? Theme.LookBoardThumb(it.Id) : cat == CosmeticCategory.Hall ? (it.Id == Looks.Classic ? ClassicHall : Theme.HallView(it.Id)) : Theme.Piece(it.Id, Side.White, PieceType.King),
                     Selected = it.Id == selected, Open = open, Shown = shown == it.Id && it.Id != selected,
                     Need = it.Level > 0 ? Lang.F("Level {0}", it.Level) : Lang.F("{0} MMR", Balance.CosmeticMmr(cat)),
                     Pick = () =>
@@ -328,7 +328,7 @@ namespace ChessCiv.App
                 bool open = Looks.IsThemeOpen(th, draft.progress);
                 return new TileInfo
                 {
-                    Id = "Theme" + th.Id, Name = th.Name, Art = Theme.Hall(th.Art, true), Selected = th.Id == selected, Open = open, Shown = previewTheme == th.Id && th.Id != selected,
+                    Id = "Theme" + th.Id, Name = th.Name, Art = Theme.HallView(th.Art), Selected = th.Id == selected, Open = open, Shown = previewTheme == th.Id && th.Id != selected,
                     Need = Lang.F("Level {0}", th.Level),
                     Pick = () => { menuStage = true; previewLook = null; if (open) { draft.menuThemeId = th.Id; previewTheme = null; } else previewTheme = th.Id; Paint(); },
                 };
@@ -419,7 +419,7 @@ namespace ChessCiv.App
             if (menuStage)
             {
                 var th = Looks.Theme(previewTheme ?? Looks.EffectiveTheme(draft.menuThemeId, draft.progress));
-                Ui.Cover(clip, "Painting", Theme.Hall(th.Art, true), Color.white);
+                Ui.Cover(clip, "Painting", Theme.HallView(th.Art), Color.white);
                 var foot = Ui.Image(clip, "Foot", Color.white, Theme.Gradient(true, 0, new Color(0.03f, 0.02f, 0.01f, 0), new Color(0.03f, 0.02f, 0.01f, 0.85f)));
                 foot.rectTransform.Place(Vector2.zero, new Vector2(1, 0), new Vector2(0.5f, 0), Vector2.zero, new Vector2(0, 62));
                 var n = Ui.Label(clip, "ThemeName", th.Name, Theme.BodyBold, NameSize, Win.Ivory, TextAnchor.MiddleCenter);
@@ -428,7 +428,7 @@ namespace ChessCiv.App
             }
             var look = previewLook ?? draft.look;
             if (look.hall == Looks.Classic) Ui.Image(clip, "Hall", Color.white, ClassicHall).rectTransform.Fill();
-            else Ui.Cover(clip, "Hall", Theme.Hall(look.hall, true), Color.white);
+            else Ui.Cover(clip, "Hall", Theme.HallView(look.hall), Color.white);
             float bs = Mathf.Min(w, h) - (Compact ? 14 : 34);
             var holder = Ui.Rect("BoardHolder", clip);
             holder.At(0, 0, bs, bs);
@@ -459,7 +459,7 @@ namespace ChessCiv.App
             s.rectTransform.At(x + 52, y - 29, w - 56, 28, 0, 1);
             float pw = (w - 8) / 2;
             Win.Plate(t, "Army", Lang.T("Your army"), false, () => Go(Mode.Army), Compact ? L.Min : 15).GetComponent<RectTransform>().At(x, y - 66, pw, plateH, 0, 1);
-            Win.Plate(t, "Shop", Lang.T("Shop"), false, OpenShop, Compact ? L.Min : 15, "shop").GetComponent<RectTransform>().At(x + pw + 8, y - 66, pw, plateH, 0, 1);
+            Win.Plate(t, "Shop", Lang.T("Shop"), false, OpenShop, Compact ? L.Min : 15).GetComponent<RectTransform>().At(x + pw + 8, y - 66, pw, plateH, 0, 1);
         }
 
         // ───────── achievements ─────────

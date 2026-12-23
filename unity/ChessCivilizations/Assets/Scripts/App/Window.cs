@@ -479,7 +479,7 @@ namespace ChessCiv.App
             {
                 float w = items[i].gold ? 300 : 210;
                 var b = Plate(f.Foot, items[i].label, items[i].label, items[i].gold, items[i].act, 18);
-                b.GetComponent<RectTransform>().At(x - w / 2, 0, w, 64, 1, 0.5f);
+                b.GetComponent<RectTransform>().At(x, 0, w, 64, 1, 0.5f);
                 x -= w + 16;
                 list.Insert(0, b);
             }

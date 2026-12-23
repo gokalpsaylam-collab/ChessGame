@@ -94,6 +94,8 @@ namespace ChessCiv.App
         public static Sprite Banner(Civ civ) => Art($"Civ/{Catalog.Get(civ).Key}/banner-cloth");
         public static Sprite Avatar(Civ civ, int i) => i <= 0 ? Emblem(civ) : Art($"Avatars/{Catalog.Get(civ).Key}/avatar-{i}");
         public static Sprite Hall(string id, bool soft = false) => Art($"Halls/{id}{(soft ? "-soft" : "")}");
+        /// <summary>The painting in a small clear copy, for the collection's tiles and stage.</summary>
+        public static Sprite HallView(string id) => Art($"Halls/{id}-view");
         /// <summary>Thumbnail of a board choice (the classic board is drawn, so it has none).</summary>
         public static Sprite LookBoardThumb(string id) => id == Looks.Classic ? ClassicBoardThumb : BoardThumb(id);
         static Sprite classicThumb;

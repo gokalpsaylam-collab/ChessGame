@@ -86,7 +86,7 @@ namespace ChessCiv.App
             else
             {
                 const float pad = 24, gap = 14, edge = 14, r = 78, slim = 62, packsH = 134, titleH = 48, linksH = 50;
-                float w = (1360 - 2 * pad - gap) / 2, left = 2 * edge + titleH + 2 * slim + 92 + packsH + r * sound.Count, right = 2 * edge + titleH + r * play.Count;
+                float w = (1360 - 2 * pad - gap) / 2, left = 2 * edge + titleH + 2 * slim + 112 + packsH + r * sound.Count, right = 2 * edge + titleH + r * play.Count;
                 float langH = Mathf.Max(2 * edge + 76 + 104, left - right - gap), h = Mathf.Max(left, right + gap + langH);
                 f.Window.Place(new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0, -34), new Vector2(1360, h + 2 * 22 + gap + linksH + Win.FootH));
                 Sound(f.Body, pad, -22, w, h, edge, r, packsH, sound);
@@ -104,7 +104,7 @@ namespace ChessCiv.App
         {
             var s = Store.Settings;
             var p = Win.Panel(t, "Audio", x, y, w, h);
-            float pad = Compact ? 18 : 24, iw = w - 2 * pad, titleH = Compact ? r : 48, thin = Compact ? r : 62, trackH = Compact ? r : 92;
+            float pad = Compact ? 18 : 24, iw = w - 2 * pad, titleH = Compact ? r : 48, thin = Compact ? r : 62, trackH = Compact ? r : 112;
             float py = -edge;
             // the caption's own switch turns every sound off, like the speaker plate on the main menu
             Win.PanelTitle(p, Lang.T("Audio"), pad, py - (titleH - 30) / 2, iw - 90, Compact ? L.Min : 17);
@@ -115,8 +115,9 @@ namespace ChessCiv.App
             Volume(p, "music", Lang.T("Music volume"), pad, py, iw, thin, s.musicVolume, v => { s.musicVolume = v; Music.Refresh(); }); py -= thin;
 
             float tw = Compact ? 330 : 350, th = Compact ? Mathf.Min(r - 6, 56) : 52;
-            Label(p, "swords", "music", Lang.T("Menu music"), Compact ? "" : MusicHint, pad, py, iw, trackH, tw);
-            TrackPicker(p, pad + iw - tw, py - (trackH - th) / 2, tw, th, Compact ? 16 : 15);
+            Label(p, "line", "music", Lang.T("Menu music"), "", pad, py, iw, thin, tw);
+            TrackPicker(p, pad + iw - tw, py - (thin - th) / 2, tw, th, Compact ? 16 : 15);
+            if (!Compact) Win.Words(p, "MusicHint", MusicHint, 16, Theme.Hex("#bda88a"), pad + 42, py - thin + 2, iw - 42, 46, TextAnchor.UpperLeft, Theme.Name);
             py -= trackH;
 
             // piece sounds: three plates side by side, each plays a short sample
@@ -174,7 +175,7 @@ namespace ChessCiv.App
             Plates("Lang", new[] { "English", "Türkçe" }, Lang.Code == "tr" ? 1 : 0, lw, i => { s.language = codes[i]; Lang.Set(codes[i]); Store.SaveSettings(); Paint(); });
             py -= r;
             // phone layout: automatic on small screens; can be forced (e.g. to check it on a desktop)
-            Label(p, "swords", "board", Lang.T("Phone layout"), Compact ? "" : Lang.T("Larger board, text and buttons for small screens."), pad, py, iw, r, 3 * (fw + gap));
+            Label(p, "line", "board", Lang.T("Phone layout"), Compact ? "" : Lang.T("Larger board, text and buttons for small screens."), pad, py, iw, r, 3 * (fw + gap));
             Plates("Phone", new[] { Lang.T("Auto"), Lang.T("On"), Lang.T("Off") }, s.phoneLayout, fw, i => { s.phoneLayout = i; Store.SaveSettings(); app.Relayout(); });
             if (note > 0)
             {
