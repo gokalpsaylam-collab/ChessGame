@@ -179,9 +179,13 @@ namespace ChessCiv.App
             while (Compact && Application.isMobilePlatform && Screen.width > Screen.height && Time.realtimeSinceStartup < until)
                 yield return null;
             Speech.Warm();   // the voice list loads in the background, ready by the first check
+            Sfx.Warm();
+            Application.lowMemory += () => StartCoroutine(ReleaseArt());
             Show(Store.Profile.onboarded ? ScreenId.Menu : FirstScreen);
             if (Store.Profile.onboarded) OfferResume();
             Intro.Play(CanvasRoot);   // the opening film covers the first screen while it settles
+            yield return new WaitForSecondsRealtime(1);
+            yield return Theme.Preload(Store.Profile.look);
         }
 
         // new labels are fitted once their boxes are set, before the frame is drawn
@@ -329,6 +333,8 @@ namespace ChessCiv.App
             current?.Leave();
             CloseModal();
             Ui.Clear(ScreenLayer);
+            // a new screen starts at its top; the same one, or the lesson list after a lesson, where the player left it
+            if (id != currentId && id != ScreenId.Game && !(id == ScreenId.Lessons && currentId == ScreenId.Game)) Win.ForgetScrolls();
             current = id switch
             {
                 ScreenId.Welcome => new WelcomeScreen(),
@@ -358,7 +364,6 @@ namespace ChessCiv.App
             current.Build();
             Music.Follow(id);
             KeepAwake();
-            StartCoroutine(ReleaseArt());
         }
 
         /// <summary>The shop, with its way back to the screen it was opened from.</summary>
@@ -368,10 +373,9 @@ namespace ChessCiv.App
             Show(ScreenId.Shop);
         }
 
-        /// <summary>After a screen change (once the old screen is gone): drop the art no screen shows any more.</summary>
+        /// <summary>The system runs out of memory: drop the art the open screen does not show.</summary>
         System.Collections.IEnumerator ReleaseArt()
         {
-            yield return null;
             Theme.ClearCache();
             yield return Resources.UnloadUnusedAssets();
         }

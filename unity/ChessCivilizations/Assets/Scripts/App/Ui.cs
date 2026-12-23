@@ -49,8 +49,29 @@ namespace ChessCiv.App
         }
 
         static readonly Dictionary<string, Sprite> sprites = new Dictionary<string, Sprite>();
-        /// <summary>Forgets the loaded art (Boot then unloads what no screen shows; Resources.Load returns the same asset while it is in use).</summary>
+        /// <summary>Art stays loaded once a screen has shown it: loading it again at every screen change was a visible stutter, and
+        /// all of it together is about 36 MB on a phone. Only when the system runs out of memory is it forgotten (Boot then unloads
+        /// what no screen shows; Resources.Load returns the same asset while it is in use).</summary>
         public static void ClearCache() => sprites.Clear();
+
+        /// <summary>Loads the art of the other screens in the background, one picture at a time (Boot, once the first screen
+        /// stands): the list in Resources/art-preload.txt, then the player's own board and pieces.</summary>
+        public static System.Collections.IEnumerator Preload(Look look)
+        {
+            Application.backgroundLoadingPriority = ThreadPriority.Low;   // at most 2 ms of a frame
+            var list = new List<string>((Resources.Load<TextAsset>("art-preload")?.text ?? "").Split(new[] { '\n', '\r' }, System.StringSplitOptions.RemoveEmptyEntries));
+            if (look.board != Looks.Classic) list.Add("Boards/" + look.board);
+            foreach (var side in new[] { "white", "black" })
+                foreach (var role in Catalog.RoleNames) list.Add($"Pieces/{Looks.PieceSet(look)}/{side}/{role}");
+            foreach (var path in list)
+            {
+                if (sprites.ContainsKey(path)) continue;
+                var r = Resources.LoadAsync<Sprite>("Art/" + path);
+                yield return r;
+                if (r.asset is Sprite s) sprites[path] = s;
+            }
+        }
+
         public static Sprite Art(string path)
         {
             if (sprites.TryGetValue(path, out var s)) return s;

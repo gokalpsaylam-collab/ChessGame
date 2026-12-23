@@ -515,7 +515,6 @@ namespace ChessCiv.App
     {
         const float W = Boot.PortraitW, Pad = Win.PPad, Inner = W - 2 * Pad;
         bool board;
-        ScrollRect scroll, boardScroll;
         /// <summary>The friend's game on its way to the screen.</summary>
         string watching;
         bool asking;
@@ -544,24 +543,21 @@ namespace ChessCiv.App
 
         void Paint()
         {
-            float keep = scroll != null ? scroll.content.anchoredPosition.y : 0, keepBoard = boardScroll != null ? boardScroll.content.anchoredPosition.y : 0;
             Ui.Clear(root);
-            scroll = boardScroll = null;
-            if (Close != null) { Sheet(board ? keepBoard : keep); return; }
+            if (Close != null) { Sheet(); return; }
             var f = Win.Build(root, Lang.T("Friends"), Lang.T("Players"), Lang.T("Friends"), () => app.Show(ScreenId.Menu), 2 * W + 40);
             float h = Boot.Canvas.y - Win.BarH - Win.Bottom - Win.HeadH - Win.FootH;
-            RectTransform Column(string name, float x, out ScrollRect s)
+            RectTransform Column(string name, float x)
             {
-                var c = Win.Scroll(f.Body, name, x, 0, W, h, out s);
+                var c = Win.Scroll(f.Body, name, x, 0, W, h, out var s);
                 c.sizeDelta = new Vector2(0, h);
                 s.verticalScrollbarVisibility = ScrollRect.ScrollbarVisibility.AutoHide;
                 return c;
             }
-            var l = Column("List", 0, out scroll);
+            var l = Column("List", 0);
             Win.EndScroll(l, List(l, -26));
-            var b = Column("Board", W + 40, out boardScroll);
+            var b = Column("Board", W + 40);
             Win.EndScroll(b, Board(b, -26));
-            Keep(scroll, keep); Keep(boardScroll, keepBoard);
             bool here = Social.State == Social.Load.Ready;
             if (here) Win.Status(f, Lang.F("{0} of {1} friends are here", Social.OnlineCount, Social.Friends.Count),
                 Lang.T(Social.Status switch { FriendState.Offline => "Your friends see you as offline.", FriendState.Busy => "Your friends see you online, but cannot invite you.", _ => "Your friends see you online and can invite you." }));
@@ -575,7 +571,7 @@ namespace ChessCiv.App
 
         /// <summary>The phone form: a sheet over the menu with the own status, the list (or the sportsmanship board), the own
         /// code, and Ranking · Add friend.</summary>
-        void Sheet(float keep)
+        void Sheet()
         {
             // the sheet's body starts 36 units from the canvas edge; the rows keep the list's own margin (Pad)
             const float Left = Pad - 36, FootRow = 70, CodeH = 38;
@@ -585,14 +581,12 @@ namespace ChessCiv.App
             float y = -38;   // under the closing cross
             if (here && !board) { SocialUi.StatusSwitch(body, app, Left, y, Inner, 60); y -= 72; }
             float foot = FootRow + 10 + (code ? CodeH : 0);
-            var c = Win.Scroll(body, "List", -36, y, W, bh + y - foot, out var sc);
+            var c = Win.Scroll(body, "List", -36, y, W, bh + y - foot, out var sc, board ? "board" : "");
             c.sizeDelta = new Vector2(0, bh + y - foot);
             sc.verticalScrollbarVisibility = ScrollRect.ScrollbarVisibility.AutoHide;
             var bar = (RectTransform)sc.verticalScrollbar.transform;
             bar.sizeDelta = new Vector2(5, 0); bar.anchoredPosition = new Vector2(-15, 0);
             Win.EndScroll(c, board ? Board(c, -6) : List(c, -6));
-            Keep(sc, keep);
-            if (board) boardScroll = sc; else scroll = sc;
             if (code)
             {
                 var t = Ui.Label(body, "Code", Lang.F("Your code: {0}", $"<color=#f2cf86>{Social.Code}</color>"), Theme.Name, L.Min, Win.Text, TextAnchor.MiddleCenter);
@@ -601,8 +595,6 @@ namespace ChessCiv.App
             var acts = Win.PlateRow(body, Left, -(bh - FootRow), Inner, FootRow, 17, (Lang.T(board ? "Friends" : "Ranking"), false, () => { board = !board; Paint(); }), MainAct());
             acts[1].interactable = here || Social.State == Social.Load.Guest;
         }
-
-        static void Keep(ScrollRect s, float y) => s.content.anchoredPosition = new Vector2(s.content.anchoredPosition.x, y);
 
         void SignIn() { AccountScreen.OpenTab = AccountScreen.Tab.Account; AccountScreen.BackTo = ScreenId.Friends; app.Show(ScreenId.Account); }
 

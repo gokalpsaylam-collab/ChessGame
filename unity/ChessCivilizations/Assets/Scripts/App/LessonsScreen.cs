@@ -24,7 +24,7 @@ namespace ChessCiv.App
             float bodyH = Mathf.Max(300, f.Body.rect.height > 1 ? f.Body.rect.height : 640);
             float top = -70;
             if (puzzles) { DailyCard(f.Body, top); top -= 124; }
-            var list = Win.Scroll(f.Body, "List", 44, top, 1680 - 88, bodyH + top - 14, out _);
+            var list = Win.Scroll(f.Body, "List", 44, top, 1680 - 88, bodyH + top - 14, out _, puzzles ? "puzzles" : "lessons");
             float cw = (1680 - 88 - 14 - 24) / 2f, ch = 120;
             int n = puzzles ? Puzzles.All.Length : Lessons.All.Length, done = 0;
             var solved = Store.SolvedPuzzles();
@@ -67,7 +67,7 @@ namespace ChessCiv.App
                 var b = Win.Plate(t, "Start", Lang.T(finished ? "Replay" : "Start"), !finished, () => go(), 15, "play");
                 b.GetComponent<RectTransform>().At(-22, -20, 180, 46, 1, 0.5f);
             }
-            list.sizeDelta = new Vector2(list.sizeDelta.x, ((n + 1) / 2) * (ch + 14));
+            Win.EndScroll(list, -((n + 1) / 2) * (ch + 14), 0);
             if (puzzles) Win.Status(f, Lang.F("{0} of {1} puzzles solved", done, n), Lang.T("Puzzles count toward achievements, not game points."));
             else Win.Status(f, Lang.F("{0} of {1} lessons complete", done, n), Lang.F("Lesson game points: {0}", p.tutorial));
             Win.Actions(f, (Lang.T("Back"), false, () => app.Show(ScreenId.Menu)));

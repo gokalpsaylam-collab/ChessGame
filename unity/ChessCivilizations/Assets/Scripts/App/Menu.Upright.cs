@@ -219,6 +219,7 @@ namespace ChessCiv.App
         {
             WithFriends = false;
             if (friendsSheet != null) return;
+            Win.ForgetScrolls();
             friendsRoot = Ui.Rect("FriendsSheet", root).Fill();
             friendsSheet = new FriendsScreen { Compact = true, Close = CloseFriends };
             friendsSheet.Attach(app, friendsRoot);

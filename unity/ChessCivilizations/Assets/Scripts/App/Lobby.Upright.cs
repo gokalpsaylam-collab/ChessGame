@@ -15,7 +15,7 @@ namespace ChessCiv.App
             bool friend = Kind == LobbyKind.Friend;
             var f = Win.Build(root, Lang.T("Online"), Lang.T(friend ? "Private room" : "Ranked pairing"), Lang.T(friend ? "Play a Friend" : "Ranked Online"), Exit);
             var st = net?.Status ?? NetStatus.Unavailable;
-            var c = Win.BodyScroll(f, out _);
+            var c = Win.BodyScroll(f, out _, 0, phase.ToString());
             float y = -18;
             string line = !Net.Supported ? Lang.T("Online play is not available in the browser build – play online in the web game.")
                 : !Net.Configured ? Lang.T("Online play is unavailable. Check your connection and try again.")

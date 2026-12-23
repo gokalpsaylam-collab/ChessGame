@@ -10,12 +10,9 @@ namespace ChessCiv.App
     public partial class AccountScreen
     {
         const float PW = Boot.PortraitW, Pad = Win.PPad, Inner = PW - 2 * Pad;
-        ScrollRect uprightScroll;
-        float keepScroll = -1;
 
         void PaintUpright()
         {
-            float keep = uprightScroll != null ? uprightScroll.verticalNormalizedPosition : -1;
             var f = Win.Build(root, Lang.T("Account"), Lang.T("Online identity"), Lang.T("Account"), () => app.Show(ScreenId.Menu));
             var acc = net?.Account;
             if (acc != null) Win.Status(f, Lang.T("Signed in"), Store.Profile.DisplayName);
@@ -31,7 +28,7 @@ namespace ChessCiv.App
                 var b = Win.Plate(f.Body, "Tab" + i, names[i], (int)tab == i, () =>
                 {
                     if (busy) return;
-                    tab = (Tab)k; error = null; keepScroll = -1;
+                    tab = (Tab)k; error = null;
                     Paint();
                     Load();
                 }, 16);
@@ -39,7 +36,7 @@ namespace ChessCiv.App
             }
             const float top = 90;
             bodyH = Win.BodyHeight(f) - top;
-            var c = Win.BodyScroll(f, out uprightScroll, top);
+            var c = Win.BodyScroll(f, out _, top, tab + "/" + gamesAt);
             float y = -12;
             if (!Net.Configured)
                 y = UCentre(c, y, Lang.T("Online play is off"), Lang.T("Online play is unavailable. Check your connection and try again."));
@@ -47,8 +44,6 @@ namespace ChessCiv.App
             else if (tab == Tab.Games) y = UGames(c, y);
             else y = UBlocked(c, y);
             Win.EndScroll(c, y);
-            if (keepScroll >= 0 && keep >= 0) uprightScroll.verticalNormalizedPosition = keep;
-            keepScroll = 0;
             if (view != null) Show(ply);
         }
 
@@ -244,12 +239,12 @@ namespace ChessCiv.App
             float half = (Inner - 10) / 2;
             if (positions.Count >= 3) { UPlate(c, "Analyse", Lang.T("Analyse the game"), true, Analyse, y); y -= L.Touch + 10; }
             UPlate(c, "Pgn", Lang.T("Copy PGN"), positions.Count < 3, () => { GUIUtility.systemCopyBuffer = game.Pgn(Store.Profile.DisplayName); app.Toast(Lang.T("PGN copied to the clipboard")); }, y, Pad, half);
-            UPlate(c, "List", Lang.T("All games"), false, () => { gamesAt = GamesAt.List; error = null; keepScroll = -1; Paint(); if (!gamesLoaded) Load(); }, y, Pad + half + 10, half);
+            UPlate(c, "List", Lang.T("All games"), false, () => { gamesAt = GamesAt.List; error = null; Paint(); if (!gamesLoaded) Load(); }, y, Pad + half + 10, half);
             y -= L.Touch + 10;
             if (!game.OpponentDeleted)
             {
                 UPlate(c, "Block", Lang.T("Block"), false, () => app.Confirm(Lang.F("Block {0}? You will not meet in the queue, their invites and watch codes will not work for you, and their quick phrases will not reach you.", game.Opponent.Name), Lang.T("Block"), Block), y, Pad, half);
-                UPlate(c, "Report", Lang.T("Report"), false, () => { gamesAt = GamesAt.Report; error = null; keepScroll = -1; Paint(); }, y, Pad + half + 10, half);
+                UPlate(c, "Report", Lang.T("Report"), false, () => { gamesAt = GamesAt.Report; error = null; Paint(); }, y, Pad + half + 10, half);
                 y -= L.Touch + 10;
             }
             return y;
@@ -271,7 +266,7 @@ namespace ChessCiv.App
             y = Win.Para(c, "Note", Lang.T("The report goes to the moderators with this game. The player is not told who reported them."), Pad, y, Inner, L.Min, Win.Muted, FontStyle.Italic);
             y = UError(c, y);
             float half = (Inner - 10) / 2;
-            UPlate(c, "Cancel", Lang.T("Cancel"), false, () => { gamesAt = GamesAt.Game; error = null; keepScroll = -1; Paint(); }, y - 8, Pad, half);
+            UPlate(c, "Cancel", Lang.T("Cancel"), false, () => { gamesAt = GamesAt.Game; error = null; Paint(); }, y - 8, Pad, half);
             UPlate(c, "Send", Lang.T("Send report"), true, SendReport, y - 8, Pad + half + 10, half);
             return y - L.Touch - 18;
         }

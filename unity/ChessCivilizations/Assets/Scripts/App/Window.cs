@@ -233,10 +233,10 @@ namespace ChessCiv.App
 
         /// <summary>The whole body as one vertical scroll (upright form); fill the content from y = 0 down, then call
         /// <see cref="EndScroll"/> with the lowest y.</summary>
-        public static RectTransform BodyScroll(Frame f, out ScrollRect scroll, float top = 0)
+        public static RectTransform BodyScroll(Frame f, out ScrollRect scroll, float top = 0, string part = "")
         {
             float h = BodyHeight(f) - top;
-            var content = Scroll(f.Body, "BodyScroll", 0, -top, Boot.PortraitW, h, out scroll);
+            var content = Scroll(f.Body, "BodyScroll", 0, -top, Boot.PortraitW, h, out scroll, part);
             // the whole width, so the content lines up with the head and the foot; the thin bar lies over the gutter
             content.sizeDelta = new Vector2(0, h);
             scroll.verticalScrollbarVisibility = ScrollRect.ScrollbarVisibility.AutoHide;
@@ -244,7 +244,35 @@ namespace ChessCiv.App
             return content;
         }
 
-        public static void EndScroll(RectTransform content, float y) => content.sizeDelta = new Vector2(content.sizeDelta.x, -y + 32);
+        /// <summary>Closes a list whose lowest line is at <paramref name="y"/>: sets its height and puts it back where the player
+        /// had scrolled it before a choice drew the screen again.</summary>
+        public static void EndScroll(RectTransform content, float y, float foot = 32)
+        {
+            content.sizeDelta = new Vector2(content.sizeDelta.x, -y + foot);
+            BackInPlace(content);
+        }
+
+        static void BackInPlace(RectTransform content)
+        {
+            var view = (RectTransform)content.parent;
+            if (places.TryGetValue(view.name, out float at))
+                content.anchoredPosition = new Vector2(content.anchoredPosition.x, Mathf.Clamp(at, 0, Mathf.Max(0, content.sizeDelta.y - view.rect.height)));
+        }
+
+        /// <summary>A list built by hand (its height already set) keeps its place the same way, under its viewport's name.</summary>
+        public static void KeepPlace(ScrollRect scroll)
+        {
+            var content = scroll.content;
+            string key = content.parent.name;
+            BackInPlace(content);
+            scroll.onValueChanged.AddListener(_ => places[key] = content.anchoredPosition.y);
+        }
+
+        /// <summary>How far down each list of the open screen stands (canvas units), by its viewport's name.</summary>
+        static readonly Dictionary<string, float> places = new Dictionary<string, float>();
+
+        /// <summary>The next lists start at their top (another screen opens).</summary>
+        public static void ForgetScrolls() => places.Clear();
 
         /// <summary>Plates in a row of equal widths, filling <paramref name="w"/> from x.</summary>
         public static List<Button> PlateRow(Transform parent, float x, float y, float w, float h, int size, params (string label, bool gold, UnityAction act)[] items)
@@ -459,10 +487,11 @@ namespace ChessCiv.App
         }
 
         /// <summary>A vertical scroll area (mouse wheel and drag) at (x, y) from the parent's top-left; returns the content to fill
-        /// (anchored at the top, set its height).</summary>
-        public static RectTransform Scroll(Transform parent, string name, float x, float y, float w, float h, out ScrollRect scroll)
+        /// (anchored at the top; close it with <see cref="EndScroll"/>). Its place is kept while the screen is open, however often it
+        /// is drawn again; give another <paramref name="part"/> to a list that shows something else (another tab) in the same spot.</summary>
+        public static RectTransform Scroll(Transform parent, string name, float x, float y, float w, float h, out ScrollRect scroll, string part = "")
         {
-            var view = Ui.Image(parent, name, new Color(0, 0, 0, 0.001f), null, true);
+            var view = Ui.Image(parent, part.Length > 0 ? name + "/" + part : name, new Color(0, 0, 0, 0.001f), null, true);
             view.rectTransform.At(x, y, w, h, 0, 1);
             view.gameObject.AddComponent<RectMask2D>();
             var content = Ui.Rect("Content", view.transform);
@@ -483,6 +512,7 @@ namespace ChessCiv.App
             bar.direction = Scrollbar.Direction.BottomToTop;
             scroll.verticalScrollbar = bar;
             scroll.verticalScrollbarVisibility = ScrollRect.ScrollbarVisibility.AutoHideAndExpandViewport;
+            KeepPlace(scroll);
             return content;
         }
 

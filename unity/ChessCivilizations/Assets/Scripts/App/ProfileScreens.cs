@@ -392,14 +392,12 @@ namespace ChessCiv.App
 
         // ───────────────────────── achievements ─────────────────────────
 
-        static float achScroll = 1;
-
         void AchievementsMode(RectTransform main)
         {
             var p = draft.progress;
             int done = Achievements.All.Count(a => ProgressEngine.State(p, a).Complete);
             float y = Win.SectionHead(main, Lang.T("Goals"), Lang.T("Achievements"), Lang.F("{0} of {1} complete · {2} achievement points", done, Achievements.All.Length, p.achievementPoints), -22);
-            var content = Win.Scroll(main, "AchList", 44, y, 1340 - 88, Mathf.Max(200, main.rect.height + y - 12), out var scroll);
+            var content = Win.Scroll(main, "AchList", 44, y, 1340 - 88, Mathf.Max(200, main.rect.height + y - 12), out _);
             float cy = -4, cw = (1340 - 88 - 24 - 16) / 2f;
             foreach (var fam in Achievements.FamilyOrder)
             {
@@ -414,9 +412,7 @@ namespace ChessCiv.App
                 }
                 cy -= ((list.Count + 1) / 2) * 104 + 12;
             }
-            content.sizeDelta = new Vector2(content.sizeDelta.x, -cy + 8);
-            scroll.verticalNormalizedPosition = achScroll;
-            scroll.onValueChanged.AddListener(v => achScroll = v.y);
+            Win.EndScroll(content, cy, 8);
         }
 
         static void AchievementCard(RectTransform parent, Achievement a, Progress p, float x, float y, float w, float k = 1)
@@ -697,13 +693,8 @@ namespace ChessCiv.App
 
     public partial class SettingsScreen : ScreenBase
     {
-        // the upright column's scroll; a repaint after a change (a switch, a pack, the language) keeps the
-        // reader where they were, only opening the screen starts at the top
-        ScrollRect uprightScroll;
-
         public override void Build()
         {
-            uprightScroll = null;
             Social.Changed += OnSocial;
             hidden = Social.Hidden; friends = Social.State;
             Paint();
@@ -730,9 +721,8 @@ namespace ChessCiv.App
 
         void Paint()
         {
-            float keepY = uprightScroll != null && uprightScroll.content != null ? uprightScroll.content.anchoredPosition.y : -1;
             Ui.Clear(root);
-            if (Compact) { PaintUpright(keepY); return; }
+            if (Compact) { PaintUpright(); return; }
             var s = Store.Settings;
             var f = Win.Build(root, Lang.T("Game settings"), Lang.T("Sound. Motion. Clarity."), Lang.T("Settings"), () => app.Show(ScreenId.Menu), 1500);
             var body = f.Body;
@@ -764,7 +754,7 @@ namespace ChessCiv.App
             {
                 int idx = i;
                 bool sel = s.soundPack == i;
-                var b = Win.Plate(well.transform, "Pack" + i, "", sel, () => { s.soundPack = idx; Store.SaveSettings(); Sfx.Preview((SoundPack)idx); Paint(); });
+                var b = Win.Plate(well.transform, "Pack" + i, "", sel, () => { s.soundPack = idx; Store.SaveSettings(); Sfx.Warm(); Sfx.Preview((SoundPack)idx); Paint(); });
                 b.GetComponent<RectTransform>().At(8, -6 - i * 46, colW - 16, 42, 0, 1);
                 var n = Ui.Label(b.transform, "Name", Ui.Spaced(Lang.Upper(Lang.T(packs[i])), 1), Theme.BodyBold, 15, sel ? Win.Ink : Theme.Hex("#e8dfcf"), TextAnchor.MiddleLeft);
                 n.rectTransform.At(24, 0, 300, 24, 0, 0.5f);

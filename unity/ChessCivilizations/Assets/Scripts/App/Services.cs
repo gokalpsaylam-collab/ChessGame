@@ -1,4 +1,5 @@
 // Persistence (profile + settings as JSON in PlayerPrefs) and the sound player.
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using ChessCiv.Core;
 using UnityEngine;
@@ -162,11 +163,29 @@ namespace ChessCiv.App
             instance.source.playOnAwake = false;
         }
 
+        static int Rate => AudioSettings.outputSampleRate > 0 ? AudioSettings.outputSampleRate : 44100;
+        static readonly ConcurrentDictionary<(SoundPack, SoundName), List<float[]>> rendered = new ConcurrentDictionary<(SoundPack, SoundName), List<float[]>>();
+        SoundPack? warmed;
+
+        /// <summary>Renders the chosen pack's sounds on another thread, so that the first tap or move does not wait for them.</summary>
+        public static void Warm()
+        {
+            if (instance == null || Application.platform == RuntimePlatform.WebGLPlayer) return;   // no threads in the browser
+            var pack = (SoundPack)Store.Settings.soundPack;
+            if (instance.warmed == pack) return;
+            instance.warmed = pack;
+            int sr = Rate;
+            System.Threading.Tasks.Task.Run(() =>
+            {
+                foreach (SoundName n in System.Enum.GetValues(typeof(SoundName))) rendered[(pack, n)] = SoundSynth.Render(pack, n, sr);
+            });
+        }
+
         AudioClip[] Get(SoundPack pack, SoundName name)
         {
             if (clips.TryGetValue((pack, name), out var c)) return c;
-            int sr = AudioSettings.outputSampleRate > 0 ? AudioSettings.outputSampleRate : 44100;
-            var data = SoundSynth.Render(pack, name, sr);
+            int sr = Rate;
+            if (!rendered.TryRemove((pack, name), out var data)) data = SoundSynth.Render(pack, name, sr);
             c = new AudioClip[data.Count];
             for (int i = 0; i < data.Count; i++)
             {

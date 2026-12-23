@@ -489,7 +489,7 @@ namespace ChessCiv.App
             var well = Win.Well(body, "List");
             well.rectTransform.At(44, -24, W - 88, BodyH - 48, 0, 1);
             // a scrolling list of rows
-            var viewport = Ui.Rect("Viewport", well.transform).Fill(10, 10, 10, 50);
+            var viewport = Ui.Rect("GameList", well.transform).Fill(10, 10, 10, 50);
             viewport.gameObject.AddComponent<RectMask2D>();
             var content = Ui.Rect("Content", viewport);
             float rowH = 74, rowW = W - 88 - 20;
@@ -497,6 +497,7 @@ namespace ChessCiv.App
             content.Place(new Vector2(0, 1), new Vector2(1, 1), new Vector2(0.5f, 1), Vector2.zero, new Vector2(0, rows * (rowH + 8)));
             var scroll = viewport.gameObject.AddComponent<ScrollRect>();
             scroll.content = content; scroll.horizontal = false; scroll.movementType = ScrollRect.MovementType.Clamped; scroll.scrollSensitivity = 30;
+            Win.KeepPlace(scroll);
             for (int i = 0; i < games.Count; i++)
             {
                 var g = games[i];

@@ -16,13 +16,11 @@ namespace ChessCiv.App
     public partial class ProfileScreen
     {
         const float PW = Boot.PortraitW, Pad = Win.PPad, Inner = PW - 2 * Pad;
-        static float uprightScroll = 1;
-        static int uprightScrollMode = -1;
 
         void PaintUpright()
         {
             var f = Win.Build(root, "", "", "", Close);
-            var c = Win.BodyScroll(f, out var scroll);
+            var c = Win.BodyScroll(f, out _);
             float y = UprightHead(c, -16);
 
             // the four tabs, two by two
@@ -31,7 +29,7 @@ namespace ChessCiv.App
             for (int i = 0; i < 4; i++)
             {
                 int idx = i;
-                var b = Win.Plate(c, "Tab" + i, tabs[i], (int)mode == i, () => { if (mode != (Mode)idx) { armyShown = false; uprightScroll = 1; } mode = (Mode)idx; Paint(); }, 16);
+                var b = Win.Plate(c, "Tab" + i, tabs[i], (int)mode == i, () => { if (mode != (Mode)idx) armyShown = false; mode = (Mode)idx; Paint(); }, 16);
                 b.GetComponent<RectTransform>().At(Pad + (i % 2) * (half + 10), y - (i / 2) * 70, half, 60, 0, 1);
             }
             y -= 150;
@@ -41,10 +39,6 @@ namespace ChessCiv.App
             else if (mode == Mode.Achievements) y = UprightAchievements(c, y);
             else y = UprightProfile(c, y);
             Win.EndScroll(c, y);
-            // keep the place in the column while a choice repaints it
-            if (uprightScrollMode == (int)mode) scroll.verticalNormalizedPosition = uprightScroll;
-            uprightScrollMode = (int)mode;
-            scroll.onValueChanged.AddListener(v => uprightScroll = v.y);
 
             var acts = Net.Supported
                 ? Win.Actions(f, (Lang.T("Account"), false, OpenAccount), (Lang.T("Cancel"), false, Close), (Lang.T("Save"), true, Save))

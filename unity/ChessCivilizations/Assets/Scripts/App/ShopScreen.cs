@@ -18,7 +18,6 @@ namespace ChessCiv.App
         int pick = -1;
         bool busy;
         string error;
-        ScrollRect scroll;
 
         public override void Build()
         {
@@ -104,7 +103,6 @@ namespace ChessCiv.App
 
         void Paint()
         {
-            float keep = scroll != null ? scroll.verticalNormalizedPosition : 1;
             Ui.Clear(root);
             var now = Store.Profile.Civ;
             var f = Win.Build(root, Lang.T("Shop"), Lang.T("Your civilization"), Lang.T("Shop"), () => app.Show(ScreenId.Menu), 1240);
@@ -112,7 +110,7 @@ namespace ChessCiv.App
             float w, pad, y;
             if (Compact)
             {
-                c = Win.BodyScroll(f, out scroll);
+                c = Win.BodyScroll(f, out _);
                 pad = Win.PPad; w = Boot.PortraitW; y = -18;
             }
             else { c = f.Body; pad = 44; w = 1240; y = -26; }
@@ -132,7 +130,7 @@ namespace ChessCiv.App
                 b.interactable = !busy;
                 y -= L.Touch + 8;
             }
-            if (Compact) { Win.EndScroll(c, y); scroll.verticalNormalizedPosition = keep; }
+            if (Compact) Win.EndScroll(c, y);
 
             if (Net.Client.Account == null) Win.Status(f, Lang.T("Playing as a guest"), Lang.T("An unused change moves to your account when you sign in."));
             else Win.Status(f, Lang.T("Linked to your account"), Lang.T("A change counts on every device you sign in on."));
