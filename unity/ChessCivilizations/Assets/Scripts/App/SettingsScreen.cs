@@ -74,7 +74,7 @@ namespace ChessCiv.App
                 // every row but the fixed parts shares what is left of the screen
                 int rows = 4 + sound.Count + play.Count + 2;
                 float fixedH = packsH + titleH + note + linksH + 3 * 2 * edge + 3 * gap + 2 * 10;
-                float r = Mathf.Clamp((Win.BodyHeight(f) - fixedH) / rows, 50, 64);
+                float r = Mathf.Clamp((Win.BodyHeight(f) - fixedH) / rows, 46, 64);
                 var c = Win.BodyScroll(f, out _);
                 float y = -10;
                 y = Sound(c, pad, y, w, 2 * edge + packsH + r * (4 + sound.Count), edge, r, packsH, sound) - gap;

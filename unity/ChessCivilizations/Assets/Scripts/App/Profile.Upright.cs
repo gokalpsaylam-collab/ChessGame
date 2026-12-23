@@ -178,7 +178,7 @@ namespace ChessCiv.App
         float UprightCollection(RectTransform c, float y, float room)
         {
             const float headH = 32, gap = 9;
-            float free = room + y - 8, tileH = Mathf.Clamp((free - 206 - 14 - 4 * headH - 4 * gap) / 4, 92, 136);
+            float free = room + y - 8, tileH = Mathf.Clamp((free - 206 - 14 - 4 * headH - 4 * gap) / 4, 84, 136);
             float stage = Mathf.Clamp(free - 14 - 4 * (headH + tileH + gap), 206, 260), sw = Mathf.Min(stage + 24, 264);
             Stage(c, Pad, y, sw, stage);
             float x = Pad + sw + 16, w = Inner - sw - 16;
