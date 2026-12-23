@@ -249,6 +249,11 @@ function recipe(name: SoundName, m: Material): { len: number; parts: Writer[] } 
 
 export const VARIANTS = 6;
 
+export const ALL_SOUNDS: SoundName[] = ['select', 'move', 'moveOpponent', 'capture', 'castle', 'check', 'promote', 'illegal', 'gameStart', 'victory', 'defeat', 'draw'];
+
+/** Sounds are rendered at this rate before the device's own is known; the browser converts where it differs. */
+export const SOUND_RATE = 48000;
+
 const musicalNames: SoundName[] = ['victory', 'defeat', 'draw', 'gameStart'];
 
 /** A few soft, darkened early reflections, as from a table and the walls of a room. */

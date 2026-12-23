@@ -1,23 +1,26 @@
 /**
  * Audio Manager – piece and game sounds from the chosen sound pack, plus optional music.
  *
- * Sounds are rendered once per pack into AudioBuffers (see soundPacks.ts) when audio is
- * unlocked or the pack changes. Every play picks a random variant and nudges pitch and
+ * Sounds are rendered once per pack (see soundPacks.ts), in a worker as soon as the game stands or
+ * the pack changes, so that the first tap does not wait for them; a sound asked for earlier is
+ * rendered on the spot. Every play picks a random variant and nudges pitch and
  * level slightly, so a long game never repeats the exact same click.
  * Background music is used only if assets/sounds/music.* exists.
  */
 import { assets } from '../assets/AssetManager';
 import { musicLevel, settings, sfxLevel } from '../settings/SettingsManager';
-import { renderSound, SOUND_PACKS, type SoundName, type SoundPackId } from './soundPacks';
+import { renderSound, SOUND_PACKS, SOUND_RATE, type SoundName, type SoundPackId } from './soundPacks';
 
 export type { SoundName, SoundPackId };
 export { SOUND_PACKS };
 
-const ALL: SoundName[] = ['select', 'move', 'moveOpponent', 'capture', 'castle', 'check', 'promote', 'illegal', 'gameStart', 'victory', 'defeat', 'draw'];
-
 export class AudioManager {
   private ctx: AudioContext | null = null;
-  private buffers = new Map<SoundPackId, Map<SoundName, AudioBuffer[]>>();
+  /** The rendered variants of each sound, by "pack/sound", and the same as buffers of the running context. */
+  private samples = new Map<string, Float32Array[]>();
+  private buffers = new Map<string, AudioBuffer[]>();
+  private asked = new Set<SoundPackId>();
+  private worker: Worker | null = null;
   private music: HTMLAudioElement | null = null;
   private musicRequested = false;
   private lastVariant = new Map<SoundName, number>();
@@ -29,12 +32,13 @@ export class AudioManager {
       if (this.music) this.music.volume = musicLevel(s);
       if (this.music && musicLevel(s) === 0) this.music.pause();
       else if (this.music && this.musicRequested && this.music.paused) void this.music.play().catch(() => {});
-      this.prepare(s.soundPack);
+      if (this.asked.size) this.warm(s.soundPack);
     });
   }
 
-  /** Resolve the optional music file (call once at startup). */
+  /** Resolve the optional music file and have the pack's sounds made (call once at startup). */
   async init(): Promise<void> {
+    this.warm(settings.get().soundPack);
     const musicUrl = await assets.sound('music');
     if (musicUrl) {
       this.music = new Audio(musicUrl);
@@ -89,7 +93,6 @@ export class AudioManager {
         /* the resume above is enough where this is not needed */
       }
     }
-    this.prepare(settings.get().soundPack);
     if (this.music?.paused) this.startMusic();
   }
 
@@ -100,22 +103,38 @@ export class AudioManager {
     }
   }
 
-  /** Renders a pack's sounds (once). */
-  private prepare(pack: SoundPackId): void {
-    const ctx = this.ctx;
-    if (!ctx || this.buffers.has(pack)) return;
-    const map = new Map<SoundName, AudioBuffer[]>();
-    for (const name of ALL) {
-      map.set(
-        name,
-        renderSound(pack, name, ctx.sampleRate).map((data) => {
-          const b = ctx.createBuffer(1, data.length, ctx.sampleRate);
-          b.copyToChannel(data as Float32Array<ArrayBuffer>, 0);
-          return b;
-        }),
-      );
+  /** Has a pack's sounds rendered in the worker (once). */
+  private warm(pack: SoundPackId): void {
+    if (this.asked.has(pack)) return;
+    this.asked.add(pack);
+    try {
+      if (!this.worker) {
+        this.worker = new Worker(new URL('./sounds.worker.ts', import.meta.url), { type: 'module' });
+        this.worker.onmessage = (e: MessageEvent<{ pack: SoundPackId; name: SoundName; variants: Float32Array[] }>) => {
+          const key = `${e.data.pack}/${e.data.name}`;
+          if (!this.samples.has(key)) this.samples.set(key, e.data.variants);
+        };
+      }
+      this.worker.postMessage(pack);
+    } catch {
+      /* without workers each sound is rendered when it is first played */
     }
-    this.buffers.set(pack, map);
+  }
+
+  private variants(ctx: AudioContext, name: SoundName, pack: SoundPackId): AudioBuffer[] {
+    const key = `${pack}/${name}`;
+    let list = this.buffers.get(key);
+    if (!list) {
+      const samples = this.samples.get(key) ?? renderSound(pack, name, SOUND_RATE);
+      this.samples.set(key, []); // a late answer of the worker is not needed any more
+      list = samples.map((data) => {
+        const b = ctx.createBuffer(1, data.length, SOUND_RATE);
+        b.copyToChannel(data as Float32Array<ArrayBuffer>, 0);
+        return b;
+      });
+      this.buffers.set(key, list);
+    }
+    return list;
   }
 
   play(name: SoundName, pack: SoundPackId = settings.get().soundPack): void {
@@ -138,9 +157,8 @@ export class AudioManager {
   }
 
   private start(ctx: AudioContext, name: SoundName, pack: SoundPackId, vol: number): void {
-    this.prepare(pack);
-    const variants = this.buffers.get(pack)?.get(name);
-    if (!variants?.length) return;
+    const variants = this.variants(ctx, name, pack);
+    if (!variants.length) return;
     // a different variant than last time
     let i = Math.floor(Math.random() * variants.length);
     if (variants.length > 1 && i === this.lastVariant.get(name)) i = (i + 1) % variants.length;

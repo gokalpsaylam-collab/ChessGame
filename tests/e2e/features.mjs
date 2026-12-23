@@ -250,7 +250,8 @@ try {
   const want = { start: 'gameStart', move: 'move', capture: 'capture', castle: 'castle', check: 'check', promote: 'promote', illegal: 'illegal' };
   const opp = ['moveOpponent', 'capture', 'check', 'castle', 'promote'].includes(heard.opponent);
   check('each event has its own sound (start, move, capture, castle, check, promotion, illegal, opponent)', Object.entries(want).every(([k, v]) => heard[k] === v) && opp, JSON.stringify(heard));
-  const rendered = await page.evaluate(() => [...(window.__chess.audio.buffers.get('marble')?.values() ?? [])].map((v) => v.length));
+  await page.waitForFunction(() => [...window.__chess.audio.samples.keys()].filter((k) => k.startsWith('marble/')).length === 12, null, { timeout: 20000 }).catch(() => {});
+  const rendered = await page.evaluate(() => { const a = window.__chess.audio; return [...a.samples.keys()].filter((k) => k.startsWith('marble/')).map((k) => (a.buffers.get(k) ?? a.samples.get(k)).length); });
   check('the pack is rendered into variants (6 per piece sound)', rendered.length === 12 && rendered.filter((n) => n === 6).length === 8, rendered.join(','));
   // the computer gives check (mate in one: …Rb1#): its own army calls it
   await page.waitForTimeout(2300);

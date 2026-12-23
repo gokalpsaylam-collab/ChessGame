@@ -252,7 +252,7 @@ try {
     check('another civilization: emblem and name are Egypt; the menu theme stays the player\'s choice',
       after.civ === 'egyptian' && after.icon.includes('/egyptian/') && after.civName === 'Egypt' && after.scene?.endsWith('wallpapers/main-menu-background-1.webp'));
     check('another civilization: nothing Turkish left on screen', !after.imgs.some((s) => s.includes('/turkish/')), JSON.stringify(after.imgs));
-    check('another civilization: the ranked record is unchanged', after.rating === '1042' && same(after.values, ['4', '2', '57.1%']));
+    check('another civilization: the ranked record is unchanged', same(after.values, ['1042', '4', '2', '57.1%']));
     // keyboard: arrows move between the tabs
     await page.focus('.mm-tab[data-tab="ranked"]');
     await page.keyboard.press('ArrowLeft');
@@ -465,6 +465,7 @@ try {
     }
     // narrow or short screens: the boards step out so the king and the dock keep their room
     const { ctx, page } = await fresh({ width: 1024, height: 768 });
+    await page.waitForTimeout(1200); // the banners have come down
     check('1024×768: both boards side by side at the top of the hall, inside the screen', await page.evaluate(() => {
       const [a, b] = [...document.querySelectorAll('.mm-board')].map((e) => e.getBoundingClientRect());
       return getComputedStyle(document.querySelector('.mm-boards')).display !== 'none' && a.width > 300 && Math.abs(a.top - b.top) < 1 && a.right <= b.left && b.right <= innerWidth && a.left >= 0;
