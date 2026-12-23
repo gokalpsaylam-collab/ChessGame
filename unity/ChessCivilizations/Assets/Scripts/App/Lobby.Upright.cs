@@ -163,14 +163,22 @@ namespace ChessCiv.App
             bool host = v.Role == "creator";
             var k = Ui.Label(c, "Kicker", Ui.Spaced(Lang.Upper($"{v.TcId} · {Net.TcName(v.TcId)} · {Lang.T(v.Kind == "queue" ? "ranked" : "private room")}"), 1), Theme.BodyBold, L.Min, Win.Gold, TextAnchor.MiddleLeft);
             k.rectTransform.At(Pad, y, Inner, 26, 0, 1);
-            y = Win.Para(c, "Heading", Lang.T(v.Status == "open" ? "Waiting for your friend to join…" : !v.ReadyYou ? (v.Kind == "queue" ? "Opponent found – starting…" : "Press Ready to start.") : "Waiting for the other player…"), Pad, y - 32, Inner, 28, Win.Ivory) - 6;
+            y = Win.Para(c, "Heading", Lang.T(v.Kind == "queue" ? "Opponent found – starting…" : v.Status == "open" ? "Waiting for your friend to join…" : !v.ReadyYou ? "Press Ready to start." : "Waiting for the other player…"), Pad, y - 32, Inner, 28, Win.Ivory) - 6;
 
             var me = net.Me?.Name ?? Store.Profile.DisplayName;
-            SeatUpright(c, y, me, v.ReadyYou, true, true);
             var opp = v.OpponentInfo;
-            if (opp != null) SeatUpright(c, y - 96, opp.Name, v.ReadyOpponent, false, opp.Online);
-            else SeatUpright(c, y - 96, Lang.T("Free seat"), false, false, false, true);
-            y -= 200;
+            if (v.Kind == "queue" && opp != null)
+            {
+                // a ranked pairing shows who you meet: portrait, rank, MMR and sportsmanship
+                y = SocialUi.Versus(c, y, Social.Me ?? net.Me ?? new PlayerInfo { Name = me, Civ = Catalog.Get(Store.Profile.Civ).Key }, opp) - 12;
+            }
+            else
+            {
+                SeatUpright(c, y, me, v.ReadyYou, true, true);
+                if (opp != null) SeatUpright(c, y - 96, opp.Name, v.ReadyOpponent, false, opp.Online);
+                else SeatUpright(c, y - 96, Lang.T("Free seat"), false, false, false, true);
+                y -= 200;
+            }
 
             if (host && v.Status == "open" && !string.IsNullOrEmpty(v.InviteCode))
             {

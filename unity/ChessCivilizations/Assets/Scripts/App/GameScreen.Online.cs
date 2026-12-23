@@ -194,7 +194,7 @@ namespace ChessCiv.App
 
         void PaintPhraseOpts()
         {
-            bool ready = Time.unscaledTime >= phraseReadyAt && net != null && net.Status == NetStatus.Online;
+            bool ready = Time.unscaledTime >= phraseReadyAt && (VsAi || net != null && net.Status == NetStatus.Online);
             foreach (var b in phraseOpts) if (b != null) b.interactable = ready;
         }
 
@@ -202,10 +202,29 @@ namespace ChessCiv.App
         void Say(string id)
         {
             if (phrasePop != null) phrasePop.gameObject.SetActive(false);
+            if (VsAi)
+            {
+                if (Time.unscaledTime < phraseReadyAt) return;
+                phraseReadyAt = Time.unscaledTime + QuickPhrases.GapSeconds;
+                ShowBubble(false, id);
+                app.StartCoroutine(AnswerLater(AiPhrases.Reply(id, over, over && winner == Piece.Other(playerSide)), ++aiAnswer));
+                return;
+            }
             if (!Online || ov == null || Time.unscaledTime < phraseReadyAt || net.Status != NetStatus.Online) return;
             phraseReadyAt = Time.unscaledTime + QuickPhrases.GapSeconds;
             _ = net.Send("match.say", new Dictionary<string, object> { ["matchId"] = ov.Id, ["phrase"] = id });
             ShowBubble(false, id);
+        }
+
+        /// <summary>The player can use the quick phrases: online with the opponent, and against the computer.</summary>
+        bool CanTalk => Online ? !Spectating : VsAi;
+        int aiAnswer;
+
+        /// <summary>The computer takes a moment, then answers; a newer phrase replaces an answer still to come.</summary>
+        System.Collections.IEnumerator AnswerLater(string id, int my)
+        {
+            yield return new WaitForSeconds(1.1f);
+            if (root != null && my == aiAnswer && Store.Settings.opponentPhrases) ShowBubble(true, id);
         }
 
         void OnPhrase(string matchId, string id)
@@ -226,7 +245,7 @@ namespace ChessCiv.App
             UnityEngine.UI.Text label;
             if (rt == null) rt = PlayerFrame.Bubble(banner, !Compact, Compact ? 26 : 20, out label);
             else label = rt.Find("Text").GetComponent<UnityEngine.UI.Text>();
-            label.text = QuickPhrases.Text(id);
+            label.text = AiPhrases.Text(id);
             float w = Mathf.Clamp(label.preferredWidth + 48, 110, Compact ? 290 : 240);
             if (Compact)
             {
@@ -605,6 +624,7 @@ namespace ChessCiv.App
             resultDialog = d;
             float y = ResultHead(d, (ov.Moves.Count + 1) / 2);
             y = PDialog.Text(d, "Rewards", string.Join("\n", OnlineResultLines(report)), y - 4, L.Small, Theme.Hex("#e6d6b8"), lineSpacing: 1.15f);
+            if (CanReport) y = SocialUi.RateOpponent(d, app, ov.OpponentInfo, ov.Id, y - 2);
             y -= 8;
             if (Spectating) { rematchBtn = null; y = PDialog.Row(d, y, (Lang.T("Return to match"), true, app.CloseModal)); }
             else

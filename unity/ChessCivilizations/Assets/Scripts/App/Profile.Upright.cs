@@ -46,16 +46,10 @@ namespace ChessCiv.App
             uprightScrollMode = (int)mode;
             scroll.onValueChanged.AddListener(v => uprightScroll = v.y);
 
-            if (error.Length > 0) Win.Status(f, Lang.T(error), Lang.T("Fix the name to save your changes."), Theme.Danger);
-            else if (Dirty) Win.Status(f, Lang.T("Unsaved changes"), Lang.T("Save to keep them, or cancel to discard them."), Win.GoldHi);
-            else if (mode == Mode.Appearance) Win.Status(f, Lang.T("Your appearance is up to date"), Lang.T("Looks never change the rules; the classic look is always available."));
-            else if (mode == Mode.Achievements) Win.Status(f, Lang.T("Achievements"), Lang.T("Ranked achievements need online play."));
-            else if (mode == Mode.Army) Win.Status(f, Lang.T("Your army"), Lang.T("Every civilization plays by the same rules."));
-            else Win.Status(f, Lang.T("Your profile is up to date"), Lang.T("Statistics and history are recorded after every match."));
             var acts = Net.Supported
                 ? Win.Actions(f, (Lang.T("Account"), false, OpenAccount), (Lang.T("Cancel"), false, Close), (Lang.T("Save"), true, Save))
                 : Win.Actions(f, (Lang.T("Cancel"), false, Close), (Lang.T("Save"), true, Save));
-            acts[acts.Count - 1].interactable = Dirty;
+            WatchFoot(f, acts[acts.Count - 1]);
         }
 
         /// <summary>Banner, ACTIVE CIVILIZATION, the name, its tag.</summary>
@@ -108,8 +102,8 @@ namespace ChessCiv.App
             input.GetComponent<RectTransform>().At(0, -20 - Av - 14, nw, 68, 0.5f, 1);
             input.textComponent.alignment = TextAnchor.MiddleCenter;
             if (input.placeholder is Text ph) ph.alignment = TextAnchor.MiddleCenter;
-            input.onValueChanged.AddListener(v => { draft.username = v; });
-            input.onEndEdit.AddListener(v => { draft.username = v; error = ""; Paint(); });
+            input.onValueChanged.AddListener(NameEdited);
+            input.onEndEdit.AddListener(NameEdited);
             var hint = Ui.Label(card0, "Hint", Lang.T("2–18 characters"), Theme.Name, L.Min, error.Length > 0 ? Theme.Danger : Win.Muted, TextAnchor.MiddleCenter);
             hint.rectTransform.At(0, -20 - Av - 88, nw, 26, 0.5f, 1);
             y -= CardH + 14;

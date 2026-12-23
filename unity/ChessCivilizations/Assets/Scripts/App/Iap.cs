@@ -54,6 +54,21 @@ namespace ChessCiv.App
             NativeLoad(CivChange);
         }
 
+        static TaskCompletionSource<bool> asking;
+
+        /// <summary>Asks the App Store for the price once more; false: it gave none (or no answer within 15 seconds).</summary>
+        public static async Task<bool> AskPrice()
+        {
+            if (Price != null) return true;
+            if (!Supported) return false;
+            asking ??= new TaskCompletionSource<bool>();
+            var t = asking.Task;
+            LoadPrice();
+            await Task.WhenAny(t, Task.Delay(15000));
+            asking = null;
+            return Price != null;
+        }
+
         /// <summary>Apple's purchase sheet; Bought: the server has recorded the change.</summary>
         public static Task<BuyResult> Buy()
         {
@@ -100,8 +115,8 @@ namespace ChessCiv.App
         {
             switch (kind)
             {
-                case 0: Price = a; PriceFailed = false; Changed?.Invoke(); break;
-                case 1: PriceFailed = true; Changed?.Invoke(); break;
+                case 0: Price = a; PriceFailed = false; asking?.TrySetResult(true); Changed?.Invoke(); break;
+                case 1: PriceFailed = true; asking?.TrySetResult(false); Changed?.Invoke(); break;
                 case 2:
                     waiting[a] = b;
                     await Deliver();

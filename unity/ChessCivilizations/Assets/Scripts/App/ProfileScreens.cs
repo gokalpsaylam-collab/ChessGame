@@ -31,6 +31,49 @@ namespace ChessCiv.App
         }
 
         bool Dirty => JsonUtility.ToJson(draft) != JsonUtility.ToJson(Store.Profile);
+        Win.Frame foot;
+        Button saveButton;
+        bool footDirty;
+
+        /// <summary>The foot's words and the Save plate, following the draft without rebuilding the screen: a tap on Save
+        /// ends the name's editing first, and a rebuild there would take the plate away from under the finger.</summary>
+        void WatchFoot(Win.Frame f, Button save) { foot = f; saveButton = save; PaintFoot(); }
+
+        void NameEdited(string v)
+        {
+            draft.username = v;
+            if (error.Length > 0 || Dirty != footDirty) { error = ""; PaintFoot(); }
+        }
+
+        void PaintFoot()
+        {
+            foreach (var n in new[] { "StatusTitle", "StatusNote" })
+                if (foot.Foot.Find(n) is Transform old) { old.name = "Old"; Object.Destroy(old.gameObject); }
+            footDirty = Dirty;
+            var f = foot;
+            if (error.Length > 0) Win.Status(f, Lang.T(error), Lang.T("Fix the name to save your changes."), Theme.Danger);
+            else if (footDirty) Win.Status(f, Lang.T("Unsaved changes"), Lang.T("Save to keep them, or cancel to discard them."), Win.GoldHi);
+            else if (mode == Mode.Appearance) Win.Status(f, Lang.T("Your appearance is up to date"), Lang.T("Looks never change the rules; the classic look is always available."));
+            else if (mode == Mode.Achievements) Win.Status(f, Lang.T("Achievements"), Lang.T("Ranked achievements need online play."));
+            else if (mode == Mode.Army) Win.Status(f, Lang.T("Your army"), Lang.T("Every civilization plays by the same rules."));
+            else Win.Status(f, Lang.T("Your profile is up to date"), Lang.T("Statistics and history are recorded after every match."));
+            saveButton.interactable = footDirty;
+        }
+
+        /// <summary>The account's progress came in while the profile is open: the new numbers, with the player's own
+        /// unsaved choices (name, portrait, looks, frame, title) kept.</summary>
+        public void TakeRemote()
+        {
+            var mine = Dirty ? draft : null;
+            draft = JsonUtility.FromJson<Profile>(JsonUtility.ToJson(Store.Profile));
+            if (mine != null)
+            {
+                draft.username = mine.username; draft.avatar = mine.avatar; draft.look = mine.look;
+                draft.menuThemeId = mine.menuThemeId; draft.frameId = mine.frameId; draft.titleId = mine.titleId;
+            }
+            Paint();
+        }
+
         static string Two(int n) => n.ToString("00");
 
         void Paint()
@@ -48,17 +91,11 @@ namespace ChessCiv.App
             if (avatarOpen) AvatarPicker(f.Body);
 
             // foot: status + actions
-            if (error.Length > 0) Win.Status(f, Lang.T(error), Lang.T("Fix the name to save your changes."), Theme.Danger);
-            else if (Dirty) Win.Status(f, Lang.T("Unsaved changes"), Lang.T("Save to keep them, or cancel to discard them."), Win.GoldHi);
-            else if (mode == Mode.Appearance) Win.Status(f, Lang.T("Your appearance is up to date"), Lang.T("Looks never change the rules; the classic look is always available."));
-            else if (mode == Mode.Achievements) Win.Status(f, Lang.T("Achievements"), Lang.T("Ranked achievements need online play."));
-            else if (mode == Mode.Army) Win.Status(f, Lang.T("Your army"), Lang.T("Every civilization plays by the same rules."));
-            else Win.Status(f, Lang.T("Your profile is up to date"), Lang.T("Statistics and history are recorded after every match."));
             // the online account and the game archive (sign up, sign in, games, blocks): only where online play works
             var acts = Net.Supported
                 ? Win.Actions(f, (Lang.T("Account & games"), false, OpenAccount), (Lang.T("Cancel"), false, Close), (Lang.T("Save changes"), true, Save))
                 : Win.Actions(f, (Lang.T("Cancel"), false, Close), (Lang.T("Save changes"), true, Save));
-            acts[acts.Count - 1].interactable = Dirty;
+            WatchFoot(f, acts[acts.Count - 1]);
             if (mode == Mode.Appearance)
             {
                 var shop = Ui.Button(f.Foot, "Shop", Lang.Upper(Lang.T("Change civilization")), Ui.ButtonKind.Quiet, OpenShop, 15);
@@ -97,8 +134,8 @@ namespace ChessCiv.App
             input.GetComponent<RectTransform>().At(0, -254, 290, 56, 0.5f, 1);
             input.textComponent.alignment = TextAnchor.MiddleCenter;
             if (input.placeholder is Text ph) ph.alignment = TextAnchor.MiddleCenter;
-            input.onValueChanged.AddListener(v => { draft.username = v; });
-            input.onEndEdit.AddListener(v => { draft.username = v; error = ""; Paint(); });
+            input.onValueChanged.AddListener(NameEdited);
+            input.onEndEdit.AddListener(NameEdited);
             input.textComponent.rectTransform.Fill(40, 0, 40, 0);
             EditBadge(col, "NameEdit", 123, -266, 30, () => { input.Select(); input.ActivateInputField(); });
             var hint = Ui.Label(col, "Hint", Lang.T("2–18 characters"), Theme.Name, 15, error.Length > 0 ? Theme.Danger : Win.Muted, TextAnchor.MiddleCenter);

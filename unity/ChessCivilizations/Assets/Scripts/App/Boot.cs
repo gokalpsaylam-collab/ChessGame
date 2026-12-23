@@ -6,7 +6,7 @@ using UnityEngine.EventSystems;
 
 namespace ChessCiv.App
 {
-    public enum ScreenId { Welcome, Onboarding, Menu, MatchSetup, Game, Profile, Settings, Lessons, Lobby, Account, Shop }
+    public enum ScreenId { Welcome, Onboarding, Menu, MatchSetup, Game, Profile, Settings, Lessons, Lobby, Account, Shop, Friends }
 
     /// <summary>How a match is played: against the computer, two people on one device, a lesson, from a custom position
     /// (training, no rewards), or online against another player (the server's match, Net.Live).</summary>
@@ -311,7 +311,8 @@ namespace ChessCiv.App
         /// profile window are drawn again; other screens show it the next time they open.</summary>
         public void Refresh()
         {
-            if (currentId == ScreenId.Menu || currentId == ScreenId.Profile) Show(currentId);
+            if (current is ProfileScreen profile) profile.TakeRemote();   // an open edit stays
+            else if (currentId == ScreenId.Menu) Show(currentId);
         }
 
         /// <summary>Where a player without a profile starts: how to enter (account or guest), then the profile. Straight
@@ -335,6 +336,7 @@ namespace ChessCiv.App
                 ScreenId.Lobby => new LobbyScreen(),
                 ScreenId.Account => new AccountScreen(),
                 ScreenId.Shop => new ShopScreen(),
+                ScreenId.Friends => new FriendsScreen(),
                 _ => (ScreenBase)new SettingsScreen(),
             };
             var root = Ui.Rect(id.ToString(), ScreenLayer).Fill();

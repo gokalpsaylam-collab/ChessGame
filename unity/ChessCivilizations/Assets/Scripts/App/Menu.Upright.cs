@@ -83,6 +83,7 @@ namespace ChessCiv.App
             var avatar = Ui.Image(bar.transform, "Avatar", new Color(0, 0, 0, 0.001f), null, true);
             avatar.rectTransform.At(-UPad, 0, Av, Av, 1, 0.5f);
             PlayerFrame.Round(avatar.transform, "Ring", Theme.Avatar(p.Civ, p.avatar), Av, PlayerFrame.GoldHi, PlayerFrame.GoldLo, Theme.Hex(Catalog.Get(p.Civ).Primary)).Fill();
+            SocialUi.Laurel(avatar.rectTransform, Social.Me?.Fair);
             var ab = avatar.gameObject.AddComponent<Button>();
             ab.targetGraphic = avatar;
             ab.onClick.AddListener(() => { Sfx.Play(SoundName.Select); app.Show(ScreenId.Profile); });
@@ -196,7 +197,7 @@ namespace ChessCiv.App
             {
                 var m = Modes[i];
                 int idx = i;
-                bool wide = i == Modes.Length - 1 && Modes.Length % 2 == 1;
+                bool wide = false;   // the friends stand beside the last mode
                 var slot = Ui.Rect("Mode" + i, modesBody);
                 slot.At((i % 2) * (w + 8), -(i / 2) * (UModeH + 8), wide ? 2 * w + 8 : w, UModeH, 0, 1);
                 bool sel = i == playMode;
@@ -216,6 +217,19 @@ namespace ChessCiv.App
                     OpenMode(idx);
                 });
             }
+            FriendsPlate(w);
+        }
+
+        /// <summary>Friends beside the last mode, with how many of them are here now.</summary>
+        void FriendsPlate(float w)
+        {
+            int i = Modes.Length;
+            var slot = Ui.Rect("Friends", modesBody);
+            slot.At((i % 2) * (w + 8), -(i / 2) * (UModeH + 8), w, UModeH, 0, 1);
+            var plate = PlateIn(slot, false, 12);
+            IconLabel(plate.transform, "users", Lang.T("Friends"), Theme.Display, L.Min, 0.1f, 24, 10, PlateText, WGold, false);
+            Press(plate, () => app.Show(ScreenId.Friends));
+            SocialUi.CountDot(plate.transform, Social.OnlineCount, Social.Requests.Count > 0);
         }
 
         /// <summary>The ranked record in the dock's well: MMR large, then wins · losses · win rate, then a note.</summary>

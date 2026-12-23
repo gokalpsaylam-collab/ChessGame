@@ -254,7 +254,10 @@ namespace ChessCiv.Core
             Normalize();
             var (next, report) = ProgressEngine.Apply(progress, ev);
             if (report.Duplicate) return report;
+            // the rank rises with the level; a lower one the player chose on purpose stays
+            var top = Progression.TitleFor(progress.Level).Id;
             progress = next;
+            if (titleId == top) titleId = ranks[civ].titleId = Progression.TitleFor(progress.Level).Id;
             if (record != null)
             {
                 matches++;

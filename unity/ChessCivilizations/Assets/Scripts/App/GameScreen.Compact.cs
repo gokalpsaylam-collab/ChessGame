@@ -92,10 +92,10 @@ namespace ChessCiv.App
             hintBtn = ToolPlate("Hint", Lang.T("Hint"), Hint, "bulb");
             hintBtn.gameObject.SetActive(!Hotseat && !Online);
             var flip = ToolPlate("Flip", Lang.T("Flip"), () => { view.SetBottom(Piece.Other(view.Bottom)); PlaceBanners(); }, "flip");
-            var say = Online && !Spectating ? ToolPlate("Phrases", Lang.T("Say"), TogglePhrases, "chat") : null;
+            var say = CanTalk ? ToolPlate("Phrases", Lang.T("Say"), TogglePhrases, "chat") : null;
             if (Spectating) redoBtn.gameObject.SetActive(false);
             toolRow = Spectating ? new[] { takeBackBtn, flip }
-                : Online ? new[] { takeBackBtn, redoBtn, say, flip } : Hotseat ? new[] { takeBackBtn, redoBtn, flip } : new[] { takeBackBtn, redoBtn, hintBtn, flip };
+                : Online ? new[] { takeBackBtn, redoBtn, say, flip } : Hotseat ? new[] { takeBackBtn, redoBtn, flip } : say != null ? new[] { takeBackBtn, redoBtn, hintBtn, say, flip } : new[] { takeBackBtn, redoBtn, hintBtn, flip };
             LayoutTools();
 
             // hint / lesson caption over the top strip; the review strip over the tools
@@ -139,11 +139,11 @@ namespace ChessCiv.App
                 if (it.Item1 == WatchToggleLabel) watchToggleBtn = b;
             }
             menuPop.gameObject.SetActive(false);
-            if (Online && !Spectating)
+            if (CanTalk)
             {
                 float toolTop = -(Boot.Canvas.y - 12 - ToolH);
                 BuildPhrasePop(root, new Vector2(-12, toolTop + 8), (SW - 30) / 2, 64, 16, true);
-                BuildWatchChip(root, new Vector2(-88, -16));
+                if (Online) BuildWatchChip(root, new Vector2(-88, -16));
             }
         }
 
@@ -182,13 +182,23 @@ namespace ChessCiv.App
             var edge = PlayerFrame.Plate(strip.rectTransform, primary);
             // the portrait in its engraved ring, the civilization's emblem as a seal on its lower edge
             float ring = Mathf.Min(116, stripH - (stripH < 90 ? 12 : 18));
-            var art = ai || Spectating || Store.Profile.avatar == 0 || Store.Profile.Civ != civ ? Theme.Piece(civ, side, PieceType.King, "bust/") : Theme.Avatar(civ, Store.Profile.avatar);
+            var sent = ai ? ov?.OpponentInfo : Spectating ? ov?.Seat(Side.White) : null;
+            var art = Online && sent?.Avatar != null ? SocialUi.Face(sent) : ai || Spectating || Store.Profile.avatar == 0 || Store.Profile.Civ != civ ? Theme.Piece(civ, side, PieceType.King, "bust/") : Theme.Avatar(civ, Store.Profile.avatar);
             var halo = Ui.Image(strip.transform, "Halo", Theme.Hex("#ffd98a", 0.85f), Theme.Art("Ui/soft-light"));
             halo.rectTransform.At(14 + ring / 2, 0, ring * 1.5f, ring * 1.5f, 0, 0.5f);
             halo.rectTransform.pivot = new Vector2(0.5f, 0.5f);
             halo.gameObject.SetActive(false);
             var frame = PlayerFrame.Round(strip.transform, "Portrait", art, ring, PlayerFrame.GoldHi, PlayerFrame.GoldLo, primary);
             frame.At(14, 0, ring, ring, 0, 0.5f);
+            var info = !Online ? null : ai ? ov?.OpponentInfo : Spectating ? ov?.Seat(Side.White) : Social.Me;
+            SocialUi.Laurel(frame, info?.Fair);
+            if (ai && Online && !Spectating && info != null)
+            {
+                var tap = frame.gameObject.AddComponent<UnityEngine.UI.Button>();
+                var hit = Ui.Image(frame, "Hit", new Color(0, 0, 0, 0.001f), Theme.Circle, true);
+                hit.rectTransform.Fill(); tap.targetGraphic = hit;
+                tap.onClick.AddListener(() => { Sfx.Play(SoundName.Select); SocialUi.OpenCard(app, info, ov.Id); });
+            }
             float seal = ring * 0.34f;
             var sealEdge = Ui.Image(frame, "Seal", PlayerFrame.GoldHi, Theme.Circle);
             sealEdge.rectTransform.At(2, -1, seal, seal, 1, 0);
@@ -233,13 +243,23 @@ namespace ChessCiv.App
             float cx = tx;
             if (three)
             {
-                var titleId = ai || Spectating ? AiRank[(int)level] : Store.Profile.RankOf(civ).titleId;
+                var titleId = RankOf(ai, civ);
+                int mmr = MmrOf(ai);
+                if (titleId != null)
+                {
                 var title = Catalog.Title(titleId);
                 var ins = Ui.Picture(strip.transform, "Insignia", Theme.Art("Ranks/" + title.Id));
                 ins.rectTransform.At(tx - 2, y3, 28, 28, 0, 0.5f);
                 var rn = Ui.Label(strip.transform, "Rank", Ui.Spaced(Lang.Upper(Lang.T(title.Name)), 1), Theme.BodyBold, L.Min, Win.GoldHi, TextAnchor.MiddleLeft);
                 rn.rectTransform.At(tx + 30, y3, 150, 24, 0, 0.5f);
                 cx = tx + 30 + Mathf.Min(150, rn.preferredWidth) + 16;
+                }
+                if (mmr > 0)
+                {
+                    var mr = Ui.Label(strip.transform, "Mmr", (titleId != null ? "·  " : "") + mmr, Theme.BodyBold, L.Min, Win.Ivory, TextAnchor.MiddleLeft);
+                    mr.rectTransform.At(cx - 8, y3, 90, 24, 0, 0.5f);
+                    cx += mr.preferredWidth + 8;
+                }
             }
             else y3 = -line / 2;
             var icons = Ui.Rect("Captured", strip.transform).At(cx, three ? y3 : y3, SW - cx - 70, 26, 0, 0.5f);

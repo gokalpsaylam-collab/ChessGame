@@ -47,6 +47,14 @@ namespace ChessCiv.App
             if (busy || pick < 0) return;
             busy = true; error = null;
             Paint();
+            // no price yet: ask the App Store again, then go straight on to its sheet
+            if (Iap.Price == null && !await Iap.AskPrice())
+            {
+                busy = false;
+                error = "The App Store is not selling the pack right now. You were not charged; try again later.";
+                if (root != null) Paint();
+                return;
+            }
             var r = await Iap.Buy();
             busy = false;
             if (r == BuyResult.Bought) { credits++; if (root != null) Use(); return; }
@@ -138,7 +146,7 @@ namespace ChessCiv.App
                 else Buy();
             }));
             acts[0].interactable = !busy;
-            acts[1].interactable = !busy && pick >= 0 && state == State.Ready && (credits > 0 || (Iap.Supported && Iap.Price != null));
+            acts[1].interactable = !busy && pick >= 0 && state == State.Ready && (credits > 0 || Iap.Supported);
         }
 
         /// <summary>The pack: the four banners, its name and price, what it does.</summary>
@@ -193,7 +201,7 @@ namespace ChessCiv.App
                 : offline ? Lang.T("The shop needs a connection to the game server.")
                 : state == State.Loading ? Lang.T("Checking your changes…")
                 : credits > 0 ? Lang.F("Unused changes: {0}. Choose a civilization and apply it.", credits)
-                : noStore ? Lang.T("The App Store did not answer.")
+                : noStore ? Lang.T("The App Store is not selling the pack right now. Nothing was charged; choose your civilization and tap Buy to ask again.")
                 : Iap.Supported ? Lang.T("Choose a civilization, then buy. The App Store takes the payment; the change is applied at once.")
                 : Lang.T("The pack is sold in the iPhone and iPad app. A change you bought there on this account can be used here too.");
             var color = error != null || offline || noStore ? Theme.Danger : credits > 0 ? Win.GoldHi : Win.Text;

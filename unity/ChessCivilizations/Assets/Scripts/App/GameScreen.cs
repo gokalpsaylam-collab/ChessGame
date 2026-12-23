@@ -104,7 +104,19 @@ namespace ChessCiv.App
             // border = left, bottom, right, top (art px)
             return Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0.5f, 0.5f), 100f, 0, SpriteMeshType.FullRect, new Vector4(124, 470, 124, 150));
         }
-        static readonly string[] AiRank = { "tactician", "regent", "sovereign" };   // easy, normal, hard
+        /// <summary>The computer's rank by its level (1–8).</summary>
+        static readonly string[] AiRank = { "recruit", "recruit", "novice", "tactician", "sentinel", "regent", "regent", "sovereign" };
+
+        /// <summary>The rank shown for a side: online the player's own as the server sends it (null: not known, nothing is shown).</summary>
+        string RankOf(bool ai, Civ civ)
+        {
+            if (Online && (ai || Spectating)) return (ai ? ov?.OpponentInfo : ov?.Seat(Side.White))?.Title;
+            if (!ai) return Store.Profile.RankOf(civ).titleId;
+            return VsAi ? AiRank[AiLevels.Clamp(aiLevel) - 1] : null;
+        }
+
+        /// <summary>Online: the side's MMR (0: not known).</summary>
+        int MmrOf(bool ai) => !Online ? 0 : ai ? ov?.OpponentInfo?.Mmr ?? 0 : Spectating ? ov?.Seat(Side.White)?.Mmr ?? 0 : Net.Rating?.Mmr ?? 0;
 
         public override void Build()
         {
@@ -203,9 +215,9 @@ namespace ChessCiv.App
             menuPop.gameObject.SetActive(false);
 
             // online: quick phrases, left of the menu (a fixed list, never free text); how many watch, left of them
-            if (Online && !Spectating)
+            if (CanTalk)
             {
-                BuildWatchChip(root, new Vector2(-206, -38));
+                if (Online) BuildWatchChip(root, new Vector2(-206, -38));
                 var say = Win.Plate(root, "Phrases", "", false, TogglePhrases, 16, null);
                 say.GetComponent<RectTransform>().At(-128, -38, 58, 52, 1, 1);
                 var si = Ui.Picture(say.transform, "Icon", Theme.Icon("chat"));
@@ -292,7 +304,7 @@ namespace ChessCiv.App
             var m = Ui.Label(c, "Meta", meta, Theme.Name, 17, ink.Meta, TextAnchor.MiddleCenter);
             m.rectTransform.At(0, -312, ClothW - 50, 24, 0.5f, 1);
 
-            var titleId = ai || Spectating ? AiRank[(int)level] : Store.Profile.RankOf(civ).titleId;
+            var titleId = RankOf(ai, civ) ?? "recruit";
             var title = Catalog.Title(titleId);
             var ins = Ui.Picture(c, "Insignia", Theme.Art("Ranks/" + title.Id));
             ins.color = metal;
