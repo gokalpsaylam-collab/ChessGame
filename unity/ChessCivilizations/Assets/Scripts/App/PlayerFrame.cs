@@ -31,6 +31,31 @@ namespace ChessCiv.App
             return box;
         }
 
+        /// <summary>The same portrait in a profile frame: a metal ring, or one of the two finest, whose rendered laurel or crown stands
+        /// around the ring and larger than it. With <paramref name="fit"/> those step back a little, for places cut to the ring's size.
+        /// No frame gives the common gold ring.</summary>
+        public static RectTransform Round(Transform parent, string name, Sprite art, float size, FrameDef frame, Color band, bool fit = false)
+        {
+            if (frame?.Art == null) return Round(parent, name, art, size, frame == null ? GoldHi : Theme.Hex(frame.Hi), frame == null ? GoldLo : Theme.Hex(frame.Lo), band);
+            var outer = Ui.Rect(name, parent);
+            outer.sizeDelta = new Vector2(size, size);
+            var box = Ui.Rect("Ringed", outer).Fill();
+            bool crown = frame.Id == "crown";
+            if (fit) box.localScale = Vector3.one * (crown ? 0.78f : 0.84f);
+            var glow = Ui.Image(box, "Glow", crown ? Theme.Hex("#a9c3ff", 0.42f) : Theme.Hex("#ffc45c", 0.4f), Theme.Art("Ui/soft-light"));
+            float g = size * (frame.Scale * 1.22f - 1), a = size * (frame.Scale - 1);
+            glow.rectTransform.Place(Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(g, g));
+            Disc(box, "Band", Color.Lerp(band, Color.black, 0.26f), size * 0.03f);
+            Disc(box, "Lip", Theme.Hex(frame.Hi), size * 0.092f);
+            Disc(box, "LipShade", Theme.Hex(frame.Lo), size * 0.106f);
+            var mask = Disc(box, "Mask", Theme.Hex("#241614"), size * 0.118f);
+            mask.gameObject.AddComponent<Mask>().showMaskGraphic = true;
+            Ui.Image(mask, "Art", Color.white, art).rectTransform.Fill();
+            var metal = Ui.Image(box, "Metal", Color.white, Theme.Art("Ui/" + frame.Art));
+            metal.rectTransform.Place(Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(a, a));
+            return outer;
+        }
+
         static RectTransform Disc(Transform parent, string name, Color c, float inset)
         {
             var d = Ui.Image(parent, name, c, Theme.Circle);

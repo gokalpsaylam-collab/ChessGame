@@ -14,12 +14,14 @@ namespace ChessCiv.Core
         public bool Online;
         /// <summary>The rank and look the player chose, their rating and sportsmanship (null / 0: not sent).</summary>
         public string Title, Avatar;
+        /// <summary>The profile frame, sent only when it is one of the two finest and earned (laurel, crown).</summary>
+        public string Frame;
         public int Mmr;
         public Sportsmanship Fair = new Sportsmanship();
         public static PlayerInfo From(Dictionary<string, object> o) => o == null ? null : new PlayerInfo
         {
             Id = Json.Str(o, "id"), Name = Json.Str(o, "name") ?? "Guest", Civ = Json.Str(o, "civ") ?? "turkish", Online = Json.Bool(o, "online"),
-            Title = Json.Str(o, "title"), Avatar = Json.Str(o, "avatar"), Mmr = Json.Int(o, "mmr"), Fair = Sportsmanship.From(Json.Obj(o, "fair")),
+            Title = Json.Str(o, "title"), Avatar = Json.Str(o, "avatar"), Frame = Json.Str(o, "frame"), Mmr = Json.Int(o, "mmr"), Fair = Sportsmanship.From(Json.Obj(o, "fair")),
         };
         /// <summary>The civilization by its server key (turkish, japanese, roman, egyptian).</summary>
         public Civ CivEnum => Catalog.Civs.FirstOrDefault(c => c.Key == Civ)?.Id ?? Core.Civ.Turkish;

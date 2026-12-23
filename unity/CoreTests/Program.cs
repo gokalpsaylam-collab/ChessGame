@@ -411,7 +411,7 @@ Check("position: a finished PGN is over", PositionInput.Parse("1. f3 e5 2. g4 Qh
     var prof = new Profile { civ = (int)Civ.Roman, boardId = "roman-silver", hallId = "steppe-dawn", xp = 700, titleId = "squire" };
     prof.Normalize();
     Check("old save: XP becomes single game points at half its value", prof.progress.single == 350 && prof.Level == 4 && prof.progressVersion == 1, $"{prof.progress.single} L{prof.Level}");
-    Check("old save: title kept (renamed); civilization items wait for ranked MMR", prof.titleId == "novice" && prof.look.board == Looks.Classic && prof.look.hall == Looks.Classic, $"{prof.titleId} {prof.look.board} {prof.look.hall}");
+    Check("old save: a title below its level goes back; civilization items wait for ranked MMR", prof.titleId == "recruit" && prof.look.board == Looks.Classic && prof.look.hall == Looks.Classic, $"{prof.titleId} {prof.look.board} {prof.look.hall}");
     var shared = new Profile { hallId = "clockwork-board", xp = 2000 };
     shared.Normalize();
     Check("old save: a shared hall becomes the matching menu theme once open", shared.menuThemeId == "heart-of-the-board", shared.menuThemeId);
@@ -422,16 +422,29 @@ Check("position: a finished PGN is over", PositionInput.Parse("1. f3 e5 2. g4 Qh
     prof.Apply(new ResultEvent { Kind = ResultKind.VsLocal, Id = "vs:a" }, new MatchRecord { outcome = "victory" });
     Check("a repeated match id is not recorded again", prof.matches == 1 && prof.history.Count == 1);
     prof.civ = (int)Civ.Japanese; prof.Normalize();
-    Check("the level is shared, and the rank follows it in every civilization", prof.titleId == "novice" && prof.ranks[(int)Civ.Roman].titleId == "novice" && prof.Level == 4);
+    Check("the level is shared, and the rank follows it in every civilization", prof.titleId == "recruit" && prof.Level == 4);
+    prof.progress.single += 2000; prof.Normalize();
+    Check("level 10 opens the second title and frame in every civilization", prof.Level >= 10 && prof.titleId == "novice" && prof.ranks[(int)Civ.Roman].titleId == "novice");
     prof.ChooseTitle("recruit"); prof.Normalize();
     Check("a lower rank the player picked stays, for that civilization only", prof.titleId == "recruit" && prof.ranks[(int)Civ.Japanese].chosen && prof.ranks[(int)Civ.Roman].titleId == "novice");
-    prof.progress.single += 2000; prof.Normalize();
-    Check("the others rise with the level, the picked one waits", prof.titleId == "recruit" && prof.ranks[(int)Civ.Roman].titleId == Progression.TitleFor(prof.Level).Id && prof.ranks[(int)Civ.Roman].titleId != "novice");
+    prof.progress.hasRating = true; prof.progress.rating = new RatingMirror { mmr = 1390, peak = 1410, games = 20 }; prof.Normalize();
+    Check("the others rise with the rating (1400), the picked one waits", prof.titleId == "recruit" && prof.ranks[(int)Civ.Roman].titleId == "sentinel");
     var sent = CloudSave.StampBlock(prof);
     prof.progress.single += 9000; prof.Normalize();
     Check("a level gained elsewhere is no change of the profile", CloudSave.StampBlock(prof) == sent && !CloudSave.StampBlock(prof).Contains("null"));
-    prof.ChooseTitle(Progression.TitleFor(prof.Level).Id); prof.Normalize();
+    prof.ChooseTitle(Progression.TitleFor(prof.Level, prof.progress.Peak).Id); prof.Normalize();
     Check("picking the highest rank lets it rise again", !prof.ranks[(int)Civ.Japanese].chosen && CloudSave.StampBlock(prof) != sent);
+
+    // the road of ranks: level 1 and 10, then a highest MMR of 1200, 1400, 1600, 1800
+    Check("road of ranks: levels open two steps, the highest MMR the others", Balance.TopTier(9, 0) == 0 && Balance.TopTier(10, 0) == 1 && Balance.TopTier(99, 1199) == 1 && Balance.TopTier(1, 1200) == 2 && Balance.TopTier(1, 1799) == 4 && Balance.TopTier(1, 1800) == 5 && !Balance.TierOpen(1, 9, 1800));
+    Check("road of ranks: a frame and a title for every step", Catalog.Frames.Length == Balance.RankTiers.Length && Catalog.Titles.Length == Balance.RankTiers.Length);
+    Profile Framed(string frame, int peak, int level) { var q = new Profile { progress = new Progress { single = Balance.PointsForLevel(level), hasRating = peak > 0, rating = new RatingMirror { mmr = 1000, peak = peak, games = 9 } }, frameId = frame, progressVersion = 1 }; q.Normalize(); return q; }
+    Check("a frame needs its step: gold 1400, laurel 1600, crown 1800, silver level 10", Framed("gold", 1399, 40).frameId == "iron" && Framed("gold", 1400, 1).frameId == "gold" && Framed("laurel", 1600, 1).frameId == "laurel" && Framed("crown", 1799, 60).frameId == "iron" && Framed("crown", 1800, 1).frameId == "crown" && Framed("silver", 0, 9).frameId == "iron" && Framed("silver", 0, 10).frameId == "silver");
+    var strong = Framed("crown", 1850, 12);
+    var (moved, _) = CloudSave.FromCloud(CloudSave.ToCloud(strong, null, 7), new Profile(), true);
+    Check("a save on a new device keeps its MMR frame and title until the rating is known", moved.ratingPending && moved.frameId == "crown" && moved.titleId == "sovereign");
+    moved.progress.hasRating = true; moved.progress.rating = new RatingMirror { mmr = 1500, peak = 1610, games = 9 }; moved.Normalize();
+    Check("then they are judged by it", !moved.ratingPending && moved.frameId == "iron" && moved.titleId == "regent");
 }
 
 // same-device record: undo and redo step one move
@@ -667,7 +680,7 @@ static string LangTr(Func<string> f) { Lang.Set("tr"); try { return f(); } final
     var fixture = CloudSave.Read(Json.Parse(System.IO.File.ReadAllText(fixturePath)));
     Check("cloud save: the shared fixture is read", fixture != null);
     var current = new Profile(); current.Normalize();
-    current.progress.hasRating = true; current.progress.rating = new RatingMirror { mmr = 1234, peak = 1250, games = 3 };
+    current.progress.hasRating = true; current.progress.rating = new RatingMirror { mmr = 1134, peak = 1150, games = 3 };
     var (cp, cz) = CloudSave.FromCloud(fixture, current, false);
     Check("cloud save: the profile comes from it", cp.username == "Alice" && cp.Civ == Civ.Roman && cp.avatar == 2 && cp.progress.single == 45 && cp.progress.vs == 8
         && cp.progress.Count("puzzles.solves") == 2 && cp.progress.SetOf("single.civsWon").Contains("roman") && cp.progress.LessonRuns("castle-kingside") == 1
@@ -675,7 +688,7 @@ static string LangTr(Func<string> f) { Lang.Set("tr"); try { return f(); } final
     var back = CloudSave.ToCloud(cp, cz, Json.Long(fixture, "updatedAt"));
     var want = Json.Write(CloudSave.Canon(fixture)); var got = Json.Write(CloudSave.Canon(back));
     Check("cloud save: Unity → cloud gives the fixture back exactly", want == got, got.Length > 400 ? got.Substring(0, 400) : got);
-    Check("cloud save: the same account keeps its rating", cp.progress.hasRating && cp.progress.rating.mmr == 1234);
+    Check("cloud save: the same account keeps its rating", cp.progress.hasRating && cp.progress.rating.mmr == 1134);
     var (np, _) = CloudSave.FromCloud(fixture, current, true);
     Check("cloud save: another account drops the old rating until the server sends its own", !np.progress.hasRating && np.progress.rating.mmr == 0);
     var friend = new Profile(); friend.Normalize();

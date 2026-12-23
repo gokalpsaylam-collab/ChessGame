@@ -183,16 +183,19 @@ namespace ChessCiv.App
             get
             {
                 if (circle != null) return circle;
-                const int size = 64;
-                var tex = new Texture2D(size, size, TextureFormat.RGBA32, false) { filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp };
+                // large enough for the portraits, with smaller steps for the small dots
+                const int size = 256;
+                var tex = new Texture2D(size, size, TextureFormat.RGBA32, true) { filterMode = FilterMode.Trilinear, wrapMode = TextureWrapMode.Clamp };
                 float c = (size - 1) / 2f;
+                var px = new Color32[size * size];
                 for (int y = 0; y < size; y++)
                 for (int x = 0; x < size; x++)
                 {
                     float d = Mathf.Sqrt((x - c) * (x - c) + (y - c) * (y - c));
-                    tex.SetPixel(x, y, new Color(1, 1, 1, Mathf.Clamp01(c - d + 0.5f)));
+                    px[y * size + x] = new Color32(255, 255, 255, (byte)(255 * Mathf.Clamp01(c - d + 0.5f)));
                 }
-                tex.Apply();
+                tex.SetPixels32(px);
+                tex.Apply(true);
                 circle = Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 100f);
                 return circle;
             }

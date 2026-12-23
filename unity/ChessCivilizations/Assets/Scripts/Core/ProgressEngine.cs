@@ -255,7 +255,7 @@ namespace ChessCiv.Core
         }
 
         /// <summary>Awards every tier whose target is reached (repeats until stable: awards can reach new targets).</summary>
-        static List<AwardLine> Settle(Progress p, string now)
+        public static List<AwardLine> Settle(Progress p, string now)
         {
             var outList = new List<AwardLine>();
             for (int guard = 0; guard < 10; guard++)

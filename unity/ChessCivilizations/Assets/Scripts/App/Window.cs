@@ -14,7 +14,7 @@ using ChessCiv.Core;
 
 namespace ChessCiv.App
 {
-    public static class Win
+    public static partial class Win
     {
         public static readonly Color Page = Theme.Hex("#17110d", 0.9f);
         public static readonly Color WinBg = Theme.Hex("#2c241e");
@@ -66,12 +66,14 @@ namespace ChessCiv.App
         public class Frame
         {
             public RectTransform Window, Head, Body, Foot, Aside;
+            /// <summary>A low foot bar on a phone: the buttons only, no status words.</summary>
+            public bool Slim;
         }
 
         /// <summary>Page shade, app bar, window with head, body and (optionally) a foot bar.</summary>
-        public static Frame Build(Transform root, string section, string kicker, string title, UnityAction home, float width = 1680, bool foot = true, string tagline = "One identity. A world of civilizations.", float headH = HeadH, string barTitle = null)
+        public static Frame Build(Transform root, string section, string kicker, string title, UnityAction home, float width = 1680, bool foot = true, string tagline = "One identity. A world of civilizations.", float headH = HeadH, string barTitle = null, bool slim = false)
         {
-            if (Boot.ScreenCompact) return BuildUpright(root, kicker, title, home, foot, barTitle);
+            if (Boot.ScreenCompact) return BuildUpright(root, kicker, title, home, foot, barTitle, slim);
             tagline = tagline != null ? Lang.T(tagline) : null;
             var page = Ui.Image(root, "Page", Page, null, true);
             page.rectTransform.Fill();
@@ -92,7 +94,7 @@ namespace ChessCiv.App
             {
                 // section kicker over the window's title, centred in the app bar
                 var bt = Ui.Label(bar, "SectionTitle", Ui.Spaced(Lang.Upper(barTitle), 1), Theme.Display, 26, Ivory, TextAnchor.MiddleCenter);
-                bt.rectTransform.At(0, -13, 700, 34);
+                bt.rectTransform.At(0, section.Length > 0 ? -13 : 0, 700, 34);
             }
             if (home != null)
             {
@@ -157,9 +159,9 @@ namespace ChessCiv.App
         // ───────── upright phone form (unity/PHONE-LAYOUT.md) ─────────
         // The same window, stacked for a phone held upright (600 canvas units across): app bar (brand · ‹ Menu),
         // head (gold kicker over the title), body, and a taller foot bar (status above a full-width row of plates).
-        public const float PBarH = 76, PHeadH = 128, PFootH = 168, PPad = 24;
+        public const float PBarH = 76, PHeadH = 128, PFootH = 168, PSlimH = 104, PPad = 24;
 
-        static Frame BuildUpright(Transform root, string kicker, string title, UnityAction home, bool foot, string barTitle)
+        static Frame BuildUpright(Transform root, string kicker, string title, UnityAction home, bool foot, string barTitle, bool slim)
         {
             var page = Ui.Image(root, "Page", Page, null, true);
             page.rectTransform.Fill();
@@ -172,6 +174,13 @@ namespace ChessCiv.App
             var crown = Ui.Picture(brand.transform, "Crown", Theme.Icon("crown"));
             crown.color = GoldHi;
             crown.rectTransform.At(-30, 1, 22, 22, 0, 0.5f);
+            if (barTitle != null)
+            {
+                // the screen's own name in the brand's place: no second heading under it
+                brand.gameObject.SetActive(false);
+                var bt = Ui.Label(bar.transform, "SectionTitle", Ui.Spaced(Lang.Upper(barTitle), 1), Theme.Display, L.Title, Ivory, TextAnchor.MiddleLeft);
+                bt.rectTransform.At(PPad, 0, 380, 50, 0, 0.5f);
+            }
             if (home != null)
             {
                 var back = Link(bar.transform, "Home", "‹  " + Ui.Spaced(Lang.Upper(Lang.T("Menu")), 1), L.Small, Text, home, false);
@@ -190,7 +199,7 @@ namespace ChessCiv.App
             glow.rectTransform.Fill();
 
             // head: kicker + title (a screen without them uses the head for its own content, e.g. the profile's civilization)
-            float headH = string.IsNullOrEmpty(kicker) && string.IsNullOrEmpty(title) && barTitle == null ? 0 : PHeadH;
+            float headH = string.IsNullOrEmpty(kicker) && string.IsNullOrEmpty(title) ? 0 : PHeadH;
             f.Head = Ui.Rect("Head", f.Window);
             f.Head.Place(new Vector2(0, 1), new Vector2(1, 1), new Vector2(0.5f, 1), Vector2.zero, new Vector2(0, headH));
             if (headH > 0)
@@ -198,8 +207,7 @@ namespace ChessCiv.App
                 var headShade = Ui.Image(f.Head, "Shade", Theme.Hex("#463a2f", 0.35f));
                 headShade.rectTransform.Fill();
                 Edge(f.Head, "Rule", Line, 0, 1.5f, false);
-                string k = string.IsNullOrEmpty(kicker) ? "" : kicker, t = string.IsNullOrEmpty(title) ? barTitle ?? "" : title;
-                if (string.IsNullOrEmpty(title) && barTitle != null) k = kicker;
+                string k = kicker ?? "", t = title ?? "";
                 var kl = Ui.Label(f.Head, "Kicker", Ui.Spaced(Lang.Upper(k), 1), Theme.BodyBold, L.Min, Gold, TextAnchor.MiddleLeft);
                 kl.rectTransform.Place(new Vector2(0, 1), new Vector2(1, 1), new Vector2(0, 1), new Vector2(PPad, -22), new Vector2(-2 * PPad, 26));
                 var tt = Ui.Label(f.Head, "Title", Ui.Spaced(Lang.Upper(t), 1), Theme.Display, 38, Ivory, TextAnchor.MiddleLeft);
@@ -211,7 +219,8 @@ namespace ChessCiv.App
             f.Aside = Ui.Rect("Aside", f.Head);
             f.Aside.Place(new Vector2(0, 0), new Vector2(1, 0), new Vector2(0.5f, 0), new Vector2(0, 8), new Vector2(-2 * PPad, 30));
 
-            float footH = foot ? PFootH : 0;
+            float footH = !foot ? 0 : slim ? PSlimH : PFootH;
+            f.Slim = slim;
             if (foot)
             {
                 f.Foot = Tiled(f.Window, "Foot", StoneTile, Theme.Hex("#8a8290")).rectTransform;
@@ -229,7 +238,7 @@ namespace ChessCiv.App
         }
 
         /// <summary>The body's height in the upright form (canvas units), known before the layout pass.</summary>
-        public static float BodyHeight(Frame f) => Boot.Canvas.y - PBarH - f.Head.sizeDelta.y - (f.Foot != null ? PFootH : 0);
+        public static float BodyHeight(Frame f) => Boot.Canvas.y - PBarH - f.Head.sizeDelta.y - (f.Foot != null ? f.Foot.sizeDelta.y : 0);
 
         /// <summary>The whole body as one vertical scroll (upright form); fill the content from y = 0 down, then call
         /// <see cref="EndScroll"/> with the lowest y.</summary>
@@ -444,6 +453,7 @@ namespace ChessCiv.App
         /// <summary>Status text in the foot bar (bold line + note).</summary>
         public static void Status(Frame f, string title, string note, Color? titleColor = null)
         {
+            if (f.Slim) return;
             if (Boot.ScreenCompact)
             {
                 var pt = Ui.Label(f.Foot, "StatusTitle", title, Theme.Name, L.Small, titleColor ?? Ivory, TextAnchor.MiddleCenter, FontStyle.Bold);
@@ -462,7 +472,7 @@ namespace ChessCiv.App
         public static List<Button> Actions(Frame f, params (string label, bool gold, UnityAction act)[] items)
         {
             if (Boot.ScreenCompact)
-                return PlateRow(f.Foot, PPad, -76, Boot.PortraitW - 2 * PPad, L.Touch, L.Min, items);
+                return PlateRow(f.Foot, PPad, f.Slim ? -17 : -76, Boot.PortraitW - 2 * PPad, L.Touch, L.Min, items);
             var list = new List<Button>();
             float x = -36;
             for (int i = items.Length - 1; i >= 0; i--)

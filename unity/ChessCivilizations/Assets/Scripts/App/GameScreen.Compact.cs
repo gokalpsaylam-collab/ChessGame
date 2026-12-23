@@ -188,9 +188,9 @@ namespace ChessCiv.App
             halo.rectTransform.At(14 + ring / 2, 0, ring * 1.5f, ring * 1.5f, 0, 0.5f);
             halo.rectTransform.pivot = new Vector2(0.5f, 0.5f);
             halo.gameObject.SetActive(false);
-            var frame = PlayerFrame.Round(strip.transform, "Portrait", art, ring, PlayerFrame.GoldHi, PlayerFrame.GoldLo, primary);
-            frame.At(14, 0, ring, ring, 0, 0.5f);
             var info = !Online ? null : ai ? ov?.OpponentInfo : Spectating ? ov?.Seat(Side.White) : ov?.Mine;
+            var frame = PlayerFrame.Round(strip.transform, "Portrait", art, ring, WornIn(ai, civ, info), primary, true);
+            frame.At(14, 0, ring, ring, 0, 0.5f);
             if (ai && Online && !Spectating && info != null)
             {
                 var tap = frame.gameObject.AddComponent<UnityEngine.UI.Button>();

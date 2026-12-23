@@ -47,7 +47,7 @@ namespace ChessCiv.App
             const float Av = 84;
             var avatar = Ui.Image(bar.transform, "Avatar", new Color(0, 0, 0, 0.001f), null, true);
             avatar.rectTransform.At(-UPad, 0, Av, Av, 1, 0.5f);
-            PlayerFrame.Round(avatar.transform, "Ring", Theme.Avatar(p.Civ, p.avatar), Av, PlayerFrame.GoldHi, PlayerFrame.GoldLo, Theme.Hex(Catalog.Get(p.Civ).Primary)).Fill();
+            PlayerFrame.Round(avatar.transform, "Ring", Theme.Avatar(p.Civ, p.avatar), Av, Catalog.Worn(p.frameId), Theme.Hex(Catalog.Get(p.Civ).Primary), true).Fill();
             var ab = avatar.gameObject.AddComponent<Button>();
             ab.targetGraphic = avatar;
             ab.onClick.AddListener(() => { Sfx.Play(SoundName.Select); app.Show(ScreenId.Profile); });

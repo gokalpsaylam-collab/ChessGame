@@ -220,6 +220,7 @@ namespace ChessCiv.Core
             pr.hasRating = !newAccount && keep.hasRating;
             pr.rating = pr.hasRating ? (keep.rating ?? new RatingMirror()).Clone() : new RatingMirror();
             p.progress = pr;
+            p.ratingPending = !pr.hasRating;
             p.Normalize();
 
             var puzzles = new Dictionary<string, bool>();

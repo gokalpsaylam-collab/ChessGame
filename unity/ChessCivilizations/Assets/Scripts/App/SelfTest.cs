@@ -3,6 +3,7 @@
 //   run    how long every screen takes to open (three rounds) and whether a choice moves the list it sits in
 //   phone, desk   a filled menu in that layout, for pictures (made-up friends; nothing is sent); phonestatus, deskstatus:
 //                 with the choice of the own status open
+//   phone_stats, desk_collection, phone_worn_crown …   one screen in Turkish, for pictures (see Poses)
 #if CHESS_SELFTEST
 using System.Collections;
 using System.Collections.Generic;
@@ -37,6 +38,7 @@ namespace ChessCiv.App
             p.progress.rating = new RatingMirror { mmr = 1248, peak = 1400, games = 31, wins = 18, losses = 10, draws = 3, hasRecord = true };
             Store.Settings.introVideo = false;
             Store.Settings.phoneLayout = mode.StartsWith("desk") ? 2 : 0;
+            if (mode.Contains("_")) Store.Settings.language = "tr";
             Store.SaveProfile(); Store.SaveSettings();
         }
 
@@ -65,10 +67,41 @@ namespace ChessCiv.App
             Social.Friends.Clear();
             foreach (var (name, civ, state) in all)
                 Social.Friends.Add(new SocialPlayer { Info = new PlayerInfo { Id = name, Name = name, Civ = Catalog.Get(civ).Key, Mmr = 1100 }, State = state });
+            if (mode.Contains("_")) { Poses(mode.Split('_').Skip(1).ToArray()); yield return new WaitForSecondsRealtime(1); Log("POSED " + mode); yield break; }
             app.Show(ScreenId.Menu);
             yield return new WaitForSecondsRealtime(1);
             if (mode.EndsWith("status")) Press("OwnStatus");
             Log("POSED " + mode);
+        }
+
+        /// <summary>One screen of a player with some games behind them ("phone_stats", "desk_road" …).</summary>
+        void Poses(string[] what)
+        {
+            var p = Store.Profile;
+            p.progress.tutorial = 240; p.progress.single = 1480; p.progress.vs = 1010;
+            p.progress.rating = new RatingMirror { mmr = 1432, peak = 1452, games = 41, wins = 24, losses = 13, draws = 4, hasRecord = true };
+            p.matches = 64; p.victories = 38; p.draws = 7; p.defeats = 19; p.checkmates = 27;
+            p.progress.Inc("lessons.completions", 7);
+            foreach (var l in new[] { "castle-kingside", "castle-queenside", "en-passant", "promotion" }) p.progress.AddTo("lessons", l);
+            p.progress.AddTo("lessonsFlawless", "castle-kingside");
+            ProgressEngine.Settle(p.progress, "2026-12-20T10:00:00.000Z");
+            p.history.Clear();
+            (string mode, string outcome, Civ civ, int moves, int points, string date)[] games = { ("single", "victory", Civ.Roman, 34, 40, "2026-12-23 14:11"), ("ranked", "defeat", Civ.Japanese, 41, 8, "2026-12-22 19:11"), ("ranked", "victory", Civ.Egyptian, 28, 30, "2026-12-22 00:11"), ("ranked", "draw", Civ.Roman, 62, 15, "2026-12-21 05:11"), ("vsLocal", "victory", Civ.Japanese, 31, 25, "2026-12-20 10:11") };
+            foreach (var g in games) p.history.Add(new MatchRecord { mode = g.mode, outcome = g.outcome, opponentCiv = (int)g.civ, opponentName = g.mode == "ranked" ? "Hana" : "", moves = g.moves, points = g.points, date = g.date, difficulty = 2, reason = "checkmate" });
+            bool worn = what[0] == "worn";   // "worn_crown", "worn_crown_game", "worn_laurel_card": the finest frames where they are seen
+            if (worn) { p.progress.rating.peak = 1850; p.frameId = what[1]; }
+            p.Normalize();
+            string where = what.Length > 2 ? what[2] : "";
+            if (where == "game") { app.Mode = MatchMode.Single; app.Show(ScreenId.Game); return; }
+            if (worn && where != "card") { app.Show(ScreenId.Menu); return; }
+            app.Show(what[0] == "settings" ? ScreenId.Settings : ScreenId.Profile);
+            int tab = System.Array.IndexOf(new[] { "road", "stats", "collection", "achievements" }, what[0]);
+            if (tab > 0) Press(mode.StartsWith("desk") ? "Mode" + tab : "Tab" + tab);
+            if (worn || what.Length < 2) return;
+            // a second word presses the button of that name ("road_Framecrown"); "end" scrolls the list to its end
+            if (what[1] != "end") { Press(what[1]); return; }
+            var s = Longest();
+            if (s != null) s.content.anchoredPosition = new Vector2(s.content.anchoredPosition.x, Mathf.Max(0, s.content.rect.height - s.viewport.rect.height));
         }
 
         // ───────── opening times ─────────
@@ -112,7 +145,7 @@ namespace ChessCiv.App
             (string name, System.Action open)[] screens =
             {
                 ("Profile", () => app.Show(ScreenId.Profile)),
-                ("Collection", () => { app.Show(ScreenId.Profile); Press("Tab1"); }),
+                ("Collection", () => { app.Show(ScreenId.Profile); Press("Tab2"); }),
                 ("Settings", () => app.Show(ScreenId.Settings)),
                 ("Setup", () => { app.Mode = MatchMode.Single; app.Show(ScreenId.MatchSetup); }),
                 ("Setup two players", () => { app.Mode = MatchMode.Hotseat; app.Show(ScreenId.MatchSetup); }),

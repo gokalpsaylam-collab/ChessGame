@@ -341,7 +341,7 @@ namespace ChessCiv.App
 
         public static RectTransform Portrait(Transform parent, PlayerInfo p, float size)
         {
-            var r = PlayerFrame.Round(parent, "Portrait", Face(p), size, PlayerFrame.GoldHi, PlayerFrame.GoldLo, Theme.Hex(Catalog.Get(p.CivEnum).Primary));
+            var r = PlayerFrame.Round(parent, "Portrait", Face(p), size, Catalog.Worn(p.Frame), Theme.Hex(Catalog.Get(p.CivEnum).Primary), true);
             return r;
         }
 

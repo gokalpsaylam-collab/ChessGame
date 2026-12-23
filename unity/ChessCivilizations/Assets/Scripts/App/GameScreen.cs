@@ -275,14 +275,19 @@ namespace ChessCiv.App
             {
                 var prof = Store.Profile;
                 var own = shown ? SocialUi.Face(info) : prof.Civ == civ ? Theme.Avatar(civ, prof.avatar) : Theme.Emblem(civ);
-                var oval = Ui.Image(wrap, "Oval", Color.white, Theme.Circle);
-                oval.rectTransform.Place(Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
-                oval.rectTransform.anchorMin = new Vector2(27f / 238, 1 - (26f + 197) / 245); oval.rectTransform.anchorMax = new Vector2((27f + 187) / 238, 1 - 26f / 245);
-                oval.gameObject.AddComponent<UnityEngine.UI.Mask>().showMaskGraphic = false;
-                var face = Ui.Image(oval.transform, "Face", Color.white, own);
-                face.rectTransform.Fill();
-                var ring = Ui.Image(wrap, "Ring", Color.white, Theme.Art("Ui/portrait-ring"));
-                ring.rectTransform.Fill();
+                var worn = WornIn(ai, civ, info);
+                if (worn != null) PlayerFrame.Round(wrap, "Worn", own, 176, worn, Theme.Hex(def.Primary), true).At(0, 4, 176, 176);
+                else
+                {
+                    var oval = Ui.Image(wrap, "Oval", Color.white, Theme.Circle);
+                    oval.rectTransform.Place(Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
+                    oval.rectTransform.anchorMin = new Vector2(27f / 238, 1 - (26f + 197) / 245); oval.rectTransform.anchorMax = new Vector2((27f + 187) / 238, 1 - 26f / 245);
+                    oval.gameObject.AddComponent<UnityEngine.UI.Mask>().showMaskGraphic = false;
+                    var face = Ui.Image(oval.transform, "Face", Color.white, own);
+                    face.rectTransform.Fill();
+                    var ring = Ui.Image(wrap, "Ring", Color.white, Theme.Art("Ui/portrait-ring"));
+                    ring.rectTransform.Fill();
+                }
             }
             if (ai && Online && !Spectating && info != null)
             {
@@ -1215,6 +1220,10 @@ namespace ChessCiv.App
             }
             PDialog.Finish(d, y - 6 - 2 * ch - gap - 10);
         }
+
+        /// <summary>The frame a side wears in the match: what the server says of an opponent, the player's own at their own side.</summary>
+        FrameDef WornIn(bool ai, Civ civ, PlayerInfo info) =>
+            ai || Spectating ? Catalog.Worn(info?.Frame) : Catalog.Worn(Store.Profile.ranks[(int)civ]?.frameId);
 
         // ───────── result ─────────
         string ReasonText()

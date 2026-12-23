@@ -40,6 +40,23 @@ namespace ChessCiv.Core
         public static int CosmeticMmr(CosmeticCategory c) => c switch { CosmeticCategory.Board => 1060, CosmeticCategory.Hall => 1120, _ => 1200 };
         public static readonly CosmeticCategory[] Categories = { CosmeticCategory.Board, CosmeticCategory.Hall, CosmeticCategory.Pieces };
 
+        /// <summary>The road of ranks: step by step one profile frame and one title. The first two steps ask for a player level,
+        /// the later ones for the highest MMR ever reached in ranked games (a later loss never closes them).</summary>
+        public static readonly (int level, int mmr)[] RankTiers = { (1, 0), (10, 0), (0, 1200), (0, 1400), (0, 1600), (0, 1800) };
+        public static bool TierOpen(int tier, int level, int peak)
+        {
+            if (tier < 0 || tier >= RankTiers.Length) return false;
+            var (l, mmr) = RankTiers[tier];
+            return mmr > 0 ? peak >= mmr : level >= l;
+        }
+        /// <summary>The highest step open at this level and highest MMR.</summary>
+        public static int TopTier(int level, int peak)
+        {
+            int top = 0;
+            for (int i = 0; i < RankTiers.Length; i++) if (TierOpen(i, level, peak)) top = i;
+            return top;
+        }
+
         public static int PointsForLevel(int level) { int n = Math.Max(0, level - 1); return LevelStep * n * (n + 1); }
         public static int LevelFromPoints(int points) { int l = 1; while (PointsForLevel(l + 1) <= points) l++; return l; }
     }

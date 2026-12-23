@@ -24,6 +24,12 @@ Ui/icon-swords
 Ui/icon-undo
 Ui/icon-user
 Ui/icon-users
+Ui/icon-globe
+Ui/icon-music
+Ui/icon-pawn
+Ui/icon-rank
+Ui/icon-shield
+Ui/icon-sparkle
 Ui/banner-cloth-achievement
 Ui/banner-cloth-ranked
 Ui/brand-apple
@@ -35,6 +41,11 @@ Ui/fair-1
 Ui/fair-2
 Ui/fair-3
 Ui/frame-ring
+Ui/frame-laurel
+Ui/frame-crown
+Ui/medal-gold
+Ui/medal-bronze
+Ui/medal-iron
 Ui/laurel-ring
 Ui/match-backdrop-charcoal
 Ui/match-backdrop-crimson

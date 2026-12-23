@@ -124,7 +124,9 @@ namespace ChessCiv.App
 
             var avatar = Ui.Image(who, "Avatar", new Color(0, 0, 0, 0.001f), null, true);
             avatar.rectTransform.At(0, 0, Av, Av, 0, 0.5f);
-            Medallion(avatar.transform, "Ring", Theme.Avatar(p.Civ, p.avatar), Av).Fill();
+            var worn = Catalog.Worn(p.frameId);
+            if (worn != null) PlayerFrame.Round(avatar.transform, "Ring", Theme.Avatar(p.Civ, p.avatar), Av, worn, Theme.Hex(Catalog.Get(p.Civ).Primary), true).Fill();
+            else Medallion(avatar.transform, "Ring", Theme.Avatar(p.Civ, p.avatar), Av).Fill();
             var ab = avatar.gameObject.AddComponent<Button>();
             ab.transition = Selectable.Transition.None;
             ab.onClick.AddListener(() => { Sfx.Play(SoundName.Select); app.Show(ScreenId.Profile); });

@@ -19,11 +19,20 @@ namespace ChessCiv.Core
 
     public class BoardDef { public string Id, Name, Description; public Civ? Civ; public string Ink; public bool Emblem; }
     public class HallDef { public string Id, Name, Description; public Civ? Civ; }
-    public class TitleDef { public string Id, Name; public int UnlockLevel; }
-    public class FrameDef { public string Id, Name, Hi, Lo; public int UnlockLevel; }
+    public class TitleDef { public string Id, Name; }
+    public class FrameDef
+    {
+        public string Id, Name, Hi, Lo;
+        /// <summary>The two finest frames are rendered art around the ring (Resources/Art/Ui/&lt;Art&gt;), this many times its size,
+        /// and are worn wherever the player is seen.</summary>
+        public string Art; public float Scale = 1;
+    }
 
     public static class Catalog
     {
+        /// <summary>The frame worn outside the profile (menu, matches, friends): one of the two finest, else none.</summary>
+        public static FrameDef Worn(string frameId) => Array.Find(Frames, f => f.Id == frameId && f.Art != null);
+
         public static readonly CivDef[] Civs =
         {
             new CivDef { Id = Civ.Turkish, Key = "turkish", Name = "Turkish", Tag = "Lords of the Steppe", Symbol = "Bozkurt & Old Turkic tamgas", Primary = "#7a161c", Secondary = "#e9e4da",
@@ -80,12 +89,12 @@ namespace ChessCiv.Core
             new HallDef { Id = "giza-dusk", Civ = Civ.Egyptian, Name = "Sands of Giza", Description = "The pyramids at sunset." },
         };
 
-        /// <summary>Ranks; each has its gold insignia in Resources/Art/Ranks/&lt;id&gt;.</summary>
+        /// <summary>Ranks, step by step on the road of ranks (Balance.RankTiers); each has its gold insignia in Resources/Art/Ranks/&lt;id&gt;.</summary>
         public static readonly TitleDef[] Titles =
         {
-            new TitleDef { Id = "recruit", Name = "Recruit", UnlockLevel = 1 }, new TitleDef { Id = "novice", Name = "Novice", UnlockLevel = 3 },
-            new TitleDef { Id = "tactician", Name = "Tactician", UnlockLevel = 6 }, new TitleDef { Id = "sentinel", Name = "Sentinel", UnlockLevel = 10 },
-            new TitleDef { Id = "regent", Name = "Regent", UnlockLevel = 15 }, new TitleDef { Id = "sovereign", Name = "Sovereign", UnlockLevel = 20 },
+            new TitleDef { Id = "recruit", Name = "Recruit" }, new TitleDef { Id = "novice", Name = "Novice" },
+            new TitleDef { Id = "tactician", Name = "Tactician" }, new TitleDef { Id = "sentinel", Name = "Sentinel" },
+            new TitleDef { Id = "regent", Name = "Regent" }, new TitleDef { Id = "sovereign", Name = "Sovereign" },
         };
         /// <summary>Titles from older saves, mapped onto the current ranks.</summary>
         public static readonly Dictionary<string, string> LegacyTitles = new Dictionary<string, string>
@@ -94,13 +103,15 @@ namespace ChessCiv.Core
         };
         public static TitleDef Title(string id) => Array.Find(Titles, t => t.Id == id) ?? Titles[0];
 
-        /// <summary>Profile frames around the avatar (metal colours: highlight / shadow).</summary>
+        /// <summary>Profile frames around the avatar, step by step on the same road (metal colours: highlight / shadow).</summary>
         public static readonly FrameDef[] Frames =
         {
-            new FrameDef { Id = "iron", Name = "Iron Ring", UnlockLevel = 1, Hi = "#b9bcc0", Lo = "#3c3f43" },
-            new FrameDef { Id = "silver", Name = "Imperial Silver", UnlockLevel = 3, Hi = "#f1f3f6", Lo = "#5f666f" },
-            new FrameDef { Id = "titanium", Name = "Titanium Crest", UnlockLevel = 6, Hi = "#d9e4ee", Lo = "#3d4b58" },
-            new FrameDef { Id = "gold", Name = "Antique Gold", UnlockLevel = 10, Hi = "#e9cf8e", Lo = "#6b4c1c" },
+            new FrameDef { Id = "iron", Name = "Iron Ring", Hi = "#b9bcc0", Lo = "#3c3f43" },
+            new FrameDef { Id = "silver", Name = "Imperial Silver", Hi = "#f1f3f6", Lo = "#5f666f" },
+            new FrameDef { Id = "titanium", Name = "Titanium Crest", Hi = "#d9e4ee", Lo = "#3d4b58" },
+            new FrameDef { Id = "gold", Name = "Antique Gold", Hi = "#e9cf8e", Lo = "#6b4c1c" },
+            new FrameDef { Id = "laurel", Name = "Conqueror's Laurel", Hi = "#f4cf7c", Lo = "#5b3a0e", Art = "frame-laurel", Scale = 1.46f },
+            new FrameDef { Id = "crown", Name = "Sovereign's Crown", Hi = "#f4cf7c", Lo = "#5b3a0e", Art = "frame-crown", Scale = 1.66f },
         };
         public static FrameDef Frame(string id) => Array.Find(Frames, f => f.Id == id) ?? Frames[0];
 
@@ -111,7 +122,8 @@ namespace ChessCiv.Core
 
     public static class Progression
     {
-        public static TitleDef TitleFor(int level) { var t = Catalog.Titles[0]; foreach (var x in Catalog.Titles) if (x.UnlockLevel <= level) t = x; return t; }
+        /// <summary>The highest rank open at a level and a highest MMR.</summary>
+        public static TitleDef TitleFor(int level, int peak) => Catalog.Titles[Balance.TopTier(level, peak)];
     }
 
     [Serializable]
@@ -141,7 +153,7 @@ namespace ChessCiv.Core
         public int xp;
         public string titleId = "recruit";
         public string frameId = "iron";
-        /// <summary>The player picked a rank below the highest open one; otherwise the rank rises with the level.</summary>
+        /// <summary>The player picked a rank below the highest open one; otherwise the rank rises by itself.</summary>
         public bool chosen;
     }
 
@@ -166,6 +178,9 @@ namespace ChessCiv.Core
         public string frameId = "iron";
         public List<CivRank> ranks = new List<CivRank>();   // one per Civ, by index
         public int rankCiv = -1;                // civilization the top-level title and frame belong to
+        /// <summary>Taken from a cloud save on a device that does not know the account's rating yet: the steps asking for MMR
+        /// are judged once it is known.</summary>
+        public bool ratingPending;
         public int matches, victories, defeats, draws, checkmates;
         public List<MatchRecord> history = new List<MatchRecord>();
         // fields of older saves, read once by the migration
@@ -235,16 +250,19 @@ namespace ChessCiv.Core
             ranks[rankCiv].titleId = titleId;
             ranks[rankCiv].frameId = frameId;
             rankCiv = civ;
-            int lvl = Level;
+            int lvl = Level, peak = progress.Peak;
+            if (progress.hasRating) ratingPending = false;
+            bool Held(int tier) => ratingPending && tier >= 0 && Balance.RankTiers[tier].mmr > 0;
+            int top = Balance.TopTier(lvl, peak);
             foreach (var r in ranks)
             {
                 if (r.titleId != null && Catalog.LegacyTitles.TryGetValue(r.titleId, out var mapped)) r.titleId = mapped;
-                var title = Catalog.Title(r.titleId);
-                var top = Progression.TitleFor(lvl);
-                if (title.UnlockLevel >= top.UnlockLevel) r.chosen = false;
-                r.titleId = r.chosen ? title.Id : top.Id;
-                var frame = Catalog.Frame(r.frameId);
-                r.frameId = frame.UnlockLevel <= lvl ? frame.Id : Catalog.Frames[0].Id;
+                // the rank rises with the level and the rating; only a lower open one the player picked themselves stays
+                int title = Array.FindIndex(Catalog.Titles, x => x.Id == r.titleId);
+                r.chosen = r.chosen && title >= 0 && (Held(title) || title < top && Balance.TierOpen(title, lvl, peak));
+                if (!r.chosen && !Held(title)) r.titleId = Catalog.Titles[top].Id;
+                int frame = Array.FindIndex(Catalog.Frames, x => x.Id == r.frameId);
+                if (!Held(frame) && !Balance.TierOpen(frame, lvl, peak)) r.frameId = Catalog.Frames[0].Id;
             }
             titleId = ranks[civ].titleId; frameId = ranks[civ].frameId;
             if (string.IsNullOrEmpty(createdAt)) createdAt = IsoNow();
@@ -252,11 +270,11 @@ namespace ChessCiv.Core
             if (history.Count > 50) history.RemoveRange(50, history.Count - 50);
         }
 
-        /// <summary>The player picks the rank they show; anything below the highest open one stays when the level rises.</summary>
+        /// <summary>The player picks the rank they show; anything below the highest open one stays when the level or the rating rises.</summary>
         public void ChooseTitle(string id)
         {
             titleId = ranks[civ].titleId = id;
-            ranks[civ].chosen = id != Progression.TitleFor(Level).Id;
+            ranks[civ].chosen = id != Progression.TitleFor(Level, progress.Peak).Id;
         }
 
         /// <summary>Applies one finished lesson or match (once per result id) and, for a match, its statistics and history.</summary>
