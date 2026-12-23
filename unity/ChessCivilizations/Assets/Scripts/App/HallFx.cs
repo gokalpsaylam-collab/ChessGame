@@ -96,8 +96,13 @@ namespace ChessCiv.App
             var halo = Put("MoonHalo", moon, Color.white, 1306, 86, 240, 240);
             anims.Add(t => { float k = Alt(t, 9); Alpha(halo, Mathf.Lerp(0.55f, 0.9f, k)); halo.rectTransform.localScale = Vector3.one * Mathf.Lerp(0.96f, 1.06f, k); });
 
-            // light beam from the king to its pedestal
-            var beam = Put("Beam", Theme.Gradient(true, 0, new Color(1f, 0.89f, 0.66f, 0), new Color(1f, 0.89f, 0.66f, 0.55f)), Color.white, Kx, Ky + 70 + 165, 52, 330);
+            // light beam from the king down to its pedestal: brightest under the king, gone at the pedestal, soft at the sides
+            var ray = Make(32, 128, (u, v) =>
+            {
+                float side = Mathf.Sin(Mathf.PI * u);
+                return new Color(1f, 0.89f, 0.66f, 0.55f * v * side * side * Ease(Mathf.Clamp01((1 - v) / 0.1f)));
+            });
+            var beam = Put("Beam", ray, Color.white, Kx, Ky + 70 + 165, 52, 330);
             anims.Add(t => Alpha(beam, Mathf.Lerp(0.25f, 0.7f, Alt(t, 5))));
 
             // glow around the king
