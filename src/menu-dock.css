@@ -49,7 +49,7 @@
 .mm3 .mm-sound[aria-pressed="false"] .icon { color: #a08a62; }
 /* without the game server there is no shop: Profile takes both places on its side */
 .mm3 .mm-tool:first-child:nth-last-child(4) { grid-column: span 2; }
-.mm3 .mm-main { flex-direction: column; justify-self: stretch; height: 100%; min-width: 0; gap: clamp(3px, 0.6vh, 7px); padding: 0; text-transform: none; letter-spacing: 0; animation: none;
+.mm3 .mm-main { flex-direction: column; justify-self: stretch; height: 100%; min-width: 0; gap: clamp(3px, 0.6vh, 7px); padding: clamp(4px, 0.8vh, 8px) 0 0; box-sizing: border-box; text-transform: none; letter-spacing: 0; animation: none;
   filter: drop-shadow(0 0 16px rgba(255, 176, 74, 0.5)) drop-shadow(0 0 3px rgba(255, 200, 110, 0.6)); }
 .mm3 .mm-main > * { margin-block: 0; }
 .mm3 .mm-main:hover:not(:disabled) { filter: drop-shadow(0 0 24px rgba(255, 186, 84, 0.72)) drop-shadow(0 0 3px rgba(255, 200, 110, 0.7)) brightness(1.06); }
