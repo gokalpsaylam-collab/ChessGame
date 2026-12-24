@@ -370,13 +370,25 @@ Bu yanıtlar oyunun bugünkü koduna göre. Sunucuya yeni bir hizmet eklerseniz 
 - Veri toplanıyor mu: evet. Oyun internete bağlı açılınca misafir kaydı oluşturur; bu yüzden kullanıcı kimliği, oyuncu adı ve uygulama etkinliği **zorunlu** ("kullanıcılar bu toplamayı kapatamaz") olarak işaretlenmeli. Yalnızca e-posta adresi **isteğe bağlıdır** (Google ya da Apple ile giriş yapan oyuncu).
   - Kişisel bilgiler → Ad: oyuncunun yazdığı takma ad (gerçek ad istenmez). Amaç: uygulama işlevselliği.
   - Kişisel bilgiler → E-posta adresi (Google'ın ya da Apple'ın paylaştığı). Amaç: hesap yönetimi.
-  - Kişisel bilgiler → Kullanıcı kimlikleri (misafir kaydının ya da hesabın kimliği). Amaç: uygulama işlevselliği, hesap yönetimi.
-  - Uygulama etkinliği → Diğer kullanıcı içeriği / uygulama içi etkinlik (maçlar, puanlar, ilerleme, rakibe verilen yıldızlar, arkadaş listesi). Amaç: uygulama işlevselliği.
+  - Kişisel bilgiler → Kullanıcı kimlikleri (misafir kaydının ya da hesabın kimliği). Amaç: uygulama işlevselliği, hesap yönetimi, sahtekârlığı önleme ve güvenlik.
+  - Uygulama etkinliği → **Diğer işlemler** (Other actions: maçlar, puanlar, ilerleme, rakibe verilen yıldızlar, arkadaş listesi). Google'ın tanımı oynanış bilgisini ve beğenileri burada sayar; "Kullanıcı tarafından oluşturulan diğer içerik" biyografi ve serbest yanıt gibi metinler içindir, işaretlenmez. Amaç: uygulama işlevselliği, sahtekârlığı önleme ve güvenlik.
 - Üçüncü taraflarla paylaşılıyor mu: hayır.
 - Aktarım sırasında şifreleniyor mu: evet (HTTPS/WSS).
 - Kullanıcı verilerinin silinmesini isteyebilir mi: evet. Oyun içinde **Hesabı sil** ve **Verilerimi indir** var. Formdaki **hesap silme adresi**: `https://chesscivilization.com/legal/delete-account.html` (Türkçe: `hesap-silme.html`). Aynı adres "hesabı silmeden bazı verileri silme" sorusu için de geçerlidir.
+- Hesap oluşturma yöntemi: **OAuth** (Google ya da Apple ile giriş; oyunun şifresi yok).
 - Satın alma geçmişi: Android'de satış yok, işaretlenmez.
-- Reklam kimliği: kullanılmıyor.
+- Kişiler (Contacts): telefon rehberi okunmaz, işaretlenmez. Mesajlar: hazır mesajlar saklanmaz ve serbest metin değildir, işaretlenmez.
+- Reklam kimliği: kullanılmıyor. Paketin tek izni `INTERNET` (sürüm kodu 119'un manifest'inde görüldü).
+
+**Google Play → Uygulama erişimi** (kısıtlı bölüm var; İngilizce, 446 karakter)
+
+```
+Everything offline works without sign-in: tap Skip on the opening film, then Continue as a guest, enter a name and choose a civilization. Guests can also create or join a private online room. Only ranked games, the friend list and cloud save need sign-in: Profile > Account & games > Continue with Google. Any Google account works; the game has no password of its own, so there are no credentials to give. No region lock, payment or subscription.
+```
+
+**Google Play → Hedef kitle:** 13–15, 16–17, 18 ve üzeri. 13 yaş altı **işaretlenmez** (işaretlenirse Aileler politikası uygulanır). Mağaza girişi istemeden çocuklara hitap ediyor mu: hayır.
+
+**Google Play → diğer beyanlar:** reklam yok; haber uygulaması değil; resmî kurum uygulaması değil; finansal özellik yok; sağlık özelliği yok.
 
 **App Store → App Privacy**
 - İzleme (Tracking): **Hayır.**
