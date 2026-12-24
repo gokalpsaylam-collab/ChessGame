@@ -302,7 +302,7 @@ namespace ChessCiv.App
             pill.rectTransform.At(0, 0, 128, 24, 0.5f, 0);
             var rim = pill.gameObject.AddComponent<UnityEngine.UI.Outline>();
             rim.effectColor = Theme.Hex("#c99a4e", 0.8f); rim.effectDistance = new Vector2(1, -1);
-            var turn = Ui.Label(pill.transform, "Turn", "", Theme.BodyBold, 13, ink.Rank, TextAnchor.MiddleCenter);
+            var turn = Ui.Label(pill.transform, "Turn", "", Theme.BodyBold, 13, Theme.Hex("#f2d390"), TextAnchor.MiddleCenter);   // gold on every banner: the pill is always dark
             turn.rectTransform.Fill(8, 0, 8, 0);
             pill.enabled = false;
             if (ai) aiFlag = turn; else playerFlag = turn;
