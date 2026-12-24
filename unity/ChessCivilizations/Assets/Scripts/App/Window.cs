@@ -389,11 +389,12 @@ namespace ChessCiv.App
             if (gold) img.gameObject.AddComponent<GoldPlateState>().Init(b, img, t, sh);
             if (icon != null)
             {
-                float tw = t.preferredWidth, isz = size + 2;
+                float isz = size + 2;
                 var ic = Ui.Picture(img.transform, "Icon", Theme.Icon(icon));
                 ic.color = ink;
-                ic.rectTransform.At(-(tw + isz + 10) / 2 + isz / 2, 0, isz, isz);
-                t.rectTransform.Fill(14 + isz + 10, 0, 14, 0);
+                ic.rectTransform.At(0, 0, isz, isz);
+                t.rectTransform.Fill(14 + isz + PlateIcon.Gap, 0, 14, 0);
+                img.gameObject.AddComponent<PlateIcon>().Init(t, ic.rectTransform);
             }
             return b;
         }
@@ -597,6 +598,30 @@ namespace ChessCiv.App
             shade.effectColor = on ? new Color(1, 0.9f, 0.67f, 0.45f) : new Color(0, 0, 0, 0.8f);
             // the stone plate is already dark: no extra dimming on top of it
             var c = button.colors; c.disabledColor = on ? c.disabledColor : new Color(0.9f, 0.9f, 0.9f, 1); button.colors = c;
+        }
+    }
+
+    /// <summary>Keeps a plate's icon right before its label. The label is centred and gets smaller on a narrow plate (FitLine), so
+    /// the icon follows the width the text is drawn with, whenever the text, its size or the plate changes.</summary>
+    public class PlateIcon : MonoBehaviour
+    {
+        public const float Gap = 10;
+        Text label; RectTransform icon;
+        string text; int size; float width = -1;
+
+        public void Init(Text t, RectTransform i) { label = t; icon = i; Place(); }
+
+        void LateUpdate() => Place();
+
+        void Place()
+        {
+            if (label == null || icon == null) return;
+            float w = label.rectTransform.rect.width;
+            if (label.fontSize == size && Mathf.Abs(w - width) < 0.5f && label.text == text) return;
+            text = label.text; size = label.fontSize; width = w;
+            float drawn = w > 1 ? Mathf.Min(label.preferredWidth, w) : label.preferredWidth, isz = icon.sizeDelta.x;
+            // the label's box starts after the icon's place, so its middle lies that much to the right of the plate's
+            icon.anchoredPosition = new Vector2((isz + Gap) / 2 - drawn / 2 - Gap - isz / 2, 0);
         }
     }
 }
