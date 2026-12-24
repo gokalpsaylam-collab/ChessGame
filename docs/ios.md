@@ -110,7 +110,7 @@ Uygulama jetonu kayıtlı verilerinin yanında (`cc.online.token`) tutar.
    - çevrimiçi oyun.
 3. Product → Archive → Distribute App → App Store Connect.
 4. App Store Connect'te şunları doldurun:
-   - ekran görüntüleri: 6,9" iPhone ve 13" iPad;
+   - ekran görüntüleri: 6,9" iPhone (dikey, 1320 × 2868) ve 13" iPad (yatay, 2752 × 2064: oyun tabletlerde yatay açılır);
    - açıklama;
    - gizlilik politikası adresi;
    - yaş derecelendirmesi;

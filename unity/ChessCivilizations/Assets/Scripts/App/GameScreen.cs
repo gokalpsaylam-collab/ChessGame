@@ -405,10 +405,10 @@ namespace ChessCiv.App
 
             DockTitle(t, "MovesTitle", Lang.Upper(Lang.T("Move history")), 28, histW - 40);
             status = Ui.Label(t, "Status", "", Theme.Display, 16, dockText, TextAnchor.MiddleRight);
-            status.rectTransform.At(330, -16, 150, 26, 0, 1);
+            status.rectTransform.At(StatusX, -16, 150, 26, 0, 1);
             status.alignment = TextAnchor.MiddleLeft;
             statusSub = Ui.Label(t, "StatusSub", "", Theme.Name, 16, dockMuted, TextAnchor.MiddleLeft, FontStyle.Italic);
-            statusSub.rectTransform.At(480, -16, histW - 500, 26, 0, 1);
+            statusSub.rectTransform.At(StatusX + 150, -16, 700 - StatusX - 150, 26, 0, 1);
             moves = Ui.Label(t, "Moves", "", Theme.Name, 18, Theme.Hex("#e6d6b8"), TextAnchor.UpperLeft);
             moves.rectTransform.At(28, -48, histW - 50, 66, 0, 1);
             moves.verticalOverflow = VerticalWrapMode.Truncate;
@@ -866,6 +866,9 @@ namespace ChessCiv.App
             }
         }
 
+        /// <summary>Tablet and desktop: where the status starts in the panel, right after the rule of "Move history".</summary>
+        const float StatusX = 294;
+
         void Refresh()
         {
             bool playerTurn = PlayerTurn(), reviewing = timeline.Reviewing, canMove = playerTurn && !reviewing;
@@ -889,11 +892,13 @@ namespace ChessCiv.App
             if (reviewing) { status.text = Ui.Spaced(Lang.Upper(Lang.T("Reviewing")), 1); status.color = Theme.Hex("#e6cf9c"); statusSub.text = Lang.T("Live:") + " " + statusSub.text; }
             if (!Compact)
             {
-                // the line after the status starts where the status ends (Turkish "HAMLE SIRASI SENDE" is twice as long)
-                float sw = Mathf.Min(status.preferredWidth + 4, 300), sx = 330 + sw + 14;
+                // the line after the status starts where the status ends (Turkish "HAMLE SIRASI SENDE" is twice as long); it keeps
+                // room for one line, slightly smaller if need be (FitLine): with less it would wrap over the moves
+                float sw = Mathf.Min(status.preferredWidth + 4, 300), sx = StatusX + sw + 14;
                 status.rectTransform.sizeDelta = new Vector2(sw, status.rectTransform.sizeDelta.y);
                 statusSub.rectTransform.anchoredPosition = new Vector2(sx, statusSub.rectTransform.anchoredPosition.y);
                 statusSub.rectTransform.sizeDelta = new Vector2(700 - sx, statusSub.rectTransform.sizeDelta.y);
+                if (700 - sx < 140) statusSub.text = "";   // watching a player with a long name: the status already says whose turn it is
             }
             var guestSide = Piece.Other(playerSide);
             aiFlag.text = over ? "" : Hotseat || Online ? (board.Turn == guestSide ? Lang.Upper(Lang.T("To move")) : "") : !playerTurn && VsAi ? Lang.Upper(Lang.T("Thinking…")) : "";
