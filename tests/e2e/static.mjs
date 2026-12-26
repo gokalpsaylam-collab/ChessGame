@@ -126,7 +126,7 @@ try {
     }
     return { bad, n: seen.size };
   });
-  check('every legal page (privacy, terms, support, deletion, licenses in two languages) is there and linked', pages.n === 10 && !pages.bad.length, JSON.stringify(pages));
+  check('every legal page (privacy, terms, support, deletion, refunds, licenses in two languages) is there and linked', pages.n === 12 && !pages.bad.length, JSON.stringify(pages));
   const sw = await page.evaluate(async () => {
     const r = await navigator.serviceWorker?.getRegistration();
     return r ? new URL(r.scope).pathname : null;
