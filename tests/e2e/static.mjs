@@ -127,6 +127,18 @@ try {
     return { bad, n: seen.size };
   });
   check('every legal page (privacy, terms, support, deletion, refunds, licenses in two languages) is there and linked', pages.n === 12 && !pages.bad.length, JSON.stringify(pages));
+  // a visitor (and the payment provider's review) sees what the game is and what is sold before signing in
+  const visitor = await (await browser.newContext({ locale: 'en-US' })).newPage();
+  await visitor.goto(URL_);
+  await visitor.waitForSelector('.wl-about', { timeout: 20000 });
+  const about = await visitor.evaluate(() => ({ text: document.querySelector('.wl-about').textContent, links: [...document.querySelectorAll('.wl-foot a')].map((a) => a.getAttribute('href')) }));
+  check('the first screen says what the game is, the price, what the buyer gets and the refund, with the four pages', /digital game/.test(about.text) && about.text.includes('$2.99') && /Its banner, avatars and pieces/.test(about.text) && /30 days/.test(about.text) && about.links.map((l) => l.split('/').pop()).join() === 'refunds.html,terms.html,privacy.html,support.html', JSON.stringify(about.links));
+  await visitor.context().close();
+  const plain = await (await browser.newContext({ javaScriptEnabled: false })).newPage();
+  await plain.goto(URL_);
+  const words = await plain.locator('body').innerText();
+  check('the page says the same without scripts', /digital game/.test(words) && words.includes('US$2.99') && /30 days/.test(words), words.slice(0, 80));
+  await plain.context().close();
   const sw = await page.evaluate(async () => {
     const r = await navigator.serviceWorker?.getRegistration();
     return r ? new URL(r.scope).pathname : null;

@@ -15,11 +15,9 @@ import { profiles } from '../profile/ProfileStore';
 import { civCardsHTML, pieceRowHTML } from './civPicker';
 import { h, esc, icon, isDesktopShell } from './kit';
 import { refundsLink } from './legal';
+import { PACK_PRICE } from './shopPack';
 import { appBar, footBar, plate, sectionHead, windowHead } from './window';
 import { keepScroll } from './keepScroll';
-
-/** Shown where the store's own price is not known (the stores show it in the player's currency). */
-export const PACK_PRICE = '$2.99';
 
 export interface ShopDeps {
   client: OnlineClient;

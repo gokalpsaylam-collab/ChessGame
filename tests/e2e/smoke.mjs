@@ -43,7 +43,7 @@ try {
   await page.waitForSelector('.welcome .wl-problem');
   const wl = await page.evaluate(() => ({
     ways: [...document.querySelectorAll('.welcome .sso-btn')].map((b) => `${b.dataset.provider ?? b.dataset.act}:${b.disabled ? 'off' : 'on'}`).join(' '),
-    legal: [...document.querySelectorAll('.welcome [data-legal]')].map((a) => a.dataset.legal).join(' '),
+    legal: [...document.querySelectorAll('.wl-dock [data-legal]')].map((a) => a.dataset.legal).join(' '),
   }));
   check('first launch: Apple, Google and guest are offered; without a server only the guest can go on', wl.ways === 'apple:off google:off guest:on' && wl.legal === 'terms privacy', JSON.stringify(wl));
   await page.click('.welcome [data-lang="tr"]');

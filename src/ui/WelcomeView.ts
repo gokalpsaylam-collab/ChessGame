@@ -14,7 +14,10 @@ import type { ApiResult, OAuthPoll, OnlineClient, SignInProvider } from '../onli
 import { DEFAULT_THEME, findTheme, themeImage } from '../profile/menuThemes';
 import { settings } from '../settings/SettingsManager';
 import { h, esc, icon } from './kit';
-import { signUpConsent } from './legal';
+import { aboutHTML, inApp, signUpConsent } from './legal';
+import { assets } from '../assets/AssetManager';
+import { civilizations } from '../civ/CivilizationManager';
+import { PACK_PRICE } from './shopPack';
 import { signInError, SignInFlow } from './signIn';
 import { keepScroll } from './keepScroll';
 
@@ -34,6 +37,8 @@ export class WelcomeView {
   private loadFailed = false;
   private disposed = false;
   private error = '';
+  /** The server says that the web page does not sell yet. */
+  private opensSoon = false;
 
   constructor(private deps: WelcomeDeps) {
     this.flow = new SignInFlow(deps.client, { paint: () => this.paint(), ended: (r) => this.ended(r) });
@@ -44,6 +49,11 @@ export class WelcomeView {
     this.el.addEventListener('click', (e) => this.onClick(e));
     this.paint();
     void this.open();
+    if (!inApp()) void this.deps.client.webShop().then((s) => {
+      if (this.disposed || s.paddle || this.opensSoon) return;
+      this.opensSoon = true;
+      this.paint();
+    });
     return this.el;
   }
 
@@ -139,6 +149,8 @@ export class WelcomeView {
         return this.paint();
       case 'retry-providers':
         return void this.loadProviders();
+      case 'about':
+        return this.el.querySelector('.wl-about')?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
       case 'retry-load':
         return void this.enter();
     }
@@ -156,8 +168,14 @@ export class WelcomeView {
     const langs = (['tr', 'en'] as Lang[])
       .map((l) => `<button type="button" class="plate wl-lang${l === cur ? ' gold' : ''}" data-lang="${l}" lang="${l}" aria-pressed="${l === cur}" aria-label="${esc(LANGUAGE_NAMES[l])}"><span>${l.toUpperCase()}</span></button>`)
       .join('');
+    const banners = civilizations
+      .all()
+      .map((c) => assets.civImage(c.id, 'cloth') ?? assets.civImage(c.id, 'banner'))
+      .map((src) => (src ? `<img src="${src}" alt="" draggable="false">` : ''))
+      .join('');
     this.el.innerHTML = `
       <img class="wl-art" src="${esc(themeImage(findTheme(DEFAULT_THEME)!))}" alt="" draggable="false">
+      <div class="wl-first">
       <div class="wl-langs" role="group" aria-label="${esc(t('settings.language'))}">${langs}</div>
       <header class="wl-brand">
         <img class="wl-crown" src="${(import.meta.env?.BASE_URL ?? './') + 'assets/ui/menu/crown.webp'}" alt="" draggable="false">
@@ -171,8 +189,11 @@ export class WelcomeView {
           ${this.waysHTML()}
           <p class="wl-why">${esc(t('welcome.why'))}</p>
           ${signUpConsent()}
+          ${inApp() ? '' : `<button class="w-link wl-more" data-act="about">${esc(t('about.more'))}</button>`}
         </div>
-      </div>`;
+      </div>
+      </div>
+      ${aboutHTML(banners, PACK_PRICE, this.opensSoon)}`;
   }
 
   private waysHTML(): string {

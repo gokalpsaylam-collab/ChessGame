@@ -3271,7 +3271,8 @@ body.no-anim .phrase-bubble.is-in { animation: none; }
 }
 
 /* ───────── first launch: the sign-in screen (WelcomeView) ───────── */
-.welcome.welcome { position: relative; min-height: 100dvh; padding: 0; gap: 0; max-width: none; display: flex; flex-direction: column; align-items: center; overflow: hidden; background: var(--w-page); }
+.welcome.welcome { position: relative; min-height: 100dvh; padding: 0; gap: 0; max-width: none; display: block; overflow: hidden; background: var(--w-page); }
+.wl-first { position: relative; min-height: 100dvh; display: flex; flex-direction: column; align-items: center; }
 .wl-art { position: fixed; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .welcome::before { content: ''; position: fixed; inset: 0; z-index: 1; background: linear-gradient(180deg, rgba(8, 5, 4, 0.8), rgba(8, 5, 4, 0.45) 33%, rgba(8, 5, 4, 0.12) 66%, rgba(8, 5, 4, 0.7)); }
 .welcome > :not(.wl-art) { z-index: 2; }
@@ -3308,10 +3309,39 @@ body.no-anim .phrase-bubble.is-in { animation: none; }
 }
 /* a low, wide window (a phone on its side): the name beside the dock */
 @media (max-height: 560px) and (min-width: 640px) {
-  .welcome.welcome { flex-direction: row; align-items: stretch; }
+  .wl-first { flex-direction: row; align-items: stretch; }
   .wl-brand { flex: 1 1 0; min-width: 0; padding-block: 20px; }
   .wl-dock { flex: 0 0 min(52vw, 460px); min-height: 100dvh; padding-top: 14px; }
   .wl-langs { right: auto; left: calc(16px + env(safe-area-inset-left)); }
+}
+
+/* under the first screen, on the web: what the game is and what is sold (legal.ts, aboutHTML) */
+.wl-more { display: block; min-height: 44px; margin: 4px auto -8px; font-size: 16px; }
+.wl-about { position: relative; background: linear-gradient(180deg, rgba(18, 13, 12, 0.3), rgba(10, 7, 8, 0.45)), var(--ui-stone) 0 0 / 420px; padding: 34px max(16px, env(safe-area-inset-left)) calc(28px + env(safe-area-inset-bottom)); }
+.wl-about::before { content: ''; position: absolute; inset: -1px 0 auto; height: 3px; background: linear-gradient(90deg, transparent, #7c5d26 12%, #d8b46c 50%, #7c5d26 88%, transparent); }
+.wl-about-in { max-width: 980px; margin: 0 auto; }
+.wl-about h2 { margin: 0 0 10px; text-align: center; text-wrap: balance; font: 600 clamp(20px, 3vw, 28px)/1.2 var(--f-display); color: var(--w-ivory); }
+.wl-about p { font: 500 17px/1.45 var(--f-name); color: var(--w-text, #d9cbb2); }
+.wl-lead { max-width: 680px; margin: 0 auto 22px; text-align: center; text-wrap: pretty; }
+.wl-shot { display: block; width: 100%; height: auto; margin-bottom: 14px; box-shadow: 0 0 0 1px rgba(138, 106, 58, 0.45); }
+.wl-offers { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.wl-offer { padding: 20px 22px; background: rgba(0, 0, 0, 0.32); box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.7), inset 0 0 0 1px rgba(138, 106, 58, 0.45); }
+.wl-offer header { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.wl-offer h3 { margin: 0; font: 600 20px/1.2 var(--f-display); color: var(--w-ivory); }
+.wl-offer header b { flex: none; font: 700 24px/1 var(--f-name); color: var(--w-gold-hi); }
+.wl-offer p { margin: 0 0 10px; }
+.wl-offer ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.wl-offer li { display: flex; gap: 10px; font: 500 16px/1.35 var(--f-name); color: #d9cbb2; }
+.wl-offer li .icon { flex: none; width: 15px; height: 15px; margin-top: 3px; color: var(--w-gold); }
+.wl-paid { display: grid; align-content: start; }
+.wl-paid > .shop-banners { justify-self: center; margin: 4px 0 14px; }
+.wl-paid > .shop-banners img { width: clamp(46px, 7vw, 76px); }
+.wl-offer .wl-soon { margin: 12px 0 0; font-style: italic; color: var(--w-gold-hi); }
+.wl-foot { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 22px; margin-top: 20px; }
+.wl-foot .legal-link, .wl-maker .legal-link { display: inline-flex; align-items: center; min-height: 44px; font: 500 16px/1.2 var(--f-name); color: var(--w-gold-hi); }
+.wl-about .wl-maker { margin: 0; text-align: center; font-size: 15px; }
+@media (max-width: 760px) {
+  .wl-offers { grid-template-columns: minmax(0, 1fr); }
 }
 
 /* the other civilizations: chosen once, with the profile */

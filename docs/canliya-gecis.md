@@ -356,7 +356,7 @@ GOOGLE_PLAY_PUBLIC_KEY=PLAY_LISANS_ANAHTARI
 **Web (Paddle)**
 1. [paddle.com](https://www.paddle.com) hesabı açın; işletme ve kimlik doğrulaması Paddle'da yapılır. Önce ücretsiz **sandbox** hesabında deneyin (`sandbox-vendors.paddle.com`; anahtarları `test_` ile başlar).
 2. **Catalog:** ürün "Civilization Change", tek seferlik fiyat 2,99 USD, **vergi fiyata dâhil** (oyunda görünen fiyat ödenen fiyat olsun). Fiyatın kimliği `pri_…`.
-3. **Checkout → Website approval:** `chesscivilization.com` (Paddle canlı siteyi inceler: fiyat ve iade sayfası `legal/refunds.html`, koşullar ve gizlilik yayında olmalı; web satışında iade süresi 30 gün); **Checkout settings → Default payment link:** `https://chesscivilization.com/`.
+3. **Checkout → Website approval:** `chesscivilization.com` (Paddle canlı siteyi inceler: fiyat ve iade sayfası `legal/refunds.html`, koşullar ve gizlilik yayında olmalı; web satışında iade süresi 30 gün; ne satıldığı, fiyatı ve alıcının ne aldığı ilk ekranın altındaki tanıtım bölümünde yazar: Paddle ilk başvuruyu bu bilgi görünmediği için geri çevirdi); **Checkout settings → Default payment link:** `https://chesscivilization.com/`.
 4. **Developer tools → Authentication → Client-side tokens:** yeni anahtar (`live_…`; herkese açıktır). API anahtarı gerekmez.
 5. **Developer tools → Notifications:** adres `https://chesscivilization.com/api/shop/paddle/notifications`, olaylar `transaction.completed`, `adjustment.created`, `adjustment.updated`. Çıkan **secret key** gizlidir; yalnızca sunucuya yazılır.
 
