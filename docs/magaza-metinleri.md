@@ -380,10 +380,12 @@ Bu yanıtlar oyunun bugünkü koduna göre. Sunucuya yeni bir hizmet eklerseniz 
 - Kişiler (Contacts): telefon rehberi okunmaz, işaretlenmez. Mesajlar: hazır mesajlar saklanmaz ve serbest metin değildir, işaretlenmez.
 - Reklam kimliği: kullanılmıyor. Paketin tek izni `INTERNET` (sürüm kodu 119'un manifest'inde görüldü).
 
-**Google Play → Uygulama erişimi** (kısıtlı bölüm var; İngilizce, 446 karakter)
+**Google Play → Oturum açma bilgileri** (eski adı "Uygulama erişimi"; İngilizce, 470/500 karakter)
+
+Formdaki kurala göre inceleyenler hesap **oluşturamaz** ve **kendi hesaplarını kullanamaz**. Sıralı maç, arkadaş listesi ve bulut kaydı Google ile giriş istediği için yalnızca inceleme amaçlı ayrı bir Google hesabı gerekir (kişisel hesap değil, 2 adımlı doğrulama kapalı). Kullanıcı adı ve şifresi yalnızca Play Console'daki alanlara yazılır; bu depoya konmaz.
 
 ```
-Everything offline works without sign-in: tap Skip on the opening film, then Continue as a guest, enter a name and choose a civilization. Guests can also create or join a private online room. Only ranked games, the friend list and cloud save need sign-in: Profile > Account & games > Continue with Google. Any Google account works; the game has no password of its own, so there are no credentials to give. No region lock, payment or subscription.
+No sign-in is needed to start: tap Skip on the opening film, then Continue as a guest, enter a name and choose a civilization. Lessons, puzzles, computer games and private rooms work for guests. Ranked games, friends and cloud save need Google sign-in: main menu > Profile > Account > Continue with Google. Use the test Google account given above; it has no 2-step verification. Everything is free, nothing is sold. A ranked search waits until a second player is online.
 ```
 
 **Google Play → Hedef kitle:** 13–15, 16–17, 18 ve üzeri. 13 yaş altı **işaretlenmez** (işaretlenirse Aileler politikası uygulanır). Mağaza girişi istemeden çocuklara hitap ediyor mu: hayır.
