@@ -14,6 +14,7 @@ import type { ApiResult, OAuthPoll, OnlineClient, SignInProvider } from '../onli
 import { DEFAULT_THEME, findTheme, themeImage } from '../profile/menuThemes';
 import { settings } from '../settings/SettingsManager';
 import { h, esc, icon } from './kit';
+import { introWanted, playIntro } from './intro';
 import { aboutHTML, inApp, signUpConsent } from './legal';
 import { assets } from '../assets/AssetManager';
 import { civilizations } from '../civ/CivilizationManager';
@@ -141,6 +142,8 @@ export class WelcomeView {
     }
     switch (el.dataset.act) {
       case 'guest':
+        // a new visitor on the web has not seen the opening film yet
+        if (!inApp() && introWanted(true)) void playIntro();
         return this.deps.profile();
       case 'sign-in':
         return void this.signIn(el.dataset.provider as SignInProvider);
@@ -182,6 +185,7 @@ export class WelcomeView {
         <h1 lang="en"><span class="wl-chess">Chess</span> <span class="wl-civ">Civilizations</span></h1>
         <i class="wl-rule" aria-hidden="true"></i>
         <p>${esc(t('pw.tagline'))}</p>
+        ${inApp() ? '' : `<p class="wl-what">${esc(t('about.what'))}</p>`}
       </header>
       <div class="wl-dock"><i class="w-gem" aria-hidden="true"></i>
         <div class="wl-in">

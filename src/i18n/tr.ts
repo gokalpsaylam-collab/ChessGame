@@ -607,6 +607,7 @@ export const tr: Record<string, string> = {
   'legal.support': 'Destek',
   'legal.refunds': 'Fiyat ve iade',
   'about.more': 'Oyun ve fiyatlar hakkında',
+  'about.what': 'Tarayıcında oynadığın ücretsiz satranç oyunu',
   'about.title': 'Tarayıcında oynanan satranç oyunu',
   'about.lead': 'Chess Civilizations, hiçbir şey kurmadan internette oynadığın dijital bir oyundur. Türk, Japon, Mısır ve Roma medeniyetlerinden birini seç; onun sancağı, avatarları ve taşlarıyla satranç oyna.',
   'about.game': 'Oyun',

@@ -5,6 +5,7 @@
  *   start by itself. A browser does not before the first tap, so there the film starts muted with a
  *   "Sound on" button (a tap anywhere on the film turns the sound on too).
  * - "Skip" (or Esc / Enter / Space) ends it at once; the end of the film fades into the game.
+ * - In a browser a new visitor sees the entry screen first; the film plays on the way into the game (`introWanted`).
  * - Not shown: when "Opening film" is off in Settings, again in the same browser session (a reload),
  *   when the page opens on an invite or watch link (a friend is waiting), when the film cannot be
  *   loaded (offline before it was ever fetched), or under automated tests (`navigator.webdriver`)
@@ -13,16 +14,23 @@
  */
 import { settings, sfxLevel } from '../settings/SettingsManager';
 import { t } from '../i18n/i18n';
+import { profiles } from '../profile/ProfileStore';
 import { icon } from './icons';
+import { inApp } from './legal';
 
 export const INTRO_SRC = (import.meta.env?.BASE_URL ?? './') + 'assets/intro/intro.mp4';
 const SEEN = 'chess-civilizations.intro.seen';
 const START_TIMEOUT_MS = 6000;
 const FADE_MS = 600;
 
-/** Whether the opening film should play at this launch. */
-export function introWanted(): boolean {
-  const forced = new URLSearchParams(location.search).has('intro');
+/**
+ * Whether the opening film should play now. In a browser a new visitor first sees the entry screen, which says what the
+ * game is and what is sold (the payment provider's review saw only the film); the film then plays when the visitor goes
+ * on into the game (`entered`). Everyone else gets it at launch.
+ */
+export function introWanted(entered = false): boolean {
+  const forced = !entered && new URLSearchParams(location.search).has('intro');
+  if (!forced && !entered && !inApp() && !profiles.isOnboarded()) return false;
   if (!forced && navigator.webdriver) return false;
   if (!settings.get().introVideo) return false;
   if (/^#(join|watch)=/.test(location.hash)) return false;

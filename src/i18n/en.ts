@@ -439,6 +439,7 @@ export const en: Record<string, string> = {
   'legal.support': 'Support',
   'legal.refunds': 'Pricing and refunds',
   'about.more': 'About the game and prices',
+  'about.what': 'A free chess video game that you play in your browser',
   'about.title': 'A chess video game for your browser',
   'about.lead': 'Chess Civilizations is a digital game that you play online, with nothing to install. Choose one of four civilizations, Turkish, Japanese, Egyptian or Roman, and play chess with its banner, avatars and pieces.',
   'about.game': 'The game',

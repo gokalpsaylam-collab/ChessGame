@@ -137,7 +137,7 @@ try {
   const plain = await (await browser.newContext({ javaScriptEnabled: false })).newPage();
   await plain.goto(URL_);
   const words = await plain.locator('body').innerText();
-  check('the page says the same without scripts', /digital game/.test(words) && words.includes('US$2.99') && /30 days/.test(words), words.slice(0, 80));
+  check('the page says the same without scripts', /digital game/.test(words) && words.includes('US$2.99') && /30 days/.test(words) && /video game/.test(words), words.slice(0, 80));
   await plain.context().close();
   const sw = await page.evaluate(async () => {
     const r = await navigator.serviceWorker?.getRegistration();

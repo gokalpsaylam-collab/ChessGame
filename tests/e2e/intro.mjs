@@ -3,6 +3,7 @@ import { createServer } from 'node:http';
 import { readFile, stat } from 'node:fs/promises';
 import { extname, join, normalize, resolve } from 'node:path';
 import { createRequire } from 'node:module';
+import { onboard } from './lib.mjs';
 const { chromium, devices } = createRequire(import.meta.url)('playwright');
 
 // under the film: the first launch's sign-in screen (Apple, Google, guest)
@@ -55,6 +56,39 @@ const browser = await chromium.launch();
 // Capacitor's web views by their own settings
 const appBrowser = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] });
 try {
+  // ── a real visitor's browser (not an automated one), first visit: the entry screen, then the film on the way in ──
+  {
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 }, locale: 'en-US' });
+    await ctx.addInitScript(() => Object.defineProperty(Navigator.prototype, 'webdriver', { get: () => false }));
+    const page = await ctx.newPage();
+    await page.goto(BASE, { waitUntil: 'commit' });
+    await page.waitForFunction(() => /digital game/.test(document.body?.innerText ?? '') && /2\.99/.test(document.body.innerText));
+    check('new visitor on the web: the page says at once what it is and what it costs, without the film', (await page.locator('.intro').count()) === 0);
+    await page.waitForSelector('.wl-about');
+    await page.waitForTimeout(1500);
+    check('the entry screen stays free of the film', (await page.locator('.intro').count()) === 0 && (await page.locator('.wl-what').isVisible()) && (await page.locator('.first').count()) === 0);
+    await page.click('.welcome [data-act="guest"]');
+    await page.waitForFunction(() => (document.querySelector('.intro video')?.currentTime ?? 0) > 0.2);
+    check('the film plays when the visitor goes on as a guest', true);
+    await page.click('[data-intro="skip"]');
+    await page.waitForSelector('.intro', { state: 'detached' });
+    check('after it the profile form is there', await page.locator('[data-act="create"]').isVisible());
+    await ctx.close();
+  }
+  // ── a player with a profile gets the film at launch, as before ──
+  {
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 }, locale: 'en-US' });
+    const page = await ctx.newPage();
+    await page.goto(BASE);
+    await onboard(page, 'Player');
+    await ctx.addInitScript(() => Object.defineProperty(Navigator.prototype, 'webdriver', { get: () => false }));
+    await page.evaluate(() => sessionStorage.clear());
+    await page.goto(BASE);
+    await page.waitForFunction(() => (document.querySelector('.intro video')?.currentTime ?? 0) > 0.2);
+    check('a player with a profile gets the film at launch; the text of the page stays hidden', !(await page.locator('.first').isVisible().catch(() => false)));
+    await ctx.close();
+  }
+
   // ── a desktop app / phone app: the film starts by itself, with its sound ──
   {
     const ctx = await appBrowser.newContext({ viewport: { width: 1280, height: 720 } });
