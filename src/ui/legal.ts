@@ -8,11 +8,11 @@ import { isNative, publicWebUrl } from '../platform/native';
 import { icon } from './icons';
 import { esc } from './kit';
 
-export type LegalPage = 'privacy' | 'terms' | 'support';
+export type LegalPage = 'privacy' | 'terms' | 'support' | 'refunds';
 
 const FILES: Record<'tr' | 'en', Record<LegalPage, string>> = {
-  tr: { privacy: 'gizlilik.html', terms: 'kosullar.html', support: 'destek.html' },
-  en: { privacy: 'privacy.html', terms: 'terms.html', support: 'support.html' },
+  tr: { privacy: 'gizlilik.html', terms: 'kosullar.html', support: 'destek.html', refunds: 'fiyat-iade.html' },
+  en: { privacy: 'privacy.html', terms: 'terms.html', support: 'support.html', refunds: 'refunds.html' },
 };
 
 /** Address of a legal page in the current language. */
@@ -32,12 +32,16 @@ const link = (page: LegalPage, label: string, inner = esc(label)) => {
   return `<a class="legal-link" href="${esc(url)}"${target} data-legal="${page}">${inner}</a>`;
 };
 
-const BADGE_ICONS = { privacy: 'shield', support: 'chat', terms: 'book' } as const;
+const BADGE_ICONS = { privacy: 'shield', support: 'chat', terms: 'book', refunds: 'shop' } as const;
 
-/** Privacy policy, Support, Terms of use: three equal recessed badges in one row (stacked on a phone). */
+/** "Pricing and refunds" as a plain link in the shop; empty in the apps, whose stores have their own prices and refunds. */
+export const refundsLink = (): string => (inApp() ? '' : link('refunds', t('legal.refunds')));
+
+/** Privacy policy, Support, Terms of use as equal recessed badges in one row (stacked on a phone); on the web also
+ *  Pricing and refunds, two by two. */
 export function legalLinks(): string {
   const badge = (page: LegalPage, key: string) => link(page, t(key), `${icon(BADGE_ICONS[page])}<span>${esc(t(key))}</span>`);
-  return `<nav class="legal-links" aria-label="${esc(t('legal.nav'))}">${badge('privacy', 'legal.privacy')}${badge('support', 'legal.support')}${badge('terms', 'legal.terms')}</nav>`;
+  return `<nav class="legal-links" aria-label="${esc(t('legal.nav'))}">${badge('privacy', 'legal.privacy')}${badge('support', 'legal.support')}${badge('terms', 'legal.terms')}${inApp() ? '' : badge('refunds', 'legal.refunds')}</nav>`;
 }
 
 /** The sign-up note: by creating an account you accept the terms and have read the privacy policy. */

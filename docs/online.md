@@ -112,7 +112,7 @@ Medeniyet profille bir kez seçilir. **Medeniyet Değişikliği** paketi (App St
 - **Windows'ta satın alma yoktur**; hesaptaki kullanılmamış hak her sürümde kullanılabilir. Telefon uygulamaları başka bir mağazaya ya da web'deki satışa yönlendirmez (mağaza kuralları).
 - **Hesap ya da misafir kaydı silinince** `purchases` satırı kalır ama `player_id` boşalır; aynı işlem yeniden kullanılamaz. Kullanılmamış hak kaybolur (silme sorusu bunu söyler). Misafir 180 gün oynamazsa oturumu silinir, kullanılmamış hakkına da ulaşamaz.
 - **Çevrimiçi oyunu kapatılan oyuncu** mağazayı kullanmaya devam eder; ödediği hak elinden alınmaz.
-- Bu kurallar değişirse `public/legal/` altındaki altı sayfa da değişmelidir (koşullar madde 5, gizlilik, destek).
+- Bu kurallar değişirse `public/legal/` altındaki sayfalar da değişmelidir (koşullar madde 5, gizlilik, destek, fiyat ve iade).
 - Günlüğe yalnızca `purchase_recorded`, `civilization_changed`, `purchase_refund` yazılır; işlem numarası yazılmaz.
 
 ### Maç arşivi

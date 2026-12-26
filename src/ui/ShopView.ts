@@ -14,6 +14,7 @@ import { buyOnWeb, type PaddleSetup } from '../online/webCheckout';
 import { profiles } from '../profile/ProfileStore';
 import { civCardsHTML, pieceRowHTML } from './civPicker';
 import { h, esc, icon, isDesktopShell } from './kit';
+import { refundsLink } from './legal';
 import { appBar, footBar, plate, sectionHead, windowHead } from './window';
 import { keepScroll } from './keepScroll';
 
@@ -180,7 +181,7 @@ export class ShopView {
           <p>${esc(t('shop.packNote'))}</p>
           <ul class="shop-points">${line('shop.point.once')}${line('shop.point.keep')}${line('shop.point.rules')}</ul>
         </div>
-        ${isNative() ? '' : `<div class="shop-price"><b>${esc(PACK_PRICE)}</b><span>${esc(t('shop.perChange'))}</span></div>`}
+        ${isNative() ? '' : `<div class="shop-price"><b>${esc(PACK_PRICE)}</b><span>${esc(t('shop.perChange'))}</span>${refundsLink()}</div>`}
       </article>`;
     const owned =
       this.state === 'offline'

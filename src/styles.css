@@ -2055,7 +2055,8 @@ body:not([data-screen="menu"]):not([data-screen="game"]) { background-color: var
 .legal-links .legal-link span { overflow: hidden; overflow: clip visible; text-overflow: ellipsis; }
 .legal-links .legal-link .icon { flex: none; width: 16px; height: 16px; color: var(--w-gold); filter: drop-shadow(0 -1px 0 rgba(0, 0, 0, 0.8)); }
 .legal-links .legal-link:hover, .legal-links .legal-link:focus-visible { color: var(--gold-300); box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.75), inset 0 0 0 1px rgba(201, 154, 78, 0.45), 0 1px 0 rgba(255, 236, 190, 0.1); outline: none; }
-@media (max-width: 560px) { .legal-links { grid-template-columns: 1fr; padding: 0 8px; } .legal-links .legal-link { height: 46px; font-size: 12px; letter-spacing: 0.12em; } }
+.legal-links:has(> :nth-child(4)) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (max-width: 560px) { .legal-links, .legal-links:has(> :nth-child(4)) { grid-template-columns: 1fr; padding: 0 8px; } .legal-links .legal-link { height: 46px; font-size: 12px; letter-spacing: 0.12em; } }
 .legal-consent .legal-link { color: var(--w-muted); text-decoration: underline; text-underline-offset: 3px; }
 .legal-consent .legal-link:hover, .legal-consent .legal-link:focus-visible { color: var(--gold-300); }
 .legal-consent .legal-link { font: inherit; letter-spacing: 0; text-transform: none; }
@@ -3336,6 +3337,7 @@ body.no-anim .phrase-bubble.is-in { animation: none; }
 .shop-price { display: grid; justify-items: center; gap: 4px; padding-inline: clamp(6px, 1.4vw, 18px); text-align: center; }
 .shop-price b { font: 700 clamp(28px, 3vw, 38px)/1 var(--f-display); color: var(--w-gold-hi); }
 .shop-price span { font: 500 13.5px/1.2 var(--f-name); color: var(--w-muted); }
+.shop-price .legal-link { margin-top: 6px; font: 500 13.5px/1.3 var(--f-name); color: var(--w-gold); }
 .shop-own { display: flex; align-items: center; gap: 10px; margin: 0; padding: 10px 14px; font: 500 15px/1.4 var(--f-name); color: var(--w-muted); border-radius: 6px; background: rgba(0, 0, 0, 0.28); box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.8), 0 1px 0 rgba(255, 235, 200, 0.08); }
 .shop-own .icon { width: 18px; height: 18px; flex: none; color: var(--w-gold); }
 .shop-has { color: var(--w-gold-hi); }
