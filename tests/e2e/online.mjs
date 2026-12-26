@@ -4,6 +4,7 @@
 // pairing, the same match flow). Needs `npm run build` and PostgreSQL (TEST_DATABASE_URL, default
 // the local chess_test database). Screenshots go to test-results/online-*.png.
 import { spawn } from 'node:child_process';
+import { createHmac } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { onboard } from './lib.mjs';
@@ -27,7 +28,7 @@ let server = null;
 const logs = [];
 async function startServer() {
   server = spawn(process.execPath, ['node_modules/tsx/dist/cli.mjs', 'tests/e2e/server.mts'], {
-    env: { ...process.env, DATABASE_URL: DB, PORT: String(PORT), HOST: '127.0.0.1', STATIC_DIR: 'dist', SPECTATE_DELAY_MS: '1500', ABANDON_MS: '5000', ALLOWED_ORIGINS: `http://localhost:${PORT}` },
+    env: { ...process.env, DATABASE_URL: DB, PORT: String(PORT), HOST: '127.0.0.1', STATIC_DIR: 'dist', PADDLE_WEBHOOK_SECRET: 'e2e-paddle', SPECTATE_DELAY_MS: '1500', ABANDON_MS: '5000', ALLOWED_ORIGINS: `http://localhost:${PORT}` },
     stdio: 'pipe',
   });
   server.stdout.on('data', (d) => logs.push(String(d)));
@@ -643,7 +644,7 @@ try {
   await N.page.goto(URL);
   await N.page.click('.mm-shop');
   await N.page.waitForSelector('.shop-window .shop-own .icon');
-  check('shop: the pack and its price are shown; without a change nothing can be applied', /\$2\.99/.test(await N.page.textContent('.shop-price')) && (await N.page.locator('[data-act="use"]').isDisabled()));
+  check('shop: the pack and its price are shown; without a change nothing can be applied', /\$2\.99/.test(await N.page.textContent('.shop-price')) && (await N.page.locator('.w-foot .plate.gold').isDisabled()));
   const buy = new pg.Client({ connectionString: DB });
   await buy.connect();
   await buy.query("INSERT INTO purchases (store, transaction_id, product, player_id, bought_at) VALUES ('apple', '1', 'test', $1, now())", [nm.s.player.id]);
@@ -677,6 +678,39 @@ try {
   const L2 = await locks();
   check('a reset on an account keeps its civilization locked, also after a restart', L1 === L2 && L1 === 'turkish:locked japanese:locked egyptian:locked roman:open', `${L1} / ${L2}`);
   await N.ctx.close();
+
+  // buying on the web: Paddle's script is answered here, its webhook is signed here
+  const W = await player('Webbuyer', 'turkish');
+  await W.ctx.route('https://cdn.paddle.com/**', (route) => route.fulfill({ contentType: 'text/javascript', body: `window.Paddle = {
+    Environment: { set: (e) => (window.__env = e) },
+    Initialize: (o) => (window.__init = o),
+    Checkout: { open: (o) => (window.__open = o), close: () => (window.__closed = true) } };` }));
+  await W.page.goto(URL);
+  await W.page.click('.mm-shop');
+  await W.page.waitForSelector('[data-act="buy"]');
+  check('web shop: sold here, with its price; nothing to buy before a civilization is chosen', /\$2\.99/.test(await W.page.textContent('[data-act="buy"]')) && (await W.page.locator('[data-act="buy"]').isDisabled()));
+  await W.page.click('[data-civ-pick="egyptian"]');
+  await W.page.screenshot({ path: `${OUT}/online-shop-buy.png`, fullPage: true });
+  await W.page.click('[data-act="buy"]');
+  await W.page.waitForFunction(() => window.__open);
+  await W.page.evaluate(() => { window.__init.eventCallback({ name: 'checkout.closed' }); });
+  await W.page.waitForSelector('[data-act="buy"]:not([disabled])');
+  check('web shop: a closed checkout leaves everything as it was', (await W.page.locator('.shop-err').count()) === 0 && (await prof(W)).civ === 'turkish');
+  await W.page.evaluate(() => { window.__open = null; });
+  await W.page.click('[data-act="buy"]');
+  await W.page.waitForFunction(() => window.__open);
+  const co = await W.page.evaluate(async () => ({ open: window.__open, env: window.__env, token: window.__init.token, id: (await (await fetch('/api/session')).json()).player.id }));
+  check('web shop: the checkout is for this product and this player', co.open.items[0].priceId === 'pri_e2e' && co.open.customData.player === co.id && co.env === 'sandbox' && co.token === 'test_e2e');
+  await W.page.evaluate(() => window.__init.eventCallback({ name: 'checkout.completed' }));
+  await W.page.waitForTimeout(2000);
+  check('web shop: the browser saying "paid" changes nothing by itself', (await prof(W)).civ === 'turkish' && (await W.page.locator('.w-foot .plate.gold').isDisabled()));
+  const raw = JSON.stringify({ event_type: 'transaction.completed', data: { id: 'txn_e2e', items: [{ price: { id: 'pri_e2e' }, quantity: 1 }], custom_data: co.open.customData, billed_at: new Date().toISOString() } });
+  const ts = Math.floor(Date.now() / 1000);
+  const hook = await fetch(`${URL}api/shop/paddle/notifications`, { method: 'POST', headers: { 'paddle-signature': `ts=${ts};h1=${createHmac('sha256', 'e2e-paddle').update(`${ts}:${raw}`).digest('hex')}` }, body: raw });
+  await W.page.waitForSelector('[data-civ-pick="egyptian"]:disabled', { timeout: 10000 });
+  check("web shop: with Paddle's word the chosen civilization is applied", hook.status === 200 && (await prof(W)).civ === 'egyptian');
+  await W.page.screenshot({ path: `${OUT}/online-shop-bought.png`, fullPage: true });
+  await W.ctx.close();
 
   const leaked = logs.join('').match(new RegExp(code.replace('-', ''), 'g'));
   check('server log never contains the invite code', !leaked);

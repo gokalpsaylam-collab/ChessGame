@@ -78,15 +78,28 @@ namespace ChessCiv.EditorTools
         }
     }
 
-    /// <summary>What Player Settings cannot say, written into the generated manifest.</summary>
+    /// <summary>What Player Settings cannot say, written into the generated Gradle project.</summary>
     public class AndroidManifestSetup : IPostGenerateGradleAndroidProject
     {
         const string Ns = "http://schemas.android.com/apk/res/android";
 
+        /// <summary>For Plugins/Android/CCStore.java. Google Play takes 8.x in new versions until 31 August 2027, then 9 or later.</summary>
+        const string Billing = "com.android.billingclient:billing:8.3.0";
+
         public int callbackOrder => 0;
+
+        /// <summary>The purchase library; its own manifest brings the BILLING permission.</summary>
+        static void AddBilling(string library)
+        {
+            string gradle = Path.Combine(library, "build.gradle"), text = File.ReadAllText(gradle);
+            if (!text.Contains(Billing)) File.AppendAllText(gradle, "\ndependencies {\n    implementation '" + Billing + "'\n}\n");
+            string properties = Path.Combine(library, "..", "gradle.properties"), p = File.Exists(properties) ? File.ReadAllText(properties) : "";
+            if (!p.Contains("android.useAndroidX")) File.AppendAllText(properties, "\nandroid.useAndroidX=true\n");
+        }
 
         public void OnPostGenerateGradleAndroidProject(string path)
         {
+            AddBilling(path);
             string file = Path.Combine(path, "src/main/AndroidManifest.xml");
             var doc = new XmlDocument();
             doc.Load(file);

@@ -7,6 +7,7 @@
  * backoff; on every (re)connect the server sends a `welcome` with the player's live match.
  */
 import { isNative, onlineBase, staticSite } from '../platform/native';
+import type { PaddleSetup } from './webCheckout';
 import { isQuickPhrase, type QuickPhrase } from './phrases';
 
 /** In the iOS app the session travels as a bearer token (kept with the saved data), not as a cookie:
@@ -438,8 +439,14 @@ export class OnlineClient {
   }
 
   /** The shop: the civilization the server holds and the changes bought but not used yet (server/shop.ts). */
-  shop(): Promise<ApiResult<{ civ: string; credits: number }>> {
+  shop(): Promise<ApiResult<{ civ: string; credits: number; google?: boolean }>> {
     return this.call('GET', '/api/shop');
+  }
+
+  /** Where the pack is sold, and the web page's own checkout. Only for the page beside its server: the apps sell through their stores. */
+  async webShop(): Promise<{ google: boolean; paddle: PaddleSetup | null }> {
+    const r = this.tokenAuth ? null : await this.call<{ google?: boolean; paddle?: PaddleSetup | null }>('GET', '/api/shop/web');
+    return r?.ok ? { google: !!r.body.google, paddle: r.body.paddle ?? null } : { google: false, paddle: null };
   }
 
   /** Spends one bought change on another civilization. */

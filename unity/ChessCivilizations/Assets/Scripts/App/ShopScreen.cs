@@ -1,5 +1,5 @@
 // The shop: one pack, the civilization change ($2.99; web: src/ui/ShopView.ts). The screen says what changes, what stays
-// and that it works once. The player chooses the new civilization first; "Buy" opens Apple's sheet and the change is
+// and that it works once. The player chooses the new civilization first; "Buy" opens the store's sheet and the change is
 // applied right after; a change that was bought and not used yet is applied with one plate.
 using ChessCiv.Core;
 using UnityEngine;
@@ -17,6 +17,8 @@ namespace ChessCiv.App
         int credits;
         int pick = -1;
         bool busy;
+        /// <summary>The server cannot check this store's purchases: nobody is asked to pay.</summary>
+        bool closed;
         string error;
 
         public override void Build()
@@ -38,6 +40,7 @@ namespace ChessCiv.App
             if (root == null) return;
             state = r.Ok ? State.Ready : State.Offline;
             credits = r.Ok ? Json.Int(r.Body, "credits") : 0;
+            closed = r.Ok && Iap.ServerFlag != null && !Json.Bool(r.Body, Iap.ServerFlag);
             Paint();
         }
 
@@ -46,11 +49,11 @@ namespace ChessCiv.App
             if (busy || pick < 0) return;
             busy = true; error = null;
             Paint();
-            // no price yet: ask the App Store again, then go straight on to its sheet
+            // no price yet: ask the store again, then go straight on to its sheet
             if (Iap.Price == null && !await Iap.AskPrice())
             {
                 busy = false;
-                error = "The App Store is not selling the pack right now. You were not charged; try again later.";
+                error = Lang.F("{0} is not selling the pack right now. You were not charged; try again later.", Lang.T(Iap.StoreName));
                 if (root != null) Paint();
                 return;
             }
@@ -144,7 +147,7 @@ namespace ChessCiv.App
                 else Buy();
             }));
             acts[0].interactable = !busy;
-            acts[1].interactable = !busy && pick >= 0 && state == State.Ready && (credits > 0 || Iap.Supported);
+            acts[1].interactable = !busy && pick >= 0 && state == State.Ready && (credits > 0 || Iap.Supported && !closed);
         }
 
         /// <summary>The pack: the four banners, its name and price, what it does.</summary>
@@ -196,13 +199,14 @@ namespace ChessCiv.App
         /// <summary>One line: what the player has, or what stands in the way.</summary>
         float Own(RectTransform c, float x, float y, float w)
         {
-            bool offline = state == State.Offline, noStore = Iap.Supported && Iap.PriceFailed && credits == 0;
+            bool offline = state == State.Offline, noStore = Iap.Supported && (Iap.PriceFailed || closed) && credits == 0;
             string text = error != null ? Lang.T(error)
                 : offline ? Lang.T("The shop needs a connection to the game server.")
                 : state == State.Loading ? Lang.T("Checking your changes…")
                 : credits > 0 ? Lang.F("Unused changes: {0}. Choose a civilization and apply it.", credits)
-                : noStore ? Lang.T("The App Store is not selling the pack right now. Nothing was charged; choose your civilization and tap Buy to ask again.")
-                : Iap.Supported ? Lang.T("Choose a civilization, then buy. The App Store takes the payment; the change is applied at once and cannot be undone.")
+                : noStore ? Lang.F(closed ? "{0} is not selling the pack right now. You were not charged; try again later."
+                    : "{0} is not selling the pack right now. Nothing was charged; choose your civilization and tap Buy to ask again.", Lang.T(Iap.StoreName))
+                : Iap.Supported ? Lang.F("Choose a civilization, then buy. {0} takes the payment; the change is applied at once and cannot be undone.", Lang.T(Iap.StoreName))
                     + (Net.Client.Account == null ? " " + Lang.T("Do you have an account? Sign in before you buy: a change used as a guest stays with the guest profile.") : "")
                 : Lang.T("The pack is not sold in this version. An unused change on your account can be used here.");
             var color = error != null || offline || noStore ? Theme.Danger : credits > 0 ? Win.GoldHi : Win.Text;

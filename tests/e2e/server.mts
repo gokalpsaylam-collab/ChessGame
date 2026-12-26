@@ -19,6 +19,8 @@ const app = createApp({
   allowedOrigins: (env.ALLOWED_ORIGINS ?? '').split(',').filter(Boolean),
   appOrigins: (env.APP_ORIGINS ?? '').split(',').filter(Boolean),
   staticDir: env.STATIC_DIR ?? 'dist',
+  // the web shop's checkout with a stand-in (online.mjs answers paddle.js and signs the webhook itself)
+  ...(env.PADDLE_WEBHOOK_SECRET ? { paddle: { sandbox: true, clientToken: 'test_e2e', priceId: 'pri_e2e', webhookSecret: env.PADDLE_WEBHOOK_SECRET } } : {}),
   oauth: { ...TEST_OAUTH, publicUrl: `http://localhost:${port}` },
 });
 log('listening', { n: await app.listen(port, env.HOST ?? '127.0.0.1') });

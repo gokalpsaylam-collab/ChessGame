@@ -19,6 +19,8 @@
  *   GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET            Sign in with Google (server/oauth.ts)
  *   APPLE_CLIENT_ID, APPLE_TEAM_ID, APPLE_KEY_ID, APPLE_PRIVATE_KEY_FILE   Sign in with Apple
  *                    Without PUBLIC_URL and one provider there are no accounts (guests only).
+ *   GOOGLE_PLAY_PUBLIC_KEY   Play Console → Monetization setup → Licensing (public): the Android app may sell
+ *   PADDLE_CLIENT_TOKEN, PADDLE_PRICE_ID, PADDLE_WEBHOOK_SECRET   the web page may sell (test_… = Paddle's sandbox)
  *
  * Several processes may share one DATABASE_URL (behind a load balancer); see docs/online.md → Birden fazla süreç.
  */
@@ -28,6 +30,7 @@ import { fileURLToPath } from 'node:url';
 import { createPool, migrate } from './db';
 import { createApp } from './app';
 import { oauthFromEnv } from './oauth';
+import { storesFromEnv } from './shop';
 import { log } from './log';
 import { configureReporter, report } from './report';
 
@@ -41,6 +44,14 @@ if (!databaseUrl) {
 const inviteSecret = env.INVITE_SECRET ?? (production ? '' : 'dev-only-invite-secret');
 if (!inviteSecret || inviteSecret.length < 16) {
   console.error('INVITE_SECRET must be set to at least 16 characters');
+  process.exit(1);
+}
+
+let stores: ReturnType<typeof storesFromEnv>;
+try {
+  stores = storesFromEnv(env);
+} catch (err) {
+  console.error((err as Error).message);
   process.exit(1);
 }
 
@@ -82,6 +93,7 @@ const app = createApp({
   metricsToken: env.METRICS_TOKEN || undefined,
   reportWebhookUrl: env.REPORT_WEBHOOK_URL || undefined,
   oauth: oauthFromEnv(env),
+  ...stores,
   ...(env.ARCHIVE_DAYS ? { archiveDays: Math.max(30, Number(env.ARCHIVE_DAYS) || 365) } : {}),
 });
 configureReporter({ webhookUrl: env.ERROR_WEBHOOK_URL, sentryDsn: env.SENTRY_DSN, release: env.RELEASE, node: app.service.nodeId });

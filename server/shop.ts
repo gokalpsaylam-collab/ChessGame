@@ -1,19 +1,27 @@
 /**
- * The shop: one product, the "civilization change" (a consumable in-app purchase, 2.99 USD in the App Store).
+ * The shop: one product, the "civilization change" (2.99 USD), sold in the App Store, in Google Play and, on the
+ * web, through Paddle. Wherever it was bought it becomes one unused change of the player.
  *
- *   GET  /api/shop                      {civ, credits}: the civilization the server holds and the unused changes
- *   POST /api/shop/redeem {jws}         a finished App Store purchase becomes one unused change (once per transaction)
- *   POST /api/shop/use    {civ}         spends one change: the player (and the account's save) has the new civilization
- *   POST /api/shop/apple/notifications  Apple's App Store Server Notifications V2 (refunds take an unused change back)
+ *   GET  /api/shop                       {civ, credits, google}: the civilization the server holds, the unused changes,
+ *                                        and whether Google Play purchases can be checked here (else Android sells nothing)
+ *   GET  /api/shop/web                   {google, paddle}: which stores sell; for the web page what opens Paddle's checkout, or null
+ *   POST /api/shop/redeem {jws}          a finished App Store purchase becomes one unused change (once per transaction)
+ *   POST /api/shop/redeem {data, signature}   the same for Google Play
+ *   POST /api/shop/use    {civ}          spends one change: the player (and the account's save) has the new civilization
+ *   POST /api/shop/apple/notifications   Apple's App Store Server Notifications V2 (refunds take an unused change back)
+ *   POST /api/shop/paddle/notifications  Paddle's webhook: paid checkouts, refunds and chargebacks
  *
  * Guests can buy too: the change belongs to the player of the device's session, and an unused one moves to the
  * account when the guest signs in (moveTo). The price is the store's; the server never sees payment details.
  *
  * A purchase is believed only when Apple signed it: the JWS names its certificate chain, which must end in
  * Apple's root below, and the payload must be this app's and this product's. No key or secret is needed.
+ * Google signs a purchase with the app's own key; its public half is in Play Console (GOOGLE_PLAY_PUBLIC_KEY).
+ * Paddle signs its webhook with a secret both sides know (PADDLE_WEBHOOK_SECRET); the browser is never believed.
+ * Google Play refunds are not told to the server: a change that was refunded there unused stays usable.
  * Transaction ids and purchases are never written to the log.
  */
-import { X509Certificate, createPublicKey, verify as verifySignature } from 'node:crypto';
+import { X509Certificate, createHmac, createPublicKey, timingSafeEqual, verify as verifySignature } from 'node:crypto';
 import { withTx, type Db } from './db';
 import { AccountError } from './accounts';
 import { log } from './log';
@@ -87,9 +95,82 @@ function transaction(p: Record<string, unknown> | null): AppleTransaction | null
   return { transactionId: p.transactionId, bundleId: p.bundleId, productId: p.productId, purchaseDate: p.purchaseDate, sandbox: p.environment === 'Sandbox', revoked: p.revocationDate != null };
 }
 
+interface GooglePurchase {
+  token: string;
+  packageName: string;
+  productId: string;
+  purchaseDate: number;
+  /** 0: paid (4: still waiting for the payment). */
+  state: number;
+}
+
+/** The purchase Google Play signed for this app, or null. `key`: the app's licence key from Play Console (base64). */
+export function verifyGooglePurchase(data: unknown, signature: unknown, key: string): GooglePurchase | null {
+  try {
+    if (typeof data !== 'string' || typeof signature !== 'string' || !signature) return null;
+    const pub = createPublicKey({ key: Buffer.from(key, 'base64'), format: 'der', type: 'spki' });
+    if (!verifySignature('RSA-SHA1', Buffer.from(data), pub, Buffer.from(signature, 'base64'))) return null;
+    const p = JSON.parse(data) as Record<string, unknown>;
+    if (typeof p.purchaseToken !== 'string' || !/^[\w.:-]{10,1000}$/.test(p.purchaseToken)) return null;
+    if (typeof p.packageName !== 'string' || typeof p.productId !== 'string' || typeof p.purchaseTime !== 'number') return null;
+    return { token: p.purchaseToken, packageName: p.packageName, productId: p.productId, purchaseDate: p.purchaseTime, state: typeof p.purchaseState === 'number' ? p.purchaseState : 0 };
+  } catch {
+    return null;
+  }
+}
+
+/** Paddle Billing: `ts=<seconds>;h1=<hex>` over "<ts>:<the body as it was sent>". */
+export function verifyPaddle(raw: string, header: unknown, secret: string, now = Date.now()): boolean {
+  if (typeof header !== 'string') return false;
+  const parts = header.split(';').map((p) => p.trim().split('='));
+  const ts = parts.find(([k]) => k === 'ts')?.[1] ?? '';
+  if (!/^\d{1,12}$/.test(ts) || Math.abs(now - Number(ts) * 1000) > PADDLE_SKEW_MS) return false;
+  const want = createHmac('sha256', secret).update(`${ts}:${raw}`).digest();
+  return parts.some(([k, v]) => k === 'h1' && /^[0-9a-f]{64}$/.test(v ?? '') && timingSafeEqual(Buffer.from(v, 'hex'), want));
+}
+const PADDLE_SKEW_MS = 5 * 60_000;
+
+export interface PaddleOptions {
+  sandbox: boolean;
+  /** Public: the page opens the checkout with it. */
+  clientToken: string;
+  priceId: string;
+  webhookSecret: string;
+}
+
+/** The stores of this server (server/index.ts). A half-filled Paddle set-up is an error: the page would take money nobody records. */
+export function storesFromEnv(env: Record<string, string | undefined>): { googleKey?: string; paddle?: PaddleOptions } {
+  const v = (k: string) => env[k]?.trim() ?? '';
+  const out: { googleKey?: string; paddle?: PaddleOptions } = {};
+  const google = v('GOOGLE_PLAY_PUBLIC_KEY');
+  if (google) {
+    try {
+      createPublicKey({ key: Buffer.from(google, 'base64'), format: 'der', type: 'spki' });
+    } catch {
+      throw new Error('GOOGLE_PLAY_PUBLIC_KEY is not the licence key from Play Console');
+    }
+    out.googleKey = google;
+  }
+  const names = ['PADDLE_CLIENT_TOKEN', 'PADDLE_PRICE_ID', 'PADDLE_WEBHOOK_SECRET'];
+  const missing = names.filter((n) => !v(n));
+  if (missing.length && missing.length < names.length) throw new Error(`Paddle needs ${missing.join(' and ')} as well`);
+  if (!missing.length) {
+    const [clientToken, priceId, webhookSecret] = names.map(v);
+    if (!/^(test|live)_\w+$/.test(clientToken)) throw new Error('PADDLE_CLIENT_TOKEN must start with test_ or live_ (a client-side token, never an API key)');
+    if (!/^pri_\w+$/.test(priceId)) throw new Error('PADDLE_PRICE_ID must start with pri_');
+    out.paddle = { sandbox: clientToken.startsWith('test_'), clientToken, priceId, webhookSecret };
+  }
+  return out;
+}
+
 export interface ShopOptions {
   db: Db;
   service: MatchService;
+  /** The app's licence key from Play Console; without it no Google Play purchase is accepted. */
+  googleKey?: string;
+  /** Paddle's checkout for the web page; without it the web sells nothing. */
+  paddle?: PaddleOptions;
+  now?: () => number;
   /** Tests only: another root certificate than Apple's. */
   appleRoot?: string;
 }
@@ -100,32 +181,83 @@ export class Shop {
   constructor(private readonly o: ShopOptions) {}
 
   /** The civilization the server holds for the player (an account's is the one in its save) and the unused changes. */
-  async state(playerId: string): Promise<{ civ: string; credits: number }> {
+  async state(playerId: string): Promise<{ civ: string; credits: number; google: boolean }> {
     const r = await this.o.db.query<{ civ: string; credits: number }>(
       `SELECT COALESCE(cloud_save->'profile'->>'civ', civ) AS civ,
               (SELECT count(*)::int FROM purchases WHERE player_id = $1 AND ${UNUSED}) AS credits FROM players WHERE id = $1`,
       [playerId],
     );
     if (!r.rows[0]) throw new AccountError('no_session', 401);
-    return r.rows[0];
+    return { ...r.rows[0], google: !!this.o.googleKey };
   }
 
-  /** Records a purchase. `granted`: it was new; false: it was sent before (the device may finish it all the same). */
-  async redeem(playerId: string, jws: unknown): Promise<{ granted: boolean; civ: string; credits: number }> {
-    const x = transaction(verifyAppleJws(jws, this.o.appleRoot));
-    if (!x || x.bundleId !== BUNDLE_ID || x.productId !== CIV_CHANGE) throw new AccountError('bad_purchase');
-    if (x.revoked) throw new AccountError('purchase_refunded');
+  /** For the web page, with or without a session; nothing here is secret. */
+  web(): { google: boolean; paddle: { sandbox: boolean; token: string; price: string } | null } {
+    const p = this.o.paddle;
+    return { google: !!this.o.googleKey, paddle: p ? { sandbox: p.sandbox, token: p.clientToken, price: p.priceId } : null };
+  }
+
+  /** One paid purchase = one row; true: it was new. A player who is gone leaves the purchase without an owner. */
+  private async record(store: 'apple' | 'google' | 'paddle', id: string, playerId: string | null, boughtAt: number, sandbox: boolean): Promise<boolean> {
     const r = await this.o.db.query(
-      `INSERT INTO purchases (store, transaction_id, product, sandbox, player_id, bought_at) VALUES ('apple', $1, $2, $3, $4, to_timestamp($5 / 1000.0))
-       ON CONFLICT (store, transaction_id) DO NOTHING`,
-      [x.transactionId, x.productId, x.sandbox, playerId, x.purchaseDate],
+      `INSERT INTO purchases (store, transaction_id, product, sandbox, player_id, bought_at)
+       VALUES ($1, $2, $3, $4, (SELECT id FROM players WHERE id = $5::uuid), to_timestamp($6 / 1000.0)) ON CONFLICT (store, transaction_id) DO NOTHING`,
+      [store, id, CIV_CHANGE, sandbox, playerId, boughtAt],
     );
-    if (r.rowCount) log('purchase_recorded', { code: x.sandbox ? 'sandbox' : 'production' });
-    return { granted: !!r.rowCount, ...(await this.state(playerId)) };
+    if (r.rowCount) log('purchase_recorded', { code: `${store}_${sandbox ? 'sandbox' : 'production'}` });
+    return !!r.rowCount;
+  }
+
+  /** Records a purchase of the phone apps. `granted`: it was new; false: it was sent before (the device may finish it all the same). */
+  async redeem(playerId: string, body: Record<string, unknown>): Promise<{ granted: boolean; civ: string; credits: number }> {
+    let granted: boolean;
+    if (body.signature !== undefined) {
+      if (!this.o.googleKey) throw new AccountError('store_closed', 503);
+      const g = verifyGooglePurchase(body.data, body.signature, this.o.googleKey);
+      if (!g || g.packageName !== BUNDLE_ID || g.productId !== CIV_CHANGE) throw new AccountError('bad_purchase');
+      if (g.state !== 0) throw new AccountError('not_paid');
+      granted = await this.record('google', g.token, playerId, g.purchaseDate, false);
+    } else {
+      const x = transaction(verifyAppleJws(body.jws, this.o.appleRoot));
+      if (!x || x.bundleId !== BUNDLE_ID || x.productId !== CIV_CHANGE) throw new AccountError('bad_purchase');
+      if (x.revoked) throw new AccountError('purchase_refunded');
+      granted = await this.record('apple', x.transactionId, playerId, x.purchaseDate, x.sandbox);
+    }
+    return { granted, ...(await this.state(playerId)) };
+  }
+
+  /**
+   * Paddle's webhook. The buyer is the player id the page gave to the checkout: at worst someone pays for another
+   * player's change. Events that do not concern the shop are answered and left alone (Paddle would send them again).
+   */
+  async paddleNotification(raw: string, signature: unknown): Promise<void> {
+    const o = this.o.paddle;
+    if (!o || !verifyPaddle(raw, signature, o.webhookSecret, this.o.now?.())) throw new AccountError('bad_signature');
+    const event = JSON.parse(raw) as { event_type?: unknown; data?: Record<string, unknown> };
+    const d = event.data ?? {};
+    if (event.event_type === 'transaction.completed') {
+      const items = Array.isArray(d.items) ? (d.items as { price?: { id?: unknown }; price_id?: unknown }[]) : [];
+      if (typeof d.id !== 'string' || !items.some((i) => (i.price?.id ?? i.price_id) === o.priceId)) return;
+      const player = (d.custom_data as { player?: unknown } | null | undefined)?.player;
+      const at = Date.parse(String(d.billed_at ?? d.created_at));
+      const buyer = typeof player === 'string' && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(player) ? player : null;
+      await this.record('paddle', d.id, buyer, Number.isFinite(at) ? at : Date.now(), o.sandbox);
+    } else if (event.event_type === 'adjustment.created' || event.event_type === 'adjustment.updated') {
+      if (d.status !== 'approved' || d.type === 'partial') return;
+      const back = d.action === 'chargeback_reverse';
+      if (!back && d.action !== 'refund' && d.action !== 'chargeback') return;
+      await this.refund('paddle', String(d.transaction_id), back);
+      log('purchase_refund', { code: `paddle_${d.action}` });
+    }
+  }
+
+  /** A refunded purchase that was not used yet is gone; `back`: the refund was taken back. */
+  private async refund(store: 'apple' | 'paddle', id: string, back: boolean): Promise<void> {
+    await this.o.db.query(`UPDATE purchases SET refunded_at = ${back ? 'NULL' : 'now()'} WHERE store = $1 AND transaction_id = $2`, [store, id]);
   }
 
   /** Spends one unused change. Asking for the civilization the player already has costs nothing. */
-  async use(playerId: string, civ: unknown): Promise<{ civ: string; credits: number }> {
+  async use(playerId: string, civ: unknown): Promise<{ civ: string; credits: number; google: boolean }> {
     if (typeof civ !== 'string' || !(CIVS as readonly string[]).includes(civ)) throw new AccountError('bad_civ');
     await withTx(this.o.db, async (tx) => {
       const p = (await tx.query<{ civ: string; cloud_save: unknown }>('SELECT civ, cloud_save FROM players WHERE id = $1 FOR UPDATE', [playerId])).rows[0];
@@ -160,16 +292,16 @@ export class Shop {
     if (type !== 'REFUND' && type !== 'REVOKE' && type !== 'REFUND_REVERSED') return;
     const x = transaction(verifyAppleJws((n.data as Record<string, unknown> | undefined)?.signedTransactionInfo, this.o.appleRoot));
     if (!x || x.bundleId !== BUNDLE_ID) throw new AccountError('bad_signature');
-    await this.o.db.query(`UPDATE purchases SET refunded_at = ${type === 'REFUND_REVERSED' ? 'NULL' : 'now()'} WHERE store = 'apple' AND transaction_id = $1`, [x.transactionId]);
+    await this.refund('apple', x.transactionId, type === 'REFUND_REVERSED');
     log('purchase_refund', { code: type.toLowerCase() });
   }
 
   /** The player's purchases, for the data export. */
   async list(playerId: string) {
-    const r = await this.o.db.query<{ product: string; bought_at: Date; used_at: Date | null; used_civ: string | null; refunded_at: Date | null }>(
-      'SELECT product, bought_at, used_at, used_civ, refunded_at FROM purchases WHERE player_id = $1 ORDER BY id',
+    const r = await this.o.db.query<{ store: string; product: string; bought_at: Date; used_at: Date | null; used_civ: string | null; refunded_at: Date | null }>(
+      'SELECT store, product, bought_at, used_at, used_civ, refunded_at FROM purchases WHERE player_id = $1 ORDER BY id',
       [playerId],
     );
-    return r.rows.map((p) => ({ product: p.product, boughtAt: p.bought_at.toISOString(), usedAt: p.used_at?.toISOString() ?? null, usedFor: p.used_civ, refundedAt: p.refunded_at?.toISOString() ?? null }));
+    return r.rows.map((p) => ({ store: p.store, product: p.product, boughtAt: p.bought_at.toISOString(), usedAt: p.used_at?.toISOString() ?? null, usedFor: p.used_civ, refundedAt: p.refunded_at?.toISOString() ?? null }));
   }
 }

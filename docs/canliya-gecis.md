@@ -340,6 +340,34 @@ Uygulamalarda (iOS/Android/Windows) giriş sayfası tarayıcıda açılır; bitt
 cd /srv/chess/app && sudo -u chess env $(cat /etc/chess.env | xargs) npm run admin -- find oyuncu@ornek.com
 ```
 
+### Android ve web'de satış (Medeniyet Değişikliği)
+
+iPhone satışı sunucuda ayar istemez. Android ve web'de satış, aşağıdaki satırlar servisin ayar dosyasına yazılıp sunucu yeniden başlatılınca açılır; satır yoksa o satış kapalı kalır ve kimseden ödeme istenmez.
+
+**Google Play**
+1. Play Console'da ödeme profilini (satıcı hesabı) oluşturun; yeni derlemeyi bir test kanalına yükleyin.
+2. Ürünü oluşturup etkinleştirin: alanlar `docs/magaza-metinleri.md` → "Google Play → uygulama içi ürün".
+3. **Play ile para kazanma → Para kazanma kurulumu → Lisanslama** altındaki anahtarı (herkese açık, `MIIB…`) sunucuya yazın:
+
+```
+GOOGLE_PLAY_PUBLIC_KEY=PLAY_LISANS_ANAHTARI
+```
+
+**Web (Paddle)**
+1. [paddle.com](https://www.paddle.com) hesabı açın; işletme ve kimlik doğrulaması Paddle'da yapılır. Önce ücretsiz **sandbox** hesabında deneyin (`sandbox-vendors.paddle.com`; anahtarları `test_` ile başlar).
+2. **Catalog:** ürün "Civilization Change", tek seferlik fiyat 2,99 USD, **vergi fiyata dâhil** (oyunda görünen fiyat ödenen fiyat olsun). Fiyatın kimliği `pri_…`.
+3. **Checkout → Website approval:** `chesscivilization.com`; **Checkout settings → Default payment link:** `https://chesscivilization.com/`.
+4. **Developer tools → Authentication → Client-side tokens:** yeni anahtar (`live_…`; herkese açıktır). API anahtarı gerekmez.
+5. **Developer tools → Notifications:** adres `https://chesscivilization.com/api/shop/paddle/notifications`, olaylar `transaction.completed`, `adjustment.created`, `adjustment.updated`. Çıkan **secret key** gizlidir; yalnızca sunucuya yazılır.
+
+```
+PADDLE_CLIENT_TOKEN=PADDLE_ISTEMCI_ANAHTARI
+PADDLE_PRICE_ID=PADDLE_FIYAT_KIMLIGI
+PADDLE_WEBHOOK_SECRET=PADDLE_BILDIRIM_GIZLI_ANAHTARI
+```
+
+Üçünden biri eksikse ya da yanlış türdeyse sunucu açılmaz ve nedenini günlüğe yazar. Satışı kapatmak için üç satırı da silin.
+
 ### Moderasyon: şikâyetler (App Store kuralı 1.2)
 
 Oyuncular rakiplerini maç sonu ekranındaki **Şikâyet et veya engelle** düğmesinden ya da maç arşivinden şikâyet eder (hile, taciz, uygunsuz ad, diğer). Apple şikâyetlere **24 saat içinde** bakılmasını ister. Günde bir kez açık şikâyetleri kontrol edin. `REPORT_WEBHOOK_URL` ayarlıysa (örneğin bir Discord ya da Slack webhook adresi) her yeni şikâyette oraya kısa bir bildirim gelir.

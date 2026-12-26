@@ -89,23 +89,27 @@ Uçlar (hepsi oturum ister; web'de yazma istekleri aynı origin'den gelmelidir):
 | `POST /api/account/save` | `{save, replace?}` → birleşmiş `{save, savedAt}` |
 | `GET /api/account/export` | JSON dökümü |
 | `GET /api/matches?before=&limit=` / `GET /api/matches/:id` | maç arşivi / tek maç (hamleler SAN ile) |
-| `GET /api/shop` | `{civ, credits}`: sunucudaki medeniyet ve kullanılmamış değişiklik hakları |
-| `POST /api/shop/redeem` | `{jws}` → `{granted, civ, credits}`; Apple'ın imzaladığı satın alma bir kez hakka dönüşür |
+| `GET /api/shop` | `{civ, credits, google}`: sunucudaki medeniyet, kullanılmamış değişiklik hakları, Google Play satışının açık olup olmadığı |
+| `GET /api/shop/web` | `{google, paddle}`: web sayfasının ödeme penceresi için herkese açık bilgiler; satış kapalıysa `paddle: null` (oturumsuz) |
+| `POST /api/shop/redeem` | `{jws}` → `{granted, civ, credits}`; Apple'ın imzaladığı satın alma bir kez hakka dönüşür. Google Play: `{data, signature}` |
 | `POST /api/shop/use` | `{civ}` → bir hak harcanır, medeniyet değişir (`no_credit`, `same_civ`, `finish_match_first`) |
 | `POST /api/shop/apple/notifications` | Apple'ın iade bildirimi (oturumsuz, imzalı): kullanılmamış hak geri alınır |
+| `POST /api/shop/paddle/notifications` | Paddle'ın bildirimi (oturumsuz, imzalı): ödeme, iade, ters ibraz |
 | `GET/POST /api/blocks`, `DELETE /api/blocks/:id` | engellenenler |
 | `POST /api/reports` | `{matchId, playerId, reason: cheating\|abuse\|name\|other, block?}` |
 
 Hata kodları: `provider_unavailable` (503), `cancelled`, `provider_refused`, `provider_unreachable`, `expired`, `used`, `banned` (403), `already_signed_in`, `finish_match_first` (409), `rate_limited` (429), `bad_save`.
 
 ### Mağaza (medeniyet değişikliği)
-Medeniyet profille bir kez seçilir. **Medeniyet Değişikliği** paketi (App Store'da sarf malzemesi, 2,99 USD, `com.chesscivilizations.game.civchange`) onu bir kez değiştirir. Kod: `server/shop.ts`, `src/ui/ShopView.ts`; Unity `App/ShopScreen.cs`, `App/Iap.cs`, `Plugins/iOS/CCStore.swift` (StoreKit 2; başka bir satın alma SDK'sı yok).
+Medeniyet profille bir kez seçilir. **Medeniyet Değişikliği** paketi (App Store, Google Play ve web; 2,99 USD, `com.chesscivilizations.game.civchange`) onu bir kez değiştirir. Kod: `server/shop.ts`, `src/ui/ShopView.ts`; Unity `App/ShopScreen.cs`, `App/Iap.cs`, `Plugins/iOS/CCStore.swift` (StoreKit 2), `Plugins/Android/CCStore.java` (Google Play Billing 8.3; kitaplığı `Editor/BuildAndroid.cs` ekler); web `src/online/webCheckout.ts` (Paddle).
 
 - **Akış:** Apple'ın ödeme ekranı → imzalı işlem (JWS) → `/api/shop/redeem` → bir hak → `/api/shop/use` → yeni medeniyet. Uygulama işlemi Apple'da ancak sunucu kaydettikten sonra tamamlar; bağlantı koparsa Apple her açılışta yeniden verir, ödenen hak kaybolmaz.
-- **Doğrulama:** imza zinciri Apple Root CA - G3'e bağlanmalı, uygulama ve ürün kimliği bizim olmalı. Anahtar ya da gizli değişken gerekmez. İşlem numarası tektir; aynı satın alma ikinci kez hak vermez. Sandbox işlemleri de kabul edilir (TestFlight ve App Review ücretsiz satın alır; `purchases.sandbox`).
+- **Google Play:** aynı akış. Google'ın imzaladığı satın alma `GOOGLE_PLAY_PUBLIC_KEY` ile doğrulanır; sunucu kaydedince uygulama satın almayı tüketir (consume) ve paket yeniden alınabilir. Anahtar yoksa `GET /api/shop` `google: false` der ve Android ödeme almaz. Google Play iadeleri sunucuya bildirilmez: orada iade edilen kullanılmamış hak hesapta kalır.
+- **Web:** Satın al → Paddle'ın penceresi → Paddle'ın imzalı bildirimi → bir hak → seçilen medeniyet kendiliğinden uygulanır. Tarayıcının "ödendi" demesi hak vermez. Paddle satıcıdır (vergi, fatura ve iade onda). Üç `PADDLE_…` ayarı yoksa web'de satış kapalıdır; Capacitor ve Electron kabuklarında hiç açılmaz.
+- **Doğrulama (Apple):** imza zinciri Apple Root CA - G3'e bağlanmalı, uygulama ve ürün kimliği bizim olmalı. Anahtar ya da gizli değişken gerekmez. İşlem numarası tektir; aynı satın alma ikinci kez hak vermez. Sandbox işlemleri de kabul edilir (TestFlight ve App Review ücretsiz satın alır; `purchases.sandbox`).
 - **Misafir de satın alabilir** (Apple kuralı 5.1.1). Hak sunucudaki oyuncuya bağlıdır; misafir var olan bir hesaba girerse kullanılmamış hakları hesaba geçer.
 - **Hesaplarda** değişiklik kayıtlı profile işlenir, öbür cihazlar bir sonraki eşitlemede alır. Süren çevrimiçi maç varken değiştirilemez.
-- **Web, Windows ve Android'de satın alma yoktur**; hesaptaki kullanılmamış hak orada da kullanılabilir. Android ekranı fiyat ve başka bir mağazaya yönlendirme göstermez. Google Play satışı eklenecekse `purchases.store` ve doğrulama genişletilmelidir.
+- **Windows'ta satın alma yoktur**; hesaptaki kullanılmamış hak her sürümde kullanılabilir. Telefon uygulamaları başka bir mağazaya ya da web'deki satışa yönlendirmez (mağaza kuralları).
 - **Hesap ya da misafir kaydı silinince** `purchases` satırı kalır ama `player_id` boşalır; aynı işlem yeniden kullanılamaz. Kullanılmamış hak kaybolur (silme sorusu bunu söyler). Misafir 180 gün oynamazsa oturumu silinir, kullanılmamış hakkına da ulaşamaz.
 - **Çevrimiçi oyunu kapatılan oyuncu** mağazayı kullanmaya devam eder; ödediği hak elinden alınmaz.
 - Bu kurallar değişirse `public/legal/` altındaki altı sayfa da değişmelidir (koşullar madde 5, gizlilik, destek).

@@ -367,6 +367,9 @@ namespace ChessCiv.Core
         public Task<ApiResult> Shop() => Call(HttpMethod.Get, "/api/shop");
         /// <summary>An App Store purchase in Apple's signed form; sending it again gives nothing twice.</summary>
         public Task<ApiResult> Redeem(string jws) => Call(HttpMethod.Post, "/api/shop/redeem", new Dictionary<string, object> { ["jws"] = jws });
+        /// <summary>The same for a Google Play purchase: the purchase as Google wrote it, and Google's signature over it.</summary>
+        public Task<ApiResult> RedeemGoogle(string data, string signature) =>
+            Call(HttpMethod.Post, "/api/shop/redeem", new Dictionary<string, object> { ["data"] = data, ["signature"] = signature });
         /// <summary>Spends one bought change on another civilization.</summary>
         public Task<ApiResult> ChangeCivilization(string civ) => Call(HttpMethod.Post, "/api/shop/use", new Dictionary<string, object> { ["civ"] = civ });
 

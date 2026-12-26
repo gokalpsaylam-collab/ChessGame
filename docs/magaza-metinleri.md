@@ -341,7 +341,7 @@ Bu yanıtlar oyunun bugünkü koduna göre. Sunucuya yeni bir hizmet eklerseniz 
 - App Store: birincil Oyunlar, alt kategoriler Masa (Board) ve Strateji.
 - Microsoft Store: Oyunlar → Masa oyunu (Board), ikinci kategori Strateji.
 
-**Fiyat ve reklam:** ücretsiz, reklam yok. App Store'da uygulama içi satın alma **var** (tek ürün, aşağıda); Google Play ve Microsoft Store sürümlerinde şimdilik satın alma yok.
+**Fiyat ve reklam:** ücretsiz, reklam yok. App Store'da ve Google Play'de uygulama içi satın alma **var** (tek ürün, aşağıda); web'de aynı paket Paddle ile satılır. Microsoft Store sürümünde satın alma yok.
 
 **App Store → uygulama içi satın alma**
 
@@ -359,9 +359,20 @@ Bu yanıtlar oyunun bugünkü koduna göre. Sunucuya yeni bir hizmet eklerseniz 
 
 Ürünü, iki dildeki metinlerini, fiyatını ve ülkelerini o depodaki **Shop product in App Store Connect** iş akışı oluşturur (`create`). Elle kalanlar: Business bölümünde **Paid Apps** sözleşmesi, banka ve vergi bilgileri; inceleme ekran görüntüsü; ürünü gönderilecek sürüme eklemek (ilk uygulama içi satın alma yeni bir sürümle birlikte incelenir). İade bildirimi adresi (App Information → App Store Server Notifications; Production ve Sandbox, Version 2) `https://chesscivilization.com/api/shop/apple/notifications` olarak **ayarlandı**. Alan adı değişirse adres de değişmelidir (aynı iş akışı, `notifications`).
 
+**Google Play → uygulama içi ürün** (Play ile para kazanma → Ürünler → Tek seferlik ürünler)
+
+| Alan | Değer |
+|---|---|
+| Ürün kimliği | `com.chesscivilizations.game.civchange` (App Store ile aynı; sonradan değiştirilemez) |
+| Ad / açıklama | App Store tablosundaki metinler (Türkçe ve İngilizce) |
+| Satın alma seçeneği | Satın al (Buy); fiyat 2,99 USD, diğer ülkeler Google'ın önerdiği fiyat. Durumu **etkin** olmalı |
+
+Ürün sayfası, `BILLING` izni taşıyan bir paket (yeni derleme) yüklenince açılır. Önce ödeme profili (satıcı hesabı) gerekir. Sunucunun satın almaları doğrulaması için Play Console'daki **lisans anahtarı** (herkese açık) `GOOGLE_PLAY_PUBLIC_KEY` olarak ayarlanır: `docs/canliya-gecis.md` → "Android ve web'de satış". Ayarlanana kadar Android'deki Mağaza ödeme almaz.
+
 **Yaş derecelendirmesi (Play'de IARC anketi, App Store'da yaş anketi)**
 - Şiddet: yok. Taşlar savaşçı figürleri ama kan, yaralanma ya da çatışma sahnesi yok.
 - Kumar, korku, cinsellik, uyuşturucu, küfür: yok. Rastgele ödüllü kutu (loot box) yok; satın alınan şey bellidir.
+- Dijital ürün satın alınabiliyor mu (Play, IARC): **evet** (medeniyet değişikliği; rastgele ürün yok).
 - Kullanıcılar etkileşebilir: **evet** (çevrimiçi maç). Serbest metin sohbeti yok, yalnızca sekiz hazır mesaj var. Kullanıcı adları dil filtresinden geçiyor.
 - Konum paylaşımı: yok. Sınırsız web erişimi: yok.
 - Uygulamanın gerçek özelliklerini yaş anketinde belirtin. Sonucu App Store Connect her bölge için hesaplar. Hesap oluşturma ve çevrimiçi oyun için gizlilik metnindeki yaş veya ebeveyn izni koşulunu ayrıca açıklayın.
@@ -376,16 +387,16 @@ Bu yanıtlar oyunun bugünkü koduna göre. Sunucuya yeni bir hizmet eklerseniz 
 - Aktarım sırasında şifreleniyor mu: evet (HTTPS/WSS).
 - Kullanıcı verilerinin silinmesini isteyebilir mi: evet. Oyun içinde **Hesabı sil** ve **Verilerimi indir** var. Formdaki **hesap silme adresi**: `https://chesscivilization.com/legal/delete-account.html` (Türkçe: `hesap-silme.html`). Aynı adres "hesabı silmeden bazı verileri silme" sorusu için de geçerlidir.
 - Hesap oluşturma yöntemi: **OAuth** (Google ya da Apple ile giriş; oyunun şifresi yok).
-- Satın alma geçmişi: Android'de satış yok, işaretlenmez.
+  - Finansal bilgiler → **Satın alma geçmişi**: medeniyet değişikliğinin satın alındığı kaydı (işlem kimliği, ürün, tarih). Toplanır, paylaşılmaz, **isteğe bağlı**. Amaç: uygulama işlevselliği. Kart ve ödeme bilgisi oyuna gelmez, işaretlenmez.
 - Kişiler (Contacts): telefon rehberi okunmaz, işaretlenmez. Mesajlar: hazır mesajlar saklanmaz ve serbest metin değildir, işaretlenmez.
-- Reklam kimliği: kullanılmıyor. Paketin tek izni `INTERNET` (sürüm kodu 119'un manifest'inde görüldü).
+- Reklam kimliği: kullanılmıyor. Yeni derlemenin izinleri: `INTERNET`, `ACCESS_NETWORK_STATE` ve `com.android.vending.BILLING` (son ikisi Google'ın satın alma kitaplığından).
 
-**Google Play → Oturum açma bilgileri** (eski adı "Uygulama erişimi"; İngilizce, 470/500 karakter)
+**Google Play → Oturum açma bilgileri** (eski adı "Uygulama erişimi"; İngilizce, 483/500 karakter)
 
 Formdaki kurala göre inceleyenler hesap **oluşturamaz** ve **kendi hesaplarını kullanamaz**. Sıralı maç, arkadaş listesi ve bulut kaydı Google ile giriş istediği için yalnızca inceleme amaçlı ayrı bir Google hesabı gerekir (kişisel hesap değil, 2 adımlı doğrulama kapalı). Kullanıcı adı ve şifresi yalnızca Play Console'daki alanlara yazılır; bu depoya konmaz.
 
 ```
-No sign-in is needed to start: tap Skip on the opening film, then Continue as a guest, enter a name and choose a civilization. Lessons, puzzles, computer games and private rooms work for guests. Ranked games, friends and cloud save need Google sign-in: main menu > Profile > Account > Continue with Google. Use the test Google account given above; it has no 2-step verification. Everything is free, nothing is sold. A ranked search waits until a second player is online.
+No sign-in is needed to start: tap Skip on the opening film, then Continue as a guest, enter a name and choose a civilization. Lessons, puzzles, computer games and private rooms work for guests. Ranked games, friends and cloud save need Google sign-in: main menu > Profile > Account > Continue with Google. Use the test Google account given above; it has no 2-step verification. The game is free; Shop has one optional purchase. A ranked search waits until a second player is online.
 ```
 
 **Google Play → Hedef kitle:** 13–15, 16–17, 18 ve üzeri. 13 yaş altı **işaretlenmez** (işaretlenirse Aileler politikası uygulanır). Mağaza girişi istemeden çocuklara hitap ediyor mu: hayır.

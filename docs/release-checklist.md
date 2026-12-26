@@ -73,6 +73,8 @@ Yavaş ağın kendisi otomatik olarak sınanıyor: `npm run test:e2e:network` ik
 - [ ] Ödemeden hemen sonra uçak modu, sonra oyunu yeniden aç: hak geliyor.
 - [ ] Hesapla satın al: ikinci cihazda ve web'de yeni medeniyet görünüyor.
 - [ ] Kullanılmamış hakla misafirken giriş yap: hak hesapta duruyor.
+- [ ] Android (Play Console'da **lisans testi** hesabı, para çekilmez): ürün etkin, `GOOGLE_PLAY_PUBLIC_KEY` ayarlı; satın alma, vazgeçme, ödemeden sonra uçak modu, ikinci kez satın alma.
+- [ ] Web (önce Paddle sandbox'ı: `test_…` anahtarı): satın alma, pencereyi kapatma, iade edilen kullanılmamış hakkın geri alınması; sonra canlı anahtarlarla bir kez.
 
 ## 3. Bir sürecin çökmesi (maç sürerken)
 

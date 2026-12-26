@@ -1,9 +1,10 @@
-// The App Store purchase of the shop's pack (ShopScreen.cs; the native side: Plugins/iOS/CCStore.swift).
+// The purchase of the shop's pack in the App Store and in Google Play (ShopScreen.cs; the native sides:
+// Plugins/iOS/CCStore.swift and Plugins/Android/CCStore.java, which tell the same events).
 //
-//   buy → Apple's sheet → the signed purchase → the game server records it (/api/shop/redeem) → finished at Apple
+//   buy → the store's sheet → the signed purchase → the game server records it (/api/shop/redeem) → finished at the store
 //
-// A purchase is finished only after the server has it: until then Apple gives it again at every start, so a lost
-// connection or a closed game never loses a paid change. Elsewhere than on iOS nothing can be bought here.
+// A purchase is finished (Google: consumed) only after the server has it: until then the store gives it again at every
+// start, so a lost connection or a closed game never loses a paid change. Elsewhere nothing can be bought here.
 using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
@@ -15,23 +16,32 @@ namespace ChessCiv.App
 
     public static class Iap
     {
-        /// <summary>The consumable in App Store Connect (server/shop.ts: CIV_CHANGE).</summary>
+        /// <summary>The consumable in App Store Connect and in Play Console (server/shop.ts: CIV_CHANGE).</summary>
         public const string CivChange = "com.chesscivilizations.game.civchange";
         /// <summary>Shown where the store's own price is not known.</summary>
         public const string ListPrice = "$2.99";
 
-#if UNITY_IOS && !UNITY_EDITOR
+#if (UNITY_IOS || UNITY_ANDROID) && !UNITY_EDITOR
         public static bool Supported { get; private set; } = true;
 #else
         public static bool Supported { get; private set; } = false;
 #endif
-        /// <summary>The price in the player's currency, once the App Store answered.</summary>
+#if UNITY_ANDROID
+        /// <summary>The store's name in the texts (a key of Core/Strings.cs).</summary>
+        public const string StoreName = "Google Play";
+        /// <summary>GET /api/shop says so under this name when the server can check the store's purchases.</summary>
+        public const string ServerFlag = "google";
+#else
+        public const string StoreName = "The App Store";
+        public const string ServerFlag = null;   // Apple's purchases can always be checked
+#endif
+        /// <summary>The price in the player's currency, once the store answered.</summary>
         public static string Price { get; private set; }
         public static bool PriceFailed { get; private set; }
         /// <summary>The price came, or a purchase was recorded (also one from an earlier start).</summary>
         public static event Action Changed;
 
-        /// <summary>Paid purchases the server has not recorded yet: transaction id → its signed form.</summary>
+        /// <summary>Paid purchases the server has not recorded yet: transaction id (Google: purchase token) → its signed form.</summary>
         static readonly Dictionary<string, string> waiting = new Dictionary<string, string>();
         static TaskCompletionSource<BuyResult> buying;
         static TaskCompletionSource<bool> checking;
@@ -56,7 +66,7 @@ namespace ChessCiv.App
 
         static TaskCompletionSource<bool> asking;
 
-        /// <summary>Asks the App Store for the price once more; false: it gave none (or no answer within 15 seconds).</summary>
+        /// <summary>Asks the store for the price once more; false: it gave none (or no answer within 15 seconds).</summary>
         public static async Task<bool> AskPrice()
         {
             if (Price != null) return true;
@@ -69,7 +79,7 @@ namespace ChessCiv.App
             return Price != null;
         }
 
-        /// <summary>Apple's purchase sheet; Bought: the server has recorded the change.</summary>
+        /// <summary>The store's purchase sheet; Bought: the server has recorded the change.</summary>
         public static Task<BuyResult> Buy()
         {
             if (!Supported || Price == null) return Task.FromResult(BuyResult.Failed);
@@ -80,7 +90,7 @@ namespace ChessCiv.App
             return t;
         }
 
-        /// <summary>Asks Apple for purchases that did not reach the server yet and sends them; false: some still wait.</summary>
+        /// <summary>Asks the store for purchases that did not reach the server yet and sends them; false: some still wait.</summary>
         public static async Task<bool> Check()
         {
             if (!Supported) return true;
@@ -90,7 +100,7 @@ namespace ChessCiv.App
             return waiting.Count == 0;
         }
 
-        /// <summary>Sends the waiting purchases to the server; each is finished at Apple once it is recorded.</summary>
+        /// <summary>Sends the waiting purchases to the server; each is finished at the store once it is recorded.</summary>
         static async Task Deliver()
         {
             while (delivering) await Task.Delay(100);
@@ -99,7 +109,7 @@ namespace ChessCiv.App
             {
                 foreach (var kv in new List<KeyValuePair<string, string>>(waiting))
                 {
-                    var r = await Net.Client.Redeem(kv.Value);
+                    var r = await Redeem(kv.Value);
                     // a refunded purchase gives nothing and is over as well; anything else is tried again later
                     if (!r.Ok && r.Error != "purchase_refunded") continue;
                     waiting.Remove(kv.Key);
@@ -108,6 +118,17 @@ namespace ChessCiv.App
                 }
             }
             finally { delivering = false; }
+        }
+
+        static Task<ApiResult> Redeem(string signed)
+        {
+#if UNITY_ANDROID
+            // CCStore.java: Google's signature, a line break, the purchase as it was signed
+            int cut = signed.IndexOf('\n');
+            return Net.Client.RedeemGoogle(signed.Substring(cut + 1), signed.Substring(0, cut));
+#else
+            return Net.Client.Redeem(signed);
+#endif
         }
 
         /// <summary>What the native side tells (on the main thread).</summary>
@@ -160,6 +181,32 @@ namespace ChessCiv.App
         static void NativeBuy() => CC_StoreBuy();
         static void NativeCheck() => CC_StoreCheck();
         static void NativeFinish(string id) => CC_StoreFinish(id);
+#elif UNITY_ANDROID && !UNITY_EDITOR
+        static System.Threading.SynchronizationContext main;
+        static UnityEngine.AndroidJavaObject store;
+
+        class Listener : UnityEngine.AndroidJavaProxy
+        {
+            public Listener() : base("com.chesscivilizations.store.CCStore$Listener") { }
+            // called on Android's threads
+            [UnityEngine.Scripting.Preserve] public void tell(int kind, string a, string b) => main.Post(_ => OnNative(kind, a, b), null);
+        }
+
+        static void NativeStart()
+        {
+            main = System.Threading.SynchronizationContext.Current;
+            try
+            {
+                using var player = new UnityEngine.AndroidJavaClass("com.unity3d.player.UnityPlayer");
+                using var activity = player.GetStatic<UnityEngine.AndroidJavaObject>("currentActivity");
+                store = new UnityEngine.AndroidJavaObject("com.chesscivilizations.store.CCStore", activity, new Listener());
+            }
+            catch (Exception e) { UnityEngine.Debug.LogWarning("No Google Play Billing: " + e.Message); }
+        }
+        static void NativeLoad(string id) { if (store != null) store.Call("load", id); else OnNative(1, "", ""); }
+        static void NativeBuy() { if (store != null) store.Call("buy"); else OnNative(5, "", ""); }
+        static void NativeCheck() { if (store != null) store.Call("check"); else OnNative(6, "", ""); }
+        static void NativeFinish(string id) => store?.Call("finish", id);
 #else
         static void NativeStart() { }
         static void NativeLoad(string id) { }

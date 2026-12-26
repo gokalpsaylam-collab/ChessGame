@@ -26,7 +26,7 @@
  *   POST /api/ratings          {matchId, stars} → the opponent's sportsmanship
  *   GET|POST /api/blocks, DELETE /api/blocks/:id   blocked players
  *   POST /api/reports          {playerId, matchId, reason, block?}
- *   /api/shop…                 the civilization change: state, redeem, use, Apple's refund notices (server/shop.ts)
+ *   /api/shop…                 the civilization change: state, redeem, use, the stores' notices (server/shop.ts)
  *
  * The iOS app (Capacitor) runs on its own origin (capacitor://localhost), a different site from the
  * server, so cookies do not work for it. For the origins listed in `appOrigins` only: CORS is allowed,
@@ -43,7 +43,7 @@ import { WebSocketServer, WebSocket } from 'ws';
 import type { Db } from './db';
 import { MatchService, type Leaderboard, type ServiceOptions } from './matchService';
 import { Accounts, AccountError, type OAuthOutcome } from './accounts';
-import { Shop } from './shop';
+import { Shop, type PaddleOptions } from './shop';
 import { Social } from './social';
 import { OAuth, isProvider, type OAuthOptions } from './oauth';
 import { RateLimiter, SharedRateLimiter } from './rateLimit';
@@ -70,6 +70,9 @@ export interface AppOptions extends ServiceOptions {
   metricsToken?: string;
   /** Sign in with Google / Apple (server/oauth.ts); without it there are no accounts. */
   oauth?: OAuthOptions;
+  /** Google Play's licence key and Paddle's checkout (server/shop.ts: storesFromEnv); without them only the App Store sells. */
+  googleKey?: string;
+  paddle?: PaddleOptions;
   /** Tests only: the root certificate App Store purchases must be signed under (Apple's by default). */
   appleRoot?: string;
   /** Where a new player report is announced (see Accounts). */
@@ -213,7 +216,7 @@ export function createApp(opts: AppOptions): App {
   // once at the start and every hour: data past the time the privacy policy gives it
   let retentionTimer: NodeJS.Timeout | undefined;
   const keep = () => accounts.retention().catch((e) => report('sweep_failed', e));
-  const shop = new Shop({ db: opts.db, service, appleRoot: opts.appleRoot });
+  const shop = new Shop({ db: opts.db, service, appleRoot: opts.appleRoot, googleKey: opts.googleKey, paddle: opts.paddle });
   // shared by every process (a load balancer may send each attempt elsewhere)
   const sessionLimit = new SharedRateLimiter(opts.db, opts.inviteSecret, 'session', 10, 10 / 60); // per IP: 10 sessions, refills 10/min
   let board: { at: number; data: Awaited<ReturnType<MatchService['leaderboard']>> } | null = null;
@@ -420,11 +423,14 @@ export function createApp(opts: AppOptions): App {
       board = null;
       return callbackPage(res, outcome);
     }
-    if (url.pathname === '/api/shop/apple/notifications') {
-      // Apple's servers: no session; the signature is what counts
+    if (url.pathname === '/api/shop/web' && req.method === 'GET') return json(res, 200, shop.web(), { 'cache-control': 'no-store' });
+    const notice = url.pathname.match(/^\/api\/shop\/(apple|paddle)\/notifications$/);
+    if (notice) {
+      // the store's servers: no session; the signature is what counts
       if (req.method !== 'POST') return json(res, 405, { error: 'method' });
       try {
-        await shop.appleNotification(((await readBody(req, 64 * 1024)) ?? {}) as Record<string, unknown>);
+        if (notice[1] === 'paddle') await shop.paddleNotification(await readRaw(req, 256 * 1024), req.headers['paddle-signature']);
+        else await shop.appleNotification(((await readBody(req, 64 * 1024)) ?? {}) as Record<string, unknown>);
       } catch (err) {
         if (err instanceof AccountError || err instanceof SyntaxError || (err as Error).message === 'too_large') return json(res, 400, { error: 'bad_signature' });
         throw err;
@@ -520,7 +526,7 @@ export function createApp(opts: AppOptions): App {
         case 'GET /api/shop':
           return json(res, 200, await shop.state(me.id), cors);
         case 'POST /api/shop/redeem':
-          return json(res, 200, await shop.redeem(me.id, body.jws), cors);
+          return json(res, 200, await shop.redeem(me.id, body), cors);
         case 'POST /api/shop/use': {
           const r = await shop.use(me.id, body.civ);
           board = null;

@@ -7,7 +7,7 @@
 
 Ekran görüntüleri ayrı bir iş akışıdır (**Android screens**). Öykünücü için `arch = x86_64` ile alınmış bir deneme derlemesi ister; telefon derlemesi (`arm64`) öykünücünün çevirisinde kapanabiliyor.
 
-Sürüm kodu (`versionCode`) 100 + çalışma numarasıdır; her derleme yüklenebilir. Android'de medeniyet paketi satılmaz (`App/Iap.cs` yalnızca App Store'a bağlıdır).
+Sürüm kodu (`versionCode`) 100 + çalışma numarasıdır; her derleme yüklenebilir. Medeniyet paketi Google Play ile satılır (`Plugins/Android/CCStore.java`, `App/Iap.cs`); ürün ve anahtar ayarı: [`docs/canliya-gecis.md`](canliya-gecis.md) → "Android ve web'de satış".
 
 Aşağıdaki Capacitor kabuğu web oyununu açar ve ekran düzeni farklıdır; **mağazaya yüklenmez**, yalnızca geliştirme içindir.
 
