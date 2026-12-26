@@ -8,6 +8,8 @@
  * - fetch: same-origin GETs only. The page itself goes to the network first (a new build shows up at once) and falls
  *   back to the cache offline; everything else is cache-first (file names carry a content hash or never change).
  *   The online server (/api, /ws, /health) is never cached.
+ * Files that go into the cache are asked for with 'no-cache': the server lets browsers keep a picture for an hour, and
+ * a new build must not store the old one.
  * A new worker waits until every tab of the old build is closed, so a running game never mixes two builds.
  */
 const VERSION = '__VERSION__';
@@ -19,7 +21,7 @@ const ONLINE = /\/(api|ws|health)(\/|$)/;
 const DIRECT = /\/assets\/intro\//;
 
 self.addEventListener('install', (event) => {
-  event.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)));
+  event.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL.map((url) => new Request(url, { cache: 'no-cache' })))));
 });
 
 self.addEventListener('activate', (event) => {
@@ -36,7 +38,7 @@ async function fillRest() {
   for (const url of REST) {
     try {
       if (await cache.match(url, { ignoreVary: true })) continue;
-      const res = await fetch(url, { credentials: 'same-origin' });
+      const res = await fetch(url, { credentials: 'same-origin', cache: 'no-cache' });
       if (res.ok) await cache.put(url, res);
     } catch {
       if (!self.navigator.onLine) return; // offline again: stop, the files come on demand
@@ -86,7 +88,7 @@ self.addEventListener('fetch', (event) => {
     (async () => {
       const hit = await caches.match(req, { ignoreSearch: true, ignoreVary: true });
       if (hit) return hit;
-      const res = await fetch(req);
+      const res = await fetch(req, { cache: 'no-cache' });
       if (res.ok && res.type === 'basic') (await caches.open(CACHE)).put(req, res.clone());
       return res;
     })(),

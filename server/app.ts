@@ -37,7 +37,7 @@
  */
 import { createServer, type IncomingMessage, type ServerResponse, type Server } from 'node:http';
 import { createHash, randomBytes } from 'node:crypto';
-import { readFile, stat } from 'node:fs/promises';
+import { open, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { WebSocketServer, WebSocket } from 'ws';
 import type { Db } from './db';
@@ -438,7 +438,7 @@ export function createApp(opts: AppOptions): App {
       return json(res, 200, { ok: true });
     }
     if (/^\/api\/(auth|account|matches|blocks|reports|shop|friends|ratings)(\/|$)/.test(url.pathname)) return accountRoute(req, res, url);
-    if (opts.staticDir && (req.method === 'GET' || req.method === 'HEAD')) return serveStatic(opts.staticDir, url.pathname, res);
+    if (opts.staticDir && (req.method === 'GET' || req.method === 'HEAD')) return serveStatic(opts.staticDir, url.pathname, req, res);
     json(res, 404, { error: 'not_found' });
   }
 
@@ -571,7 +571,11 @@ export function createApp(opts: AppOptions): App {
     }
   }
 
-  async function serveStatic(root: string, pathname: string, res: ServerResponse): Promise<void> {
+  /**
+   * The built web client. Pictures may be kept for an hour (a screen must not wait for them again), everything has an
+   * ETag, and a part of a file can be asked for: Safari plays a film only from a server that sends byte ranges.
+   */
+  async function serveStatic(root: string, pathname: string, req: IncomingMessage, res: ServerResponse): Promise<void> {
     const rel = decodeURIComponent(pathname === '/' ? '/index.html' : pathname);
     const file = path.normalize(path.join(root, rel));
     if (!file.startsWith(path.normalize(root + path.sep))) return json(res, 403, { error: 'forbidden' });
@@ -579,12 +583,42 @@ export function createApp(opts: AppOptions): App {
       const st = await stat(file);
       if (!st.isFile()) throw new Error('dir');
       const ext = path.extname(file);
-      res.writeHead(200, {
+      const etag = `"${st.size.toString(16)}-${Math.round(st.mtimeMs).toString(16)}"`;
+      const headers: Record<string, string | number> = {
         'content-type': MIME[ext] ?? 'application/octet-stream',
-        'cache-control': rel.startsWith('/assets/index-') ? 'public, max-age=31536000, immutable' : 'no-cache',
+        'cache-control': rel.startsWith('/assets/index-') ? 'public, max-age=31536000, immutable' : rel.startsWith('/assets/') ? 'public, max-age=3600' : 'no-cache',
         'x-content-type-options': 'nosniff',
-      });
-      res.end(await readFile(file));
+        'accept-ranges': 'bytes',
+        etag,
+      };
+      // a proxy that compresses turns the tag into a weak one (W/"…")
+      if (req.headers['if-none-match']?.split(',').some((t) => t.trim().replace(/^W\//, '') === etag)) {
+        res.writeHead(304, headers);
+        return void res.end();
+      }
+      let [from, to, status] = [0, st.size - 1, 200];
+      const range = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range ?? '');
+      if (range && (range[1] || range[2]) && (!req.headers['if-range'] || req.headers['if-range'] === etag)) {
+        from = range[1] ? Number(range[1]) : Math.max(0, st.size - Number(range[2]));
+        if (range[1] && range[2]) to = Math.min(to, Number(range[2]));
+        if (from > to) {
+          res.writeHead(416, { 'content-range': `bytes */${st.size}` });
+          return void res.end();
+        }
+        status = 206;
+        headers['content-range'] = `bytes ${from}-${to}/${st.size}`;
+      }
+      headers['content-length'] = to - from + 1;
+      if (req.method === 'HEAD' || to < from) {
+        res.writeHead(status, headers);
+        return void res.end();
+      }
+      const fh = await open(file);
+      res.writeHead(status, headers);
+      const body = fh.createReadStream({ start: from, end: to });
+      body.on('error', () => res.destroy());
+      res.on('close', () => body.destroy());
+      body.pipe(res);
     } catch {
       json(res, 404, { error: 'not_found' });
     }

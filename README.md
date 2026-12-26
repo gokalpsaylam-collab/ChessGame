@@ -160,6 +160,7 @@ npm run preview
 
 - Yeni ekran ilk karesinden itibaren opaktır (`UIManager.show`, `.screen.enter`): ekranın tamamı saydamdan açılmaz, çünkü arkadaki salon ya da boş sayfa bir an görünüyordu. Yalnızca pencere 8 px yerine oturur.
 - Salonun net resmi hiçbir ekranın arkasında gösterilmez; maçın zemin resimleri önceki ekranlarda yüklenir.
+- Sunucu (`serveStatic`) resimleri tarayıcıda bir saat tutturur, her dosyaya ETag verir ve parça parça (Range) gönderir: ekranlar resmi yeniden beklemez, Safari açılış filmini oynatabilir.
 
 ### Açılış videosu
 

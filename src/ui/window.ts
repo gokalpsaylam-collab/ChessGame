@@ -12,14 +12,17 @@ import { toolIcon, type ToolIconName } from './icons';
 
 const BASE = (import.meta.env?.BASE_URL ?? './') + 'assets/ui/menu/';
 
+/** Held for the whole visit: after a match the browser had dropped the textures, and the menu's buttons appeared a moment late. */
+const held: HTMLImageElement[] = [];
+
 /** Texture URLs as CSS variables on <html> (absolute, so they resolve from any stylesheet). */
 export function installUiArt(): void {
-  const url = (f: string) => `url('${new URL(BASE + f, document.baseURI).href}')`;
-  const s = document.documentElement.style;
-  s.setProperty('--ui-plate', url('plate-dark-ui.webp'));
-  s.setProperty('--ui-plate-gold', url('plate-gold-ui.webp'));
-  s.setProperty('--ui-stone', url('stone-tile.webp'));
-  s.setProperty('--ui-panel', url('panel-tile.webp'));
+  const art = { '--ui-plate': 'plate-dark-ui', '--ui-plate-gold': 'plate-gold-ui', '--ui-stone': 'stone-tile', '--ui-panel': 'panel-tile' };
+  for (const [name, file] of Object.entries(art)) {
+    const src = new URL(`${BASE}${file}.webp`, document.baseURI).href;
+    document.documentElement.style.setProperty(name, `url('${src}')`);
+    held.push(Object.assign(new Image(), { src }));
+  }
 }
 
 /** App bar: brand · section (or a kicker + title pair) · main-menu link. */

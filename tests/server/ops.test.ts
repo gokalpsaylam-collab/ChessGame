@@ -5,7 +5,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { execFileSync } from 'node:child_process';
 import { createServer, type IncomingMessage } from 'node:http';
-import { mkdtempSync, rmSync, existsSync } from 'node:fs';
+import { mkdtempSync, rmSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { freshDb, startApp, Client, FakeClock, startInviteMatch, play, TEST_DB } from './helpers';
@@ -162,5 +162,40 @@ describe('error reports, health and metrics', () => {
     expect((await fetch(`${base}/metrics`)).status).toBe(404);
     expect((await fetch(`${base}/metrics`, { headers: { authorization: 'Bearer metrics-token-0123456789' } })).status).toBe(200);
     await app.close();
+  });
+});
+
+describe('the built web client', () => {
+  it('lets browsers keep pictures, answers a known file with 304 and sends byte ranges for the film', async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'cc-static-'));
+    mkdirSync(path.join(dir, 'assets'));
+    writeFileSync(path.join(dir, 'index.html'), '<h1>page</h1>');
+    writeFileSync(path.join(dir, 'assets/film.mp4'), '0123456789');
+    writeFileSync(path.join(dir, 'assets/empty.webp'), '');
+    const { app, base } = await startApp(db, clock, { staticDir: dir });
+    try {
+      const get = (file: string, headers: Record<string, string> = {}, method = 'GET') => fetch(base + file, { headers, method });
+      const page = await get('/');
+      expect([page.status, page.headers.get('cache-control'), await page.text()]).toEqual([200, 'no-cache', '<h1>page</h1>']);
+      const film = await get('/assets/film.mp4');
+      const etag = film.headers.get('etag')!;
+      expect([film.status, film.headers.get('cache-control'), film.headers.get('content-length'), await film.text()]).toEqual([200, 'public, max-age=3600', '10', '0123456789']);
+      for (const tag of [etag, `W/${etag}`]) expect((await get('/assets/film.mp4', { 'if-none-match': tag })).status).toBe(304);
+      expect((await get('/assets/film.mp4', { 'if-none-match': '"old"' })).status).toBe(200);
+      for (const [range, part, where] of [['bytes=0-1', '01', '0-1/10'], ['bytes=7-', '789', '7-9/10'], ['bytes=-2', '89', '8-9/10'], ['bytes=5-99', '56789', '5-9/10']]) {
+        const r = await get('/assets/film.mp4', { range });
+        expect([r.status, r.headers.get('content-range'), await r.text()]).toEqual([206, `bytes ${where}`, part]);
+      }
+      expect((await get('/assets/film.mp4', { range: 'bytes=10-' })).status).toBe(416);
+      expect(await (await get('/assets/film.mp4', { range: 'bytes=0-1', 'if-range': '"old"' })).text()).toBe('0123456789');
+      const head = await get('/assets/film.mp4', {}, 'HEAD');
+      expect([head.status, head.headers.get('content-length')]).toEqual([200, '10']);
+      expect((await get('/assets/empty.webp')).status).toBe(200);
+      expect((await get('/assets/none.webp')).status).toBe(404);
+      expect((await get('/..%2f..%2fetc%2fpasswd')).status).toBe(403);
+    } finally {
+      await app.close();
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
