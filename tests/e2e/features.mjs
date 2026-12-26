@@ -162,6 +162,30 @@ try {
   await page.evaluate(() => window.__chess.back());
   await page.waitForSelector('.screen-menu');
   check('Back on Settings returns to the main menu', true);
+  // ── a screen change is a straight cut: at its first moment nothing of the hall or of an empty page shows through ──
+  const seeThrough = await page.evaluate(() => {
+    const bad = [];
+    const look = (what) => {
+      const el = document.querySelector('.screen');
+      const at = [el, ...el.querySelectorAll(':scope > .w-window, :scope > * > .w-window, .mm-scene, .match-backdrop')];
+      for (const x of at) {
+        const s = getComputedStyle(x);
+        if (s.opacity !== '1' || s.filter !== 'none') bad.push(`${what}: ${x.className} opacity ${s.opacity} ${s.filter}`);
+      }
+      if (getComputedStyle(el).transform !== 'none') bad.push(`${what}: moved`);
+      const hall = document.querySelector('.hall');
+      if (getComputedStyle(hall.querySelector('.hall-cam')).visibility !== 'hidden') bad.push(`${what}: sharp hall`);
+      if (getComputedStyle(hall.querySelector('.hall-soft')).opacity !== '1' || getComputedStyle(hall, '::after').opacity !== '1') bad.push(`${what}: hall not dimmed`);
+    };
+    for (const act of ['settings', 'profile', 'play']) {
+      document.querySelector(`.screen-menu [data-act="${act}"]`).click();
+      look(act);
+      document.querySelector('.screen .w-home').click();
+      look(`${act} → menu`);
+    }
+    return bad;
+  });
+  check('a screen change never shows the hall or an empty page through the new screen', seeThrough.length === 0, seeThrough.join(' | '));
   await page.evaluate(() => window.__chess.back());
   await page.waitForSelector('.modal .confirm, .modal [data-v="1"]');
   const askText = await page.locator('.modal').textContent();

@@ -100,7 +100,7 @@ export class MenuView {
     el.innerHTML = `
       <div class="mm-stage" aria-hidden="true">
         <div class="mm-scene">
-          <img class="mm-scene-img" alt="" draggable="false">
+          <img class="mm-scene-img" decoding="sync" alt="" draggable="false">
         </div>
         <div class="mm-shade"></div>
       </div>

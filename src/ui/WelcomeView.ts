@@ -177,7 +177,7 @@ export class WelcomeView {
       .map((src) => (src ? `<img src="${src}" alt="" draggable="false">` : ''))
       .join('');
     this.el.innerHTML = `
-      <img class="wl-art" src="${esc(themeImage(findTheme(DEFAULT_THEME)!))}" alt="" draggable="false">
+      <img class="wl-art" decoding="sync" src="${esc(themeImage(findTheme(DEFAULT_THEME)!))}" alt="" draggable="false">
       <div class="wl-first">
       <div class="wl-langs" role="group" aria-label="${esc(t('settings.language'))}">${langs}</div>
       <header class="wl-brand">

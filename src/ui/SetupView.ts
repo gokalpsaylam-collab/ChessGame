@@ -92,7 +92,6 @@ export class SetupView {
       </div>
       <p class="w-tagline">${esc(t('pw.tagline'))}</p>`;
     if (this.step === 0) this.mountPreview();
-    this.el.querySelector<HTMLElement>('.sf-body')?.classList.add('swap');
   }
 
   /** TR / EN on the first screen: the game opens in the browser's language, one tap changes it. */

@@ -81,6 +81,10 @@ const AI_RANK: Record<Difficulty, string> = { easy: 'tactician', normal: 'regent
 /** Tone of the worn warrior cloaks behind the banners, by the host's civilization (one geometry, four dyes). */
 const MATCH_CLOAK: Record<CivilizationId, string> = { japanese: 'navy', roman: 'charcoal', turkish: 'crimson', egyptian: 'teal' };
 
+const art = (path: string) => (import.meta.env?.BASE_URL ?? './') + 'assets/' + path;
+/** Held so that the browser keeps the pictures (preloadMatchArt). */
+let matchArt: HTMLImageElement[] = [];
+
 /** m:ss, and tenths under 20 s. */
 function fmtClock(ms: number): string {
   const v = Math.max(0, ms);
@@ -915,6 +919,7 @@ export class UIManager {
     document.body.dataset.screen = id;
     this.screenCleanup?.();
     this.screenCleanup = null;
+    if (id === 'menu' || id === 'setup' || id === 'lobby' || id === 'onboarding') this.preloadMatchArt();
     this.onScreen(id);
     this.profileView = null;
     const el = {
@@ -950,6 +955,20 @@ export class UIManager {
     // a new screen opens at its top: on a short phone browser the page scrolls, and the last screen's
     // position (the Start button at the foot of the setup) would open the match with the opponent out of view
     if (changed) window.scrollTo(0, 0);
+  }
+
+  /** The pictures behind the match are loaded on the screens before it, so a match does not open on an empty backdrop. */
+  private preloadMatchArt(): void {
+    const hall = hallBackdrop(profiles.get().look.hall);
+    const cloak = hall && MATCH_CLOAK[hall.civ];
+    const urls = [art('ui/match/backdrop-base.webp'), ...(hall ? [hall.soft, art(`ui/match/cloak-left-${cloak}.webp`), art(`ui/match/cloak-right-${cloak}.webp`)] : [])];
+    if (urls.join() === matchArt.map((i) => i.dataset.src).join()) return;
+    matchArt = urls.map((src) => {
+      const img = new Image();
+      img.src = img.dataset.src = src;
+      void img.decode().catch(() => undefined);
+      return img;
+    });
   }
 
   private onboardingScreen(): HTMLElement {
@@ -1304,7 +1323,6 @@ export class UIManager {
     const lessonMode = this.matchMode === 'lesson';
     const talk = onlineMode ? !this.spectating : this.vsAi;
     const clocked = onlineMode || (!lessonMode && this.game === this.local && (this.startingClock ?? this.local.hasClock));
-    const art = (path: string) => (import.meta.env?.BASE_URL ?? './') + 'assets/' + path;
     // the header's centre line: mode · time control · level (only what is true of this game)
     const tc = onlineMode
       ? this.onlineMatch?.view.tc

@@ -102,7 +102,7 @@ export class ThroneHall {
 
   constructor() {
     this.el = document.createElement('div');
-    this.el.className = 'hall';
+    this.el.className = 'hall dim';
     this.el.setAttribute('aria-hidden', 'true');
     document.body.prepend(this.el);
     this.setTheme(DEFAULT_THEME);

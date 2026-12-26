@@ -204,10 +204,10 @@ h2.ornate-heading { font-size: clamp(24px, 3.4vw, 34px); margin-bottom: 0; }
 
 /* ───────── screens & transitions ───────── */
 .screen { flex: 1; min-width: 0; max-width: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px; padding: 28px max(4vw, 16px); }
-.screen.enter { animation: screen-in 560ms var(--ease-out) backwards; }
-@keyframes screen-in { from { opacity: 0; transform: translateY(14px) scale(1.01); filter: blur(6px); } to { opacity: 1; transform: none; filter: none; } }
-.screen.enter .panel { animation: rise-in 700ms var(--ease-out) both; animation-delay: calc(120ms + var(--i, 0) * 80ms); }
-@keyframes rise-in { from { opacity: 0; transform: translateY(18px); } }
+/* A new screen is opaque from its first frame: fading a whole screen in let the hall, or an empty page, show through at
+   every change. Only the window settles into place. No transform on .screen itself: it would move its fixed backdrops. */
+.screen.enter .w-window { animation: window-in 260ms var(--ease-out); }
+@keyframes window-in { from { transform: translateY(8px); } }
 .screen-header { width: min(1100px, 100%); }
 .screen-footer { display: flex; gap: 14px; justify-content: center; flex-wrap: wrap; }
 
@@ -406,8 +406,7 @@ body.no-anim *, body.no-anim *::before, body.no-anim *::after { animation: none 
 .hall-layer > svg { width: 100%; height: 100%; display: block; }
 @keyframes flicker { 0% { transform: scale(1, 1); opacity: 0.95; } 50% { transform: scale(0.92, 1.08); opacity: 1; } 100% { transform: scale(1.05, 0.94); opacity: 0.85; } }
 .hall-haze { position: absolute; inset: 0; background: radial-gradient(ellipse 80% 65% at 50% 42%, transparent 50%, rgba(12, 9, 7, 0.45) 100%), linear-gradient(180deg, rgba(12, 9, 7, 0.18), transparent 22%, transparent 78%, rgba(12, 9, 7, 0.35)); }
-.hall::after { content: ''; position: absolute; inset: 0; opacity: 0; transition: opacity 900ms var(--ease-out); }
-.hall.dim::after { opacity: 1; }
+.hall::after { content: ''; position: absolute; inset: 0; opacity: 1; }
 .hall.covered { visibility: hidden; }
 .hall.covered, .hall.covered * { animation-play-state: paused !important; }
 .hall.dim .hall-cam, .hall.still .hall-cam { animation: none; }
@@ -576,8 +575,9 @@ h2.ornate-heading { font-weight: 700; letter-spacing: 0.16em; }
 .hall-fog .f1 { bottom: 4%; height: 30%; opacity: 0.32; background: radial-gradient(30% 45% at 20% 60%, rgba(190, 205, 235, 0.55), transparent 70%), radial-gradient(28% 40% at 55% 55%, rgba(190, 205, 235, 0.45), transparent 70%), radial-gradient(30% 50% at 85% 65%, rgba(190, 205, 235, 0.5), transparent 70%); animation: drift 46s linear infinite alternate; }
 .hall-fog .f2 { bottom: 22%; height: 22%; opacity: 0.22; background: radial-gradient(25% 45% at 30% 50%, rgba(220, 210, 190, 0.5), transparent 70%), radial-gradient(25% 40% at 70% 55%, rgba(220, 210, 190, 0.45), transparent 70%); animation: drift 64s linear infinite alternate-reverse; }
 @keyframes drift { from { transform: translateX(-6%); } to { transform: translateX(6%); } }
-.hall-soft { position: absolute; inset: 0; background-size: cover; background-position: center; opacity: 0; transition: opacity 900ms var(--ease-out); }
-.hall.dim .hall-soft { opacity: 1; }
+.hall-soft { position: absolute; inset: 0; background-size: cover; background-position: center; }
+/* the sharp painting is never shown behind a screen, not even while the soft one loads */
+.hall.dim .hall-cam { visibility: hidden; }
 .hall-soft.is-blurred { filter: blur(18px) brightness(0.5) saturate(0.8); transform: scale(1.08); }
 .hall.dim .hall-fx *, .hall.dim .hall-fog .fog, .hall.still .hall-fx *, .hall.still .hall-fog .fog { animation-play-state: paused; }
 .hall:not(.svg-hall) .hall-haze { background: radial-gradient(ellipse 85% 70% at 50% 45%, transparent 55%, rgba(8, 9, 14, 0.42) 100%); }
@@ -623,7 +623,6 @@ h2.ornate-heading { font-weight: 700; letter-spacing: 0.16em; }
 .screen-profile, .screen-onboarding { justify-content: flex-start; padding-top: 18px; padding-bottom: 18px; }
 .profile-screen { width: min(1320px, 100%); display: flex; flex-direction: column; }
 
-@keyframes content-in { from { opacity: 0; transform: translateY(8px); } }
 
 .note { display: flex; gap: 10px; align-items: flex-start; margin: 0 0 16px; padding: 12px 14px; border-radius: 4px; background: rgba(20, 23, 27, 0.5); box-shadow: inset 0 0 0 1px rgba(198, 203, 210, 0.12); font: 400 14px/1.45 var(--f-body); color: var(--silver-200); }
 .note .icon { color: var(--titanium-300); margin-top: 2px; }
@@ -1053,7 +1052,6 @@ body[data-screen="onboarding"] .hall::after, body[data-screen="appearance"] .hal
 .sf-stepper .done .step-no { background: #3a4048; color: var(--white); }
 .sf-stepper .step-no .icon { width: 14px; height: 14px; }
 .sf-stepper .sf-sep { width: 28px; height: 1px; background: var(--line-strong); }
-.sf-body.swap { animation: content-in 260ms var(--ease-out); }
 .sf-help { display: flex; gap: var(--s-2); align-items: flex-start; margin: 0 auto; max-width: 62ch; font: 400 var(--fs-md)/1.45 var(--f-body); color: var(--silver-200); text-align: center; justify-content: center; }
 .sf-help .icon { color: var(--titanium-300); margin-top: 2px; flex-shrink: 0; }
 .sf-body { display: flex; flex-direction: column; }
@@ -1169,7 +1167,6 @@ body[data-screen="onboarding"] .hall::after, body[data-screen="appearance"] .hal
 @media (max-width: 360px) { .civ-cards-v2 { grid-template-columns: minmax(0, 1fr); } }
 @media (prefers-reduced-motion: reduce) {
   .civ-choice:hover, .avatar-choice:hover { transform: none; }
-  .sf-body.swap { animation: none; }
 }
 .civ-choice:focus-visible, .avatar-choice:focus-visible, .sf-stepper button:focus-visible, .link-quiet:focus-visible, .civ-more summary:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 
@@ -2969,7 +2966,7 @@ body.no-anim .phrase-bubble.is-in { animation: none; }
 }
 
 /* ── the opening film (src/ui/intro.ts): full screen over the loading game, fades into it ── */
-.intro { position: fixed; inset: 0; z-index: 10000; background: #000; display: grid; place-items: center; animation: intro-in 0.35s ease both; }
+.intro { position: fixed; inset: 0; z-index: 10000; background: #000; display: grid; place-items: center; }
 .intro.is-leaving { opacity: 0; transition: opacity 0.6s ease; pointer-events: none; }
 .intro-video { width: 100%; height: 100%; object-fit: contain; background: #000; }
 .intro-bar { position: absolute; right: max(14px, env(safe-area-inset-right)); bottom: max(14px, env(safe-area-inset-bottom)); display: flex; gap: 8px; }
@@ -2985,7 +2982,6 @@ body.no-anim .phrase-bubble.is-in { animation: none; }
 .intro-btn:active { box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.95), inset 0 0 0 1px rgba(214, 178, 110, 0.3); }
 .intro-btn:focus-visible { outline: none; box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.85), inset 0 0 0 1px var(--gold-400); }
 .intro-btn[hidden] { display: none; }
-@keyframes intro-in { from { opacity: 0; } to { opacity: 1; } }
 
 /* ═════════ v24 · Match panel: the status and a lesson's task get room of their own ═════════
    The status (title + line), the opening and a lesson's or puzzle's task sit in .mp-state under the
