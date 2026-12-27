@@ -105,10 +105,23 @@ export interface AccountInfo {
   /** The address of the Google or Apple account (Apple's forwarding one when the player hides theirs); null when none was given. */
   email: string | null;
   since: number;
+  /** Every sign-in that leads to this account (Google, Apple or both), the first one first. */
+  methods: { provider: SignInProvider; email: string | null }[];
+}
+
+/** An account the player proved to be theirs too, before it is joined to the one signed in to. */
+export interface OtherAccount {
+  name: string;
+  matches: number;
+  points: number;
+  mmr: number | null;
 }
 
 /** How a sign-in attempt stands (POST /api/auth/oauth/poll). */
-export type OAuthPoll = { result: 'pending' } | { result: 'account_created' } | { result: 'signed_in' };
+export type OAuthPoll =
+  | { result: 'pending' | 'account_created' | 'signed_in' | 'linked' }
+  /** Connecting: this Google or Apple sign-in has an account of its own; joinAccounts(id) makes the two one. */
+  | { result: 'other_account'; id: string; other: OtherAccount };
 
 /** One finished game in the player's archive. */
 export interface ArchivedGame {
@@ -166,6 +179,7 @@ type ServerMsg =
   | { type: 'spectators'; matchId: string; count: number }
   | { type: 'watch_end'; matchId: string; reason: string }
   | { type: 'friends' }
+  | { type: 'save'; by?: string }
   | { type: 'friend_invite'; matchId: string; tc: string; from: PlayerInfo }
   | { type: 'session_end' }
   | { type: 'banned' };
@@ -188,7 +202,26 @@ export type ClientEvent =
   | { type: 'watch_end'; matchId: string; reason: string }
   /** Signed in, signed up, changed, signed out or deleted: the account as it is now (null: a guest).
    *  `name`: after signing in, the account's own name (the game takes it over). */
-  | { type: 'account'; account: AccountInfo | null; name?: string };
+  | { type: 'account'; account: AccountInfo | null; name?: string }
+  /** Another device of this player sent new progress to the account. */
+  | { type: 'save' }
+  /** Every player was removed from the server at `at` (ms) and this device has not been told yet. */
+  | { type: 'reset'; at: number };
+
+/** The last reset of every player this device knows of (ms): progress from before it was dropped here. */
+const RESET_KEY = 'chess-civilizations.reset.v1';
+let knownReset: number | null | undefined;
+function getReset(): number | null {
+  if (knownReset === undefined) {
+    knownReset = null;
+    try {
+      knownReset = Number(localStorage.getItem(RESET_KEY)) || null;
+    } catch {
+      /* no storage */
+    }
+  }
+  return knownReset;
+}
 
 const newRequestId = (): string =>
   typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : `r${Date.now().toString(36)}${Math.random().toString(36).slice(2, 12)}`;
@@ -239,6 +272,8 @@ export class OnlineClient {
   private retryTimer = 0;
   private wanted = false;
   private profile: { name: string; civ: string; avatar?: string | null } = { name: 'Guest', civ: 'turkish' };
+  /** Tells this page's own saves from the player's other devices'. */
+  private readonly device = newRequestId().toLowerCase();
 
   /** @param base  origin of the online service ('' = this page's origin)
    *  @param tokenAuth  send the session as a bearer token instead of the cookie (the iOS app) */
@@ -312,6 +347,7 @@ export class OnlineClient {
     if (!res.ok) throw new Error(String(res.status));
     this.banned = false;
     const body = await res.json();
+    this.noteReset(body.resetAt);
     this.me = body.player;
     this.noSession = false;
     if (this.tokenAuth && typeof body.token === 'string') this.token = body.token;
@@ -321,6 +357,19 @@ export class OnlineClient {
       this.emit({ type: 'account', account: acc });
     }
     return true;
+  }
+
+  /** The server told when every player was last removed: before anything else happens with this device's progress. */
+  private noteReset(at: unknown): void {
+    if (typeof at !== 'number' || !Number.isFinite(at) || at === getReset()) return;
+    this.emit({ type: 'reset', at });
+    knownReset = at;
+    try {
+      localStorage.setItem(RESET_KEY, String(at));
+    } catch {
+      /* known for this page */
+    }
+    this.reportedPoints = null;
   }
 
   /** Who this device's session belongs to, without creating one or renaming the player. */
@@ -398,7 +447,7 @@ export class OnlineClient {
         method: 'POST',
         credentials: this.tokenAuth ? 'omit' : 'same-origin',
         headers,
-        body: JSON.stringify({ achievementPoints: points }),
+        body: JSON.stringify({ achievementPoints: points, ...(getReset() ? { reset: getReset() } : {}) }),
       });
       if (res.status === 401) this.noSession = true;
       if (res.ok) this.reportedPoints = points;
@@ -423,6 +472,7 @@ export class OnlineClient {
         body: body !== undefined ? JSON.stringify(body) : undefined,
       });
       const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+      this.noteReset(data.resetAt); // the session's answers carry it, also "no session" after a reset
       if (!res.ok) {
         return { ok: false, error: typeof data.error === 'string' ? data.error : `http_${res.status}` };
       }
@@ -464,22 +514,39 @@ export class OnlineClient {
   }
 
   /** Starts signing in with Google or Apple: the provider's page to open, and the id to poll with.
-   *  `client`: 'web' = a popup that closes itself, 'app' = the system browser (it offers the way back). */
-  startSignIn(provider: SignInProvider, client: 'web' | 'app', lang: 'tr' | 'en'): Promise<ApiResult<{ id: string; url: string }>> {
-    return this.call<{ id: string; url: string }>('POST', '/api/auth/oauth/start', { provider, client, lang });
+   *  `client`: 'web' = a popup that closes itself, 'app' = the system browser (it offers the way back).
+   *  `link`: connects the provider to the account this device is signed in to. */
+  startSignIn(provider: SignInProvider, client: 'web' | 'app', lang: 'tr' | 'en', link = false): Promise<ApiResult<{ id: string; url: string }>> {
+    return this.call<{ id: string; url: string }>('POST', '/api/auth/oauth/start', { provider, client, lang, ...(link ? { link } : {}) });
+  }
+
+  /** Joins the account found by an attempt (other_account) to the one this device is signed in to. */
+  async joinAccounts(id: string): Promise<ApiResult> {
+    const r = await this.call<{ account?: unknown }>('POST', '/api/auth/oauth/join', { id });
+    if (r.ok) this.setAccount(validAccount(r.body.account));
+    return r;
+  }
+
+  private setAccount(acc: AccountInfo | null): void {
+    this.account = acc;
+    this.emit({ type: 'account', account: acc });
   }
 
   /** How the attempt stands. Done: this guest became the account (account_created), or this device moved to an
    *  existing account (signed_in: a new session, the socket reconnects as it). */
   async pollSignIn(id: string): Promise<ApiResult<OAuthPoll>> {
-    const r = await this.call<{ result: string; token?: string; player?: PlayerInfo; account?: unknown }>('POST', '/api/auth/oauth/poll', { id });
+    const r = await this.call<{ result: string; token?: string; player?: PlayerInfo; account?: unknown; other?: OtherAccount }>('POST', '/api/auth/oauth/poll', { id });
     if (!r.ok) return r;
     const b = r.body;
     if (b.result === 'account_created') {
-      this.account = validAccount(b.account);
-      this.emit({ type: 'account', account: this.account });
+      this.setAccount(validAccount(b.account));
       return { ok: true, body: { result: 'account_created' } };
     }
+    if (b.result === 'linked') {
+      this.setAccount(validAccount(b.account));
+      return { ok: true, body: { result: 'linked' } };
+    }
+    if (b.result === 'other_account' && b.other) return { ok: true, body: { result: 'other_account', id, other: b.other } };
     if (b.result !== 'signed_in') return { ok: true, body: { result: 'pending' } };
     if (this.tokenAuth && typeof b.token === 'string') this.token = b.token;
     this.account = validAccount(b.account);
@@ -510,7 +577,7 @@ export class OnlineClient {
 
   /** Sends this device's progress; the server joins it with what it has and answers with the result. */
   async storeSave(save: unknown, replace = false): Promise<ApiResult<{ save: unknown; savedAt: number }>> {
-    return this.call('POST', '/api/account/save', { save, ...(replace ? { replace } : {}) });
+    return this.call('POST', '/api/account/save', { save, device: this.device, ...(replace ? { replace } : {}), ...(getReset() ? { reset: getReset() } : {}) });
   }
 
   /** Signs this device out (or every device); this device carries on as a new guest. */
@@ -677,6 +744,7 @@ export class OnlineClient {
     if (msg.type === 'spectators' && typeof msg.matchId === 'string' && Number.isInteger(msg.count) && msg.count >= 0) this.emit({ type: 'spectators', matchId: msg.matchId, count: msg.count });
     if (msg.type === 'watch_end' && typeof msg.matchId === 'string') this.emit({ type: 'watch_end', matchId: msg.matchId, reason: String(msg.reason) });
     if (msg.type === 'friends') this.emit({ type: 'friends' });
+    if (msg.type === 'save' && msg.by !== this.device) this.emit({ type: 'save' });
     if (msg.type === 'friend_invite' && typeof msg.matchId === 'string' && typeof msg.from?.name === 'string') this.emit(msg);
     // signed out everywhere (or deleted) from another device: this one is a guest again
     if (msg.type === 'session_end') this.forgetSession();
@@ -698,7 +766,9 @@ export class OnlineClient {
 function validAccount(v: unknown): AccountInfo | null {
   const a = v as Partial<AccountInfo> | null;
   if (!a || !Number.isFinite(a.since) || (a.provider !== 'google' && a.provider !== 'apple')) return null;
-  return { provider: a.provider, email: typeof a.email === 'string' ? a.email : null, since: a.since! };
+  const email = typeof a.email === 'string' ? a.email : null;
+  const methods = (Array.isArray(a.methods) ? a.methods : []).flatMap((m) => (m?.provider === 'google' || m?.provider === 'apple' ? [{ provider: m.provider, email: typeof m.email === 'string' ? m.email : null }] : []));
+  return { provider: a.provider, email, since: a.since!, methods: methods.length ? methods : [{ provider: a.provider, email }] };
 }
 
 /** Shared instance (one connection per tab). */

@@ -21,7 +21,7 @@ mkdirSync(OUT, { recursive: true });
 // fresh database
 const admin = new pg.Client({ connectionString: DB });
 await admin.connect();
-await admin.query('DROP TABLE IF EXISTS opponent_ratings, friendships, purchases, match_commands, matches, players, schema_migrations, server_nodes, player_sockets, player_away, match_queue, spectators, rate_buckets, sessions, auth_codes, blocks, reports, password_resets, oauth_identities, oauth_states CASCADE');
+await admin.query('DROP TABLE IF EXISTS opponent_ratings, friendships, purchases, match_commands, matches, players, schema_migrations, server_nodes, player_sockets, player_away, match_queue, spectators, rate_buckets, sessions, auth_codes, blocks, reports, password_resets, oauth_identities, oauth_states, resets CASCADE');
 await admin.end();
 
 let server = null;

@@ -213,6 +213,13 @@ export class UIManager {
         if (cleanUsername(e.name) && cleanUsername(e.name) !== cleanUsername(cur.username)) profiles.save({ ...profiles.draft(), username: cleanUsername(e.name) });
       }
     });
+    cloud.onLoadFailed = () => this.toast(t('account.loadLater'));
+    // everybody starts anew (the server's players were reset): this device begins at the entry screen again
+    cloud.onStartedOver = () => {
+      this.closeModal();
+      this.show(this.homeScreen());
+      this.toast(t('account.startedOver'));
+    };
     // friends: the list, presence, a friend's call to a game
     social.onRequest = (from) => this.toast(t('friends.wantsToast', { name: from.name }));
     social.start();

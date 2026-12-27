@@ -4,7 +4,10 @@
  * An account is a Google or Apple identity (server/oauth.ts): no password, address or phone number of ours.
  * The first sign-in with an identity turns the guest the device already plays as into the account, so its
  * rating, achievements and games stay. Signing in with it on another device moves that device to the account
- * (and its progress: the cloud save). Each identity belongs to one account.
+ * (and its progress: the cloud save). Each identity belongs to one account; an account may have both:
+ *   - an identity new to us whose proven address is the one of an existing account signs in to that account;
+ *   - a signed-in player connects the other one in the account window (Apple may hide the address, or it differs).
+ *     If that identity already has an account of its own, the two accounts are joined once the player agrees (merge).
  *
  * Ranked games need an account (MatchService: queue.join). Guests keep friend games and spectating.
  * Codes, tokens and addresses never reach the log or an error report.
@@ -14,10 +17,10 @@ import { withTx, type Db, type Tx } from './db';
 import { OAuth, OAuthError, isProvider, randomToken, type Provider } from './oauth';
 import { SharedRateLimiter } from './rateLimit';
 import { log } from './log';
-import { achievementPoints, mergeCloudSaves, normalizeCloudSave, type CloudSave } from '../src/online/cloudSave';
+import { achievementPoints, mergeCloudSaves, normalizeCloudSave, sameProgress, type CloudSave } from '../src/online/cloudSave';
 import type { MatchService } from './matchService';
 import type { Social } from './social';
-import { shownName } from './validate';
+import { cleanAvatar, cleanName, shownName } from './validate';
 import { ChessEngine } from '../src/core/ChessEngine';
 
 export const MAX_BLOCKS = 500;
@@ -59,6 +62,17 @@ export interface AccountInfo {
   /** The address the provider gave (null: none). Only its owner's session ever gets it. */
   email: string | null;
   since: number;
+  /** Every way to sign in to this account, the first one first (`provider` and `email` above are its). */
+  methods: { provider: Provider; email: string | null }[];
+}
+
+/** What the player is asked about before two accounts are joined: the other one, as its owner knows it. */
+export interface OtherAccount {
+  name: string;
+  civ: string;
+  matches: number;
+  points: number;
+  mmr: number | null;
 }
 
 /** What the callback page tells the player (and the device reads by polling). */
@@ -71,6 +85,12 @@ export interface OAuthOutcome {
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const tcName = (initial: number, inc: number) => `${initial / 60000}+${inc / 1000}`;
 const sha = (x: string) => createHash('sha256').update(x).digest();
+
+/** A save from before a reset of every player: the name, civilization and portrait stay, everything earned is gone. */
+function startedOver(s: CloudSave, now: number): CloudSave {
+  const { username, civ, avatar, onboarded } = s.profile;
+  return normalizeCloudSave({ v: 1, updatedAt: s.updatedAt, profile: { username, civ, avatar, onboarded, createdAt: new Date(now).toISOString() } })!;
+}
 
 export class Accounts {
   private readonly now: () => number;
@@ -90,25 +110,43 @@ export class Accounts {
 
   // ───────────────────────── who ─────────────────────────
 
-  async account(playerId: string, q: Db | Tx = this.o.db) {
+  async account(playerId: string, q: Db | Tx = this.o.db): Promise<AccountInfo | null> {
     const r = await q.query<{ account_at: Date; provider: Provider; email: string | null }>(
       `SELECT p.account_at, i.provider, i.email FROM players p JOIN oauth_identities i ON i.player_id = p.id
-        WHERE p.id = $1 AND p.account_at IS NOT NULL ORDER BY i.created_at LIMIT 1`,
+        WHERE p.id = $1 AND p.account_at IS NOT NULL ORDER BY i.created_at, i.provider`,
       [playerId],
     );
     const x = r.rows[0];
-    return x ? { provider: x.provider, email: x.email, since: x.account_at.getTime() } : null;
+    return x ? { provider: x.provider, email: x.email, since: x.account_at.getTime(), methods: r.rows.map((i) => ({ provider: i.provider, email: i.email })) } : null;
+  }
+
+  // ───────────────────────── a reset of every player ─────────────────────────
+
+  private reset: { at: number | null; read: number } | null = null;
+
+  /** When every player was last removed (scripts/reset-players.ts), ms; null: never. What a device kept from before that
+   *  is not taken any more. */
+  async resetAt(): Promise<number | null> {
+    if (!this.reset || Date.now() - this.reset.read > 10_000) {
+      const r = await this.o.db.query<{ at: Date | null }>('SELECT max(at) AS at FROM resets');
+      this.reset = { at: r.rows[0]?.at?.getTime() ?? null, read: Date.now() };
+    }
+    return this.reset.at;
   }
 
   // ───────────────────────── sign in with Google / Apple ─────────────────────────
 
-  /** POST /api/auth/oauth/start {provider, client, lang}: the provider's page to open, and the attempt's id the
-   *  device polls with. */
+  /** POST /api/auth/oauth/start {provider, client, lang, link?}: the provider's page to open, and the attempt's id the
+   *  device polls with. `link`: a signed-in player connects this provider to their account. */
   async startOAuth(playerId: string, ip: string, body: Record<string, unknown>): Promise<{ id: string; url: string }> {
     const oauth = this.o.oauth;
     const provider = body.provider;
     if (!oauth || !isProvider(provider) || !oauth.has(provider)) throw new AccountError('provider_unavailable', 503);
-    if (await this.account(playerId)) throw new AccountError('already_signed_in');
+    const link = body.link === true;
+    const mine = await this.account(playerId);
+    if (link && !mine) throw new AccountError('account_required', 403);
+    if (!link && mine) throw new AccountError('already_signed_in');
+    if (link && mine!.methods.some((m) => m.provider === provider)) throw new AccountError('already_linked');
     if (!(await this.startIp.take(ip))) throw new AccountError('rate_limited', 429);
     const client = body.client === 'app' ? 'app' : 'web';
     const lang = body.lang === 'tr' ? 'tr' : 'en';
@@ -118,9 +156,9 @@ export class Accounts {
     const verifier = randomToken(48);
     await this.o.db.query('DELETE FROM oauth_states WHERE expires_ms < $1', [this.now() - 3_600_000]);
     await this.o.db.query(
-      `INSERT INTO oauth_states (id, state_hash, provider, player_id, client, lang, nonce, verifier, expires_ms)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
-      [id, sha(state), provider, playerId, client, lang, nonce, verifier, this.now() + OAUTH_MINUTES * 60_000],
+      `INSERT INTO oauth_states (id, state_hash, provider, player_id, client, lang, nonce, verifier, expires_ms, link)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+      [id, sha(state), provider, playerId, client, lang, nonce, verifier, this.now() + OAUTH_MINUTES * 60_000, link],
     );
     log('oauth_started', { code: provider });
     return { id, url: oauth.authUrl(provider, state, nonce, verifier) };
@@ -130,8 +168,8 @@ export class Accounts {
    *  records which player it signs in to. Never throws for the player's mistakes: the page says what happened. */
   async finishOAuth(provider: Provider, params: { state?: string; code?: string; error?: string }): Promise<OAuthOutcome | null> {
     if (!params.state || params.state.length > 200) return null;
-    const r = await this.o.db.query<{ id: string; provider: string; player_id: string; client: 'web' | 'app'; lang: string; nonce: string; verifier: string; expires_ms: string; done: boolean }>(
-      'SELECT id, provider, player_id, client, lang, nonce, verifier, expires_ms, done FROM oauth_states WHERE state_hash = $1',
+    const r = await this.o.db.query<{ id: string; provider: string; player_id: string; client: 'web' | 'app'; lang: string; nonce: string; verifier: string; expires_ms: string; done: boolean; link: boolean }>(
+      'SELECT id, provider, player_id, client, lang, nonce, verifier, expires_ms, done, link FROM oauth_states WHERE state_hash = $1',
       [sha(params.state)],
     );
     const st = r.rows[0];
@@ -152,7 +190,10 @@ export class Accounts {
       return fail(e instanceof OAuthError ? 'provider_refused' : 'provider_unreachable');
     }
     try {
-      const result = await withTx(this.o.db, async (tx) => {
+      const result = await withTx(this.o.db, async (tx): Promise<{ player: string; created: boolean; other?: string }> => {
+        // two devices signing in with one new identity or address at the same moment: one after the other
+        const keys = [`oi:${provider}|${claims.sub}`, ...(claims.email ? [`oe:${claims.email}`] : [])];
+        for (const k of keys) await tx.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [k]);
         const known = await tx.query<{ player_id: string; banned: boolean; deleted: boolean }>(
           `SELECT i.player_id, p.banned_at IS NOT NULL AS banned, p.deleted_at IS NOT NULL AS deleted
              FROM oauth_identities i JOIN players p ON p.id = i.player_id WHERE i.provider = $1 AND i.subject = $2 FOR UPDATE OF i`,
@@ -162,20 +203,44 @@ export class Accounts {
         if (k && !k.deleted) {
           if (k.banned) throw new AccountError('banned', 403);
           if (claims.email) await tx.query('UPDATE oauth_identities SET email = $3 WHERE provider = $1 AND subject = $2', [provider, claims.sub, claims.email]);
+          // the player's own account already, or somebody else's (their other one): the device asks before they are joined
+          if (st.link && k.player_id !== st.player_id) return { player: st.player_id, created: false, other: k.player_id };
           return { player: k.player_id, created: false };
         }
         if (k) await tx.query('DELETE FROM oauth_identities WHERE provider = $1 AND subject = $2', [provider, claims.sub]);
+        const attach = (player: string) => tx.query('INSERT INTO oauth_identities (provider, subject, player_id, email) VALUES ($1, $2, $3, $4)', [provider, claims.sub, player, claims.email]);
+        if (st.link && !(await this.account(st.player_id, tx))) throw new AccountError('no_session', 401);
+        // the same proven address with the other provider: the same person, so the same account
+        if (claims.email) {
+          const same = await tx.query<{ id: string; banned: boolean }>(
+            `SELECT p.id, p.banned_at IS NOT NULL AS banned FROM players p
+              WHERE p.account_at IS NOT NULL AND p.deleted_at IS NULL AND EXISTS (SELECT 1 FROM oauth_identities i WHERE i.player_id = p.id AND i.email = $1)
+              ORDER BY p.id <> $2, p.cloud_save IS NULL, p.account_at LIMIT 1 FOR UPDATE`,
+            [claims.email, st.player_id],
+          );
+          const x = same.rows[0];
+          if (x) {
+            if (x.banned) throw new AccountError('banned', 403);
+            await attach(x.id);
+            if (st.link && x.id !== st.player_id) return { player: st.player_id, created: false, other: x.id };
+            return { player: x.id, created: false };
+          }
+        }
+        if (st.link) {
+          await attach(st.player_id);
+          return { player: st.player_id, created: false };
+        }
         // a new identity: the guest that started the attempt becomes the account
         const g = await tx.query<{ deleted_at: Date | null; banned_at: Date | null }>('SELECT deleted_at, banned_at FROM players WHERE id = $1 FOR UPDATE', [st.player_id]);
         if (!g.rows[0] || g.rows[0].deleted_at) throw new AccountError('no_session', 401);
         if (g.rows[0].banned_at) throw new AccountError('banned', 403);
         if (await this.account(st.player_id, tx)) throw new AccountError('already_signed_in');
-        await tx.query('INSERT INTO oauth_identities (provider, subject, player_id, email) VALUES ($1, $2, $3, $4)', [provider, claims.sub, st.player_id, claims.email]);
+        await attach(st.player_id);
         await tx.query('UPDATE players SET account_at = now() WHERE id = $1', [st.player_id]);
         return { player: st.player_id, created: true };
       });
-      await this.o.db.query('UPDATE oauth_states SET done = true, result_player = $2, created = $3 WHERE id = $1', [st.id, result.player, result.created]);
-      log(result.created ? 'account_created' : 'oauth_signed_in', { code: provider });
+      await this.o.db.query('UPDATE oauth_states SET done = true, result_player = $2, created = $3, other_player = $4 WHERE id = $1', [st.id, result.player, result.created, result.other ?? null]);
+      log(result.created ? 'account_created' : result.other ? 'oauth_other_account' : st.link ? 'oauth_linked' : 'oauth_signed_in', { code: provider });
       return out(null);
     } catch (e) {
       if (e instanceof AccountError) return fail(e.code);
@@ -183,19 +248,95 @@ export class Accounts {
     }
   }
 
-  /** POST /api/auth/oauth/poll {id}: how the device's attempt went. 'done' is read once (the row goes). */
-  async pollOAuth(playerId: string, id: unknown): Promise<{ status: 'pending' } | { status: 'error'; error: string } | { status: 'done'; player: string; created: boolean }> {
+  /** POST /api/auth/oauth/poll {id}: how the device's attempt went. 'done' is read once (the row goes); 'other' (the
+   *  identity already has an account) stays until the player decides (join) or the attempt expires. */
+  async pollOAuth(
+    playerId: string,
+    id: unknown,
+  ): Promise<{ status: 'pending' } | { status: 'error'; error: string } | { status: 'other'; other: OtherAccount } | { status: 'done'; player: string; created: boolean; link: boolean }> {
     if (typeof id !== 'string' || !UUID.test(id)) throw new AccountError('not_found', 404);
-    const r = await this.o.db.query<{ done: boolean; error: string | null; result_player: string | null; created: boolean; expires_ms: string }>(
-      'SELECT done, error, result_player, created, expires_ms FROM oauth_states WHERE id = $1 AND player_id = $2',
+    const r = await this.o.db.query<{ done: boolean; error: string | null; result_player: string | null; created: boolean; expires_ms: string; link: boolean; other_player: string | null }>(
+      'SELECT done, error, result_player, created, expires_ms, link, other_player FROM oauth_states WHERE id = $1 AND player_id = $2',
       [id, playerId],
     );
     const st = r.rows[0];
     if (!st) throw new AccountError('not_found', 404);
     if (!st.done) return Number(st.expires_ms) < this.now() ? { status: 'error', error: 'expired' } : { status: 'pending' };
+    if (st.other_player && !st.error) return { status: 'other', other: await this.describe(st.other_player) };
     await this.o.db.query('DELETE FROM oauth_states WHERE id = $1', [id]);
     if (st.error || !st.result_player) return { status: 'error', error: st.error ?? 'generic' };
-    return { status: 'done', player: st.result_player, created: st.created };
+    return { status: 'done', player: st.result_player, created: st.created, link: st.link };
+  }
+
+  private async describe(playerId: string): Promise<OtherAccount> {
+    const r = await this.o.db.query<{ name: string; civ: string; mmr: number; rated_games: number; cloud_save: unknown }>('SELECT name, civ, mmr, rated_games, cloud_save FROM players WHERE id = $1', [playerId]);
+    const p = r.rows[0];
+    if (!p) throw new AccountError('not_found', 404);
+    const s = p.cloud_save ? normalizeCloudSave(p.cloud_save) : null;
+    return {
+      name: s?.profile.username || p.name,
+      civ: s?.profile.civ ?? p.civ,
+      matches: s?.stats.matches ?? 0,
+      points: s ? Object.values(s.progress.points).reduce((a, b) => a + b, 0) + achievementPoints(s) : 0,
+      mmr: p.rated_games > 0 ? p.mmr : null,
+    };
+  }
+
+  /** POST /api/auth/oauth/join {id}: the player proved both identities and agreed: the other account becomes part of the
+   *  one this device is signed in to. This account's name and civilization stay; progress is joined like two devices' saves
+   *  (the larger count, all awards), the better rating stays, and games, friends, stars, blocks, purchases and sign-ins move.
+   *  Devices signed in to the other account go on in the joined one. */
+  async joinAccounts(playerId: string, id: unknown): Promise<void> {
+    if (typeof id !== 'string' || !UUID.test(id)) throw new AccountError('not_found', 404);
+    const other = await withTx(this.o.db, async (tx) => {
+      const st = (await tx.query<{ other_player: string | null; expires_ms: string }>('DELETE FROM oauth_states WHERE id = $1 AND player_id = $2 AND done AND link AND error IS NULL RETURNING other_player, expires_ms', [id, playerId])).rows[0];
+      if (!st?.other_player) throw new AccountError('not_found', 404);
+      if (Number(st.expires_ms) + OAUTH_MINUTES * 60_000 < this.now()) throw new AccountError('expired');
+      const from = st.other_player;
+      type Row = { id: string; account_at: Date | null; banned_at: Date | null; cloud_save: unknown; mmr: number; peak_mmr: number; rated_games: number; ach_points: number };
+      const rows = (await tx.query<Row>('SELECT id, account_at, banned_at, cloud_save, mmr, peak_mmr, rated_games, ach_points FROM players WHERE id = ANY($1::uuid[]) AND deleted_at IS NULL ORDER BY id FOR UPDATE', [[playerId, from]])).rows;
+      const a = rows.find((r) => r.id === playerId);
+      const b = rows.find((r) => r.id === from);
+      if (!a?.account_at || !b?.account_at) throw new AccountError('not_found', 404);
+      if (a.banned_at || b.banned_at) throw new AccountError('banned', 403);
+      if ((await this.o.service.hasLiveMatch(playerId, tx)) || (await this.o.service.hasLiveMatch(from, tx))) throw new AccountError('finish_match_first', 409);
+      const [sa, sb] = [a, b].map((r) => (r.cloud_save ? normalizeCloudSave(r.cloud_save) : null));
+      const save = sa && sb ? { ...mergeCloudSaves(sa, sb), profile: sa.profile, updatedAt: Math.max(sa.updatedAt, sb.updatedAt) + 1 } : (sa ?? sb);
+      const better = b.rated_games > 0 && (a.rated_games === 0 || b.mmr > a.mmr) ? b.mmr : a.mmr;
+      await tx.query('UPDATE players SET mmr = $2, peak_mmr = GREATEST(peak_mmr, $3), rated_games = rated_games + $4, ach_points = GREATEST(ach_points, $5) WHERE id = $1', [playerId, better, b.peak_mmr, b.rated_games, b.ach_points]);
+      if (save) await this.writeSave(tx, playerId, save);
+      // a game the two played against each other keeps its two sides
+      const mine = (col: string) => `${col} = CASE WHEN ${col} = $2 THEN $1 ELSE ${col} END`;
+      await tx.query(
+        `UPDATE matches SET ${['creator_id', 'opponent_id', 'white_id', 'black_id'].map(mine).join(', ')}
+          WHERE (creator_id = $2 OR opponent_id = $2) AND creator_id <> $1 AND opponent_id IS DISTINCT FROM $1`,
+        [playerId, from],
+      );
+      await this.o.social?.().join(tx, from, playerId);
+      await tx.query('INSERT INTO blocks (player_id, blocked_id, created_at) SELECT $1, blocked_id, created_at FROM blocks WHERE player_id = $2 AND blocked_id <> $1 ON CONFLICT DO NOTHING', [playerId, from]);
+      await tx.query('INSERT INTO blocks (player_id, blocked_id, created_at) SELECT player_id, $1, created_at FROM blocks WHERE blocked_id = $2 AND player_id <> $1 ON CONFLICT DO NOTHING', [playerId, from]);
+      await tx.query('DELETE FROM blocks WHERE player_id = $1 OR blocked_id = $1', [from]);
+      for (const [col, them] of [['reporter_id', 'reported_id'], ['reported_id', 'reporter_id']]) {
+        await tx.query(`UPDATE reports r SET ${col} = $1 WHERE ${col} = $2 AND ${them} <> $1 AND NOT EXISTS (SELECT 1 FROM reports x WHERE x.${col} = $1 AND x.${them} = r.${them} AND x.match_id = r.match_id)`, [playerId, from]);
+      }
+      await tx.query('DELETE FROM reports WHERE reporter_id = $1 OR reported_id = $1', [from]);
+      await tx.query('UPDATE purchases SET player_id = $1 WHERE player_id = $2', [playerId, from]);
+      await tx.query('UPDATE oauth_identities SET player_id = $1 WHERE player_id = $2', [playerId, from]);
+      await tx.query('UPDATE sessions SET player_id = $1 WHERE player_id = $2', [playerId, from]);
+      await tx.query('DELETE FROM oauth_states WHERE player_id = $1', [from]);
+      await tx.query(
+        `UPDATE players SET name = $2, avatar = NULL, title = NULL, account_at = NULL, deleted_at = now(), cloud_save = NULL, cloud_saved_at = NULL, ach_points = 0, last_phrase_ms = NULL WHERE id = $1`,
+        [from, DELETED_NAME],
+      );
+      return from;
+    });
+    await this.o.service.forget(other);
+    this.o.service.forgetName(playerId);
+    this.o.service.fairChanged();
+    // the other account's open devices connect again: their session belongs to the joined account now
+    this.o.service.send(other, { type: 'session_moved' });
+    this.o.service.send(playerId, { type: 'save' });
+    log('accounts_joined');
   }
 
   /** POST /api/account/delete: the session alone (an account and a guest alike). */
@@ -268,8 +409,16 @@ export class Accounts {
 
   // ───────────────────────── cloud save ─────────────────────────
 
+  /** The save, and what others see of the player with it: a device that has been away opens its session with an older name,
+   *  so the joined profile has the last word (not over a name the operator set). */
   private async writeSave(tx: Tx, playerId: string, save: CloudSave): Promise<void> {
-    await tx.query('UPDATE players SET cloud_save = $2, cloud_saved_at = now(), ach_points = GREATEST(ach_points, $3) WHERE id = $1', [playerId, JSON.stringify(save), achievementPoints(save)]);
+    const { username, civ, avatar } = save.profile;
+    const name = username ? cleanName(username) : null;
+    await tx.query(
+      `UPDATE players SET cloud_save = $2, cloud_saved_at = now(), ach_points = GREATEST(ach_points, $3),
+              name = CASE WHEN name_locked THEN name ELSE COALESCE($4, name) END, civ = $5, avatar = $6 WHERE id = $1`,
+      [playerId, JSON.stringify(save), achievementPoints(save), name, civ, avatar ? cleanAvatar(`${civ}-${avatar}`, civ) : null],
+    );
   }
 
   /** GET /api/account/save */
@@ -280,23 +429,32 @@ export class Accounts {
     return { save: x?.cloud_save ? normalizeCloudSave(x.cloud_save) : null, savedAt: x?.cloud_saved_at?.getTime() ?? null };
   }
 
-  /** POST /api/account/save {save, replace?}: joined with the stored save (or, with `replace`, put in its
-   *  place: a profile reset). Returns what is stored now, which the device takes over. */
+  /** POST /api/account/save {save, replace?, device?, reset?}: joined with the stored save (or, with `replace`, put in its
+   *  place: a profile reset). Returns what is stored now, which the device takes over; the player's other devices are
+   *  told to fetch it (`device`: which one need not). `reset`: the device knows of the last reset of every player
+   *  (resetAt); one that does not (an older app) gets its progress from before the reset set to zero here. */
   async putSave(playerId: string, body: Record<string, unknown>): Promise<{ save: CloudSave; savedAt: number }> {
-    const incoming = normalizeCloudSave(body.save);
+    let incoming = normalizeCloudSave(body.save);
     if (!incoming) throw new AccountError('bad_save');
-    return withTx(this.o.db, async (tx) => {
-      const r = await tx.query<{ cloud_save: unknown; account_at: Date | null }>('SELECT cloud_save, account_at FROM players WHERE id = $1 FOR UPDATE', [playerId]);
+    const reset = await this.resetAt();
+    if (reset !== null && body.reset !== reset && !(Date.parse(incoming.profile.createdAt) > reset)) incoming = startedOver(incoming, Date.now());
+    const mine = incoming;
+    const { save, news } = await withTx(this.o.db, async (tx) => {
+      const r = await tx.query<{ cloud_save: unknown; account_at: Date | null; save_restarted: boolean }>('SELECT cloud_save, account_at, save_restarted FROM players WHERE id = $1 FOR UPDATE', [playerId]);
       if (!r.rows[0]?.account_at) throw new AccountError('account_required', 403);
       const stored = r.rows[0].cloud_save ? normalizeCloudSave(r.rows[0].cloud_save) : null;
-      const save = stored && body.replace !== true ? mergeCloudSaves(stored, incoming) : incoming;
+      // the player reset the profile on another device: what this one still has from before that is over
+      if (stored && body.replace !== true && r.rows[0].save_restarted && Date.parse(mine.profile.createdAt) < Date.parse(stored.profile.createdAt)) return { save: stored, news: false };
+      const save = stored && body.replace !== true ? mergeCloudSaves(stored, mine) : mine;
       // an account keeps the civilization of its first save, also through a profile reset
       if (stored) save.profile = { ...save.profile, civ: stored.profile.civ };
-      if (body.replace === true) await tx.query('UPDATE players SET ach_points = 0 WHERE id = $1', [playerId]);
+      if (body.replace === true) await tx.query('UPDATE players SET ach_points = 0, save_restarted = true WHERE id = $1', [playerId]);
       await this.writeSave(tx, playerId, save);
-      this.o.service.forgetName(playerId);
-      return { save, savedAt: this.now() };
+      return { save, news: !stored || !sameProgress(stored, save) };
     });
+    this.o.service.forgetName(playerId);
+    if (news) this.o.service.send(playerId, { type: 'save', ...(typeof body.device === 'string' && /^[a-z0-9-]{8,40}$/.test(body.device) ? { by: body.device } : {}) });
+    return { save, savedAt: this.now() };
   }
 
   // ───────────────────────── archive ─────────────────────────
@@ -388,7 +546,7 @@ export class Accounts {
         createdAt: p.created_at.toISOString(),
         rating: { mmr: p.mmr, peak: p.peak_mmr, games: p.rated_games },
         achievementPoints: p.ach_points,
-        account: acc ? { provider: acc.provider, email: acc.email, since: new Date(acc.since).toISOString() } : null,
+        account: acc ? { provider: acc.provider, email: acc.email, methods: acc.methods, since: new Date(acc.since).toISOString() } : null,
       },
       devicesSignedIn: sessions.rows[0].n,
       games,

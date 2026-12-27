@@ -251,6 +251,32 @@ export class Social {
     await tx.query('UPDATE players SET title = NULL, friend_code = NULL, presence_hidden = false, presence_busy = false, fair_score = NULL, fair_votes = 0, fair_weight = NULL WHERE id = $1', [id]);
   }
 
+  /** Two accounts of one person are joined (Accounts.joinAccounts): the friends and stars of `from` become `to`'s. */
+  async join(tx: Tx, from: string, to: string): Promise<void> {
+    const rows = await tx.query<{ other: string; status: string; requested_by: string; updated_ms: string }>(
+      `DELETE FROM friendships WHERE a_id = $1 OR b_id = $1 RETURNING CASE WHEN a_id = $1 THEN b_id ELSE a_id END AS other, status, requested_by, updated_ms`,
+      [from],
+    );
+    for (const f of rows.rows) {
+      if (f.other === to) continue;
+      const [a, b] = pair(to, f.other);
+      // where both had one with the same player, the friendship counts before a request, a request before a refusal
+      await tx.query(
+        `INSERT INTO friendships (a_id, b_id, status, requested_by, updated_ms) VALUES ($1, $2, $3, $4, $5)
+         ON CONFLICT (a_id, b_id) DO UPDATE SET status = $3, requested_by = $4, updated_ms = $5
+           WHERE array_position(ARRAY['accepted', 'pending', 'declined'], $3::text) < array_position(ARRAY['accepted', 'pending', 'declined'], friendships.status)`,
+        [a, b, f.status, f.requested_by === from ? to : f.requested_by, f.updated_ms],
+      );
+    }
+    const rated = await tx.query<{ rated_id: string }>('SELECT DISTINCT rated_id FROM opponent_ratings WHERE rater_id = $1', [from]);
+    // stars the two gave each other are nobody's opinion of an opponent
+    await tx.query('DELETE FROM opponent_ratings WHERE (rater_id = $1 AND rated_id = $2) OR (rater_id = $2 AND rated_id = $1)', [from, to]);
+    await tx.query('UPDATE opponent_ratings SET rater_id = $2 WHERE rater_id = $1', [from, to]);
+    await tx.query('UPDATE opponent_ratings SET rated_id = $2 WHERE rated_id = $1', [from, to]);
+    for (const id of [...new Set([to, ...rated.rows.map((x) => x.rated_id)])].sort()) if (id !== from) await this.recount(tx, id);
+    await tx.query('UPDATE players SET friend_code = NULL, presence_hidden = false, presence_busy = false, fair_score = NULL, fair_votes = 0, fair_weight = NULL WHERE id = $1', [from]);
+  }
+
   /** For the player's own data export. */
   async exported(me: string): Promise<Record<string, unknown>> {
     const l = await this.list(me);

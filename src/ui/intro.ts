@@ -3,7 +3,7 @@
  *
  * - Sound: the iOS and Android apps (Capacitor) and the Windows app (Electron) allow a video with sound to
  *   start by itself. A browser does not before the first tap, so there the film starts muted with a
- *   "Sound on" button (a tap anywhere on the film turns the sound on too).
+ *   gold "Sound on" button (a tap anywhere on the film turns the sound on too). With sound the button turns it off.
  * - "Skip" (or Esc / Enter / Space) ends it at once; the end of the film fades into the game.
  * - In a browser a new visitor sees the entry screen first; the film plays on the way into the game (`introWanted`).
  * - Not shown: when "Opening film" is off in Settings, again in the same browser session (a reload),
@@ -57,13 +57,19 @@ export function playIntro(): Promise<void> {
     root.innerHTML = `
       <video class="intro-video" playsinline webkit-playsinline preload="auto" disablepictureinpicture></video>
       <div class="intro-bar">
-        <button type="button" class="intro-btn intro-sound" data-intro="sound" hidden>${icon('sound')}<span>${t('intro.soundOn')}</span></button>
-        <button type="button" class="intro-btn intro-skip" data-intro="skip">${t('intro.skip')}${icon('next')}</button>
+        <button type="button" class="plate intro-btn" data-intro="sound"></button>
+        <button type="button" class="plate intro-btn" data-intro="skip"><span>${t('intro.skip')}</span>${icon('next')}</button>
       </div>`;
     const video = root.querySelector('video')!;
     const soundBtn = root.querySelector<HTMLButtonElement>('[data-intro="sound"]')!;
     const volume = sfxLevel(settings.get());
     let finished = false;
+    // one button for both ways: gold while there is no sound (what most players want then), stone once it plays
+    const showSound = () => {
+      soundBtn.hidden = volume <= 0; // effects are off in Settings: there is nothing to turn on
+      soundBtn.classList.toggle('gold', video.muted);
+      soundBtn.innerHTML = `${icon(video.muted ? 'sound' : 'mute')}<span>${t(video.muted ? 'intro.soundOn' : 'intro.soundOff')}</span>`;
+    };
 
     const finish = (fade: boolean) => {
       if (finished) return;
@@ -86,7 +92,7 @@ export function playIntro(): Promise<void> {
       if (volume <= 0) return;
       video.muted = false;
       video.volume = volume;
-      soundBtn.hidden = true;
+      showSound();
       void video.play().catch(() => {});
     };
     const onKey = (e: KeyboardEvent) => {
@@ -100,7 +106,11 @@ export function playIntro(): Promise<void> {
     root.addEventListener('click', (e) => {
       const act = (e.target as HTMLElement).closest<HTMLElement>('[data-intro]')?.dataset.intro;
       if (act === 'skip') return finish(true);
-      if (act === 'sound' || video.muted) return unmute();
+      if (video.muted) return unmute();
+      if (act === 'sound') {
+        video.muted = true;
+        showSound();
+      }
     });
     document.addEventListener('keydown', onKey, true);
     video.addEventListener('ended', () => finish(true));
@@ -111,12 +121,13 @@ export function playIntro(): Promise<void> {
     video.src = INTRO_SRC;
     video.volume = Math.max(0, Math.min(1, volume));
     video.muted = volume <= 0;
+    showSound();
     document.body.append(root);
     // with sound where the platform allows it; otherwise muted, with the "Sound on" button
     video.play().catch(() => {
       if (finished) return;
       video.muted = true;
-      soundBtn.hidden = volume <= 0;
+      showSound();
       void video.play().catch(() => finish(false));
     });
   });

@@ -148,6 +148,20 @@ export function achievementPoints(s: CloudSave): number {
   return s.progress.awards.reduce((n, a) => n + a.points, 0);
 }
 
+/** Object keys in one order, whatever order they came in (PostgreSQL's jsonb sorts them its own way). */
+function ordered(v: unknown): unknown {
+  if (Array.isArray(v)) return v.map(ordered);
+  if (!v || typeof v !== 'object') return v;
+  return Object.fromEntries(Object.keys(v).sort().map((k) => [k, ordered((v as Record<string, unknown>)[k])]));
+}
+
+/** Whether two saves say the same about the player. The bounded lists of counted results and seen notices are left out:
+ *  two devices with long lists would otherwise find news in each other's for ever. */
+export function sameProgress(a: CloudSave, b: CloudSave): boolean {
+  const shape = (s: CloudSave) => JSON.stringify(ordered({ ...s, updatedAt: 0, progress: { ...s.progress, processed: [], unlocksSeen: [] } }));
+  return shape(a) === shape(b);
+}
+
 /** `stored` and `incoming` joined (both already normalized). */
 export function mergeCloudSaves(stored: CloudSave, incoming: CloudSave): CloudSave {
   const newer = incoming.updatedAt >= stored.updatedAt ? incoming : stored;

@@ -20,7 +20,8 @@ import { boardLook } from '../profile/boardLook';
 import type { PieceStyle } from '../board/pieceArt';
 import { ChessEngine, type Square } from '../core/ChessEngine';
 import { AnalysisPanel } from './AnalysisView';
-import type { AccountInfo, ApiResult, ArchivedGame, OAuthPoll, OnlineClient, SignInProvider } from '../online/OnlineClient';
+import type { AccountInfo, ApiResult, ArchivedGame, OAuthPoll, OnlineClient, OtherAccount, SignInProvider } from '../online/OnlineClient';
+import { cloud } from '../online/cloudSync';
 import { MARK, providerName, signInError, SignInFlow } from './signIn';
 import { legalLinks, signUpConsent } from './legal';
 import { keepScroll } from './keepScroll';
@@ -140,6 +141,8 @@ export class AccountView {
         return this.loadProviders(true);
       case 'sign-in':
         return this.signInWith(el!.dataset.provider as SignInProvider);
+      case 'connect':
+        return this.signInWith(el!.dataset.provider as SignInProvider, true);
       case 'sign-in-cancel':
         this.flow.stop();
         return this.paint();
@@ -152,6 +155,8 @@ export class AccountView {
       case 'logout':
       case 'logout-all':
         if (!(await this.deps.confirm(t(act === 'logout' ? 'account.logoutConfirm' : 'account.logoutAllConfirm')))) return;
+        // what was just earned goes to the account first
+        await cloud.flush();
         return this.result(await this.deps.client.logout(act === 'logout-all'), () => this.deps.toast(t('account.signedOut')));
       case 'export':
         return this.exportData();
@@ -187,9 +192,14 @@ export class AccountView {
     this.tab = tab;
     this.error = '';
     this.paint();
-    if (tab === 'account' && !this.deps.client.account && !this.flow.pending) await this.loadProviders();
+    if (tab === 'account' && this.canSignIn() && !this.flow.pending) await this.loadProviders();
     if (tab === 'games' && !this.gamesLoaded) await this.loadGames(false);
     if (tab === 'blocked') await this.loadBlocked();
+  }
+
+  /** There is still a sign-in to choose: a guest, or an account that has only one of the two. */
+  private canSignIn(): boolean {
+    return (this.deps.client.account?.methods.length ?? 0) < 2;
   }
 
   private async loadProviders(retry = false): Promise<void> {
@@ -234,14 +244,14 @@ export class AccountView {
     if (r.ok) {
       this.home();
       ok();
-      if (!this.deps.client.account && this.tab === 'account') void this.loadProviders(true);
+      if (this.canSignIn() && this.tab === 'account') void this.loadProviders(true);
     } else this.error = this.errorText(r.error);
     this.paint();
   }
 
-  private async signInWith(provider: SignInProvider): Promise<void> {
+  private async signInWith(provider: SignInProvider, link = false): Promise<void> {
     if (this.busy || !this.flow.canUse(provider)) return;
-    const err = await this.flow.start(provider, (p) => this.run(p));
+    const err = await this.flow.start(provider, (p) => this.run(p), link);
     if (err === null) return;
     this.error = this.errorText(err);
     this.paint();
@@ -253,11 +263,31 @@ export class AccountView {
       return this.paint();
     }
     this.error = '';
+    if (r.body.result === 'other_account') return void this.askJoin(r.body.id, r.body.other);
+    if (r.body.result === 'linked') {
+      this.deps.toast(t('account.done.linked'));
+      return this.paint();
+    }
     this.deps.toast(t(r.body.result === 'account_created' ? 'account.done.account_created' : 'account.done.signed_in'));
     // a new player on this device: its games and blocks are someone else's now
     this.gamesLoaded = false;
     this.games = [];
     this.blocked = null;
+    this.paint();
+  }
+
+  /** The sign-in just proven has an account of its own: both are the player's, so they can become one. */
+  private async askJoin(id: string, other: OtherAccount): Promise<void> {
+    this.paint();
+    const what = t('account.joinConfirm', { name: other.name, points: other.points, matches: other.matches, mine: this.deps.name });
+    if (!(await this.deps.confirm(what))) return;
+    await cloud.flush(); // what was just earned here is part of it
+    const r = await this.run(this.deps.client.joinAccounts(id));
+    if (!r.ok) return;
+    this.gamesLoaded = false;
+    this.games = [];
+    this.blocked = null;
+    this.deps.toast(t('account.done.joined'));
     this.paint();
   }
 
@@ -489,19 +519,31 @@ export class AccountView {
     return this.error ? `<p class="acc-error" role="alert">${icon('shield')}<span>${esc(this.error)}</span></p>` : '';
   }
 
+  /** One of the two sign-ins on the account's card: its address, or the button that connects it. */
+  private methodHTML(acc: AccountInfo, p: SignInProvider, dis: string): string {
+    const m = acc.methods.find((x) => x.provider === p);
+    const name = `<dt class="acc-way"><span class="acc-via acc-via-${p}">${MARK[p]}<span>${providerName(p)}</span></span></dt>`;
+    if (!m) {
+      const on = !dis && this.flow.canUse(p);
+      return `<div>${name}<dd class="acc-none">${esc(t('account.notConnected'))}</dd>${plate(t('account.connect'), { act: 'connect', cls: 'sm', gold: true, attrs: `data-provider="${p}" aria-label="${esc(t(`account.connect.${p}`))}" ${on ? '' : 'disabled'}` })}</div>`;
+    }
+    const relay = /@privaterelay\.appleid\.com$/i.test(m.email ?? '');
+    return `<div>${name}<dd class="${m.email ? '' : 'acc-none'}">${esc(m.email ?? t('account.connected'))}${relay ? `<small>${esc(t('account.emailHidden'))}</small>` : ''}</dd></div>`;
+  }
+
   private accountHTML(acc: AccountInfo | null): string {
     const dis = this.busy || this.deps.client.status === 'unavailable' ? 'disabled' : '';
     if (acc) {
       const since = new Date(acc.since).toLocaleDateString(getLanguage() === 'tr' ? 'tr-TR' : 'en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
-      const via = `<span class="acc-via acc-via-${acc.provider}">${MARK[acc.provider]}<span>${providerName(acc.provider)}</span></span>`;
       return `<div class="acc-grid">
           <div class="lb-card acc-card w-well">
             <h3 class="lb-h">${icon('shield')}<span>${esc(t('account.yours'))}</span></h3>
             <dl class="acc-facts">
-              <div><dt>${esc(t('account.via'))}</dt><dd>${via}</dd></div>
-              <div><dt>${esc(t('account.email'))}</dt><dd class="${acc.email ? '' : 'acc-none'}">${esc(acc.email ?? t('account.none'))}${/@privaterelay\.appleid\.com$/i.test(acc.email ?? '') ? `<small>${esc(t('account.emailHidden'))}</small>` : ''}</dd></div>
+              ${(['apple', 'google'] as const).map((p) => this.methodHTML(acc, p, dis)).join('')}
               <div><dt>${esc(t('account.since'))}</dt><dd>${esc(since)}</dd></div>
             </dl>
+            ${this.flow.pending ? this.flow.waitHTML() : ''}
+            ${acc.methods.length < 2 ? `<p class="acc-connect">${icon('shield')}<span>${esc(t('account.connectNote', { other: providerName(acc.provider === 'apple' ? 'google' : 'apple') }))}</span></p>` : ''}
             <p class="lb-hint">${esc(t('account.syncNote'))} ${esc(t('account.providerNote'))}</p>
           </div>
           <div class="lb-card acc-card w-well">

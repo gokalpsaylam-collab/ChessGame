@@ -2137,6 +2137,10 @@ body:not([data-screen="menu"]):not([data-screen="game"]) { background-color: var
 .acc-facts dd { margin: 0; font: 500 17px/1.2 var(--f-ui); color: var(--w-ivory); overflow-wrap: anywhere; }
 .acc-facts dd small { display: block; margin-top: 6px; font: 500 14px/1.35 var(--f-name); color: #cdb48c; }
 .acc-facts dd.acc-none { color: var(--w-muted); font-style: italic; }
+.acc-facts .acc-way { font: 600 17px/1.2 var(--f-name); letter-spacing: 0; text-transform: none; color: var(--w-ivory); }
+.acc-facts .plate.sm { min-height: 46px; padding-inline: 14px; font-size: 13px; }
+.acc-connect { display: flex; gap: 10px; align-items: flex-start; margin: 0; padding: 12px 14px; border-radius: 6px; border: 1px solid rgba(214, 178, 110, 0.45); background: rgba(201, 154, 78, 0.1); font: 500 15px/1.4 var(--f-ui); color: var(--w-ivory); }
+.acc-connect .icon { width: 18px; height: 18px; flex: none; margin-top: 1px; color: var(--w-gold-hi); }
 @media (max-width: 520px) { .acc-facts > div { grid-template-columns: minmax(0, 1fr) auto; } .acc-facts dt { grid-column: 1 / -1; } }
 .plate.sm { min-height: 34px; padding-inline: 12px; font-size: 11px; }
 .plate.danger { color: #ffd0c4; box-shadow: inset 0 0 0 1px rgba(240, 160, 143, 0.55); }
@@ -2969,18 +2973,20 @@ body.no-anim .phrase-bubble.is-in { animation: none; }
 .intro { position: fixed; inset: 0; z-index: 10000; background: #000; display: grid; place-items: center; }
 .intro.is-leaving { opacity: 0; transition: opacity 0.6s ease; pointer-events: none; }
 .intro-video { width: 100%; height: 100%; object-fit: contain; background: #000; }
-.intro-bar { position: absolute; right: max(14px, env(safe-area-inset-right)); bottom: max(14px, env(safe-area-inset-bottom)); display: flex; gap: 8px; }
-/* sunk into the film like the game's inputs and sliders: a recessed plate with a gold hairline, small and quiet */
-.intro-btn { position: relative; display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; border: 0; border-radius: 4px;
-  background: linear-gradient(180deg, rgba(8, 7, 6, 0.62), rgba(24, 20, 16, 0.5));
-  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.85), inset 0 0 0 1px rgba(214, 178, 110, 0.2), 0 1px 0 rgba(255, 255, 255, 0.05);
-  color: rgba(232, 214, 178, 0.78); font: 600 11px/1 var(--f-ui); letter-spacing: 0.14em; text-transform: uppercase; cursor: pointer;
-  backdrop-filter: blur(3px); transition: color var(--t-med, 0.2s), box-shadow var(--t-med, 0.2s); }
-.intro-btn::after { content: ""; position: absolute; inset: -7px -4px; }   /* 44 px touch target around the small plate */
-.intro-btn .icon { width: 13px; height: 13px; opacity: 0.8; }
-.intro-btn:hover { color: #f1e3c4; box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.85), inset 0 0 0 1px rgba(214, 178, 110, 0.45), 0 1px 0 rgba(255, 255, 255, 0.05); }
-.intro-btn:active { box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.95), inset 0 0 0 1px rgba(214, 178, 110, 0.3); }
-.intro-btn:focus-visible { outline: none; box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.85), inset 0 0 0 1px var(--gold-400); }
+/* the game's own plates, large enough for a thumb: in the film's lower right corner … */
+.intro-bar { position: absolute; right: calc(24px + env(safe-area-inset-right)); bottom: calc(24px + env(safe-area-inset-bottom)); display: flex; gap: 14px; filter: drop-shadow(0 4px 12px rgba(0, 0, 0, 0.75)); }
+.intro-btn { min-width: 156px; min-height: 58px; font-size: 15px; letter-spacing: 0.1em; white-space: nowrap;
+  clip-path: inset(3px round 13px); }   /* the plate's art ends in stone corners, made for the game's windows: off here */
+.intro-btn .icon { width: 20px; height: 20px; }
+.intro-btn::before { content: ""; position: absolute; inset: -9px; border-radius: 12px; border: 1.5px solid rgba(214, 178, 110, 0.6); pointer-events: none; }
+.intro-btn:focus-visible { outline: none; }
+.intro-btn:focus-visible::before { border-width: 3px; border-color: #ffe9b0; }
+/* … and on an upright screen side by side just under it, on the black: nothing of the film is covered */
+@media (max-aspect-ratio: 1/1) {
+  .intro-bar { left: 50%; right: auto; top: min(calc(50% + 28.125vw + 28px), calc(100% - 100px - env(safe-area-inset-bottom))); bottom: auto; transform: translateX(-50%); width: min(420px, calc(100vw - 40px)); }
+  .intro-btn { flex: 1; min-width: 0; padding: 0 6px; }
+}
+@media (max-height: 480px) and (min-aspect-ratio: 1/1) { .intro-bar { right: calc(16px + env(safe-area-inset-right)); bottom: calc(16px + env(safe-area-inset-bottom)); gap: 12px; } .intro-btn { min-width: 140px; min-height: 52px; font-size: 14px; } }
 .intro-btn[hidden] { display: none; }
 
 /* ═════════ v24 · Match panel: the status and a lesson's task get room of their own ═════════

@@ -61,13 +61,13 @@ export class SignInFlow {
   }
 
   /** Opens the provider's page and waits for its answer. Call it from the click itself; `run` wraps the request (busy state).
-   *  Returns the error code when it could not start. */
-  async start(provider: SignInProvider, run: <T>(p: Promise<ApiResult<T>>) => Promise<ApiResult<T>>): Promise<string | null> {
+   *  `link`: connects the provider to the account signed in to. Returns the error code when it could not start. */
+  async start(provider: SignInProvider, run: <T>(p: Promise<ApiResult<T>>) => Promise<ApiResult<T>>, link = false): Promise<string | null> {
     const app = isNative();
     // the popup opens on the click itself (browsers block one opened later), then goes to the provider
     const popup = app ? null : window.open('', 'cc-signin', 'popup,width=480,height=680');
     if (!app && !popup) return 'popup_blocked';
-    const r = await run(this.client.startSignIn(provider, app ? 'app' : 'web', getLanguage() === 'tr' ? 'tr' : 'en'));
+    const r = await run(this.client.startSignIn(provider, app ? 'app' : 'web', getLanguage() === 'tr' ? 'tr' : 'en', link));
     if (!r.ok || this.closed) {
       popup?.close();
       return r.ok ? null : r.error;

@@ -59,7 +59,7 @@ const gestureRule = () => {
 const film = (page) =>
   page.evaluate(() => {
     const v = document.querySelector('.intro video');
-    return v ? { t: v.currentTime, paused: v.paused, muted: v.muted, sound: !document.querySelector('[data-intro="sound"]').hidden, w: v.videoWidth, dur: Math.round(v.duration) } : null;
+    return v ? { t: v.currentTime, paused: v.paused, muted: v.muted, sound: document.querySelector('[data-intro="sound"]').matches('.gold:not([hidden])'), w: v.videoWidth, dur: Math.round(v.duration) } : null;
   });
 
 const browser = await chromium.launch();
@@ -165,6 +165,12 @@ try {
     await page.click('[data-intro="sound"]');
     const g = await film(page);
     check('"Sound on" turns the sound on', g && !g.muted && !g.sound && !g.paused, JSON.stringify(g));
+    const off = (await page.locator('[data-intro="sound"]').textContent()).trim();
+    await page.click('[data-intro="sound"]');
+    const m = await film(page);
+    check('the button then turns it off again', off === 'Sesi kapat' && m.muted && m.sound && !m.paused, `${off} ${JSON.stringify(m)}`);
+    const big = await page.evaluate(() => [...document.querySelectorAll('.intro-btn')].map((b) => b.getBoundingClientRect()).map((b) => ({ w: b.width, h: b.height, right: innerWidth - b.right, bottom: innerHeight - b.bottom })));
+    check('desktop: both buttons are large plates in the lower right corner', big.every((b) => b.w >= 150 && b.h >= 56 && b.bottom >= 20 && b.bottom <= 40) && big[1].right <= 40, JSON.stringify(big));
     await ctx.close();
   }
 
@@ -180,13 +186,14 @@ try {
     check('phone browser: the film still starts, muted, with a "Sound on" button', f && !f.paused && f.muted && f.sound, JSON.stringify(f));
     const fit = await page.evaluate(() => {
       const v = document.querySelector('.intro video').getBoundingClientRect();
-      const b = document.querySelector('[data-intro="skip"]').getBoundingClientRect();
-      return { vw: innerWidth, vh: innerHeight, video: [Math.round(v.width), Math.round(v.height)], skipInside: b.right <= innerWidth && b.bottom <= innerHeight, small: b.height <= 32, reach: document.elementFromPoint(b.left + b.width / 2, b.top - 6)?.closest('[data-intro="skip"]') != null && document.elementFromPoint(b.left + b.width / 2, b.bottom + 6)?.closest('[data-intro="skip"]') != null };
+      const filmEnds = v.top + v.height / 2 + (v.width * 9) / 32;
+      const b = [...document.querySelectorAll('.intro-btn')].map((x) => x.getBoundingClientRect());
+      return { full: Math.round(v.width) === innerWidth, inside: b.every((x) => x.left >= 0 && x.right <= innerWidth && x.bottom <= innerHeight - 20), size: b.map((x) => [Math.round(x.width), Math.round(x.height)]), under: Math.round(b[0].top - filmEnds), cut: [...document.querySelectorAll('.intro-btn')].some((x) => [...x.children].some((c) => c.getBoundingClientRect().left < x.getBoundingClientRect().left + 12 || c.getBoundingClientRect().right > x.getBoundingClientRect().right - 12)) };
     });
-    check('phone: the film fills the width; the buttons are small (≤ 32 px) but their touch area reaches 44 px', fit.video[0] === fit.vw && fit.skipInside && fit.small && fit.reach, JSON.stringify(fit));
+    check('phone: the film fills the width; two large buttons side by side just under it, never on it', fit.full && fit.inside && !fit.cut && fit.size.every(([w, h]) => w >= 150 && h >= 56) && fit.under >= 16 && fit.under <= 60, JSON.stringify(fit));
     await page.tap('.intro video');
     f = await film(page);
-    check('a tap on the film turns the sound on (and hides the button)', f && !f.muted && !f.sound && !f.paused, JSON.stringify(f));
+    check('a tap on the film turns the sound on', f && !f.muted && !f.sound && !f.paused, JSON.stringify(f));
     await page.tap('[data-intro="skip"]');
     await page.waitForSelector('.intro', { state: 'detached', timeout: 2000 });
     check('phone: "Skip" opens the game', await page.locator(GUEST).isVisible());
