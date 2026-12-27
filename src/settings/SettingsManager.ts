@@ -23,6 +23,8 @@ export interface Settings {
 }
 
 const KEY = 'chess-civilizations.settings.v1';
+/** ProfileStore's save; only read here, to tell a first launch from a player who was here before. */
+const PROFILE_KEY = 'chess-civilizations.profile.v1';
 
 export const DEFAULT_SETTINGS: Settings = {
   musicVolume: 0.4,
@@ -37,6 +39,12 @@ export const DEFAULT_SETTINGS: Settings = {
   opponentPhrases: true,
   introVideo: true,
 };
+
+/** The language when none is saved. A first launch is always in English. A player who made a profile before the language
+ *  was saved at launch has seen the game in the browser's language, and keeps it. */
+export function firstLanguage(hasProfile: boolean, nav?: { languages?: readonly string[]; language?: string }): Lang {
+  return hasProfile ? detectLanguage(nav) : 'en';
+}
 
 /** The first supported language in the browser's preference list, else English. */
 export function detectLanguage(
@@ -63,9 +71,9 @@ export class SettingsManager {
   constructor() {
     const saved = this.load();
     this.current = { ...DEFAULT_SETTINGS, ...saved };
-    // A first launch (no saved choice) follows the browser: Turkish browsers open in Turkish.
-    if (saved.language !== 'tr' && saved.language !== 'en') this.current.language = detectLanguage();
     if (!['wood', 'marble', 'felt'].includes(this.current.soundPack)) this.current.soundPack = DEFAULT_SETTINGS.soundPack;
+    // Saved at once: the next launch must not take the player for one from before (firstLanguage).
+    if (saved.language !== 'tr' && saved.language !== 'en') this.update({ language: firstLanguage(this.hasProfile()) });
   }
 
   get(): Readonly<Settings> {
@@ -85,6 +93,14 @@ export class SettingsManager {
   onChange(l: Listener): () => void {
     this.listeners.add(l);
     return () => this.listeners.delete(l);
+  }
+
+  private hasProfile(): boolean {
+    try {
+      return (JSON.parse(localStorage.getItem(PROFILE_KEY) ?? 'null') as { onboarded?: boolean } | null)?.onboarded === true;
+    } catch {
+      return false;
+    }
   }
 
   private load(): Partial<Settings> {

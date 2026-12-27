@@ -18,8 +18,13 @@ namespace ChessCiv.App
         {
             Profile = Read<Profile>(ProfileKey) ?? new Profile();
             Profile.Normalize();
-            // first launch (nothing saved yet): the device language – Turkish on a Turkish phone, else English
-            Settings = Read<Settings>(SettingsKey) ?? new Settings { language = Application.systemLanguage == SystemLanguage.Turkish ? "tr" : "en" };
+            Settings = Read<Settings>(SettingsKey);
+            if (Settings == null)
+            {
+                // saved at once: the next launch must not take the player for one from before (FirstLanguage)
+                Settings = new Settings { language = Settings.FirstLanguage(Profile.onboarded, Application.systemLanguage == SystemLanguage.Turkish) };
+                SaveSettings();
+            }
             // online play always uses the game's own server (the address is no longer a setting; an old save may hold
             // another address or an empty one, which turned online play off)
             Settings.onlineServer = Settings.DefaultServer;

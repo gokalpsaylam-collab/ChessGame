@@ -3272,7 +3272,8 @@ body.no-anim .phrase-bubble.is-in { animation: none; }
 .wl-art { position: fixed; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .welcome::before { content: ''; position: fixed; inset: 0; z-index: 1; background: linear-gradient(180deg, rgba(8, 5, 4, 0.8), rgba(8, 5, 4, 0.45) 33%, rgba(8, 5, 4, 0.12) 66%, rgba(8, 5, 4, 0.7)); }
 .welcome > :not(.wl-art) { z-index: 2; }
-.wl-langs { position: absolute; top: calc(14px + env(safe-area-inset-top)); right: calc(16px + env(safe-area-inset-right)); display: flex; gap: 6px; }
+/* above .wl-brand, which on a phone is as wide as the window and took the taps */
+.wl-langs { position: absolute; z-index: 3; top: calc(14px + env(safe-area-inset-top)); right: calc(16px + env(safe-area-inset-right)); display: flex; gap: 6px; }
 .wl-nav { position: absolute; z-index: 3; top: calc(14px + env(safe-area-inset-top)); left: calc(20px + env(safe-area-inset-left)); display: flex; gap: 0 20px; }
 .wl-nav .legal-link { all: unset; display: inline-flex; align-items: center; min-height: 44px; font: 600 15px/1.2 var(--f-name); color: #e2d3b6; text-shadow: 0 1px 3px #000; cursor: pointer; }
 .wl-nav .legal-link:hover { color: var(--w-gold-hi); text-decoration: underline; text-underline-offset: 4px; }

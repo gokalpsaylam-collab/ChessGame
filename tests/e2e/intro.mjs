@@ -45,6 +45,17 @@ const tr = () => {
   if (location.protocol === 'about:') return;
   localStorage.getItem('chess-civilizations.settings.v1') || localStorage.setItem('chess-civilizations.settings.v1', JSON.stringify({ language: 'tr' }));
 };
+// said here, for the browser sections: left to itself Chromium now and then lets the film start with its sound
+const gestureRule = () => {
+  // the browser's rule: a video with sound may not start before a user gesture
+  const play = HTMLMediaElement.prototype.play;
+  let tapped = false;
+  addEventListener('click', () => (tapped = true), true);
+  HTMLMediaElement.prototype.play = function () {
+    if (!this.muted && !tapped) return Promise.reject(new DOMException('needs a gesture', 'NotAllowedError'));
+    return play.call(this);
+  };
+};
 const film = (page) =>
   page.evaluate(() => {
     const v = document.querySelector('.intro video');
@@ -146,6 +157,7 @@ try {
     const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 } });
     const page = await ctx.newPage();
     await page.addInitScript(tr);
+    await page.addInitScript(gestureRule);
     await page.goto(BASE + '?intro');
     await page.waitForFunction(() => document.querySelector('.intro video')?.currentTime > 0.3, null, { timeout: 10000 });
     const f = await film(page);
@@ -161,16 +173,7 @@ try {
     const ctx = await browser.newContext({ ...devices['iPhone 14'] });
     const page = await ctx.newPage();
     await page.addInitScript(tr);
-    await page.addInitScript(() => {
-      // the browser's rule: a video with sound may not start before a user gesture
-      const play = HTMLMediaElement.prototype.play;
-      let tapped = false;
-      addEventListener('click', () => (tapped = true), true);
-      HTMLMediaElement.prototype.play = function () {
-        if (!this.muted && !tapped) return Promise.reject(new DOMException('needs a gesture', 'NotAllowedError'));
-        return play.call(this);
-      };
-    });
+    await page.addInitScript(gestureRule);
     await page.goto(BASE + '?intro');
     await page.waitForFunction(() => document.querySelector('.intro video')?.currentTime > 0.3, null, { timeout: 10000 });
     let f = await film(page);

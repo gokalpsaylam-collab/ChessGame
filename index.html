@@ -22,14 +22,14 @@
     </style>
     <script>
       try {
-        if (window.Capacitor || !/^http/.test(location.protocol) || /^tr/i.test(navigator.language) || localStorage.getItem('chess-civilizations.profile.v1')) document.documentElement.className = 'known';
+        if (window.Capacitor || !/^http/.test(location.protocol) || /"language":"tr"/.test(localStorage.getItem('chess-civilizations.settings.v1')) || localStorage.getItem('chess-civilizations.profile.v1')) document.documentElement.className = 'known';
       } catch (e) {}
     </script>
   </head>
   <body>
     <!-- What the first screen says about the game and its price (src/ui/legal.ts, aboutHTML), in the page itself: read at
          once by a new visitor and by anything that does not run scripts. The game replaces it when it is ready; a player
-         who has a profile, a Turkish browser and the apps never see it. -->
+         who has a profile or chose Turkish, and the apps, never see it. -->
     <main id="app" aria-live="off"><section class="first" lang="en">
       <nav><a href="#pricing">Pricing</a> · <a href="legal/refunds.html">Refund policy</a> · <a href="legal/support.html">Support</a> · <a href="legal/terms.html">Terms of use</a> · <a href="legal/privacy.html">Privacy policy</a></nav>
       <h1>Chess Civilizations</h1>

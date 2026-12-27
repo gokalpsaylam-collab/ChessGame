@@ -399,8 +399,11 @@ namespace ChessCiv.Core
         public bool introVideo = true;
         /// <summary>Online: show the quick phrases the opponent sends (off hides them; yours still go out).</summary>
         public bool opponentPhrases = true;
-        /// <summary>Interface language: "en" or "tr" (a first launch follows the device language).</summary>
+        /// <summary>Interface language: "en" or "tr" (a first launch is always in English).</summary>
         public string language = "en";
+        /// <summary>The language when no settings are saved: English on a first launch. A player who made a profile before
+        /// the language was saved at launch has seen the game in the device's language, and keeps it.</summary>
+        public static string FirstLanguage(bool hasProfile, bool turkishDevice) => hasProfile && turkishDevice ? "tr" : "en";
         /// <summary>The game's own server, used until the player sets another address.</summary>
         public const string DefaultServer = "https://chesscivilization.com";
         /// <summary>The online server's address: always the game's own (Store.Load sets it; no longer a setting).</summary>

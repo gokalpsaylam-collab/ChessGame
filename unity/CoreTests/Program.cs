@@ -31,6 +31,8 @@ Check("sign-in: connection failure is distinct from providers being disabled",
 var badSignIn = new SignInAvailability(new ApiResult { Ok = true, Body = new Dictionary<string, object> { ["apple"] = "false" } });
 Check("sign-in: malformed responses cannot enable sign-in", badSignIn.Error != null && !badSignIn.Apple && !badSignIn.Google);
 
+Check("first launch: always English; a player from before the change keeps the device's language",
+    Settings.FirstLanguage(false, true) == "en" && Settings.FirstLanguage(false, false) == "en" && Settings.FirstLanguage(true, true) == "tr" && Settings.FirstLanguage(true, false) == "en");
 // standard perft positions
 var cases = new (string fen, int depth, long nodes)[] {
     (ChessBoard.StartFen, 4, 197281),
