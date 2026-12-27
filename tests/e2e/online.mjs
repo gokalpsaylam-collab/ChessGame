@@ -641,6 +641,13 @@ try {
   for (let i = 0; i < 30 && !nm.save; i++) { await N.page.waitForTimeout(250); nm = await me(); }
   check('first launch: the server has the new name and the profile', nm.s.player.name === 'Yenigelen' && nm.save?.profile?.username === 'Yenigelen', JSON.stringify([nm.s.player?.name, nm.save?.profile?.username]));
   // the shop: nothing bought yet; then a bought change (as the App Store purchase leaves it) is used
+  await N.page.route('**/api/shop/web', (route) => route.fulfill({ json: { google: false, paddle: null } })); // a server that sells nothing yet
+  await N.page.goto(URL);
+  await N.page.click('.mm-shop');
+  await N.page.waitForSelector('.shop-window .shop-own .icon');
+  const shopText = (await N.page.textContent('.shop-window')).replace(/\s+/g, ' ');
+  check('shop: where nothing is sold yet it says so, and names no other store', /open soon/.test(shopText) && !/iPhone|Android/.test(shopText), shopText.slice(0, 700));
+  await N.page.unroute('**/api/shop/web');
   await N.page.goto(URL);
   await N.page.click('.mm-shop');
   await N.page.waitForSelector('.shop-window .shop-own .icon');

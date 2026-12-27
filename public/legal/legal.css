@@ -32,6 +32,7 @@ a { color: var(--gold); }
 h1 { font-size: 1.9rem; line-height: 1.2; margin: 0 0 4px; }
 h2 { font-size: 1.2rem; margin: 2rem 0 0.5rem; padding-top: 1rem; border-top: 1px solid var(--line); }
 .meta { color: var(--muted); font-size: 0.9rem; margin: 0 0 1.5rem; }
+.notice { border-left: 3px solid var(--gold); padding: 6px 0 6px 12px; margin: 0 0 1.5rem; }
 table { width: 100%; border-collapse: collapse; font-size: 0.95rem; margin: 0.5rem 0 1rem; display: block; overflow-x: auto; }
 th, td { text-align: left; vertical-align: top; padding: 8px 10px 8px 0; border-bottom: 1px solid var(--line); }
 th { font: 600 13px/1.4 system-ui, sans-serif; color: var(--muted); }

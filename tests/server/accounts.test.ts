@@ -319,12 +319,13 @@ describe('signing out, deleting', () => {
     expect((await a.api('POST', '/api/account/delete', {})).body.error).toBe('finish_match_first');
     await a.send({ type: 'match.resign', matchId: g.id, version: g.a.version });
     await b.state(g.id, (m) => m.status === 'finished');
+    await db.query('UPDATE players SET mmr = 1234, peak_mmr = 1300, rated_games = 7 WHERE id = $1', [a.welcome.you.id]);
     const res = await a.api('POST', '/api/account/delete', {});
     expect(res.body.result).toBe('deleted');
     expect(res.setCookie).toMatch(/Max-Age=0/);
     expect((await a.api('GET', '/api/session')).status).toBe(401);
-    const row = (await db.query('SELECT name, avatar, cloud_save, deleted_at FROM players WHERE id = $1', [a.welcome.you.id])).rows[0];
-    expect(row).toMatchObject({ name: 'Deleted', avatar: null, cloud_save: null });
+    const row = (await db.query('SELECT name, avatar, cloud_save, deleted_at, mmr, peak_mmr, rated_games FROM players WHERE id = $1', [a.welcome.you.id])).rows[0];
+    expect(row).toMatchObject({ name: 'Deleted', avatar: null, cloud_save: null, mmr: 1000, peak_mmr: 1000, rated_games: 0 });
     expect((await db.query('SELECT 1 FROM oauth_identities WHERE player_id = $1', [a.welcome.you.id])).rowCount).toBe(0);
     expect(row.deleted_at).not.toBeNull();
     expect((await b.api('GET', '/api/matches')).body.matches[0].opponent).toMatchObject({ name: 'Deleted', deleted: true });
@@ -398,7 +399,7 @@ describe('what is not kept for good', () => {
     const c = await client('Taze');
     const g = await finishedGame(a, b);
     await a.api('POST', '/api/reports', { playerId: b.welcome.you.id, matchId: g.id, reason: 'name' });
-    expect(await app.accounts.retention()).toEqual({ commands: 0, reports: 0, guests: 0 });
+    expect(await app.accounts.retention()).toEqual({ commands: 0, reports: 0, purchases: 0, guests: 0 });
 
     await db.query(`UPDATE match_commands SET created_at = now() - interval '3 days'`);
     await db.query(`UPDATE reports SET handled_at = now() - interval '181 days'`);
@@ -408,7 +409,12 @@ describe('what is not kept for good', () => {
     expect(first).toMatchObject({ reports: 1, guests: 0 }); // the guest's session is still there
 
     await db.query('DELETE FROM sessions WHERE player_id = ANY($1::uuid[])', [[a.welcome.you.id, b.welcome.you.id]]);
-    expect(await app.accounts.retention()).toEqual({ commands: 0, reports: 0, guests: 1 });
+    expect(await app.accounts.retention()).toEqual({ commands: 0, reports: 0, purchases: 0, guests: 1 });
+    // a purchase whose player is gone is kept for ten years, one that still has a player for as long as the player
+    await db.query(`INSERT INTO purchases (store, transaction_id, product, player_id, bought_at) VALUES
+      ('apple', 'r1', 'x', NULL, now() - interval '11 years'), ('apple', 'r2', 'x', NULL, now() - interval '9 years'), ('apple', 'r3', 'x', $1, now() - interval '11 years')`, [c.welcome.you.id]);
+    expect((await app.accounts.retention()).purchases).toBe(1);
+    expect((await db.query("SELECT transaction_id FROM purchases WHERE transaction_id LIKE 'r%' ORDER BY 1")).rows.map((x) => x.transaction_id)).toEqual(['r2', 'r3']);
     const names = await db.query('SELECT name FROM players WHERE id = ANY($1::uuid[]) ORDER BY name', [[a.welcome.you.id, b.welcome.you.id, c.welcome.you.id]]);
     expect(names.rows.map((x) => x.name)).toEqual(['Deleted', 'Hesap', 'Taze']);
     expect((await db.query('SELECT result FROM matches WHERE id = $1', [g.id])).rows[0].result).toBe('0-1');

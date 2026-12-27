@@ -28,10 +28,10 @@ Türk, Japon, Mısır ve Roma ordularıyla satranç: dersler, bulmacalar, sıral
 Chess with Turkish, Japanese, Egyptian and Roman armies. Learn, solve, rank up
 ```
 
-**Tam açıklama – Türkçe** (1656/4000 karakter)
+**Tam açıklama – Türkçe** (1876/4000 karakter)
 
 ```
-Satrancın kuralları aynı, savaş alanı bambaşka. Chess Civilizations'ta Türk, Japon, Mısır ve Roma ordularından birini seç; el yapımı taşlarla, sancaklarla ve sinematik salonlarda oyna.
+Satrancın kuralları aynı, savaş alanı bambaşka. Chess Civilizations'ta Türk, Japon, Mısır ve Roma ordularından birini seç; özenle tasarlanmış taşlarla, sancaklarla ve sinematik salonlarda oyna.
 
 Medeniyetler yalnızca görünüşü değiştirir: kurallar ve güç dengesi herkes için aynıdır. Kazanan her zaman daha iyi oynayan olur.
 
@@ -63,13 +63,16 @@ Medeniyetler yalnızca görünüşü değiştirir: kurallar ve güç dengesi her
 ◆ HESAP İSTEĞE BAĞLI
 Hesapsız hemen oynayabilirsin. Hesap açarsan ilerlemen ve MMR'n telefon, tablet, bilgisayar ve web arasında seninle gelir. Verilerini oyundan indirebilir, hesabını oyun içinden silebilirsin.
 
-Reklam yok. İzleme yok. Türkçe ve İngilizce.
+◆ TEK İSTEĞE BAĞLI SATIN ALMA
+Oyun ücretsizdir. Mağaza'daki Medeniyet Değişikliği paketi profilini bir kez başka bir medeniyete taşır. Yalnızca görünüm değişir; adın, ilerlemen ve puanın korunur.
+
+Reklam yok. Abonelik yok. İzleme yok. Türkçe ve İngilizce.
 ```
 
-**Tam açıklama – English** (1645/4000 karakter)
+**Tam açıklama – English** (1864/4000 karakter)
 
 ```
-The rules of chess, a whole new battlefield. In Chess Civilizations you lead the Turkish, Japanese, Egyptian or Roman army, with hand-crafted pieces, banners and cinematic halls.
+The rules of chess, a whole new battlefield. In Chess Civilizations you lead the Turkish, Japanese, Egyptian or Roman army, with carefully designed pieces, banners and cinematic halls.
 
 Civilizations change the look, never the game: the rules and balance are the same for everyone. The better player always wins.
 
@@ -101,7 +104,10 @@ Civilizations change the look, never the game: the rules and balance are the sam
 ◆ ACCOUNT OPTIONAL
 Play straight away without an account. With one, your progress and MMR follow you across phone, tablet, computer and the web. Download your data or delete your account from inside the game.
 
-No ads. No tracking. English and Turkish.
+◆ ONE OPTIONAL PURCHASE
+The game is free. The Civilization Change pack in the Shop moves your profile to another civilization once. It only changes the look; your name, progress and rating stay.
+
+No ads. No subscription. No tracking. English and Turkish.
 ```
 
 ## App Store
@@ -120,13 +126,13 @@ Chess Civilizations
 Satranç, bulmaca ve canlı maç
 ```
 
-**Tanıtım metni** (130/170)
+**Tanıtım metni** (128/170)
 
 ```
-Bir arkadaşınla oda kur, dereceli maçta rakip bul veya çevrimdışı satranç oyna. Türk, Japon, Mısır ve Roma taşlarından birini seç.
+Bir arkadaşınla oda kur, sıralı maçta rakip bul veya çevrimdışı satranç oyna. Türk, Japon, Mısır ve Roma taşlarından birini seç.
 ```
 
-**Açıklama** (1580/4000)
+**Açıklama** (1791/4000)
 
 ```
 Şahını hangi ordu koruyacak? Türk, Japon, Mısır ve Roma taşlarıyla klasik satranç oyna. Seçtiğin medeniyet taşların görünümünü değiştirir. Her oyuncu aynı kurallarla oynar.
@@ -137,8 +143,8 @@ Bilgisayara karşı sekiz zorluk seviyesinden birini seç veya aynı cihazda bir
 Arkadaşınla çevrimiçi oyna
 Özel oda oluştur ve kodunu arkadaşınla paylaş. Başka bir oyuncunun maçını izlemek için izleme kodunu kullan. Oda kurmak, odaya katılmak, izin verilen maçları izlemek ve sıralamalara bakmak için internet gerekir. Bunların hepsini misafir olarak yapabilirsin.
 
-Dereceli maçlara katıl
-Apple veya Google ile giriş yaparak aynı süreyi seçen rakiplerle eşleş ve dereceni takip et. Hesabınla ilerlemeni cihazların arasında eşitleyebilirsin.
+Sıralı maçlara katıl
+Apple veya Google ile giriş yaparak aynı süreyi seçen rakiplerle eşleş ve puanını takip et. Hesabınla ilerlemeni cihazların arasında eşitleyebilirsin.
 
 Arkadaşlarınla oyna
 Keyif aldığın rakibe maçtan sonra yıldız ver, arkadaş listene ekle. Arkadaşlarının çevrimiçi ya da oyunda olduğunu gör, davet et veya maçını izle. En iyi on rakip, isminin başında rozet taşır.
@@ -157,7 +163,7 @@ Türkçe ve İngilizce oynanabilir. Reklam ve abonelik yoktur.
 **Anahtar kelimeler** (81/100 UTF-8 bytes)
 
 ```
-satranç,şah,mat,strateji,tahta,dereceli,ders,analiz,çevrimdışı,arkadaş,oda
+satranç,şah,mat,strateji,tahta,sıralı,ders,analiz,çevrimdışı,arkadaş,oda
 ```
 
 ### English (U.S.)
@@ -180,7 +186,7 @@ Play chess online or offline
 Challenge a friend with a room code, find a ranked opponent, or solve puzzles offline. Choose Turkish, Japanese, Egyptian or Roman pieces.
 ```
 
-**Description** (1470/4000)
+**Description** (1705/4000)
 
 ```
 Which army will defend your king? Choose Turkish, Japanese, Egyptian or Roman pieces and play classic chess. Each civilization gives the board a different look. Everyone plays by the same rules.
@@ -240,10 +246,10 @@ Türk, Japon, Mısır ve Roma ordularıyla oynanan sinematik satranç. Bilgisaya
 Cinematic chess with Turkish, Japanese, Egyptian and Roman armies. Eight computer levels, ranked online games, lessons, puzzles and post-game analysis. No ads.
 ```
 
-**Açıklama – Türkçe** (1656/10000 karakter)
+**Açıklama – Türkçe** (1665/10000 karakter)
 
 ```
-Satrancın kuralları aynı, savaş alanı bambaşka. Chess Civilizations'ta Türk, Japon, Mısır ve Roma ordularından birini seç; el yapımı taşlarla, sancaklarla ve sinematik salonlarda oyna.
+Satrancın kuralları aynı, savaş alanı bambaşka. Chess Civilizations'ta Türk, Japon, Mısır ve Roma ordularından birini seç; özenle tasarlanmış taşlarla, sancaklarla ve sinematik salonlarda oyna.
 
 Medeniyetler yalnızca görünüşü değiştirir: kurallar ve güç dengesi herkes için aynıdır. Kazanan her zaman daha iyi oynayan olur.
 
@@ -278,10 +284,10 @@ Hesapsız hemen oynayabilirsin. Hesap açarsan ilerlemen ve MMR'n telefon, table
 Reklam yok. İzleme yok. Türkçe ve İngilizce.
 ```
 
-**Açıklama – English** (1645/10000 karakter)
+**Açıklama – English** (1651/10000 karakter)
 
 ```
-The rules of chess, a whole new battlefield. In Chess Civilizations you lead the Turkish, Japanese, Egyptian or Roman army, with hand-crafted pieces, banners and cinematic halls.
+The rules of chess, a whole new battlefield. In Chess Civilizations you lead the Turkish, Japanese, Egyptian or Roman army, with carefully designed pieces, banners and cinematic halls.
 
 Civilizations change the look, never the game: the rules and balance are the same for everyone. The better player always wins.
 

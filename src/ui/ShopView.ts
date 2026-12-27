@@ -40,7 +40,6 @@ export class ShopView {
   private credits = 0;
   /** The web page's checkout, when this server sells here. */
   private paddle: PaddleSetup | null = null;
-  private android = false;
   private pick: CivilizationId | null = null;
   private busy = false;
   private error = '';
@@ -66,7 +65,6 @@ export class ShopView {
     const [r, web] = await Promise.all([this.deps.client.shop(), this.deps.client.webShop()]);
     if (this.disposed) return;
     this.paddle = isNative() || isDesktopShell() ? null : web.paddle;
-    this.android = web.google || (r.ok && !!r.body.google);
     // a device that never went online has no session, so nothing bought either
     this.state = r.ok || r.error === 'no_session' ? 'ready' : 'offline';
     this.credits = r.ok ? r.body.credits : 0;
@@ -190,7 +188,7 @@ export class ShopView {
             ? `<p class="shop-own"><span>${esc(t('shop.loading'))}</span></p>`
             : awaiting() && !this.busy
               ? `<p class="shop-own shop-has" role="status">${icon('sparkle')}<span>${esc(t('shop.paidWait'))}</span><button class="w-link" data-act="retry">${esc(t('shop.check'))}</button></p>`
-              : `<p class="shop-own">${icon(this.paddle ? 'sparkle' : 'alert')}<span>${esc(t(this.paddle ? 'shop.buyNote' : isNative() ? 'shop.whereNative' : this.android ? 'shop.whereApps' : 'shop.where'))}${this.paddle && guest ? ` ${esc(t('shop.buyGuest'))}` : ''}</span></p>`;
+              : `<p class="shop-own">${icon(this.paddle ? 'sparkle' : 'alert')}<span>${esc(t(this.paddle ? 'shop.buyNote' : isNative() || isDesktopShell() ? 'shop.whereNative' : 'shop.where'))}${this.paddle && guest ? ` ${esc(t('shop.buyGuest'))}` : ''}</span></p>`;
     const status = this.error
       ? `<b class="shop-err">${esc(this.error)}</b>`
       : guest

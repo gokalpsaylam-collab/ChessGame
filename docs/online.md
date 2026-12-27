@@ -45,7 +45,7 @@ yük dengeleyici ──▶ süreç 1 ─┐
 
 - `POST /api/session`, 32 baytlık rastgele bir belirteç üretir ve onu `cc_session` çerezine yazar: `HttpOnly`, `SameSite=Lax`, 180 gün (her açılışta yenilenir), isteğe bağlı `Secure`. Uygulama (iOS, Unity) çerez yerine yanıttaki jetonu kullanır.
 - Veritabanında yalnızca belirtecin **sha256** özeti saklanır (`sessions` tablosu; bir hesabın birden çok cihazda oturumu olabilir, 180 gün kullanılmayan oturum silinir).
-- Süresi dolan veriler (`Accounts.retention`, açılışta ve saatte bir): 2 günden eski komut yanıtları (`match_commands`), incelendikten 180 gün sonra şikâyetler ve 180 gündür dönmeyen, oturumu kalmamış misafirlerin kişisel verileri silinir. Hesaplara ve adresi kayıtlı eski hesaplara dokunmaz. Süreler gizlilik politikasındakilerle aynıdır.
+- Süresi dolan veriler (`Accounts.retention`, açılışta ve saatte bir): 2 günden eski komut yanıtları (`match_commands`), incelendikten 180 gün sonra şikâyetler, satın almadan 10 yıl sonra oyuncusu kalmamış satın alma kayıtları ve 180 gündür dönmeyen, oturumu kalmamış misafirlerin kişisel verileri silinir. Hesaplara ve adresi kayıtlı eski hesaplara dokunmaz. Süreler gizlilik politikasındakilerle aynıdır.
 - WebSocket yükseltmesi çerezle doğrulanır. `Origin` başlığı kontrol edilir (`ALLOWED_ORIGINS`, verilmediyse aynı host).
 - Oturum tarayıcı yenilense de kalır.
 
@@ -129,7 +129,7 @@ Medeniyet profille bir kez seçilir. **Medeniyet Değişikliği** paketi (App St
 - **Misafir de satın alabilir** (Apple kuralı 5.1.1). Hak sunucudaki oyuncuya bağlıdır; misafir var olan bir hesaba girerse kullanılmamış hakları hesaba geçer.
 - **Hesaplarda** değişiklik kayıtlı profile işlenir, öbür cihazlar bir sonraki eşitlemede alır. Süren çevrimiçi maç varken değiştirilemez.
 - **Windows'ta satın alma yoktur**; hesaptaki kullanılmamış hak her sürümde kullanılabilir. Telefon uygulamaları başka bir mağazaya ya da web'deki satışa yönlendirmez (mağaza kuralları).
-- **Hesap ya da misafir kaydı silinince** `purchases` satırı kalır ama `player_id` boşalır; aynı işlem yeniden kullanılamaz. Kullanılmamış hak kaybolur (silme sorusu bunu söyler). Misafir 180 gün oynamazsa oturumu silinir, kullanılmamış hakkına da ulaşamaz.
+- **Hesap ya da misafir kaydı silinince** `purchases` satırı (satın almadan 10 yıl sonrasına kadar) kalır ama `player_id` boşalır; aynı işlem yeniden kullanılamaz. Kullanılmamış hak kaybolur (silme sorusu bunu söyler). Misafir 180 gün oynamazsa oturumu silinir, kullanılmamış hakkına da ulaşamaz.
 - **Çevrimiçi oyunu kapatılan oyuncu** mağazayı kullanmaya devam eder; ödediği hak elinden alınmaz.
 - Bu kurallar değişirse `public/legal/` altındaki sayfalar da değişmelidir (koşullar madde 5, gizlilik, destek, fiyat ve iade), ayrıca ilk ekrandaki tanıtım (`about.*` metinleri) ve `index.html` içindeki betiksiz metin.
 - Günlüğe yalnızca `purchase_recorded`, `civilization_changed`, `purchase_refund` yazılır; işlem numarası yazılmaz.

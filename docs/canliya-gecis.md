@@ -305,7 +305,7 @@ Sayfalardaki süreler sunucunun gerçekten yaptığı şeylerdir; birini değiş
 |---|---|
 | Hamleler 365 gün | `ARCHIVE_DAYS`, `purgeArchive` (`server/matchService.ts`) |
 | Oturum 180 gün | `sweepInvites` (`server/matchService.ts`) |
-| Dönmeyen misafir 180 gün, incelenen şikâyet 180 gün, komut yanıtları 2 gün | `retention` (`server/accounts.ts`, saatte bir) |
+| Dönmeyen misafir 180 gün, incelenen şikâyet 180 gün, komut yanıtları 2 gün, oyuncusu kalmamış satın alma kaydı 10 yıl | `retention` (`server/accounts.ts`, saatte bir) |
 | Yedekler en çok 14 gün | `/usr/local/sbin/chess-backup` (13,5 günden eskiyi siler); sunucu dışına kopyalanan yedekler de 14 günde silinmeli |
 | Web sunucusunun günlüğü en çok 15 gün | nginx: `/etc/logrotate.d/nginx` (`daily`, `rotate 14`); Caddy varsayılan olarak erişim günlüğü tutmaz |
 

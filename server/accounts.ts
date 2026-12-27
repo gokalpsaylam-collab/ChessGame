@@ -332,7 +332,7 @@ export class Accounts {
       await tx.query('UPDATE sessions SET player_id = $1 WHERE player_id = $2', [playerId, from]);
       await tx.query('DELETE FROM oauth_states WHERE player_id = $1', [from]);
       await tx.query(
-        `UPDATE players SET name = $2, avatar = NULL, title = NULL, account_at = NULL, deleted_at = now(), cloud_save = NULL, cloud_saved_at = NULL, ach_points = 0, last_phrase_ms = NULL WHERE id = $1`,
+        `UPDATE players SET name = $2, avatar = NULL, title = NULL, account_at = NULL, deleted_at = now(), cloud_save = NULL, cloud_saved_at = NULL, ach_points = 0, mmr = DEFAULT, peak_mmr = DEFAULT, rated_games = 0, last_phrase_ms = NULL WHERE id = $1`,
         [from, DELETED_NAME],
       );
       return from;
@@ -363,14 +363,14 @@ export class Accounts {
       .catch(() => undefined);
   }
 
-  /** Deletes the player: personal data goes (name, Google/Apple link, old addresses, save, sessions, blocks); old games
+  /** Deletes the player: personal data goes (name, rating, Google/Apple link, old addresses, save, sessions, blocks); old games
    *  stay for the opponents' archives under the name "Deleted"; the boards no longer list them. */
   async deletePlayer(playerId: string): Promise<void> {
     await withTx(this.o.db, async (tx) => {
       if (await this.o.service.hasLiveMatch(playerId, tx)) throw new AccountError('finish_match_first', 409);
       await tx.query(
         `UPDATE players SET name = $2, avatar = NULL, phone = NULL, email = NULL, password_hash = NULL, account_at = NULL, deleted_at = now(),
-           cloud_save = NULL, cloud_saved_at = NULL, ach_points = 0, last_phrase_ms = NULL, name_key = NULL, name_open = false WHERE id = $1`,
+           cloud_save = NULL, cloud_saved_at = NULL, ach_points = 0, mmr = DEFAULT, peak_mmr = DEFAULT, rated_games = 0, last_phrase_ms = NULL, name_key = NULL, name_open = false WHERE id = $1`,
         [playerId, DELETED_NAME],
       );
       await tx.query('DELETE FROM sessions WHERE player_id = $1', [playerId]);
@@ -390,12 +390,13 @@ export class Accounts {
   }
 
   /** What the privacy policy says is not kept for good (hourly, server/app.ts): the answers kept for repeated commands
-   *  (two days), reviewed reports (180 days), and guests whose device has not come back for 180 days (their session is
+   *  (two days), reviewed reports (180 days), purchases without a player (10 years after they were made), and guests whose device has not come back for 180 days (their session is
    *  gone, so nobody can delete them any more). Accounts, and old accounts that still have an address, are never touched. */
-  async retention(): Promise<{ commands: number; reports: number; guests: number }> {
+  async retention(): Promise<{ commands: number; reports: number; purchases: number; guests: number }> {
     const db = this.o.db;
     const commands = await db.query(`DELETE FROM match_commands WHERE created_at < now() - interval '2 days'`);
     const reports = await db.query(`DELETE FROM reports WHERE handled_at < now() - interval '180 days'`);
+    const purchases = await db.query(`DELETE FROM purchases WHERE player_id IS NULL AND bought_at < now() - interval '10 years'`);
     const old = await db.query<{ id: string }>(
       `SELECT p.id FROM players p
         WHERE p.account_at IS NULL AND p.deleted_at IS NULL AND p.email IS NULL AND p.phone IS NULL AND p.last_seen_at < now() - interval '180 days'
@@ -411,7 +412,7 @@ export class Accounts {
         if (!(e instanceof AccountError)) throw e; // a game still open: next time
       }
     }
-    return { commands: commands.rowCount ?? 0, reports: reports.rowCount ?? 0, guests };
+    return { commands: commands.rowCount ?? 0, reports: reports.rowCount ?? 0, purchases: purchases.rowCount ?? 0, guests };
   }
 
   // ───────────────────────── cloud save ─────────────────────────

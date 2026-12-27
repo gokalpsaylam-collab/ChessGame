@@ -270,9 +270,7 @@ export const en: Record<string, string> = {
   'shop.perChange': 'one change',
   'shop.credits': 'Unused changes: {n}. Choose a civilization and apply it.',
   'shop.loading': 'Checking your changes…',
-  'shop.where': 'The pack is sold in the iPhone and iPad app. A change you bought there on this account can be used here too.',
-  // app stores do not want to read about other stores
-  'shop.whereApps': 'The pack is sold in the iPhone, iPad and Android apps. A change you bought there on this account can be used here too.',
+  'shop.where': 'Sales on the web open soon. An unused change on your account can be used here.',
   'shop.buyNote': 'Choose a civilization, then buy. Our seller Paddle takes the payment; the change is applied at once and cannot be undone.',
   'shop.buyGuest': 'Do you have an account? Sign in before you buy: a change used as a guest stays with the guest profile.',
   'shop.buy': 'Buy · {price}',
