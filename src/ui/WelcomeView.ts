@@ -15,7 +15,7 @@ import { DEFAULT_THEME, findTheme, themeImage } from '../profile/menuThemes';
 import { settings } from '../settings/SettingsManager';
 import { h, esc, icon } from './kit';
 import { introWanted, playIntro } from './intro';
-import { aboutHTML, inApp, signUpConsent, siteNav } from './legal';
+import { aboutHTML, inApp, priceLine, signUpConsent, siteNav } from './legal';
 import { assets } from '../assets/AssetManager';
 import { civilizations } from '../civ/CivilizationManager';
 import { PACK_PRICE } from './shopPack';
@@ -196,6 +196,7 @@ export class WelcomeView {
         <i class="wl-rule" aria-hidden="true"></i>
         <p>${esc(t('pw.tagline'))}</p>
         ${inApp() ? '' : `<p class="wl-what">${esc(t('about.what'))}</p>`}
+        ${priceLine(PACK_PRICE)}
       </header>
       <div class="wl-dock"><i class="w-gem" aria-hidden="true"></i>
         <div class="wl-in">
