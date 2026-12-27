@@ -96,7 +96,8 @@ All UI is built from code at runtime, so there are no prefabs to wire up.
 ### Opening film
 
 `App/Intro.cs` plays `Assets/StreamingAssets/intro.mp4` (the same 720p film as the web game) once per launch over
-the whole window with a `VideoPlayer` into a RenderTexture, sound at the effects volume. **Skip**, Esc, Enter or
+the whole window with a `VideoPlayer` into a RenderTexture, sound at the effects volume. Two large
+plates (under the film on an upright screen, else in its lower right corner) turn the sound off and on and skip it; **Skip**, Esc, Enter or
 Space fade it out, as does the end of the film; a film that fails or has not started after 6 s closes at once.
 Settings → Opening film turns it off. It needs the Video module (`com.unity.modules.video` in `Packages/manifest.json`).
 
@@ -202,7 +203,9 @@ CC_TEST_SERVER=http://127.0.0.1:4192 dotnet run -c Release
 the provider's page itself (a code that carries the identity). It signs one player in with Google (after a cancelled
 try) and one with Apple, plays a ranked game, and checks the game archive (list, moves, PGN), report + block,
 unblock, the data export, the account's cloud save, a second device signing in with the same Google account and
-"sign out everywhere", and the first launch (sign in before a profile exists, with a new and a known account).
+"sign out everywhere", and the first launch (sign in before a profile exists, with a new and a known account). Last, one
+account on every device: Apple with the same address, connecting the second sign-in, joining two accounts, and an open
+device hearing of new progress (it waits 35 s first: the server allows an address ten new guests a minute).
 
 ### Account (`App/AccountScreen.cs`, `Core/Accounts.cs`)
 

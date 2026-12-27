@@ -12,7 +12,8 @@ namespace ChessCiv.App
     public sealed class SignInFlow
     {
         readonly NetClient net;
-        /// <summary>The sign-in ended: an error, or "account_created" / "signed_in".</summary>
+        /// <summary>The sign-in ended: an error, "account_created" / "signed_in", or, connecting a second provider, "linked" /
+        /// "other_account" (AttemptId joins the two).</summary>
         readonly Action<ApiResult, string> ended;
 
         /// <summary>A sign-in under way on the provider's page, asked about every 2 s until it ends (10 minutes at most).</summary>
@@ -24,6 +25,8 @@ namespace ChessCiv.App
         public SignInAvailability Providers { get; private set; }
         public bool Pending => start != null;
         public string Provider { get; private set; }
+        /// <summary>The attempt that ended last.</summary>
+        public string AttemptId { get; private set; }
 
         public SignInFlow(NetClient net, Action<ApiResult, string> ended)
         {
@@ -53,10 +56,11 @@ namespace ChessCiv.App
             if (!closed) Providers = p;
         }
 
-        /// <summary>Opens the provider's page in the system browser; Tick then asks the server how it went.</summary>
-        public async Task<ApiResult> Start(string provider)
+        /// <summary>Opens the provider's page in the system browser; Tick then asks the server how it went.
+        /// `link`: connects the provider to the account signed in to.</summary>
+        public async Task<ApiResult> Start(string provider, bool link = false)
         {
-            var (r, s) = await net.StartSignIn(provider, Lang.Tr ? "tr" : "en");
+            var (r, s) = await net.StartSignIn(provider, Lang.Tr ? "tr" : "en", link);
             if (!r.Ok || s == null) return r.Ok ? ApiResult.Fail("generic") : r;
             if (closed) return r;
             start = s; Provider = provider;
@@ -90,6 +94,7 @@ namespace ChessCiv.App
                 r = ApiResult.Fail("expired");
             }
             start = null;
+            AttemptId = p.Id;
             ended(r, state);
         }
 

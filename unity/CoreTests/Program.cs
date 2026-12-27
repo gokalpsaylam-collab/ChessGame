@@ -828,7 +828,7 @@ async System.Threading.Tasks.Task OnlineIntegration(string url)
     var meBefore = a.Me?.Id;
     var madeA = await SignInWith(a, "google", "a" + stamp);
     Check("integration: a new Google identity turns the guest into an account (same player)", madeA == "account_created" && a.Account != null && a.Me?.Id == meBefore, madeA);
-    Check("integration: the account shows Google and the masked address", seen != null && seen.Provider == "google" && seen.Email != null && seen.Email.Contains("•") && !seen.Email.Contains(stamp), seen?.Email);
+    Check("integration: the account shows Google and its own address", seen != null && seen.Provider == "google" && seen.Email == "a" + stamp + "@example.com" && seen.Methods.Count == 1, seen?.Email);
     var bCreated = await SignInWith(b, "apple", "b" + stamp);
     Check("integration: the second player signs in with Apple (form POST callback)", bCreated == "account_created" && b.Account?.Provider == "apple", bCreated);
     var (again, _) = await a.StartSignIn("google", "en");
@@ -961,6 +961,47 @@ async System.Threading.Tasks.Task OnlineIntegration(string url)
     var outAll = await d.Logout(true);
     Check("integration: sign out everywhere ends the other device's session too", outAll.Ok && d.Account == null && await Until(() => a.Account == null), $"{outAll.Error} {a.Account?.Provider}");
     d.Disconnect();
+    // one account on every device: the other provider connected, and two accounts joined
+    await System.Threading.Tasks.Task.Delay(35_000);   // the server gives an address ten new guests a minute, and they are used up
+    async System.Threading.Tasks.Task<(string state, string id, ApiResult r)> Link(NetClient who, string provider, string sub)
+    {
+        var (lr0, ls) = await who.StartSignIn(provider, "en", true);
+        if (!lr0.Ok) return ("start: " + lr0.Error, null, lr0);
+        await Provider(ls, sub);
+        var (pr, state) = await who.PollSignIn(ls.Id);
+        return (pr.Ok ? state : "poll: " + pr.Error, ls.Id, pr);
+    }
+    {
+        NetClient New(string who) { string tok = ""; var n = new NetClient(() => tok, t => tok = t); n.SetServer(url); return n; }
+        var web1 = New("web"); await web1.Connect("Una", "roman"); await Until(() => web1.Status == NetStatus.Online);
+        await SignInWith(web1, "google", "u" + stamp);
+        var same = New("phone");
+        Check("integration: Apple with the same address opens the Google account", await SignInWith(same, "apple", "u" + stamp) == "signed_in" && same.Me?.Id == web1.Me.Id && same.Account.Methods.Count == 2, $"{same.Account?.Methods.Count}");
+        var linked = New("link"); await linked.Connect("Lia", "roman");
+        await SignInWith(linked, "google", "l" + stamp);
+        var l1 = await Link(linked, "apple", "m" + stamp);
+        Check("integration: the second provider is connected to the account", l1.state == "linked" && linked.Account.Methods.Count == 2 && linked.Account.Methods.ContainsKey("apple"), l1.state);
+        var l2 = await Link(linked, "apple", "z" + stamp);
+        Check("integration: an account takes one sign-in of a kind", l2.state == "start: already_linked", l2.state);
+        Profile Of(string n, int points) { var p = new Profile { username = n, onboarded = true, civ = 3 }; p.Normalize(); p.progress.single = points; return p; }
+        var none = new Dictionary<string, bool>();
+        var pia = New("p1"); await pia.Connect("Pia", "roman"); await SignInWith(pia, "google", "p" + stamp); await pia.StoreSave(CloudSave.ToCloud(Of("Pia", 30), none, 1000));
+        var pio = New("p2"); await pio.Connect("Pio", "roman"); await SignInWith(pio, "apple", "q" + stamp); await pio.StoreSave(CloudSave.ToCloud(Of("Pio", 90), none, 1000));
+        var l3 = await Link(pia, "apple", "q" + stamp);
+        var oa = OtherAccount.From(Json.Obj(l3.r.Body, "other"));
+        Check("integration: a sign-in with its own account asks first, naming it", l3.state == "other_account" && oa?.Name == "Pio" && oa.Points == 90 && pia.Account.Methods.Count == 1, l3.state);
+        var together = await pia.JoinAccounts(l3.id);
+        var (_, js) = await pia.LoadSave();
+        Check("integration: joining keeps the name here and the higher count", together.Ok && pia.Account.Methods.Count == 2 && Json.Str(Json.Obj(js, "profile"), "username") == "Pia" && Json.Int(Json.Obj(Json.Obj(js, "progress"), "points"), "single") == 90, together.Error);
+        Check("integration: the other account's device moved along", await pio.CheckSession() && pio.Me?.Id == pia.Me.Id && pio.Account?.Methods.Count == 2);
+        // an open device hears of another one's progress, not of its own
+        int heard = 0, own = 0;
+        await pio.Connect("Pio", "roman"); await Until(() => pio.Status == NetStatus.Online && pia.Status == NetStatus.Online);
+        pio.SaveChanged += () => heard++; pia.SaveChanged += () => own++;
+        await pia.StoreSave(CloudSave.ToCloud(Of("Pia", 120), none, 2000));
+        Check("integration: an open device is told of new progress", await Until(() => heard == 1) && own == 0, $"{heard}/{own}");
+        foreach (var n in new[] { web1, same, linked, pia, pio }) n.Disconnect();
+    }
     }
 
     // a dropped socket reconnects with the same session and gets its state back

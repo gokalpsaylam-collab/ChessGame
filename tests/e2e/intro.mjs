@@ -194,6 +194,8 @@ try {
     await page.tap('.intro video');
     f = await film(page);
     check('a tap on the film turns the sound on', f && !f.muted && !f.sound && !f.paused, JSON.stringify(f));
+    const longer = await page.evaluate(() => { const b = document.querySelector('[data-intro="sound"]'); const r = b.getBoundingClientRect(); return { text: b.textContent.trim(), left: Math.round(b.firstElementChild.getBoundingClientRect().left - r.left), right: Math.round(r.right - b.lastElementChild.getBoundingClientRect().right) }; });
+    check('phone: "Sound off" fits its plate too', longer.left >= 10 && longer.right >= 10, JSON.stringify(longer));
     await page.tap('[data-intro="skip"]');
     await page.waitForSelector('.intro', { state: 'detached', timeout: 2000 });
     check('phone: "Skip" opens the game', await page.locator(GUEST).isVisible());

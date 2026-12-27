@@ -169,7 +169,7 @@ namespace ChessCiv.App
             (MatchLevel, AiClock) = Store.AiSetup();
         }
 
-        void OnApplicationPause(bool paused) { if (paused) current?.OnPause(); }
+        void OnApplicationPause(bool paused) { if (paused) current?.OnPause(); CloudSync.OnPause(paused); }
         void OnApplicationQuit() => current?.OnPause();
 
         System.Collections.IEnumerator Start()

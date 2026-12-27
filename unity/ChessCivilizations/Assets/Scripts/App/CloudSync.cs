@@ -3,14 +3,19 @@
 //
 //   sign up          the guest's progress goes up with the sign-up and stays on the device
 //   sign in          the device's guest progress is put aside; the account's progress is loaded
-//                    (an account without a save yet takes the device's progress)
+//                    (an account without a save yet takes the device's progress). Only the server's "nothing
+//                    stored" counts as that: when the progress cannot be loaded, nothing of this device is
+//                    sent, and loading is tried again (also after a restart) until it works
 //   while signed in  every change is sent a few seconds later; the server joins it with what other
 //                    devices sent and answers with the result, which this device takes over
+//   other devices    the server tells an open device when another one brought something new; it also asks on
+//                    every reconnect and when the app comes back to the front
 //   app start        a signed-in device sends its progress once (changes made offline get through)
 //   first run        signed in before there is a profile (WelcomeScreen): the account's progress and profile
 //                    come down; an account without a profile makes one next (nothing blank is ever sent)
 //   sign out         the account's progress leaves the device; the guest's comes back (or a fresh
-//                    start with the same name and look)
+//                    start with the same name and look). What was not sent yet goes first (Flush)
+//   reset of every player  (the server says when) the progress this device kept from before it goes, once
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using ChessCiv.Core;
@@ -22,11 +27,19 @@ namespace ChessCiv.App
     {
         const string StashKey = "chess-civilizations.guestStash.v1";
         const string StampKey = "chess-civilizations.cloudStamp.v1";
+        /// <summary>Signed in, but the account's progress has not come down yet: what is on this device is still the guest's.</summary>
+        const string PendingKey = "chess-civilizations.cloudPending.v1";
+        /// <summary>A profile reset the server has not heard of yet (offline): it goes before anything else.</summary>
+        const string ReplaceKey = "chess-civilizations.cloudReplace.v1";
         const int DelayMs = 3000;
+        static readonly int[] RetryMs = { 1000, 3000, 8000, 20000 };
+        /// <summary>Coming back to the app asks for news at most this often.</summary>
+        const long FreshMs = 5000;
 
         /// <summary>Whether the device was signed in when last seen (null before the server first answered).</summary>
         static bool? signedIn;
-        static bool started, applying, sending, again;
+        static bool started, applying, sending, again, changed, loading;
+        static long synced;
         static int timer;
         static NetClient client;
 
@@ -37,7 +50,67 @@ namespace ChessCiv.App
             started = true;
             client = c;
             client.AccountChanged += (a, name) => _ = OnAccount(a != null, name != null);
+            client.PlayersReset += StartOver;
+            client.SaveChanged += () => _ = SendNow();
+            client.Welcome += (_, __, ___, ____) => Refresh();
             Store.Changed += () => { if (!applying && client.Account != null) Schedule(); };
+        }
+
+        static bool Has(string key) => PlayerPrefs.HasKey(key);
+        static void Mark(string key, bool on)
+        {
+            if (on) PlayerPrefs.SetString(key, "1"); else PlayerPrefs.DeleteKey(key);
+            PlayerPrefs.Save();
+        }
+
+        static void Refresh()
+        {
+            if (client?.Account != null && signedIn == true && Now - synced > FreshMs) _ = SendNow();
+        }
+
+        /// <summary>Leaving the app: the next device should find everything. Coming back: another one may have been used.</summary>
+        public static void OnPause(bool paused)
+        {
+            if (!paused) Refresh();
+            else if (changed) _ = Flush();
+        }
+
+        /// <summary>Sends what has not been sent yet (before signing out).</summary>
+        public static async Task Flush()
+        {
+            if (!changed || client?.Account == null) return;
+            timer++;
+            while (sending) await Task.Delay(50);
+            await SendNow();
+        }
+
+        /// <summary>Every player was removed from the server at `at`: a profile made before that goes, with everything kept
+        /// beside it. Asked once per reset, so a device with a wrong clock does not lose its new profile again and again.</summary>
+        static void StartOver(long at)
+        {
+            bool Before(string iso) => !System.DateTimeOffset.TryParse(iso, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeUniversal, out var t) || t.ToUnixTimeMilliseconds() <= at;
+            if (Has(StashKey) && Before(Store.ProfileFromJson(PlayerPrefs.GetString(StashKey))?.createdAt)) DropStash();
+            if (!Store.Profile.onboarded || !Before(Store.Profile.createdAt)) return;
+            timer++;
+            changed = false;
+            foreach (var key in new[] { PendingKey, ReplaceKey, StampKey + ".at", StampKey + ".block", StampKey + ".block2" }) PlayerPrefs.DeleteKey(key);
+            applying = true;
+            try
+            {
+                Store.Replace(new Profile(), new Dictionary<string, bool>());
+                Store.ResetProfile(false);
+            }
+            finally { applying = false; }
+            var app = Object.FindFirstObjectByType<Boot>();
+            app?.Show(Net.Configured ? ScreenId.Welcome : ScreenId.Onboarding);
+            Store.ClearGame();
+            app?.Toast(Lang.T("The game started anew for everybody. Sign in or play as a guest to make your profile."));
+        }
+
+        static void DropStash()
+        {
+            PlayerPrefs.DeleteKey(StashKey);
+            PlayerPrefs.DeleteKey(StashKey + ".puzzles");
         }
 
         static long Now => System.DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
@@ -63,27 +136,63 @@ namespace ChessCiv.App
             var was = signedIn;
             signedIn = account;
             if (!Store.Profile.onboarded) return;   // the first run: WelcomeScreen asks for the account's profile itself (LoadFirst)
-            if (account && signedInNow) await LoadAccount();
-            else if (account && was != true) await SendNow();     // app start already signed in, or this guest just became the account
+            if (account && (signedInNow || Has(PendingKey))) await LoadAccount();
             else if (!account && was == true) RestoreGuest();
+            // app start already signed in; this guest just became the account; or the account changed (the other sign-in
+            // was connected, two accounts were joined)
+            else if (account) await SendNow();
             // a guest as before: nothing to do
         }
 
         /// <summary>Signed in on this device: the guest's progress aside, the account's in.</summary>
         static async Task LoadAccount()
         {
-            PlayerPrefs.SetString(StashKey, Store.ProfileJson());
+            if (!Has(PendingKey))
+            {
+                Stash(Store.Profile.username);
+                Mark(PendingKey, true);
+                Net.Rating = null;   // what comes now is the account's
+            }
+            if (loading) return;
+            loading = true;
+            try
+            {
+                for (int i = 0; ; i++)
+                {
+                    var (r, save) = await client.LoadSave();
+                    if (client.Account == null || !Has(PendingKey)) return;   // signed out meanwhile
+                    if (r.Ok)
+                    {
+                        Mark(PendingKey, false);
+                        if (save != null)
+                        {
+                            // the guest may have played on while the progress was on its way; its name was changed to the account's already
+                            Stash(Store.ProfileFromJson(PlayerPrefs.GetString(StashKey))?.username ?? Store.Profile.username);
+                            Apply(save, true);
+                            // the account's rating may have come in before its save: put it back on the new profile
+                            if (Net.Rating != null) Net.SyncRating(Net.Rating);
+                        }
+                        // an account with nothing stored yet keeps what this device has, and stores it; and the public name
+                        // (this device may have opened its session with the guest's) is the account's again
+                        await SendNow();
+                        return;
+                    }
+                    if (i == RetryMs.Length) return;   // the next reconnect, return or start tries again
+                    if (i == 1) Object.FindFirstObjectByType<Boot>()?.Toast(Lang.T("Your account's progress could not be loaded yet. It comes as soon as the connection is back."));
+                    await Task.Delay(RetryMs[i]);
+                }
+            }
+            finally { loading = false; }
+        }
+
+        /// <summary>Puts the guest's profile and puzzles aside, under the guest's own name.</summary>
+        static void Stash(string name)
+        {
+            var guest = Store.ProfileFromJson(Store.ProfileJson());
+            guest.username = name;
+            PlayerPrefs.SetString(StashKey, JsonUtility.ToJson(guest));
             PlayerPrefs.SetString(StashKey + ".puzzles", Json.Write(Wrap(Store.SolvedPuzzles())));
             PlayerPrefs.Save();
-            Net.Rating = null;   // what comes now is the account's
-            var (_, save) = await client.LoadSave();
-            if (save != null)
-            {
-                Apply(save, true);
-                // the account's rating may have come in before its save: put it back on the new profile
-                if (Net.Rating != null) Net.SyncRating(Net.Rating);
-            }
-            else await SendNow();   // an account with nothing stored yet keeps what this device has
         }
 
         /// <summary>The account's profile was reset: the civilization it was made with stays for the next one (the server keeps it too).</summary>
@@ -98,6 +207,7 @@ namespace ChessCiv.App
             timer++;
             CivFixed = Net.Configured && Net.Client.Account != null;
             Store.ResetProfile(CivFixed);
+            if (CivFixed) Mark(ReplaceKey, true);
             Send(replace: true);
             // signed in: straight to the form (the sign-in screen would load the old profile back while the reset is being sent)
             app.Show(CivFixed ? ScreenId.Onboarding : Boot.FirstScreen);
@@ -122,8 +232,12 @@ namespace ChessCiv.App
         /// progress to put aside.</summary>
         public static async Task<First> LoadFirst()
         {
-            PlayerPrefs.DeleteKey(StashKey);
-            PlayerPrefs.DeleteKey(StashKey + ".puzzles");
+            DropStash();
+            if (Has(ReplaceKey))
+            {
+                await SendNow(true);
+                if (Has(ReplaceKey)) return First.Failed;
+            }
             var (r, save) = await client.LoadSave();
             if (!r.Ok) return First.Failed;
             CivFixed = save != null;
@@ -143,6 +257,20 @@ namespace ChessCiv.App
         static void RestoreGuest()
         {
             timer++;
+            changed = false;
+            Mark(ReplaceKey, false);
+            if (Has(PendingKey))
+            {
+                // the account's progress never came down: the guest's is still here, only its name was changed
+                var guest = Store.ProfileFromJson(PlayerPrefs.GetString(StashKey, "{}"))?.username;
+                Mark(PendingKey, false);
+                DropStash();
+                if (string.IsNullOrEmpty(guest)) return;
+                applying = true;
+                try { Store.Profile.username = guest; Store.SaveProfile(); }
+                finally { applying = false; }
+                return;
+            }
             var back = PlayerPrefs.HasKey(StashKey) ? Store.ProfileFromJson(PlayerPrefs.GetString(StashKey)) : null;
             var puzzles = new Dictionary<string, bool>();
             if (back != null)
@@ -160,8 +288,7 @@ namespace ChessCiv.App
                 var cur = Store.Profile;
                 back = new Profile { username = cur.username, civ = cur.civ, avatar = cur.avatar, onboarded = cur.onboarded };
             }
-            PlayerPrefs.DeleteKey(StashKey);
-            PlayerPrefs.DeleteKey(StashKey + ".puzzles");
+            DropStash();
             applying = true;
             try { Store.Replace(back, puzzles); }
             finally { applying = false; }
@@ -186,6 +313,7 @@ namespace ChessCiv.App
 
         static async void Schedule()
         {
+            changed = true;
             int mine = ++timer;
             await Task.Delay(DelayMs);
             if (mine == timer) await SendNow();
@@ -197,13 +325,24 @@ namespace ChessCiv.App
         static async Task SendNow(bool replace = false)
         {
             if (client?.Account == null) return;
+            replace |= Has(ReplaceKey);
             if (!replace && !Store.Profile.onboarded) return;   // no profile yet: nothing worth sending
+            if (Has(PendingKey)) { if (!loading) await LoadAccount(); return; }   // what is here is not the account's
             if (sending) { again = true; return; }
             sending = true;
             try
             {
+                changed = false;
                 var (_, save) = await client.StoreSave(Current(), replace);
-                if (save != null) Apply(save);
+                if (save == null) changed = true;
+                else
+                {
+                    if (replace) Mark(ReplaceKey, false);
+                    // something was earned while the answer was on its way: that goes up first, the joined result comes with it
+                    if (changed) again = true;
+                    else if (client.Account != null) Apply(save);
+                    synced = Now;
+                }
             }
             finally
             {

@@ -242,11 +242,14 @@ namespace ChessCiv.App
                 return;
             }
             var mine = Card(body, "Yours", 44, -30, lw, BodyH - 60, Lang.T("Your account"));
-            Fact(mine.transform, 0, Lang.T("Signed in with"), SignInFlow.NameOf(acc.Provider), lw, Theme.Art("Ui/brand-" + acc.Provider));
-            Fact(mine.transform, 1, Lang.T("E-mail"), acc.Email, lw, null, acc.Relayed ? Lang.T("Apple hides your own address; this is the one it forwards to you.") : null);
+            // both ways in, each with its address or the button that connects it
+            for (int i = 0; i < 2; i++) Method(mine.transform, i, SignInAvailability.Methods[i], acc, lw);
             Fact(mine.transform, 2, Lang.T("Member since"), SinceText(acc), lw);
-            Para(mine.transform, "Own", Lang.T("Your progress is saved to your account and comes with you to every device.") + " " + Lang.T("Your password and sign-in security are managed by your Google or Apple account."), 26, -330, lw - 52, 84, 18, Win.Muted, FontStyle.Italic);
-            ErrorLine(mine.transform, 26, -424, lw - 52);
+            float my = -316;
+            if (flow.Pending) { flow.WaitBox(mine.transform, 26, my, lw - 52, 150, 20, Paint); my -= 164; }
+            else if (acc.Methods.Count < 2) { ConnectNote(mine.transform, acc, 26, my, lw - 52, 66, 19); my -= 80; }
+            Para(mine.transform, "Own", Lang.T("Your progress is saved to your account and comes with you to every device.") + " " + Lang.T("Your password and sign-in security are managed by your Google or Apple account."), 26, my, lw - 52, 72, 18, Win.Muted, FontStyle.Italic);
+            ErrorLine(mine.transform, 26, my - 84, lw - 52);
 
             var dev = Card(body, "Devices", rx, -30, rw, BodyH - 60, Lang.T("Devices and data"));
             Plate(dev.transform, "Logout", Lang.T("Sign out on this device"), false, () => app.Confirm(Lang.T(LogoutQuestion), Lang.T("Sign out"), () => Logout(false)), 26, -70, rw - 52);
@@ -263,19 +266,49 @@ namespace ChessCiv.App
             ? System.DateTimeOffset.FromUnixTimeMilliseconds(acc.Since).LocalDateTime.ToString("d MMMM yyyy", Lang.Tr ? new System.Globalization.CultureInfo("tr-TR") : System.Globalization.CultureInfo.InvariantCulture)
             : "";
 
-        void Fact(Transform parent, int i, string label, string value, float w, Sprite mark = null, string note = null)
+        const string RelayNote = "Apple hides your own address; this is the one it forwards to you.";
+
+        /// <summary>One of the two sign-ins on the account's card: its address, or the button that connects it.</summary>
+        void Method(Transform parent, int i, string provider, AccountInfo acc, float w)
+        {
+            bool on = acc.Methods.TryGetValue(provider, out var email);
+            var row = Ui.Image(parent, "Method-" + provider, Theme.Hex("#0a0705", 0.35f), Theme.Rounded);
+            row.rectTransform.At(26, -70 - i * 80, w - 52, 66, 0, 1);
+            Mark(row.transform, Theme.Art("Ui/brand-" + provider), 20, 0, 34, 0.5f);
+            Ui.Label(row.transform, "L", SignInFlow.NameOf(provider), Theme.Name, 23, Win.Ivory, TextAnchor.MiddleLeft, FontStyle.Bold).rectTransform.At(66, 0, 130, 30, 0, 0.5f);
+            string note = on && AccountInfo.Relayed(email) ? Lang.T(RelayNote) : null;
+            bool plain = on && email != null;
+            var v = Ui.Label(row.transform, "V", on ? email ?? Lang.T("Connected") : Lang.T("Not connected"), Theme.Name, 22, plain ? Win.Ivory : Win.Muted, TextAnchor.MiddleLeft, plain ? FontStyle.Bold : FontStyle.Italic);
+            v.rectTransform.At(200, note == null ? 0 : 13, w - 52 - 220 - (on ? 0 : 190), 30, 0, 0.5f);
+            if (note != null) Ui.Label(row.transform, "Note", note, Theme.Name, 15, Win.Sand, TextAnchor.MiddleLeft).rectTransform.At(200, -16, w - 52 - 220, 24, 0, 0.5f);
+            if (!on) ConnectPlate(row.transform, provider, 176, 50, 17);
+        }
+
+        void ConnectPlate(Transform row, string provider, float w, float h, int size)
+        {
+            var b = Win.Plate(row, "Connect-" + provider, Lang.T("Connect"), true, () => SignIn(provider), size);
+            b.GetComponent<RectTransform>().At(-12, 0, w, h, 1, 0.5f);
+            b.interactable = !busy && !flow.Pending && flow.Providers?.CanUse(provider) == true;
+        }
+
+        /// <summary>Why to connect the other one too.</summary>
+        void ConnectNote(Transform parent, AccountInfo acc, float x, float y, float w, float h, int size)
+        {
+            var box = Ui.Image(parent, "ConnectNote", Theme.Hex("#c99a4e", 0.14f), Theme.Rounded);
+            box.rectTransform.At(x, y, w, h, 0, 1);
+            var t = Ui.Label(box.transform, "Text", Lang.F("Connect {0} too: whichever one you choose on the web, iPhone or Android, the same progress opens.", SignInFlow.NameOf(acc.Provider == "apple" ? "google" : "apple")), Theme.Name, size, Win.Ivory, TextAnchor.MiddleLeft);
+            t.horizontalOverflow = HorizontalWrapMode.Wrap;
+            t.rectTransform.Fill(18, 6, 18, 6);
+        }
+
+        void Fact(Transform parent, int i, string label, string value, float w)
         {
             float y = -70 - i * 80;
             var row = Ui.Image(parent, "Fact" + i, Theme.Hex("#0a0705", 0.35f), Theme.Rounded);
             row.rectTransform.At(26, y, w - 52, 66, 0, 1);
             var l = Ui.Label(row.transform, "L", Ui.Spaced(Lang.Upper(label), 1), Theme.BodyBold, 14, Win.Muted, TextAnchor.MiddleLeft);
             l.rectTransform.At(20, 0, 170, 30, 0, 0.5f);
-            float vx = 200;
-            if (mark != null) { Mark(row.transform, mark, vx, 0, 30, 0.5f); vx += 42; }
-            bool none = value == null;
-            var v = Ui.Label(row.transform, "V", none ? Lang.T("Not shared") : value, Theme.Name, 22, none ? Win.Muted : Win.Ivory, TextAnchor.MiddleLeft, none ? FontStyle.Italic : FontStyle.Bold);
-            v.rectTransform.At(vx, note == null ? 0 : 13, w - 52 - vx - 20, 30, 0, 0.5f);
-            if (note != null) Ui.Label(row.transform, "Note", note, Theme.Name, 15, Win.Sand, TextAnchor.MiddleLeft).rectTransform.At(vx, -16, w - 52 - vx - 20, 24, 0, 0.5f);
+            Ui.Label(row.transform, "V", value, Theme.Name, 22, Win.Ivory, TextAnchor.MiddleLeft, FontStyle.Bold).rectTransform.At(200, 0, w - 52 - 220, 30, 0, 0.5f);
         }
 
         /// <summary>The provider's mark (Google's G on a white disc, Apple's logo in white).</summary>
@@ -296,17 +329,20 @@ namespace ChessCiv.App
             bool retry = flow.Providers != null;
             flow.Forget();
             error = null;
-            if (retry && tab == Tab.Account && net.Account == null) Paint();
+            if (retry && tab == Tab.Account && CanSignIn) Paint();
             await flow.Load();
             if (root == null) return;
-            if (tab == Tab.Account && net.Account == null) Paint();
+            if (tab == Tab.Account && CanSignIn) Paint();
         }
+
+        /// <summary>There is still a sign-in to choose: a guest, or an account that has only one of the two.</summary>
+        bool CanSignIn => (net.Account?.Methods.Count ?? 0) < 2;
 
         async void SignIn(string provider)
         {
             if (busy || net == null || flow.Pending || flow.Providers?.CanUse(provider) != true) return;
             Busy(true);
-            var r = await flow.Start(provider);
+            var r = await flow.Start(provider, net.Account != null);
             Busy(false);
             if (root == null) return;
             if (!r.Ok) { Fail(r); return; }
@@ -316,8 +352,35 @@ namespace ChessCiv.App
         void SignInEnded(ApiResult r, string state)
         {
             error = r.Ok || r.Error == "cancelled" ? null : ErrorText(r);
-            if (r.Ok) app.Toast(Lang.T(state == "account_created" ? "Your account is ready." : "Signed in. Welcome back!"));
+            if (r.Ok && state == "other_account")
+            {
+                if (root == null) return;
+                Paint();
+                AskJoin(flow.AttemptId, OtherAccount.From(Json.Obj(r.Body, "other")));
+                return;
+            }
+            if (r.Ok) app.Toast(Lang.T(state == "linked" ? "Connected. Both now open this account." : state == "account_created" ? "Your account is ready." : "Signed in. Welcome back!"));
             if (root != null) Paint();
+        }
+
+        /// <summary>The sign-in just proven has an account of its own: both are the player's, so they can become one.</summary>
+        void AskJoin(string id, OtherAccount other)
+        {
+            if (other == null) return;
+            app.Confirm(Lang.F("This sign-in already has its own progress: “{0}”, {1} game points, {2} matches. Join it to this account? Your name and civilization here ({3}) stay; the higher count, all achievements, the better rating, games and friends are kept. This cannot be undone.",
+                other.Name, other.Points, other.Matches, Store.Profile.DisplayName), Lang.T("Join accounts"), () => Join(id));
+        }
+
+        async void Join(string id)
+        {
+            Busy(true);
+            await CloudSync.Flush();   // what was just earned here is part of it
+            var r = await net.JoinAccounts(id);
+            Busy(false);
+            if (r.Ok) app.Toast(Lang.T("The two accounts are one now."));
+            if (root == null) return;
+            if (!r.Ok) { Fail(r); return; }
+            Paint();
         }
 
         async void DeleteNow()
@@ -335,6 +398,7 @@ namespace ChessCiv.App
         {
             if (net == null) return;
             Busy(true);
+            await CloudSync.Flush();   // what was just earned goes to the account first
             var r = await net.Logout(everywhere);
             Busy(false);
             if (root == null) return;
@@ -397,6 +461,7 @@ namespace ChessCiv.App
                 "accounts_unavailable" or "provider_unavailable" => "Signing in is not available on this server right now.",
                 "banned" => "Online play is closed for this account after reports were reviewed. Write to support if you think this is a mistake.",
                 "already_signed_in" => "You are already signed in.",
+                "already_linked" => "This account already has a sign-in of this kind.",
                 "provider_refused" => "The sign-in could not be confirmed. Please try again.",
                 "provider_unreachable" => "The sign-in service cannot be reached right now. Try again in a moment.",
                 "expired" => "The sign-in took too long. Please start again.",

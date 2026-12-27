@@ -243,6 +243,34 @@ SON
 
 Yedekleri sunucu dışına da kopyalayın (Hetzner Storage Box, Backblaze B2 ya da Google Drive). Sunucu kaybolursa yedek de kaybolmasın. Geri yükleme: `docs/online.md` → "Yedekleme ve geri yükleme". **Ayda bir kez** bir yedeği boş bir veritabanına geri yükleyip deneyin.
 
+### Bütün oyuncuları sıfırlama
+
+Deneme döneminden kalan bütün oyuncuları, hesapları, maçları, sıralamaları, arkadaşlıkları, şikâyetleri ve yasakları siler. Satın alma kayıtları (mağaza işlem numaraları) oyuncuya bağlantısı kaldırılarak kalır. Geri dönüş yalnızca yedektendir. Cihazlar bir sonraki bağlantıda eski ilerlemelerini bırakır ve giriş ekranından başlar.
+
+Önce sunucu yeni sürüme güncellenip bir kez başlatılmış olmalıdır. Sonra sırayla (dosya adlarını kendi kurulumunuza göre yazın):
+
+```bash
+/usr/local/sbin/chess-backup
+```
+
+```bash
+systemctl stop chess-civ && sleep 25
+```
+
+```bash
+cd /srv/chess/app && sudo -u chess env DATABASE_URL="$(sed -n 's/^DATABASE_URL=//p' /etc/chess-civ.env | tr -d "\"'")" npm run reset-players
+```
+
+Bu yalnızca sayıları gösterir, hiçbir şeyi değiştirmez. Sayılar beklendiği gibiyse:
+
+```bash
+cd /srv/chess/app && sudo -u chess env DATABASE_URL="$(sed -n 's/^DATABASE_URL=//p' /etc/chess-civ.env | tr -d "\"'")" npm run reset-players -- --erase-all
+```
+
+```bash
+systemctl start chess-civ
+```
+
 **İzleme:**
 - Ücretsiz bir "uptime" hizmeti (UptimeRobot, Better Stack) `https://chess.example.com/health` adresini dakikada bir yoklasın; düşerse size e-posta/SMS atsın.
 - Hata bildirimi için `/etc/chess.env` içine `SENTRY_DSN=…` ekleyin. Bildirimlerde kişisel veri yoktur.

@@ -127,6 +127,7 @@ namespace ChessCiv.Core
                 if (!res.IsSuccessStatusCode) throw new Exception(((int)res.StatusCode).ToString());
                 Banned = false;
                 var body = Json.Parse(await res.Content.ReadAsStringAsync());
+                NoteReset(body);
                 Me = PlayerInfo.From(Json.Obj(body, "player"));
                 SetAccount(AccountInfo.From(Json.Obj(body, "account")), null);
                 var fresh = Json.Str(body, "token");
@@ -238,6 +239,9 @@ namespace ChessCiv.Core
                 case "watch_end":
                     if (Json.Str(m, "matchId") is string em) WatchEnd?.Invoke(em);
                     break;
+                case "save":
+                    if (Json.Str(m, "by") != device) SaveChanged?.Invoke();
+                    break;
                 case "friends":
                 case "friend_invite":
                     HandleSocial(Json.Str(m, "type"), m);
@@ -281,9 +285,11 @@ namespace ChessCiv.Core
             if (noSession || reportedPoints == points || !Configured || string.IsNullOrEmpty(token)) return;
             try
             {
+                var report = new Dictionary<string, object> { ["achievementPoints"] = points };
+                if (KnownReset > 0) report["reset"] = KnownReset;
                 var req = new HttpRequestMessage(HttpMethod.Post, BaseUrl + "/api/progress")
                 {
-                    Content = new StringContent(Json.Write(new Dictionary<string, object> { ["achievementPoints"] = points }), Encoding.UTF8, "application/json"),
+                    Content = new StringContent(Json.Write(report), Encoding.UTF8, "application/json"),
                 };
                 req.Headers.TryAddWithoutValidation("Origin", AppOrigin);
                 req.Headers.TryAddWithoutValidation("Authorization", "Bearer " + token);

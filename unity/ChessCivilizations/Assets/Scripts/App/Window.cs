@@ -369,7 +369,7 @@ namespace ChessCiv.App
         }
 
         /// <summary>Carved stone plate or brushed-gold plate with spaced capitals.</summary>
-        public static Button Plate(Transform parent, string name, string label, bool gold, UnityAction onClick, int size = 18, string icon = null)
+        public static Button Plate(Transform parent, string name, string label, bool gold, UnityAction onClick, int size = 18, string icon = null, bool iconRight = false)
         {
             var img = Ui.Image(parent, name, Color.white, gold ? PlateGold : PlateDark, true);
             img.type = Image.Type.Sliced;
@@ -393,8 +393,9 @@ namespace ChessCiv.App
                 var ic = Ui.Picture(img.transform, "Icon", Theme.Icon(icon));
                 ic.color = ink;
                 ic.rectTransform.At(0, 0, isz, isz);
-                t.rectTransform.Fill(14 + isz + PlateIcon.Gap, 0, 14, 0);
-                img.gameObject.AddComponent<PlateIcon>().Init(t, ic.rectTransform);
+                float room = 14 + isz + PlateIcon.Gap;
+                t.rectTransform.Fill(iconRight ? 14 : room, 0, iconRight ? room : 14, 0);
+                img.gameObject.AddComponent<PlateIcon>().Init(t, ic.rectTransform, iconRight);
             }
             return b;
         }
@@ -608,8 +609,9 @@ namespace ChessCiv.App
         public const float Gap = 10;
         Text label; RectTransform icon;
         string text; int size; float width = -1;
+        bool right;
 
-        public void Init(Text t, RectTransform i) { label = t; icon = i; Place(); }
+        public void Init(Text t, RectTransform i, bool after = false) { label = t; icon = i; right = after; Place(); }
 
         void LateUpdate() => Place();
 
@@ -621,7 +623,8 @@ namespace ChessCiv.App
             text = label.text; size = label.fontSize; width = w;
             float drawn = w > 1 ? Mathf.Min(label.preferredWidth, w) : label.preferredWidth, isz = icon.sizeDelta.x;
             // the label's box starts after the icon's place, so its middle lies that much to the right of the plate's
-            icon.anchoredPosition = new Vector2((isz + Gap) / 2 - drawn / 2 - Gap - isz / 2, 0);
+            float x = (isz + Gap) / 2 - drawn / 2 - Gap - isz / 2;
+            icon.anchoredPosition = new Vector2(right ? -x : x, 0);
         }
     }
 }

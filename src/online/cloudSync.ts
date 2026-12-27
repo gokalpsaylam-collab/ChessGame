@@ -141,11 +141,11 @@ export class CloudSync {
     } finally {
       this.applying = false;
     }
-    clearSavedGame();
     this.changed = false;
     this.stamp = { at: 0, block: '', form: FORM };
     store.set(STAMP_KEY, null);
     this.onStartedOver?.();
+    clearSavedGame(); // leaving a game under way keeps it for later: not this one
   }
 
   /** What this device would send now. */

@@ -122,9 +122,10 @@ namespace ChessCiv.App
                 return y - L.Touch - 10;
             }
             y = Win.PSection(c, Lang.T("Your account"), y);
-            y = UFact(c, y, Lang.T("Signed in with"), SignInFlow.NameOf(acc.Provider), Theme.Art("Ui/brand-" + acc.Provider));
-            y = UFact(c, y, Lang.T("E-mail"), acc.Email, null, acc.Relayed ? Lang.T("Apple hides your own address; this is the one it forwards to you.") : null);
+            foreach (var p in SignInAvailability.Methods) y = UMethod(c, y, p, acc);
             y = UFact(c, y, Lang.T("Member since"), SinceText(acc));
+            if (flow.Pending) { flow.WaitBox(c, Pad, y, Inner, 220, L.Small, Paint); y -= 232; }
+            else if (acc.Methods.Count < 2) { ConnectNote(c, acc, Pad, y, Inner, 112, L.Small); y -= 124; }
             y = Win.Para(c, "Own", Lang.T("Your progress is saved to your account and comes with you to every device.") + " " + Lang.T("Your password and sign-in security are managed by your Google or Apple account."), Pad, y - 4, Inner, L.Min, Win.Muted, FontStyle.Italic);
             y = UError(c, y) - 10;
 
@@ -136,22 +137,31 @@ namespace ChessCiv.App
             return y - L.Touch - 10;
         }
 
-        float UFact(Transform c, float y, string label, string val, Sprite mark = null, string note = null)
+        float UMethod(Transform c, float y, string provider, AccountInfo acc)
+        {
+            bool on = acc.Methods.TryGetValue(provider, out var email), plain = on && email != null;
+            var row = Ui.Image(c, "Method-" + provider, Theme.Hex("#0a0705", 0.35f), Theme.Rounded);
+            row.rectTransform.At(Pad, y, Inner, 104, 0, 1);
+            Mark(row.transform, Theme.Art("Ui/brand-" + provider), 18, -12, 36, 1);
+            Ui.Label(row.transform, "L", SignInFlow.NameOf(provider), Theme.Name, L.Body, Win.Ivory, TextAnchor.MiddleLeft, FontStyle.Bold).rectTransform.At(66, -14, 200, 32, 0, 1);
+            var v = Ui.Label(row.transform, "V", on ? email ?? Lang.T("Connected") : Lang.T("Not connected"), Theme.Name, L.Body, plain ? Win.Ivory : Win.Muted, TextAnchor.MiddleLeft, plain ? FontStyle.Bold : FontStyle.Italic);
+            v.rectTransform.At(18, -58, Inner - 36 - (on ? 0 : 190), 34, 0, 1);
+            if (!on) ConnectPlate(row.transform, provider, 178, L.Touch, 18);
+            if (!on || !AccountInfo.Relayed(email)) return y - 114;
+            Win.Para(row.transform, "Note", Lang.T(RelayNote), 18, -94, Inner - 36, L.Min, Win.Sand);
+            float h = 94 + row.transform.Find("Note").GetComponent<Text>().preferredHeight + 14;
+            row.rectTransform.At(Pad, y, Inner, h, 0, 1);
+            return y - h - 10;
+        }
+
+        float UFact(Transform c, float y, string label, string val)
         {
             var row = Ui.Image(c, "Fact" + label, Theme.Hex("#0a0705", 0.35f), Theme.Rounded);
             row.rectTransform.At(Pad, y, Inner, 92, 0, 1);
             var l = Ui.Label(row.transform, "L", Ui.Spaced(Lang.Upper(label), 1), Theme.BodyBold, L.Min, Win.Muted, TextAnchor.MiddleLeft);
             l.rectTransform.At(18, -10, Inner - 36, 28, 0, 1);
-            float vx = 18;
-            if (mark != null) { Mark(row.transform, mark, vx, -44, 34, 1); vx += 46; }
-            bool none = val == null;
-            var v = Ui.Label(row.transform, "V", none ? Lang.T("Not shared") : val, Theme.Name, L.Body, none ? Win.Muted : Win.Ivory, TextAnchor.MiddleLeft, none ? FontStyle.Italic : FontStyle.Bold);
-            v.rectTransform.At(vx, -44, Inner - 18 - vx, 34, 0, 1);
-            if (note == null) return y - 102;
-            Win.Para(row.transform, "Note", note, 18, -80, Inner - 36, L.Min, Win.Sand);
-            float h = 80 + row.transform.Find("Note").GetComponent<Text>().preferredHeight + 14;
-            row.rectTransform.At(Pad, y, Inner, h, 0, 1);
-            return y - h - 10;
+            Ui.Label(row.transform, "V", val, Theme.Name, L.Body, Win.Ivory, TextAnchor.MiddleLeft, FontStyle.Bold).rectTransform.At(18, -44, Inner - 36, 34, 0, 1);
+            return y - 102;
         }
 
         // ───────────────────────── archive ─────────────────────────

@@ -12,7 +12,7 @@ namespace ChessCiv.App
 {
     public static class Net
     {
-        const string TokenKey = "cc.online.token";
+        const string TokenKey = "cc.online.token", ResetKey = "chess-civilizations.reset.v1";
         static NetClient client;
 
         /// <summary>The match the lobby hands to the match screen.</summary>
@@ -36,6 +36,8 @@ namespace ChessCiv.App
                     // the session token is kept with the saved data; it is never shown or logged
                     client = new NetClient(() => PlayerPrefs.GetString(TokenKey, ""), t => { PlayerPrefs.SetString(TokenKey, t); PlayerPrefs.Save(); });
                     client.Welcome += (_, __, ___, rating) => { if (rating != null) SyncRating(rating); };
+                    client.KnownReset = long.TryParse(PlayerPrefs.GetString(ResetKey, "0"), out var at) ? at : 0;
+                    client.PlayersReset += t => { PlayerPrefs.SetString(ResetKey, t.ToString()); PlayerPrefs.Save(); };
                     CloudSync.Start(client);
                     Social.Start(client);
                 }

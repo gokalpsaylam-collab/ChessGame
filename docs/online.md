@@ -56,6 +56,10 @@ Misafir olarak arkadaş maçı, izleme ve çevrimdışı modlar açıktır. **S�
 - **Akış (sunucu yürütür, yetkilendirme kodu):** istemci `POST /api/auth/oauth/start {provider, client: 'web'|'app', lang}` ile `{id, url}` alır ve `url`'yi açar (web: küçük bir pencere; Capacitor, Electron ve Unity: sistem tarayıcısı). Sağlayıcı oyuncuyu `<PUBLIC_URL>/auth/google/callback` (GET) ya da `<PUBLIC_URL>/auth/apple/callback` (form POST) adresine döndürür; sunucu kodu sağlayıcının token ucunda takas eder ve kısa bir sayfa gösterir (web'de kendini kapatır, uygulamada `chesscivilizations://signin` bağlantısı verir). İstemci bu arada `POST /api/auth/oauth/poll {id}` ile sorar.
 - **Güvenlik:** her denemenin `state` değeri rastgele ve tek kullanımlıktır (veritabanında yalnızca SHA-256 özeti), 10 dakika geçerlidir ve onu başlatan oturuma bağlıdır; sonucu yalnızca o oturum alabilir. Google'da PKCE (S256) ve `nonce`, Apple'da `nonce` ve ES256 ile imzalı istemci sırrı (`.p8` anahtarı) kullanılır. Kimlik jetonu TLS üzerinden doğrudan sağlayıcıdan gelir; `iss`, `aud`, `exp` ve `nonce` denetlenir. E-posta yalnızca sağlayıcı doğrulanmış dediğinde saklanır (Apple'ın "e-postamı gizle" adresi de olabilir). IP başına 15 dakikada en çok 30 deneme başlatılır.
 - **Sonuç:** yeni bir kimlik bu cihazın misafirini hesaba çevirir (`account_created`; MMR, maçlar ve ilerleme kalır, istemci ilerlemeyi hemen gönderir). Bilinen bir kimlik cihazı o hesaba taşır (`signed_in`: yeni oturum, uygulamaya `token`; cihazın misafir oyuncusu silinir). Cihazda sürmekte olan çevrimiçi maç varsa taşıma reddedilir (`finish_match_first`). Yasaklı hesaba giriş `banned` döner.
+- **Tek hesap, iki giriş (`methods`):** bir hesaba hem Google hem Apple bağlı olabilir; web, iPhone ve Android'de hangisi seçilirse seçilsin aynı hesap açılır.
+  - *Aynı adres:* sağlayıcının **doğrulanmış** dediği e-posta adresi başka bir hesapta varsa yeni kimlik o hesaba eklenir (`signed_in`).
+  - *Farklı ya da gizli adres* (Apple'ın "e-postamı gizle"si): adresler tutmadığı için kendiliğinden tanınamaz. Oyuncu Profil → Hesap'ta öbür girişi **Bağla** ile ekler (`start`'ta `link: true`; sonuç `linked`).
+  - *Bağlanan girişin kendi hesabı varsa* poll `other_account` döner (ad, puan, maç sayısı); oyuncu onaylarsa `POST /api/auth/oauth/join {id}` iki hesabı birleştirir: buradaki ad ve medeniyet kalır, büyük olan sayılar, tüm başarımlar, iyi olan MMR, maçlar, arkadaşlar, engeller, satın almalar ve oturumlar taşınır. Öbür hesabın açık cihazlarının soketi 4002 ile kapanır ve yeni hesapla yeniden bağlanır.
 - **Eski şifreli hesaplar:** 012 göçü onları silmez; `account_at` boşaltılır, böylece hâlâ oturumu açık cihazlarda misafir gibi sürerler. O cihazdan Google ya da Apple ile giriş yapılınca aynı oyuncu hesaba dönüşür.
 - **Silme:** hesap silme oturumla yapılır (istemci önce sorar). Silinen hesabın adı `Deleted`, kimliği, e-postası ve kayıtlı ilerlemesi silinir, oturumları kapanır, sıralamalardan çıkar; geçmiş maçlar rakibin arşivinde "Silinmiş oyuncu" olarak kalır. Aynı Google/Apple hesabıyla sonra yeniden giriş yapılırsa yeni bir hesap açılır.
 - **Oturumlar:** "bu cihazdan çık" ya da "tüm cihazlardan çık" (diğer cihazların soketi `session_end` ile kapanır, uygulama misafir olarak sürer).
@@ -68,11 +72,14 @@ MMR zaten sunucudadır ve hesabın kendisidir. Bunun dışındaki ilerleme de he
 
 `{ v, updatedAt, profile{username, civ, avatar, look, menuThemeId, ranks, onboarded, createdAt}, stats, history[≤50], progress{points, awards, counters, sets, lessons, processed, unlocksSeen}, puzzles{solved} }`
 
-- **Gönderim:** hesaba giriş yapılmış cihaz her değişiklikten 3 sn sonra belgesini yollar; açılışta bir kez yollar (çevrimdışı kazanılanlar da gider).
+- **Gönderim:** hesaba giriş yapılmış cihaz her değişiklikten 3 sn sonra belgesini yollar; açılışta bir kez yollar (çevrimdışı kazanılanlar da gider). Sayfa ya da uygulama arka plana geçerken ve çıkış yapılırken bekleyen değişiklik hemen gider.
+- **Açık olan öbür cihazlar:** kayıtta yeni bir şey varsa sunucu oyuncunun bütün soketlerine `{type:'save', by}` yollar (`by`: gönderen cihazın sayfa başına rastgele kimliği; kendi haberini atlar). Cihaz ayrıca her yeniden bağlanışta ve öne gelişte sorar.
+- **İndirme başarısızsa:** cihaz "beklemede" işaretlenir (yeniden başlatmada da kalır), denemeye devam eder ve misafirin ilerlemesini hesaba **asla** göndermez.
 - **Birleştirme sunucuda:** puanlar, sayaçlar, istatistikler ve ders tekrarları için büyük olan alınır (iki cihazın aynı anda kazandığı puan toplanmaz, büyük olan kalır). Başarımlar `kimlik+kademe` ile birleşir, en erken tarih kalır. Kümeler, işlenmiş sonuçlar (son 1000), görülen bildirimler ve çözülen bulmacalar birleşir (temiz çözüm kalır). Günlük bulmaca serisi, son günü büyük olan cihazdan alınır. Profil bloğu (ad, medeniyet, görünüm, unvanlar) `updatedAt` değeri yeni olan cihazdan gelir. Başarım puanı (`ach_points`) belgedeki ödüllerin toplamından küçük olamaz.
 - **Giriş yapınca:** cihazın misafir ilerlemesi kenara alınır, hesabın ilerlemesi yüklenir. Hesapta henüz kayıt yoksa cihazınki gönderilir.
 - **Çıkış yapınca:** hesabın ilerlemesi cihazdan kalkar, misafir ilerlemesi geri gelir (kayıt olan cihazda misafir kalmadığı için aynı ad ve görünümle sıfırdan başlar).
-- **Profil sıfırlama:** `replace: true` ile gönderilir, sunucudaki belge birleştirilmeden değişir.
+- **Profil sıfırlama:** `replace: true` ile gönderilir, sunucudaki belge birleştirilmeden değişir. Çevrimdışıyken yapılan sıfırlama ilk bağlantıda gider; eski ilerlemeyi taşıyan başka bir cihaz onu geri getiremez (`save_restarted`).
+- **Bütün oyuncuların sıfırlanması:** `scripts/reset-players.ts` (`npm run reset-players`; adımlar: `docs/canliya-gecis.md` → "Bütün oyuncuları sıfırlama"). Zamanı `resets` tablosunda kalır ve oturum yanıtlarında `resetAt` olarak bildirilir: cihaz ondan önce yapılmış profilini bir kez siler ve giriş ekranına döner. Güncellenmemiş bir uygulama eski ilerlemeyi gönderirse sunucu yalnızca adı, medeniyeti ve portreyi alır.
 - Belge en çok 512 KB'dir. Sunucu her alanı doğrular ve kırpar. Tanımadığı sürümü reddeder (`bad_save`).
 
 Uçlar (hepsi oturum ister; web'de yazma istekleri aynı origin'den gelmelidir):
@@ -80,13 +87,14 @@ Uçlar (hepsi oturum ister; web'de yazma istekleri aynı origin'den gelmelidir):
 | Uç | İş |
 |---|---|
 | `GET /api/auth/providers` | `{google, apple}` alanları hangi giriş seçeneklerinin etkin olduğunu bildirir. İki düğme de görünür kalır. |
-| `POST /api/auth/oauth/start` | `{provider, client, lang}` → `{id, url}` |
-| `POST /api/auth/oauth/poll` | `{id}` → `{result: 'pending'}` \| `{result: 'account_created', account}` \| `{result: 'signed_in', player, account}` (yeni oturum; uygulamaya `token`) |
+| `POST /api/auth/oauth/start` | `{provider, client, lang, link?}` → `{id, url}` (`link`: girişi açık hesaba bağlar; `already_linked`) |
+| `POST /api/auth/oauth/poll` | `{id}` → `{result: 'pending'}` \| `{result: 'account_created', account}` \| `{result: 'signed_in', player, account}` (yeni oturum; uygulamaya `token`) \| `{result: 'linked', account}` \| `{result: 'other_account', other}` |
+| `POST /api/auth/oauth/join` | `{id}` → `{result: 'joined', account}`: `other_account` bulan denemenin hesabını bu hesapla birleştirir |
 | `GET /auth/google/callback`, `POST /auth/apple/callback` | sağlayıcının dönüşü (oturum gerekmez; kısa bir sayfa) |
 | `POST /api/auth/logout` | `{all?: true}` |
 | `POST /api/account/delete` | hesap ya da misafir kaydı silinir |
 | `GET /api/account/save` | `{save, savedAt}` (kayıt yoksa `save: null`) |
-| `POST /api/account/save` | `{save, replace?}` → birleşmiş `{save, savedAt}` |
+| `POST /api/account/save` | `{save, replace?, device?, reset?}` → birleşmiş `{save, savedAt}` |
 | `GET /api/account/export` | JSON dökümü |
 | `GET /api/matches?before=&limit=` / `GET /api/matches/:id` | maç arşivi / tek maç (hamleler SAN ile) |
 | `GET /api/shop` | `{civ, credits, google}`: sunucudaki medeniyet, kullanılmamış değişiklik hakları, Google Play satışının açık olup olmadığı |

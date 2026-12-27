@@ -22,13 +22,36 @@ namespace ChessCiv.Core
     {
         public string Provider, Email;
         public long Since;
+        /// <summary>Every sign-in that opens this account (Google, Apple or both) and its address (null = not shared).</summary>
+        public readonly Dictionary<string, string> Methods = new Dictionary<string, string>();
         /// <summary>The player hides the real address from us: this is the one Apple forwards from.</summary>
-        public bool Relayed => Email != null && Email.EndsWith("@privaterelay.appleid.com", StringComparison.OrdinalIgnoreCase);
+        public static bool Relayed(string email) => email != null && email.EndsWith("@privaterelay.appleid.com", StringComparison.OrdinalIgnoreCase);
         public static AccountInfo From(Dictionary<string, object> o)
         {
             var p = Json.Str(o, "provider");
-            return p != "google" && p != "apple" ? null : new AccountInfo { Provider = p, Email = Json.Str(o, "email"), Since = Json.Long(o, "since") };
+            if (p != "google" && p != "apple") return null;
+            var a = new AccountInfo { Provider = p, Email = Json.Str(o, "email"), Since = Json.Long(o, "since") };
+            foreach (var m in Json.Arr(o, "methods") ?? new List<object>())
+                if (Json.Str(m, "provider") is string mp && (mp == "google" || mp == "apple")) a.Methods[mp] = Json.Str(m, "email");
+            if (a.Methods.Count == 0) a.Methods[p] = a.Email;
+            return a;
         }
+
+        public bool Same(AccountInfo b)
+        {
+            if (b == null || b.Provider != Provider || b.Email != Email || b.Since != Since || b.Methods.Count != Methods.Count) return false;
+            foreach (var kv in Methods) if (!b.Methods.TryGetValue(kv.Key, out var e) || e != kv.Value) return false;
+            return true;
+        }
+    }
+
+    /// <summary>An account the player proved to be theirs too, before it is joined to the one signed in to.</summary>
+    public class OtherAccount
+    {
+        public string Name;
+        public int Points, Matches;
+        public static OtherAccount From(Dictionary<string, object> o) =>
+            o == null ? null : new OtherAccount { Name = Json.Str(o, "name") ?? "?", Points = Json.Int(o, "points"), Matches = Json.Int(o, "matches") };
     }
 
     /// <summary>The sign-in methods are part of the client. Only their availability comes from the server.</summary>
@@ -168,6 +191,25 @@ namespace ChessCiv.Core
         /// <summary>The account changed (signed in, created, changed, signed out, deleted): the account (or null) and the
         /// player's name when it changed with it.</summary>
         public event Action<AccountInfo, string> AccountChanged;
+        /// <summary>Another device of this player sent new progress to the account.</summary>
+        public event Action SaveChanged;
+        /// <summary>Every player was removed from the server at this time (ms), and this device had not been told yet.</summary>
+        public event Action<long> PlayersReset;
+        /// <summary>The last reset of every player this device knows of (ms, 0: none); kept by the app.</summary>
+        public long KnownReset;
+        /// <summary>Tells this device's own saves from the player's other devices'.</summary>
+        readonly string device = Guid.NewGuid().ToString("N");
+
+        /// <summary>The server's session answers say when every player was last removed: told before anything else happens with
+        /// this device's progress.</summary>
+        void NoteReset(object body)
+        {
+            long at = Json.Long(body, "resetAt");
+            if (at <= 0 || at == KnownReset) return;
+            KnownReset = at;
+            reportedPoints = null;
+            PlayersReset?.Invoke(at);
+        }
 
         /// <summary>A JSON call with this device's token. Makes sure a guest session exists first.</summary>
         async Task<ApiResult> Call(HttpMethod method, string path, Dictionary<string, object> body = null, bool raw = false)
@@ -185,6 +227,7 @@ namespace ChessCiv.Core
                 if (raw && res.IsSuccessStatusCode) return new ApiResult { Ok = true, Body = new Dictionary<string, object> { ["text"] = text } };
                 Dictionary<string, object> parsed = null;
                 try { parsed = Json.Parse(text) as Dictionary<string, object>; } catch { }
+                NoteReset(parsed);   // also with "no session", after a reset
                 if (res.IsSuccessStatusCode) return new ApiResult { Ok = true, Body = parsed ?? new Dictionary<string, object>() };
                 var error = Json.Str(parsed, "error") ?? ((int)res.StatusCode >= 500 ? "server" : "generic");
                 if (error == "no_session") ForgetSession();
@@ -228,6 +271,7 @@ namespace ChessCiv.Core
                 var res = await http.SendAsync(req);
                 if (!res.IsSuccessStatusCode) return false;
                 var body = Json.Parse(await res.Content.ReadAsStringAsync());
+                NoteReset(body);
                 Me = PlayerInfo.From(Json.Obj(body, "player")) ?? Me;
                 SetAccount(AccountInfo.From(Json.Obj(body, "account")), null);
                 var fresh = Json.Str(body, "token");
@@ -252,13 +296,13 @@ namespace ChessCiv.Core
             return new SignInAvailability(await Call(HttpMethod.Get, "/api/auth/providers"));
         }
 
-        /// <summary>Starts signing in with "google" or "apple": open the page (Application.OpenURL), then PollSignIn.</summary>
-        public async Task<(ApiResult result, SignInStart start)> StartSignIn(string provider, string lang)
+        /// <summary>Starts signing in with "google" or "apple": open the page (Application.OpenURL), then PollSignIn.
+        /// `link`: connects the provider to the account this device is signed in to.</summary>
+        public async Task<(ApiResult result, SignInStart start)> StartSignIn(string provider, string lang, bool link = false)
         {
-            var r = await Call(HttpMethod.Post, "/api/auth/oauth/start", new Dictionary<string, object>
-            {
-                ["provider"] = provider, ["client"] = "app", ["lang"] = lang == "tr" ? "tr" : "en",
-            });
+            var ask = new Dictionary<string, object> { ["provider"] = provider, ["client"] = "app", ["lang"] = lang == "tr" ? "tr" : "en" };
+            if (link) ask["link"] = true;
+            var r = await Call(HttpMethod.Post, "/api/auth/oauth/start", ask);
             if (!r.Ok) return (r, null);
             var id = Json.Str(r.Body, "id");
             var url = Json.Str(r.Body, "url");
@@ -266,13 +310,16 @@ namespace ChessCiv.Core
         }
 
         /// <summary>How the sign-in stands: "pending", "account_created" (this guest became the account) or "signed_in"
-        /// (this device moved to an existing account: new token, AccountChanged with its name, the socket reconnects).</summary>
+        /// (this device moved to an existing account: new token, AccountChanged with its name, the socket reconnects).
+        /// Connecting a second provider: "linked", or "other_account" (it has an account of its own, OtherAccount.From(body's
+        /// "other"); JoinAccounts makes the two one).</summary>
         public async Task<(ApiResult result, string state)> PollSignIn(string id)
         {
             var r = await Call(HttpMethod.Post, "/api/auth/oauth/poll", new Dictionary<string, object> { ["id"] = id });
             if (!r.Ok) return (r, null);
             var result = Json.Str(r.Body, "result");
-            if (result == "account_created")
+            if (result == "other_account") return (r, result);
+            if (result == "account_created" || result == "linked")
             {
                 SetAccount(AccountInfo.From(Json.Obj(r.Body, "account")), null, force: true);
                 return (r, result);
@@ -290,6 +337,14 @@ namespace ChessCiv.Core
             }
             else SetAccount(AccountInfo.From(Json.Obj(r.Body, "account")), null, force: true);
             return (r, result);
+        }
+
+        /// <summary>Joins the account found by an attempt ("other_account") to the one this device is signed in to.</summary>
+        public async Task<ApiResult> JoinAccounts(string id)
+        {
+            var r = await Call(HttpMethod.Post, "/api/auth/oauth/join", new Dictionary<string, object> { ["id"] = id });
+            if (r.Ok) SetAccount(AccountInfo.From(Json.Obj(r.Body, "account")), null, force: true);
+            return r;
         }
 
         /// <summary>Deletes the account or this device's guest record (the session is enough; the screen asks first).</summary>
@@ -318,8 +373,9 @@ namespace ChessCiv.Core
         /// <summary>Sends this device's progress; the answer is the joined save (`replace`: overwrite it, after a profile reset).</summary>
         public async Task<(ApiResult result, Dictionary<string, object> save)> StoreSave(Dictionary<string, object> save, bool replace = false)
         {
-            var body = new Dictionary<string, object> { ["save"] = save };
+            var body = new Dictionary<string, object> { ["save"] = save, ["device"] = device };
             if (replace) body["replace"] = true;
+            if (KnownReset > 0) body["reset"] = KnownReset;
             var r = await Call(HttpMethod.Post, "/api/account/save", body);
             return (r, r.Ok ? CloudSave.Read(Json.Obj(r.Body, "save")) : null);
         }
@@ -382,7 +438,7 @@ namespace ChessCiv.Core
 
         void SetAccount(AccountInfo a, string newName, bool force = false)
         {
-            bool same = a == null ? Account == null : Account != null && Account.Provider == a.Provider && Account.Email == a.Email && Account.Since == a.Since;
+            bool same = a == null ? Account == null : a.Same(Account);
             Account = a;
             if (!same || force) AccountChanged?.Invoke(a, newName);
         }
