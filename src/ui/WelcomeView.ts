@@ -15,7 +15,7 @@ import { DEFAULT_THEME, findTheme, themeImage } from '../profile/menuThemes';
 import { settings } from '../settings/SettingsManager';
 import { h, esc, icon } from './kit';
 import { introWanted, playIntro } from './intro';
-import { aboutHTML, inApp, signUpConsent } from './legal';
+import { aboutHTML, inApp, signUpConsent, siteNav } from './legal';
 import { assets } from '../assets/AssetManager';
 import { civilizations } from '../civ/CivilizationManager';
 import { PACK_PRICE } from './shopPack';
@@ -179,6 +179,7 @@ export class WelcomeView {
     this.el.innerHTML = `
       <img class="wl-art" decoding="sync" src="${esc(themeImage(findTheme(DEFAULT_THEME)!))}" alt="" draggable="false">
       <div class="wl-first">
+      ${siteNav()}
       <div class="wl-langs" role="group" aria-label="${esc(t('settings.language'))}">${langs}</div>
       <header class="wl-brand">
         <img class="wl-crown" src="${(import.meta.env?.BASE_URL ?? './') + 'assets/ui/menu/crown.webp'}" alt="" draggable="false">

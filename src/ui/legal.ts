@@ -44,6 +44,12 @@ export function legalLinks(): string {
   return `<nav class="legal-links" aria-label="${esc(t('legal.nav'))}">${badge('privacy', 'legal.privacy')}${badge('support', 'legal.support')}${badge('terms', 'legal.terms')}${inApp() ? '' : badge('refunds', 'legal.refunds')}</nav>`;
 }
 
+/** The site's menu at the top of the web page: the game, its price and the policies are one click away from the first screen. */
+export function siteNav(): string {
+  if (inApp()) return '';
+  return `<nav class="wl-nav" aria-label="${esc(t('about.nav'))}"><button type="button" class="legal-link" data-act="about">${esc(t('about.navGame'))}</button>${link('refunds', t('legal.refunds'))}${link('support', t('legal.support'))}${link('terms', t('legal.terms'))}${link('privacy', t('legal.privacy'))}</nav>`;
+}
+
 /** What the game is and what is sold, under the first screen of the web page: a visitor (and the payment provider's
  *  review) sees the product before signing in. Not in the apps, whose store page says it. index.html says the same without scripts. */
 export function aboutHTML(banners: string, price: string, opensSoon: boolean): string {

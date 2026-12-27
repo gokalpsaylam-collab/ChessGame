@@ -133,6 +133,12 @@ try {
   await visitor.waitForSelector('.wl-about', { timeout: 20000 });
   const about = await visitor.evaluate(() => ({ text: document.querySelector('.wl-about').textContent, links: [...document.querySelectorAll('.wl-foot a')].map((a) => a.getAttribute('href')) }));
   check('the first screen says what the game is, the price, what the buyer gets and the refund, with the four pages', /digital game/.test(about.text) && about.text.includes('$2.99') && /Its banner, avatars and pieces/.test(about.text) && /30 days/.test(about.text) && about.links.map((l) => l.split('/').pop()).join() === 'refunds.html,terms.html,privacy.html,support.html', JSON.stringify(about.links));
+  const nav = await visitor.evaluate(() => [...document.querySelectorAll('.wl-nav .legal-link')].filter((a) => a.getBoundingClientRect().width).map((a) => a.getAttribute('href')?.split('/').pop() ?? a.dataset.act));
+  await visitor.click('.wl-nav [data-act="about"]');
+  await visitor.waitForFunction(() => document.querySelector('.wl-about').getBoundingClientRect().top < innerHeight / 2);
+  check('the site menu at the top leads to the game, the prices and the policies', nav.join() === 'about,refunds.html,support.html,terms.html,privacy.html', nav.join());
+  const offer = await visitor.evaluate(() => JSON.parse(document.querySelector('script[type="application/ld+json"]').textContent).offers.map((o) => `${o.name} ${o.price} ${o.priceCurrency}`));
+  check('the product data for machines names the same product and price', offer.join() === 'The game 0 USD,Civilization Change 2.99 USD' && about.text.includes('Civilization Change'), offer.join());
   await visitor.context().close();
   const plain = await (await browser.newContext({ javaScriptEnabled: false })).newPage();
   await plain.goto(URL_);

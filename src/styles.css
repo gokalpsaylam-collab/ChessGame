@@ -3273,6 +3273,14 @@ body.no-anim .phrase-bubble.is-in { animation: none; }
 .welcome::before { content: ''; position: fixed; inset: 0; z-index: 1; background: linear-gradient(180deg, rgba(8, 5, 4, 0.8), rgba(8, 5, 4, 0.45) 33%, rgba(8, 5, 4, 0.12) 66%, rgba(8, 5, 4, 0.7)); }
 .welcome > :not(.wl-art) { z-index: 2; }
 .wl-langs { position: absolute; top: calc(14px + env(safe-area-inset-top)); right: calc(16px + env(safe-area-inset-right)); display: flex; gap: 6px; }
+.wl-nav { position: absolute; z-index: 3; top: calc(14px + env(safe-area-inset-top)); left: calc(20px + env(safe-area-inset-left)); display: flex; gap: 0 20px; }
+.wl-nav .legal-link { all: unset; display: inline-flex; align-items: center; min-height: 44px; font: 600 15px/1.2 var(--f-name); color: #e2d3b6; text-shadow: 0 1px 3px #000; cursor: pointer; }
+.wl-nav .legal-link:hover { color: var(--w-gold-hi); text-decoration: underline; text-underline-offset: 4px; }
+.wl-nav .legal-link:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+/* a narrow window keeps the game and its prices, a phone the prices, a low one none: all of them are at the foot of the page */
+@media (max-width: 900px) { .wl-nav { left: calc(14px + env(safe-area-inset-left)); } .wl-nav .legal-link:nth-child(n + 3) { display: none; } }
+@media (max-width: 640px) { .wl-nav .legal-link:first-child { display: none; } }
+@media (max-height: 560px) and (min-width: 640px) { .wl-nav { display: none; } }
 .wl-lang { min-width: 48px; min-height: 44px; padding: 0 10px; font-size: 12px; letter-spacing: 0.1em; }
 .wl-brand { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 0 20px clamp(14px, 3vh, 26px); padding-top: calc(clamp(24px, 8vh - 8px, 56px) + env(safe-area-inset-top)); text-align: center; isolation: isolate; position: relative; }
 .wl-brand::before { content: ''; position: absolute; z-index: -1; inset: 0 -20vw; background: radial-gradient(ellipse 50% 50% at 50% 55%, rgba(5, 4, 3, 0.8), transparent); }
