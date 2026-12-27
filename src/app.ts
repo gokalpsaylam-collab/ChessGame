@@ -10,12 +10,16 @@ import { applyLanguage } from './i18n/i18n';
 import { profiles } from './profile/ProfileStore';
 import { cloud } from './online/cloudSync';
 import { introWanted, playIntro } from './ui/intro';
+import { holdFirstText } from './ui/firstText';
 
 async function boot(): Promise<void> {
   // the saved choice, else the browser's language (Turkish or English), else English – set before the first paint
   applyLanguage(settings.get().language);
   // the opening film covers the screen while the game loads underneath it
   if (introWanted()) void playIntro();
+
+  // … and a new visitor on the web reads the page's own introduction first
+  const gameReady = holdFirstText();
 
   const hall = new ThroneHall();
   // The hall sits behind every screen; the main menu draws its own hall over it, so there it pauses.
@@ -40,6 +44,7 @@ async function boot(): Promise<void> {
     syncMotion();
   };
   ui.start();
+  gameReady();
   onAndroidBack(() => void ui.handleBack());
   document.body.classList.add('booted');
 

@@ -153,7 +153,8 @@ export class WelcomeView {
       case 'retry-providers':
         return void this.loadProviders();
       case 'about':
-        return this.el.querySelector('.wl-about')?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+        this.toAbout = Date.now() + 1000;
+        return this.showAbout();
       case 'retry-load':
         return void this.enter();
     }
@@ -163,6 +164,14 @@ export class WelcomeView {
 
   private paint(): void {
     if (this.el) keepScroll(this.el, () => this.draw());
+    // the server's answer drew the screen again on the way down: the scroll goes on (a moment later: the browser ends the
+    // one under way together with any that starts at the same time)
+    if (Date.now() < this.toAbout) setTimeout(() => this.showAbout(), 60);
+  }
+
+  private toAbout = 0;
+  private showAbout(): void {
+    this.el.querySelector('.wl-about')?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
   }
 
   private draw(): void {

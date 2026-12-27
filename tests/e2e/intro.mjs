@@ -75,8 +75,46 @@ try {
     await page.goto(BASE, { waitUntil: 'commit' });
     await page.waitForFunction(() => /digital game/.test(document.body?.innerText ?? '') && /2\.99/.test(document.body.innerText));
     check('new visitor on the web: the page says at once what it is and what it costs, without the film', (await page.locator('.intro').count()) === 0);
-    await page.waitForSelector('.wl-about');
-    await page.waitForTimeout(1500);
+    await page.waitForSelector('.welcome', { state: 'attached' });
+    const firstText = () => page.evaluate(() => { const c = document.querySelector('.first-cover'); return c ? { alpha: Number(getComputedStyle(c.firstElementChild).opacity), ground: Number(getComputedStyle(c).opacity), age: performance.now() - performance.getEntriesByName('first-contentful-paint')[0].startTime } : null; });
+    await page.waitForFunction(() => performance.now() - (performance.getEntriesByName('first-contentful-paint')[0]?.startTime ?? 1e9) > 2500);
+    const still = await firstText();
+    check('the introduction stays to be read, over the entry screen', still?.alpha === 1 && still.age > 2500, JSON.stringify(still));
+    await page.waitForFunction(() => { const c = document.querySelector('.first-cover'); const a = c && Number(getComputedStyle(c.firstElementChild).opacity); return !c || (a > 0.1 && a < 0.9); });
+    const fading = await firstText();
+    check('… and fades slowly after three seconds', fading && fading.ground === 1 && fading.age > 3000 && fading.age < 4600, JSON.stringify(fading));
+    await page.waitForSelector('.first-cover', { state: 'detached', timeout: 4000 });
+    // the server's answer draws the screen again: a scroll to the description that is under way still arrives
+    const slow = await (await browser.newContext({ viewport: { width: 1366, height: 800 } })).newPage();
+    let answer;
+    const held = new Promise((r) => (answer = r));
+    await slow.route('**/api/**', async (r) => {
+      if (/providers/.test(r.request().url())) { await held; return r.fulfill({ json: { google: true, apple: true } }); }
+      return /session/.test(r.request().url()) ? r.fulfill({ json: { player: { id: 'x', name: 'Guest', civ: 'roman' }, account: null, resetAt: null } }) : r.fulfill({ status: 404, json: {} });
+    });
+    await slow.goto(BASE);
+    await slow.waitForSelector('.wl-about');
+    await slow.waitForTimeout(600);
+    await slow.click('.wl-nav [data-act="about"]');
+    await slow.waitForTimeout(150);
+    answer();
+    await slow.waitForTimeout(1500);
+    const top = await slow.evaluate(() => Math.round(document.querySelector('.wl-about').getBoundingClientRect().top));
+    check('the link to the description arrives there also when the screen is drawn again meanwhile', top >= 0 && top < 120, String(top));
+    await slow.context().close();
+    // a click goes on at once; an invite is not held up
+    const other = await ctx.newPage();
+    await other.goto(BASE, { waitUntil: 'commit' });
+    await other.waitForSelector('.first-cover');
+    await other.mouse.click(5, 700);
+    await other.waitForSelector('.first-cover.is-leaving', { state: 'attached' }); // as soon as the game is ready
+    const left = await other.evaluate(() => Math.round(performance.now() - performance.getEntriesByName('first-contentful-paint')[0].startTime));
+    check('a click beside the text goes on without the wait', left < 2500, `${left} ms`);
+    await other.goto('about:blank');
+    await other.goto(BASE + '#join=ABCD-EFGH');
+    await other.waitForSelector('#app > :not(.first)');
+    check('a friend\'s invite opens without the wait', (await other.locator('.first-cover').count()) === 0);
+    await other.close();
     check('the entry screen stays free of the film', (await page.locator('.intro').count()) === 0 && (await page.locator('.wl-what').isVisible()) && (await page.locator('.first').count()) === 0);
     await page.click('.welcome [data-act="guest"]');
     await page.waitForFunction(() => (document.querySelector('.intro video')?.currentTime ?? 0) > 0.2);
