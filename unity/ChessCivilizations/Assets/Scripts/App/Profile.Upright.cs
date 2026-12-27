@@ -78,7 +78,8 @@ namespace ChessCiv.App
             SocialUi.MarkField(input, Social.Me?.Fair, 32, 44);
             input.onValueChanged.AddListener(NameEdited);
             input.onEndEdit.AddListener(NameEdited);
-            EditBadge(card0, "NameEdit", nx + nw - 28 - Inner / 2, top - 16, 36, () => { input.Select(); input.ActivateInputField(); });
+            if (CloudSync.NameFixed) Win.FixedField(input, 24);
+            else EditBadge(card0, "NameEdit", nx + nw - 28 - Inner / 2, top - 16, 36, () => { input.Select(); input.ActivateInputField(); });
             if (tried != null)
             {
                 var tn = Ui.Label(card0, "TryName", Lang.T(tried.Name), Theme.BodyBold, L.Small, Theme.Hex("#ffe9b8"), TextAnchor.MiddleCenter);
@@ -87,7 +88,7 @@ namespace ChessCiv.App
             }
             else
             {
-                var hint = Ui.Label(card0, "Hint", Lang.T("2–18 characters"), Theme.Name, L.Min, error.Length > 0 ? Theme.Danger : Win.Muted, TextAnchor.MiddleCenter);
+                var hint = Ui.Label(card0, "Hint", NameHint, Theme.Name, L.Min, error.Length > 0 ? Theme.Danger : Win.Muted, TextAnchor.MiddleCenter);
                 hint.rectTransform.At(nx, top - 76, nw, 28, 0, 1);
             }
             y -= cardH + 12;

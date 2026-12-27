@@ -142,7 +142,7 @@ namespace ChessCiv.Core
             {
                 version = current.version,
                 progressVersion = 1,
-                onboarded = Json.Bool(s, "onboarded") || !string.IsNullOrEmpty(Json.Str(s, "username")),
+                onboarded = Json.Bool(s, "onboarded"),   // a reset profile keeps its name but is made anew
                 username = Json.Str(s, "username") ?? "",
                 civ = civ,
                 avatar = Math.Clamp(Json.Int(s, "avatar"), 0, 4),

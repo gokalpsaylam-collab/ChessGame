@@ -261,13 +261,14 @@ describe('cloud save', () => {
     // a later save from this device merges
     const put = await g.api('POST', '/api/account/save', { save: save({ updatedAt: 5000, single: 30, username: 'Renamed' }) });
     expect(put.body.save.progress.points.single).toBe(40);
-    expect(put.body.save.profile.username).toBe('Renamed');
+    // the account's name stays, whatever a device sends
+    expect(put.body.save.profile.username).toBe('Ali');
     expect(put.body.save.progress.awards).toHaveLength(1);
     // another device signs in and reads it
     const d = await client('Phone');
     await d.oauth(id);
     const got = await d.api('GET', '/api/account/save');
-    expect(got.body.save.profile.username).toBe('Renamed');
+    expect(got.body.save.profile.username).toBe('Ali');
     expect(got.body.savedAt).toBeGreaterThan(0);
     // a profile reset replaces it
     const reset = await d.api('POST', '/api/account/save', { save: save({ updatedAt: 9000, single: 0 }), replace: true });
@@ -579,6 +580,14 @@ describe('moderation (operator tools)', () => {
     expect((await b.api('POST', '/api/session', { name: 'Rude Again', civ: 'roman' })).body.player.name).toBe('Guest');
     expect(await admin('unlock-name', b.welcome.you.id)).toContain('may choose a name again');
     expect((await b.api('POST', '/api/session', { name: 'Kind', civ: 'roman' })).body.player.name).toBe('Kind');
+    // an account: the new name goes into its save, so its devices take it over; it cannot be chosen again
+    const c = await client('Third', true);
+    const third = save({ username: 'Third' });
+    await c.api('POST', '/api/account/save', { save: third });
+    expect(await admin('rename', c.welcome.you.id, 'Player Three')).toContain('is now "Player Three"');
+    expect((await c.api('POST', '/api/account/save', { save: { ...(third as object), updatedAt: Date.now() } })).body.save.profile.username).toBe('Player Three');
+    expect(await admin('unlock-name', c.welcome.you.id)).toContain('its name stays');
+    expect((await c.api('POST', '/api/session', { name: 'Third', civ: 'roman' })).body.player.name).toBe('Player Three');
     const g2 = await finishedGame(a, b);
     await a.api('POST', '/api/reports', { playerId: b.welcome.you.id, matchId: g2.id, reason: 'abuse' });
     expect(await admin('dismiss', b.welcome.you.id)).toContain('1 report(s)');

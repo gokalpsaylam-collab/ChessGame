@@ -108,6 +108,9 @@ Uçlar (hepsi oturum ister; web'de yazma istekleri aynı origin'den gelmelidir):
 
 Hata kodları: `provider_unavailable` (503), `cancelled`, `provider_refused`, `provider_unreachable`, `expired`, `used`, `banned` (403), `already_signed_in`, `finish_match_first` (409), `rate_limited` (429), `bad_save`.
 
+### Oyuncu adı
+Misafir adını istediği zaman değiştirir. Hesaba giriş yapınca ad kalıcı olur: hesabın **ilk kaydındaki** ad her cihazda ve profil sıfırlamasından sonra da aynı kalır. Kuralı sunucu uygular (`server/accounts.ts` → `putSave`, `server/matchService.ts` → `updatePlayer`), bu yüzden eski uygulamalar da değiştiremez. Ekranlarda ad kilit simgesiyle gösterilir (`cloud.nameFixed`, Unity `CloudSync.NameFixed`); giriş sayfası ve profil formu bunu önceden söyler. Adı yalnızca yönetici değiştirebilir: `scripts/admin.ts rename` hesabın kaydını da değiştirir, cihazlar yeni adı oradan alır.
+
 ### Mağaza (medeniyet değişikliği)
 Medeniyet profille bir kez seçilir. **Medeniyet Değişikliği** paketi (App Store, Google Play ve web; 2,99 USD, `com.chesscivilizations.game.civchange`) onu bir kez değiştirir. Kod: `server/shop.ts`, `src/ui/ShopView.ts`; Unity `App/ShopScreen.cs`, `App/Iap.cs`, `Plugins/iOS/CCStore.swift` (StoreKit 2), `Plugins/Android/CCStore.java` (Google Play Billing 8.3; kitaplığı `Editor/BuildAndroid.cs` ekler); web `src/online/webCheckout.ts` (Paddle).
 

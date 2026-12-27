@@ -1587,6 +1587,10 @@ body:not([data-screen="menu"]):not([data-screen="game"]) { background-color: var
 .sf-window .field-label { font: 600 11px/1.2 var(--f-display); letter-spacing: 0.18em; color: var(--w-muted); }
 .sf-window .text-input { background: rgba(10, 7, 5, 0.6); border-color: var(--w-line); color: var(--w-ivory); font-family: var(--f-name); font-size: 18px; }
 .sf-window .text-input:focus { border-color: var(--w-gold); }
+.sf-name { position: relative; display: block; }
+.sf-name .text-input { width: 100%; }
+.sf-name.is-fixed .text-input { padding-right: 44px; background: rgba(10, 7, 5, 0.3); cursor: default; }
+.sf-name .icon { position: absolute; right: 14px; top: 50%; translate: 0 -50%; width: 17px; height: 17px; color: #c9b48c; }
 /* "Your profile is ready": card, text and actions share the panel's centre axis. The three plates
    sit in one grid column as wide as the longest label, so their frames share both edges;
    "Main Menu" gets its own centred row below. Width and spacing come from these tokens. */
@@ -1878,6 +1882,11 @@ body:not([data-screen="menu"]):not([data-screen="game"]) { background-color: var
 .pf-edit-name { position: absolute; right: 4px; top: 50%; translate: 0 -50%; width: 24px; height: 24px; }
 .pf-edit-name:hover { transform: scale(1.08); }
 .pf-edit-name .icon { width: 12px; height: 12px; }
+/* an account's name stays: a lock in place of the pencil, nothing answers the pointer */
+.pf-name-input[readonly] { cursor: default; }
+.pf-name-input[readonly]:not(:focus-visible) { border-color: transparent; border-bottom-color: #5a4630; }
+.pf-name-lock { position: absolute; right: 9px; top: 50%; translate: 0 -50%; display: grid; color: var(--w-sand, #c9b48c); }
+.pf-name-lock .icon { width: 15px; height: 15px; }
 /* the avatar picker opens under the portrait, over the name */
 .pf-avpop { position: absolute; z-index: 20; top: calc(100% + 12px); left: 50%; translate: -50% 0; width: max(100%, 236px); padding: 14px 14px 16px; border-radius: 4px;
   background: linear-gradient(180deg, #2c211a, #1d1510); border: 1px solid #8a6a3c; box-shadow: inset 0 0 0 3px #1d1510, inset 0 0 0 4px rgba(201, 164, 102, 0.35), 0 18px 34px rgba(0, 0, 0, 0.65); animation: toast-in-plain 180ms var(--ease-out); }

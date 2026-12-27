@@ -225,6 +225,7 @@ namespace ChessCiv.App
                         if (flow.Providers != null) Plate(c.transform, "Retry", Lang.T("Try again"), false, LoadProviders, lw - 208, y, 182, 54, 15);
                         y -= 68;
                     }
+                    else if (NameNoteText is string note) { GoldNote(c.transform, "NameNote", note, 26, y, lw - 52, 66, 19); y -= 74; }
                 }
                 ErrorLine(c.transform, 26, y - 4, lw - 52);
                 Para(c.transform, "Consent", Lang.T(Consent), 26, -470, lw - 52, 50, 16, Win.Muted, FontStyle.Italic);
@@ -292,11 +293,18 @@ namespace ChessCiv.App
         }
 
         /// <summary>Why to connect the other one too.</summary>
-        void ConnectNote(Transform parent, AccountInfo acc, float x, float y, float w, float h, int size)
+        void ConnectNote(Transform parent, AccountInfo acc, float x, float y, float w, float h, int size) =>
+            GoldNote(parent, "ConnectNote", Lang.F("Connect {0} too: whichever one you choose on the web, iPhone or Android, the same progress opens.", SignInFlow.NameOf(acc.Provider == "apple" ? "google" : "apple")), x, y, w, h, size);
+
+        /// <summary>Before a guest becomes an account: the name they have now is the one that stays.</summary>
+        static string NameNoteText => Store.Profile.onboarded && Store.Profile.DisplayName.Length > 0
+            ? Lang.F("A new account takes the name “{0}”, and it can't be changed later. If you want another one, change it in your profile first.", Store.Profile.DisplayName) : null;
+
+        static void GoldNote(Transform parent, string id, string text, float x, float y, float w, float h, int size)
         {
-            var box = Ui.Image(parent, "ConnectNote", Theme.Hex("#c99a4e", 0.14f), Theme.Rounded);
+            var box = Ui.Image(parent, id, Theme.Hex("#c99a4e", 0.14f), Theme.Rounded);
             box.rectTransform.At(x, y, w, h, 0, 1);
-            var t = Ui.Label(box.transform, "Text", Lang.F("Connect {0} too: whichever one you choose on the web, iPhone or Android, the same progress opens.", SignInFlow.NameOf(acc.Provider == "apple" ? "google" : "apple")), Theme.Name, size, Win.Ivory, TextAnchor.MiddleLeft);
+            var t = Ui.Label(box.transform, "Text", text, Theme.Name, size, Win.Ivory, TextAnchor.MiddleLeft);
             t.horizontalOverflow = HorizontalWrapMode.Wrap;
             t.rectTransform.Fill(18, 6, 18, 6);
         }

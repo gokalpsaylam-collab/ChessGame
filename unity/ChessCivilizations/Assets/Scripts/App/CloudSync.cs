@@ -31,6 +31,8 @@ namespace ChessCiv.App
         const string PendingKey = "chess-civilizations.cloudPending.v1";
         /// <summary>A profile reset the server has not heard of yet (offline): it goes before anything else.</summary>
         const string ReplaceKey = "chess-civilizations.cloudReplace.v1";
+        /// <summary>This device is signed in to an account (known before the server has answered, and offline).</summary>
+        const string SignedKey = "chess-civilizations.signedIn.v1";
         const int DelayMs = 3000;
         static readonly int[] RetryMs = { 1000, 3000, 8000, 20000 };
         /// <summary>Coming back to the app asks for news at most this often.</summary>
@@ -49,10 +51,20 @@ namespace ChessCiv.App
             if (started) return;
             started = true;
             client = c;
-            client.AccountChanged += (a, name) => _ = OnAccount(a != null, name != null);
+            bool was = Has(SignedKey);
+            client.AccountChanged += (a, name) =>
+            {
+                _ = OnAccount(a != null, name != null);
+                // an open profile closes (or opens) its name with the account
+                if (was != (was = a != null)) Object.FindFirstObjectByType<Boot>()?.Refresh();
+            };
             client.PlayersReset += StartOver;
             client.SaveChanged += () => _ = SendNow();
-            client.Welcome += (_, __, ___, ____) => Refresh();
+            client.Welcome += (_, __, ___, ____) =>
+            {
+                if (client.Account == null) Mark(SignedKey, false);   // the sign-in ended elsewhere
+                Refresh();
+            };
             Store.Changed += () => { if (!applying && client.Account != null) Schedule(); };
         }
 
@@ -135,6 +147,7 @@ namespace ChessCiv.App
         {
             var was = signedIn;
             signedIn = account;
+            Mark(SignedKey, account);
             if (!Store.Profile.onboarded) return;   // the first run: WelcomeScreen asks for the account's profile itself (LoadFirst)
             if (account && (signedInNow || Has(PendingKey))) await LoadAccount();
             else if (!account && was == true) RestoreGuest();
@@ -197,6 +210,10 @@ namespace ChessCiv.App
 
         /// <summary>The account's profile was reset: the civilization it was made with stays for the next one (the server keeps it too).</summary>
         public static bool CivFixed;
+
+        /// <summary>The name belongs to the signed-in account and stays (the server keeps it too); a guest may change theirs.</summary>
+        public static bool NameFixed => Net.Configured && (Net.Client.Account != null || (Net.Client.Me == null && Has(SignedKey)))
+            && (Store.Profile.onboarded || CivFixed) && Store.Profile.DisplayName.Length >= 2 && ScreenBase.NameError(Store.Profile.DisplayName) == null;
 
         /// <summary>A profile reset, then the screen it goes on with. An account's progress starts over on the server too.</summary>
         public static async void ResetProfile(Boot app)
@@ -296,6 +313,7 @@ namespace ChessCiv.App
 
         static void Apply(Dictionary<string, object> save, bool newAccount = false)
         {
+            CivFixed = true;   // the account has a profile: its name and civilization stay
             // nothing new from the server: leave the profile alone (no change events, no loops)
             if (!newAccount && CloudSave.SameContent(save, Current())) return;
             var (profile, puzzles) = CloudSave.FromCloud(save, Store.Profile, newAccount);

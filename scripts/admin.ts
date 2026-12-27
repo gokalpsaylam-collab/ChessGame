@@ -139,12 +139,18 @@ async function moderate(what: string, playerId: string): Promise<void> {
     console.log(`"${name}" may play online again`);
   } else if (what === 'rename') {
     const fresh = cleanName(rest.length ? rest.join(' ') : 'Guest');
-    await db.query('UPDATE players SET name = $2, name_locked = true WHERE id = $1', [playerId, fresh]);
+    // an account's name is the one in its save: replaced there too, so the player's devices take the new one over
+    await db.query(
+      `UPDATE players SET name = $2, name_locked = true,
+              cloud_save = CASE WHEN cloud_save ? 'profile' THEN jsonb_set(cloud_save, '{profile,username}', to_jsonb(left($2::text, 18))) ELSE cloud_save END WHERE id = $1`,
+      [playerId, fresh],
+    );
     await handled();
     console.log(`"${name}" is now "${fresh}" (locked); their open reports are handled`);
   } else if (what === 'unlock-name') {
-    await db.query('UPDATE players SET name_locked = false WHERE id = $1', [playerId]);
-    console.log(`"${name}" may choose a name again`);
+    const r = await db.query<{ fixed: boolean }>("UPDATE players SET name_locked = false WHERE id = $1 RETURNING COALESCE(cloud_save->'profile'->>'username', '') <> '' AS fixed", [playerId]);
+    // a signed-in account never changes its own name
+    console.log(r.rows[0]?.fixed ? `"${name}" has an account: its name stays; use rename <id> <new name> to change it` : `"${name}" may choose a name again`);
   } else if (what === 'dismiss') {
     const r = await handled();
     console.log(`${r.rowCount} report(s) on "${name}" marked handled`);

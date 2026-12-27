@@ -154,7 +154,8 @@ namespace ChessCiv.App
             var input = Win.Field(c, "NameField", username, Lang.T("Commander name"));
             input.GetComponent<RectTransform>().At(Pad, cap, Inner, 72, 0, 1);
             input.onValueChanged.AddListener(v => username = v);
-            y = Win.Para(c, "Msg", error.Length > 0 ? Lang.T(error) : Lang.T("2–18 characters. Shown on your profile and in matches."), Pad, cap - 82, Inner, L.Min, error.Length > 0 ? Theme.Danger : Win.Muted);
+            if (NameFixed) Win.FixedField(input, 26);
+            y = Win.Para(c, "Msg", error.Length > 0 ? Lang.T(error) : NameNote, Pad, cap - 82, Inner, L.Min, error.Length > 0 ? Theme.Danger : Win.Muted);
 
             y = Win.PSection(c, Lang.T("Civilization"), y - 10);
             float tw = (Inner - 3 * 10) / 4;
@@ -203,7 +204,7 @@ namespace ChessCiv.App
             var cv = Ui.Label(prev.transform, "Civ", $"{Lang.T(def.Name)}  ·  {Lang.T(def.Tag)}", Theme.Name, L.Min, Win.Muted, TextAnchor.MiddleLeft);
             cv.rectTransform.At(152, -18, Inner - 170, 28, 0, 0.5f);
             y -= 160;
-            y = Win.Para(c, "Later", Lang.T("You can change your name and avatar later. Your civilization stays with this profile."), Pad, y, Inner, L.Min, Win.Muted, FontStyle.Italic);
+            y = Win.Para(c, "Later", LaterNote, Pad, y, Inner, L.Min, Win.Muted, FontStyle.Italic);
             Win.EndScroll(c, y);
 
             Foot(f);

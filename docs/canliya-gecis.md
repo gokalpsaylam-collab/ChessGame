@@ -412,6 +412,7 @@ Her şikâyet edilen oyuncu için oyuncu kimliği, adı, kaç kişinin neden şi
 |---|---|
 | Maçın hamlelerine bakmak (hile şikâyeti) | `A game <maç kimliği>` |
 | Uygunsuz adı değiştirmek (ad "Guest" olur ve oyuncu değiştiremez) | `A rename <oyuncu kimliği>` |
+| Bir oyuncuya belirli bir ad vermek (hesaplı oyuncu adını kendisi değiştiremez) | `A rename <oyuncu kimliği> Yeni Ad` |
 | Çevrimiçi oyunu kapatmak (açık bağlantısı hemen kapanır, giriş yapamaz, sıralamalardan çıkar) | `A ban <oyuncu kimliği>` |
 | Yasağı kaldırmak | `A unban <oyuncu kimliği>` |
 | Bir sorun yoksa şikâyeti kapatmak | `A dismiss <oyuncu kimliği>` |

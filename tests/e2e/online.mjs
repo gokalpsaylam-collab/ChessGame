@@ -671,11 +671,15 @@ try {
   await N.page.waitForSelector('.setup-flow #profile-username');
   const locks = () => N.page.evaluate(() => [...document.querySelectorAll('.sf-civs [data-civ-pick]')].map((b) => `${b.dataset.civPick}:${b.disabled ? 'locked' : 'open'}`).join(' '));
   const L1 = await locks();
+  const fixedName = () => N.page.evaluate(() => { const i = document.querySelector('.setup-flow #profile-username'); return `${i.value} ${i.readOnly}`; });
+  const F1 = await fixedName();
   await N.page.screenshot({ path: `${OUT}/online-reset-civ.png`, fullPage: true });
   await N.page.waitForTimeout(600);
   await N.page.goto(URL);
   await N.page.waitForSelector('.setup-flow #profile-username', { timeout: 15000 });
   const L2 = await locks();
+  const F2 = await fixedName();
+  check('… and its name, which cannot be typed over', F1 === 'Yenigelen true' && F2 === F1, `${F1} / ${F2}`);
   check('a reset on an account keeps its civilization locked, also after a restart', L1 === L2 && L1 === 'turkish:locked japanese:locked egyptian:locked roman:open', `${L1} / ${L2}`);
   await N.ctx.close();
 

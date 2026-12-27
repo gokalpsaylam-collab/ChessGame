@@ -20,7 +20,7 @@
 import { online, type OnlineClient } from './OnlineClient';
 import { mergeCloudSaves, normalizeCloudSave, type CloudSave } from './cloudSave';
 import { fromCloud, stampBlock, toCloud } from '../profile/cloudProfile';
-import { defaultProfile, normalize, profiles, type Profile, type ProfileStore } from '../profile/ProfileStore';
+import { defaultProfile, normalize, profiles, usernameError, type Profile, type ProfileStore } from '../profile/ProfileStore';
 import type { CivilizationId } from '../civ/CivilizationManager';
 import { clearSavedGame } from '../game/savedGame';
 import { loadPuzzleProgress, storePuzzleProgress, type PuzzleProgress } from '../progress/puzzleProgress';
@@ -34,6 +34,8 @@ const DELAY_MS = 3000;
 const PENDING_KEY = 'chess-civilizations.cloudPending.v1';
 /** A profile reset the server has not heard of yet (offline): it goes before anything else. */
 const REPLACE_KEY = 'chess-civilizations.cloudReplace.v1';
+/** This device is signed in to an account (known before the server has answered, and offline). */
+const SIGNED_KEY = 'chess-civilizations.signedIn.v1';
 const RETRY_MS = [1000, 3000, 8000, 20_000];
 /** Coming back to the page asks for news at most this often. */
 const FRESH_MS = 5000;
@@ -95,7 +97,10 @@ export class CloudSync {
       if (e.type === 'reset') this.startOver(e.at);
       if (e.type === 'account') void this.onAccount(e.account !== null, e.name !== undefined);
       if (e.type === 'save') void this.send();
-      if (e.type === 'welcome') this.refresh();
+      if (e.type === 'welcome') {
+        if (!this.client.account) store.set(SIGNED_KEY, null); // the sign-in ended elsewhere
+        this.refresh();
+      }
     });
     this.profiles.onChange(() => {
       if (!this.applying && this.client.account) this.schedule();
@@ -164,6 +169,7 @@ export class CloudSync {
   private async onAccount(account: boolean, signedInNow: boolean): Promise<void> {
     const was = this.signedIn;
     this.signedIn = account;
+    store.set(SIGNED_KEY, account ? '1' : null);
     if (!this.profiles.isOnboarded()) {
       if (account) await this.loadFirst();
       return;
@@ -213,6 +219,17 @@ export class CloudSync {
   /** The account's profile was reset: the civilization it was made with stays for the next one (the server keeps it too). */
   civFixed = false;
 
+  /** Signed in, as the server said last (it may not have answered yet). */
+  private get signed(): boolean {
+    return this.client.account ? true : !this.client.me && store.get(SIGNED_KEY) !== null;
+  }
+
+  /** The name belongs to the signed-in account and stays (the server keeps it too); a guest may change theirs. */
+  get nameFixed(): boolean {
+    const p = this.profiles.get();
+    return this.signed && (p.onboarded || this.civFixed) && !usernameError(p.username);
+  }
+
   /** A profile reset. Signed in, the account's progress starts over too (not joined back from the server). */
   async resetProfile(): Promise<void> {
     // a page that has not been online yet does not know its account; and a save on its way must not bring the old profile back
@@ -220,7 +237,8 @@ export class CloudSync {
     while (this.sending) await new Promise((r) => setTimeout(r, 50));
     clearTimeout(this.timer);
     this.civFixed = this.client.account !== null;
-    this.profiles.reset(this.civFixed ? this.profiles.get().civ : undefined);
+    const { civ, username } = this.profiles.get();
+    this.profiles.reset(this.civFixed ? { civ, username: this.signed ? username : '' } : undefined);
     if (this.civFixed) store.set(REPLACE_KEY, '1');
     void this.send(true);
   }
@@ -292,6 +310,7 @@ export class CloudSync {
   }
 
   private apply(save: CloudSave, newAccount = false): void {
+    this.civFixed = true; // the account has a profile: its name and civilization stay
     const mine = this.current();
     // nothing new from the server: leave the profile alone (no change events, no loops)
     if (!newAccount && JSON.stringify({ ...save, updatedAt: 0 }) === JSON.stringify({ ...mine, updatedAt: 0 })) return;

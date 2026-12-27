@@ -212,6 +212,7 @@ export class UIManager {
         const cur = profiles.get();
         if (cleanUsername(e.name) && cleanUsername(e.name) !== cleanUsername(cur.username)) profiles.save({ ...profiles.draft(), username: cleanUsername(e.name) });
       }
+      if (e.type === 'account') this.profileView?.accountChanged();
     });
     cloud.onLoadFailed = () => this.toast(t('account.loadLater'));
     // everybody starts anew (the server's players were reset): this device begins at the entry screen again
@@ -983,7 +984,7 @@ export class UIManager {
     this.setupName = undefined;
     return new SetupView({
       name,
-      ...(online.account ? { provider: providerName(online.account.provider), civFixed: cloud.civFixed } : {}),
+      ...(online.account ? { provider: providerName(online.account.provider), civFixed: cloud.civFixed, nameFixed: cloud.nameFixed } : {}),
       ...(online.available ? { back: () => this.show('welcome') } : {}),
       // a session made on the sign-in screen has no name of its own yet
       created: () => {

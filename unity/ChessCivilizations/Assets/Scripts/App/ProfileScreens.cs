@@ -40,6 +40,8 @@ namespace ChessCiv.App
         /// ends the name's editing first, and a rebuild there would take the plate away from under the finger.</summary>
         void WatchFoot(Win.Frame f, Button save) { foot = f; saveButton = save; PaintFoot(); }
 
+        static string NameHint => Lang.T(CloudSync.NameFixed ? "Your account's name; it can't be changed." : "2–18 characters");
+
         void NameEdited(string v)
         {
             draft.username = v;
@@ -69,7 +71,8 @@ namespace ChessCiv.App
             draft = JsonUtility.FromJson<Profile>(JsonUtility.ToJson(Store.Profile));
             if (mine != null)
             {
-                draft.username = mine.username; draft.avatar = mine.avatar; draft.look = mine.look;
+                if (!CloudSync.NameFixed) draft.username = mine.username;
+                draft.avatar = mine.avatar; draft.look = mine.look;
                 draft.menuThemeId = mine.menuThemeId; draft.frameId = mine.frameId;
                 if (mine.ranks[mine.civ].chosen) draft.ChooseTitle(mine.titleId);
             }
@@ -141,8 +144,9 @@ namespace ChessCiv.App
             input.onEndEdit.AddListener(NameEdited);
             input.textComponent.rectTransform.Fill(40, 0, 40, 0);
             SocialUi.MarkField(input, Social.Me?.Fair, 30, 34);
-            EditBadge(col, "NameEdit", 116, -253, 30, () => { input.Select(); input.ActivateInputField(); });
-            var hint = Ui.Label(col, "Hint", Lang.T("2–18 characters"), Theme.Name, 15, error.Length > 0 ? Theme.Danger : Win.Muted, TextAnchor.MiddleCenter);
+            if (CloudSync.NameFixed) Win.FixedField(input, 20);
+            else EditBadge(col, "NameEdit", 116, -253, 30, () => { input.Select(); input.ActivateInputField(); });
+            var hint = Ui.Label(col, "Hint", NameHint, Theme.Name, 15, error.Length > 0 ? Theme.Danger : Win.Muted, TextAnchor.MiddleCenter);
             hint.rectTransform.At(0, -302, IdW, 22, 0, 1);
             if (tried != null)
             {
@@ -423,6 +427,7 @@ namespace ChessCiv.App
 
         void Save()
         {
+            if (CloudSync.NameFixed) draft.username = Store.Profile.username;   // signed in since the screen opened
             var nm = Profile.CleanName(draft.username);
             if (nm.Length < 2) { error = "Your name needs 2–18 characters."; Refuse(); return; }
             if (ScreenBase.NameError(nm) is string bad) { error = bad; Refuse(); return; }

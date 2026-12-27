@@ -572,6 +572,16 @@ namespace ChessCiv.App
             input.textComponent = text; input.placeholder = ph; input.characterLimit = limit; input.text = value;
             return input;
         }
+
+        /// <summary>The name of an account stays: a lock at the field's end in place of the pencil.</summary>
+        public static void FixedField(InputField input, float lockSize)
+        {
+            input.interactable = false;
+            input.transition = Selectable.Transition.None;
+            var l = Ui.Picture(input.transform, "Lock", Theme.Icon("lock"));
+            l.color = Sand;
+            l.rectTransform.At(-14, 0, lockSize, lockSize, 1, 0.5f);
+        }
     }
 
     /// <summary>A gold plate that cannot be pressed turns into the stone plate with muted ivory text (as the web's

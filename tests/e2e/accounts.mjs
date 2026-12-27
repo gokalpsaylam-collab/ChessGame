@@ -104,12 +104,60 @@ try {
   const web = await device('Ada');
   await onboard(web.page, 'Ada');
   await earn(web, 100);
+  // a guest may change the name; the sign-in page says that an account's stays
+  const nameField = (d) => d.page.evaluate(() => { const i = document.querySelector('#profile-username'); return { value: i.value, fixed: i.readOnly, pencil: !!document.querySelector('[data-act="edit-name"]'), hint: document.querySelector('.pf-name-field small').textContent }; });
+  await web.page.goto(URL);
+  await web.page.click('.mm-profile');
+  await web.page.waitForSelector('#profile-username');
+  const asGuest = await nameField(web);
+  await web.page.fill('#profile-username', 'Adam');
+  await web.page.click('[data-act="save"]');
+  const renamed = (await prof(web)).username;
+  await web.page.fill('#profile-username', 'Ada');
+  await web.page.click('[data-act="save"]');
+  check('a guest can change the name', !asGuest.fixed && asGuest.pencil && renamed === 'Adam' && (await prof(web)).username === 'Ada', JSON.stringify(asGuest));
   await account(web);
+  check('before signing in the page says which name stays', /“Ada”.*can’t be changed later/.test(await web.page.textContent('.acc-connect')));
+  await web.page.screenshot({ path: `${OUT}/accounts-name-note.png` });
   await signIn(web, 'google');
   await web.page.waitForSelector('.acc-facts', { timeout: 15000 });
   check('the account shows both ways in: Google with its address, Apple to be connected', /Google.*ada@example\.com/.test(await facts(web)) && /Apple.*Not connected/.test(await facts(web)), await facts(web));
   await web.page.waitForTimeout(500);
   await web.page.screenshot({ path: `${OUT}/accounts-one.png` });
+
+  await web.page.goto(URL);
+  await web.page.click('.mm-profile');
+  await web.page.waitForSelector('#profile-username');
+  await web.page.waitForTimeout(700);
+  const asAccount = await nameField(web);
+  await web.page.focus('#profile-username');
+  await web.page.keyboard.type('Zed');
+  check('signed in, the name is fixed: no pencil, typing changes nothing', asAccount.fixed && !asAccount.pencil && /can’t be changed/.test(asAccount.hint) && (await nameField(web)).value === 'Ada', JSON.stringify(asAccount));
+  await web.page.screenshot({ path: `${OUT}/accounts-name-fixed.png` });
+  // the page opened before the server has answered: the name closes when it does
+  let answer;
+  const held = new Promise((r) => (answer = r));
+  await web.ctx.route('**/api/session', async (r) => { await held; await r.continue(); });
+  await web.page.evaluate(() => localStorage.removeItem('chess-civilizations.signedIn.v1'));
+  await web.page.goto(URL);
+  await web.page.click('.mm-profile');
+  await web.page.waitForSelector('#profile-username');
+  const early = (await nameField(web)).fixed;
+  await web.page.fill('#profile-username', 'Zed');
+  answer();
+  await web.page.waitForFunction(() => document.querySelector('#profile-username')?.readOnly, null, { timeout: 8000 }).catch(() => undefined);
+  const late = await nameField(web);
+  await web.ctx.unroute('**/api/session');
+  check('an open profile page closes the name when the server says there is an account', !early && late.fixed && late.value === 'Ada', JSON.stringify([early, late]));
+  // an older app or an edited page: what it sends does not change the name
+  const tried = await web.page.evaluate(async () => {
+    const post = (path, body) => fetch(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }).then((r) => r.json());
+    const { save } = await fetch('/api/account/save').then((r) => r.json());
+    const put = await post('/api/account/save', { save: { ...save, updatedAt: Date.now() + 5000, profile: { ...save.profile, username: 'Zed' } } });
+    const s = await post('/api/session', { name: 'Zed', civ: save.profile.civ });
+    return [put.save.profile.username, s.player.name];
+  });
+  check('the server keeps the name whatever a device sends', tried.join() === 'Ada,Ada', tried.join());
 
   // ── the phone: Apple with the same address, right from the entry screen ──
   chooses.Phone = { sub: 'apple-ada', email: 'ada@example.com' };

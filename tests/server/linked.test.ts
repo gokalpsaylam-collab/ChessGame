@@ -255,6 +255,22 @@ describe('devices signed in at the same time', () => {
   });
 });
 
+describe('the name of an account', () => {
+  it('a guest may change it; from the first save of the account on it stays, on every device and through a profile reset', async () => {
+    const g = await client('First');
+    expect((await g.api('POST', '/api/session', { name: 'Second', civ: 'roman' })).body.player.name).toBe('Second');
+    await g.oauth(testIdentity());
+    const put = async (name: string, over: Record<string, unknown> = {}, more: Record<string, unknown> = {}) =>
+      (await g.api('POST', '/api/account/save', { save: { ...save(name, 10), ...over }, ...more })).body.save.profile.username;
+    expect(await put('Second')).toBe('Second');
+    expect((await g.api('POST', '/api/session', { name: 'Third', civ: 'roman' })).body.player.name).toBe('Second');
+    expect(await put('Third', { updatedAt: Date.now() + 1000 })).toBe('Second');
+    expect(await put('', { updatedAt: Date.now() + 2000 }, { replace: true })).toBe('Second');
+    expect(await put('Third', { updatedAt: Date.now() + 3000 }, { replace: true })).toBe('Second');
+    expect((await me(g)).player.name).toBe('Second');
+  });
+});
+
 describe('reset of every player', () => {
   const run = (...args: string[]) =>
     new Promise<{ code: number; out: string }>((resolve) =>

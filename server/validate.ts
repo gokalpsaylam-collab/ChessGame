@@ -132,6 +132,9 @@ export function cleanName(v: unknown): string {
   return s && !nameProblem(s) ? s : 'Guest';
 }
 
+/** A name that is there and passes the filter. */
+export const nameAllowed = (name: string): boolean => name.trim().length > 0 && !nameProblem(name);
+
 /** A stored name as other players see it: names saved before the filter flagged them show as "Guest". */
 export const shownName = (name: string): string => publicName(name, 'Guest');
 

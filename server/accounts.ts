@@ -20,7 +20,7 @@ import { log } from './log';
 import { achievementPoints, mergeCloudSaves, normalizeCloudSave, sameProgress, type CloudSave } from '../src/online/cloudSave';
 import type { MatchService } from './matchService';
 import type { Social } from './social';
-import { cleanAvatar, cleanName, shownName } from './validate';
+import { cleanAvatar, cleanName, nameAllowed, shownName } from './validate';
 import { ChessEngine } from '../src/core/ChessEngine';
 
 export const MAX_BLOCKS = 500;
@@ -446,8 +446,9 @@ export class Accounts {
       // the player reset the profile on another device: what this one still has from before that is over
       if (stored && body.replace !== true && r.rows[0].save_restarted && Date.parse(mine.profile.createdAt) < Date.parse(stored.profile.createdAt)) return { save: stored, news: false };
       const save = stored && body.replace !== true ? mergeCloudSaves(stored, mine) : mine;
-      // an account keeps the civilization of its first save, also through a profile reset
-      if (stored) save.profile = { ...save.profile, civ: stored.profile.civ };
+      // an account keeps the name and civilization of its first save, also through a profile reset (a stored name the
+      // filter refuses may still be replaced; the operator's rename writes the save itself)
+      if (stored) save.profile = { ...save.profile, civ: stored.profile.civ, ...(nameAllowed(stored.profile.username) ? { username: stored.profile.username } : {}) };
       if (body.replace === true) await tx.query('UPDATE players SET ach_points = 0, save_restarted = true WHERE id = $1', [playerId]);
       await this.writeSave(tx, playerId, save);
       return { save, news: !stored || !sameProgress(stored, save) };

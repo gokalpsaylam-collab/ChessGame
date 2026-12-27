@@ -93,7 +93,7 @@ export function fromCloud(save: CloudSave, current: Profile = defaultProfile(), 
     stats: { ...save.stats },
     history: save.history.map((h) => ({ ...h, civ: h.civ as CivilizationId, opponentCiv: h.opponentCiv as CivilizationId }) as MatchRecord),
     createdAt: s.createdAt || current.createdAt,
-    onboarded: s.onboarded || !!s.username,
+    onboarded: s.onboarded, // a reset profile keeps its name but is made anew
     ...(progress.rating ? {} : { ratingPending: true as const }),
   });
   return { profile, puzzles: { solved: { ...save.puzzles.solved } } };

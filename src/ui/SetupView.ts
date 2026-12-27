@@ -35,6 +35,8 @@ export interface SetupDeps {
   provider?: string;
   /** The account had a profile before (reset): its civilization stays. */
   civFixed?: boolean;
+  /** … and so does its name. */
+  nameFixed?: boolean;
   /** The name to start from (an account that has a name but no profile yet). */
   name?: string;
   /** Back to the sign-in screen (guests). */
@@ -170,8 +172,8 @@ export class SetupView {
         <div class="sf-form">
           <label class="field" for="profile-username">
             <span class="field-label">${esc(t('profile.username'))}</span>
-            <input id="profile-username" class="text-input" type="text" maxlength="${USERNAME_MAX}" autocomplete="nickname" spellcheck="false" value="${esc(this.draft.username)}" aria-describedby="username-msg" ${this.error ? 'aria-invalid="true"' : ''}>
-            <span id="username-msg" class="field-msg ${this.error ? 'is-error' : ''}" role="${this.error ? 'alert' : 'status'}">${esc(this.error || t('profile.usernameHint'))}</span>
+            <span class="sf-name${this.deps.nameFixed ? ' is-fixed' : ''}"><input id="profile-username" class="text-input" type="text" maxlength="${USERNAME_MAX}" autocomplete="nickname" spellcheck="false" value="${esc(this.draft.username)}" aria-describedby="username-msg" ${this.deps.nameFixed ? 'readonly' : ''} ${this.error ? 'aria-invalid="true"' : ''}>${this.deps.nameFixed ? icon('lock') : ''}</span>
+            <span id="username-msg" class="field-msg ${this.error ? 'is-error' : ''}" role="${this.error ? 'alert' : 'status'}">${esc(this.error || this.nameHint())}</span>
           </label>
           <div class="field-label" id="sf-civ-label">${esc(t('setup.civLabel'))}</div>
           <div class="sf-civs">${civCardsHTML(this.draft.civ, this.deps.civFixed)}</div>
@@ -183,7 +185,7 @@ export class SetupView {
         <aside class="sf-preview" aria-label="${esc(t('setup.previewLabel'))}">
           <div class="field-label">${esc(t('setup.preview'))}</div>
           <div data-role="card">${profileCard(this.draft)}</div>
-          <p class="sf-later">${esc(t('setup.changeLater'))}</p>
+          <p class="sf-later">${esc(t(this.deps.provider ? 'setup.changeLaterAccount' : 'setup.changeLater'))}</p>
         </aside>
       </div>`;
   }
@@ -283,14 +285,19 @@ export class SetupView {
     return !this.error;
   }
 
+  /** Under the name: an account's cannot be changed once it is saved. */
+  private nameHint(): string {
+    return t(this.deps.nameFixed ? 'profile.nameFixed' : this.deps.provider ? 'setup.nameOnce' : 'profile.usernameHint');
+  }
+
   private onInput(e: Event): void {
     const input = e.target as HTMLInputElement;
-    if (input.id !== 'profile-username') return;
+    if (input.id !== 'profile-username' || this.deps.nameFixed) return;
     this.draft.username = input.value;
     if (this.error && !usernameError(input.value)) {
       this.error = '';
       const msg = this.el.querySelector<HTMLElement>('#username-msg')!;
-      msg.textContent = t('profile.usernameHint');
+      msg.textContent = this.nameHint();
       msg.classList.remove('is-error');
       input.removeAttribute('aria-invalid');
     }

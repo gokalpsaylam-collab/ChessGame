@@ -992,6 +992,9 @@ async System.Threading.Tasks.Task OnlineIntegration(string url)
         Check("integration: a sign-in with its own account asks first, naming it", l3.state == "other_account" && oa?.Name == "Pio" && oa.Points == 90 && pia.Account.Methods.Count == 1, l3.state);
         var together = await pia.JoinAccounts(l3.id);
         var (_, js) = await pia.LoadSave();
+        var zed = Of("Zed", 90);
+        var fixedName = await pia.StoreSave(CloudSave.ToCloud(zed, none, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + 5000));
+        Check("integration: an account's name stays", fixedName.result.Ok && Json.Str(Json.Obj(fixedName.save, "profile"), "username") == "Pia", fixedName.result.Error);
         Check("integration: joining keeps the name here and the higher count", together.Ok && pia.Account.Methods.Count == 2 && Json.Str(Json.Obj(js, "profile"), "username") == "Pia" && Json.Int(Json.Obj(Json.Obj(js, "progress"), "points"), "single") == 90, together.Error);
         Check("integration: the other account's device moved along", await pio.CheckSession() && pio.Me?.Id == pia.Me.Id && pio.Account?.Methods.Count == 2);
         // an open device hears of another one's progress, not of its own

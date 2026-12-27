@@ -632,9 +632,9 @@ export class MatchService {
 
   async updatePlayer(id: string, name: string, civ: string, avatar: string | null = null, title: string | null = null): Promise<PlayerInfo> {
     // a name the operator replaced (scripts/admin.ts rename) stays: the player's own renames are ignored
-    // an account's civilization is the one in its save (chosen once); an avatar of another civilization falls to the emblem
+    // an account's name and civilization are the ones in its save (chosen once); an avatar of another civilization falls to the emblem
     const r = await this.db.query<PlayerInfo>(
-      `UPDATE players SET name = CASE WHEN name_locked THEN name ELSE $2 END, civ = COALESCE(cloud_save->'profile'->>'civ', $3),
+      `UPDATE players SET name = CASE WHEN name_locked OR COALESCE(cloud_save->'profile'->>'username', '') <> '' THEN name ELSE $2 END, civ = COALESCE(cloud_save->'profile'->>'civ', $3),
               avatar = CASE WHEN COALESCE(cloud_save->'profile'->>'civ', $3) = $3 THEN $4 END, title = COALESCE($5, title) WHERE id = $1 RETURNING id, name, civ`,
       [id, name, civ, avatar, title],
     );

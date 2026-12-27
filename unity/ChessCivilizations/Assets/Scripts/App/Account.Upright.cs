@@ -94,6 +94,7 @@ namespace ChessCiv.App
                 }
                 else
                 {
+                    if (NameNoteText is string note) { GoldNote(c, "NameNote", note, Pad, y, Inner, 112, L.Small); y -= 124; }
                     foreach (var p in SignInAvailability.Methods) { flow.Plate(c, p, Pad, y, Inner, L.Touch + 8, L.Body, !busy, SignIn); y -= L.Touch + 22; }
                     var status = flow.Status();
                     if (status != null)

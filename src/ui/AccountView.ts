@@ -22,6 +22,7 @@ import { ChessEngine, type Square } from '../core/ChessEngine';
 import { AnalysisPanel } from './AnalysisView';
 import type { AccountInfo, ApiResult, ArchivedGame, OAuthPoll, OnlineClient, OtherAccount, SignInProvider } from '../online/OnlineClient';
 import { cloud } from '../online/cloudSync';
+import { cleanUsername, profiles } from '../profile/ProfileStore';
 import { MARK, providerName, signInError, SignInFlow } from './signIn';
 import { legalLinks, signUpConsent } from './legal';
 import { keepScroll } from './keepScroll';
@@ -569,6 +570,7 @@ export class AccountView {
         <div class="lb-card acc-card w-well">
           <h3 class="lb-h">${esc(t('account.signInTitle'))}</h3>
           <p class="acc-lead">${esc(t('account.ssoLead'))}</p>
+          ${this.nameNote()}
           ${buttons}
           ${this.errorHTML()}
           ${signUpConsent()}
@@ -582,6 +584,12 @@ export class AccountView {
           ${legalLinks()}
         </div>
       </div>`;
+  }
+
+  /** Before a guest becomes an account: the name they have now is the one that stays. */
+  private nameNote(): string {
+    const name = cleanUsername(profiles.get().username);
+    return name && profiles.isOnboarded() ? `<p class="acc-connect">${icon('lock')}<span>${esc(t('account.nameNote', { name }))}</span></p>` : '';
   }
 
   private resultOf(g: ArchivedGame): 'win' | 'loss' | 'draw' {

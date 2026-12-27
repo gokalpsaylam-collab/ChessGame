@@ -114,11 +114,18 @@ namespace ChessCiv.App
         {
             if (Prefill != null) { username = Prefill; Prefill = null; }
             if (CivFixed) civ = Store.Profile.Civ;
+            if (NameFixed) username = Store.Profile.DisplayName;
             Paint();
         }
 
         /// <summary>The account had a profile before (reset): its civilization stays.</summary>
         static bool CivFixed => CloudSync.CivFixed && Net.Configured && Net.Client.Account != null;
+        /// <summary>… and so does its name.</summary>
+        static bool NameFixed => CivFixed && CloudSync.NameFixed;
+        static bool Signed => Net.Configured && Net.Client.Account != null;
+        /// <summary>Under the name: an account's cannot be changed once it is saved.</summary>
+        static string NameNote => Lang.T(NameFixed ? "Your account's name; it can't be changed." : Signed ? "2–18 characters. It can't be changed later." : "2–18 characters. Shown on your profile and in matches.");
+        static string LaterNote => Lang.T(Signed ? "You can change your avatar later. Your name and civilization stay with your account." : "You can change your name and avatar later. Your civilization stays with this profile.");
         static string CivNote => Lang.T(CivFixed ? "Saved with your account; it stays the same." : "It changes the look, never the rules.");
 
         /// <summary>The foot bar: who the profile is for (account or guest), Create, and for a guest the way back to the sign-in screen.</summary>
@@ -156,7 +163,8 @@ namespace ChessCiv.App
             Win.Caption(f.Body, "NameLabel", Lang.T("Username"), 44, -34, 400);
             var input = Win.Field(f.Body, "NameField", username, Lang.T("Commander name"));
             input.GetComponent<RectTransform>().At(44, -62, 620, 64, 0, 1);
-            var msg = Ui.Label(f.Body, "Msg", error.Length > 0 ? Lang.T(error) : Lang.T("2–18 characters. Shown on your profile and in matches."), Theme.Name, 17, error.Length > 0 ? Theme.Danger : Win.Muted, TextAnchor.MiddleLeft);
+            if (NameFixed) Win.FixedField(input, 24);
+            var msg = Ui.Label(f.Body, "Msg", error.Length > 0 ? Lang.T(error) : NameNote, Theme.Name, 17, error.Length > 0 ? Theme.Danger : Win.Muted, TextAnchor.MiddleLeft);
             msg.rectTransform.At(44, -134, 700, 24, 0, 1);
 
             // the civilization: four banners in a row; the avatars and the preview follow it (the avatar
@@ -207,7 +215,7 @@ namespace ChessCiv.App
             input.onValueChanged.AddListener(v => { username = v; nm.text = v.Length > 0 ? v : Lang.T("Your name"); });
             var cv = Ui.Label(prev.transform, "Civ", $"{Lang.T(c.Name)}  ·  {Lang.T(c.Tag)}", Theme.Name, 19, Win.Muted, TextAnchor.MiddleCenter);
             cv.rectTransform.At(0, -274, 480, 28, 0.5f, 1);
-            var later = Ui.Label(prev.transform, "Later", Lang.T("You can change your name and avatar later. Your civilization stays with this profile."), Theme.Name, 16, Win.Muted, TextAnchor.MiddleCenter);
+            var later = Ui.Label(prev.transform, "Later", LaterNote, Theme.Name, 16, Win.Muted, TextAnchor.MiddleCenter);
             later.rectTransform.At(0, 26, 480, 44, 0.5f, 0);
 
             Foot(f);
@@ -215,7 +223,7 @@ namespace ChessCiv.App
 
         void Create()
         {
-            var name = Profile.CleanName(username);
+            var name = Profile.CleanName(NameFixed ? Store.Profile.username : username);
             if (name.Length < 2) { error = "Enter a name of 2–18 characters."; Paint(); return; }
             if (NameError(name) is string bad) { error = bad; Paint(); return; }
             var p = Store.Profile;
