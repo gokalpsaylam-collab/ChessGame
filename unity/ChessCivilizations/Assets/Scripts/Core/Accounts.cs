@@ -22,6 +22,8 @@ namespace ChessCiv.Core
     {
         public string Provider, Email;
         public long Since;
+        /// <summary>The wanted name was somebody else's: the account has a similar free one, and may choose another once.</summary>
+        public bool NameOpen;
         /// <summary>Every sign-in that opens this account (Google, Apple or both) and its address (null = not shared).</summary>
         public readonly Dictionary<string, string> Methods = new Dictionary<string, string>();
         /// <summary>The player hides the real address from us: this is the one Apple forwards from.</summary>
@@ -30,7 +32,7 @@ namespace ChessCiv.Core
         {
             var p = Json.Str(o, "provider");
             if (p != "google" && p != "apple") return null;
-            var a = new AccountInfo { Provider = p, Email = Json.Str(o, "email"), Since = Json.Long(o, "since") };
+            var a = new AccountInfo { Provider = p, Email = Json.Str(o, "email"), Since = Json.Long(o, "since"), NameOpen = Json.Bool(o, "nameOpen") };
             foreach (var m in Json.Arr(o, "methods") ?? new List<object>())
                 if (Json.Str(m, "provider") is string mp && (mp == "google" || mp == "apple")) a.Methods[mp] = Json.Str(m, "email");
             if (a.Methods.Count == 0) a.Methods[p] = a.Email;
@@ -368,6 +370,36 @@ namespace ChessCiv.Core
         {
             var r = await Call(HttpMethod.Get, "/api/account/save");
             return (r, r.Ok ? CloudSave.Read(Json.Obj(r.Body, "save")) : null);
+        }
+
+        /// <summary>Whether nobody's account has the name yet; null when the server did not say. Makes no session.</summary>
+        public async Task<bool?> NameFree(string name)
+        {
+            if (!Configured) return null;
+            try
+            {
+                var req = new HttpRequestMessage(HttpMethod.Post, BaseUrl + "/api/name")
+                {
+                    Content = new StringContent(Json.Write(new Dictionary<string, object> { ["name"] = name }), Encoding.UTF8, "application/json"),
+                };
+                req.Headers.TryAddWithoutValidation("Origin", AppOrigin);
+                var token = loadToken?.Invoke();
+                if (!string.IsNullOrEmpty(token)) req.Headers.TryAddWithoutValidation("Authorization", "Bearer " + token);
+                var asked = http.SendAsync(req);
+                if (await Task.WhenAny(asked, Task.Delay(4000)) != asked) return null;
+                var res = await asked;
+                if (!res.IsSuccessStatusCode) return null;
+                return Json.Parse(await res.Content.ReadAsStringAsync()) is Dictionary<string, object> o && o.TryGetValue("free", out var v) && v is bool b ? b : (bool?)null;
+            }
+            catch { return null; }
+        }
+
+        /// <summary>An account whose wanted name was taken (NameOpen) chooses its own, once.</summary>
+        public async Task<ApiResult> ChooseName(string name)
+        {
+            var r = await Call(HttpMethod.Post, "/api/account/name", new Dictionary<string, object> { ["name"] = name });
+            if (r.Ok && Account != null) Account.NameOpen = Json.Bool(Json.Obj(r.Body, "account"), "nameOpen");
+            return r;
         }
 
         /// <summary>Sends this device's progress; the answer is the joined save (`replace`: overwrite it, after a profile reset).</summary>

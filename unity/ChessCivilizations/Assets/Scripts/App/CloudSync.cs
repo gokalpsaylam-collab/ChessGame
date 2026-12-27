@@ -211,8 +211,30 @@ namespace ChessCiv.App
         /// <summary>The account's profile was reset: the civilization it was made with stays for the next one (the server keeps it too).</summary>
         public static bool CivFixed;
 
+        public const string NameTaken = "This name is taken. Pick another one.";
+        public const string NameGiven = "The name you wanted was taken. For now you are “{0}”; you can change it once in your profile.";
+        /// <summary>The account's wanted name was somebody else's: it may choose another once.</summary>
+        public static bool NameOpen => Net.Configured && Net.Client.Account?.NameOpen == true;
+
+        /// <summary>Asks for the name before it is saved: an account's name is nobody else's. Null when it may be used (also
+        /// when the server cannot be reached: it has the last word later), else what is wrong with it.</summary>
+        public static async Task<string> TakeName(string name)
+        {
+            if (!Net.Configured) return null;
+            var c = Net.Client;
+            if (NameOpen)
+            {
+                if (name == Store.Profile.username) return null;
+                var r = await c.ChooseName(name);
+                if (r.Ok) return null;
+                if (r.Error == "name_fixed") _ = c.CheckSession();   // chosen on another device meanwhile
+                return r.Error == "name_taken" ? NameTaken : "The name could not be changed just now. Check your connection and try again.";
+            }
+            return await c.NameFree(name) == false ? NameTaken : null;
+        }
+
         /// <summary>The name belongs to the signed-in account and stays (the server keeps it too); a guest may change theirs.</summary>
-        public static bool NameFixed => Net.Configured && (Net.Client.Account != null || (Net.Client.Me == null && Has(SignedKey)))
+        public static bool NameFixed => Net.Configured && !NameOpen && (Net.Client.Account != null || (Net.Client.Me == null && Has(SignedKey)))
             && (Store.Profile.onboarded || CivFixed) && Store.Profile.DisplayName.Length >= 2 && ScreenBase.NameError(Store.Profile.DisplayName) == null;
 
         /// <summary>A profile reset, then the screen it goes on with. An account's progress starts over on the server too.</summary>
@@ -351,14 +373,25 @@ namespace ChessCiv.App
             try
             {
                 changed = false;
-                var (_, save) = await client.StoreSave(Current(), replace);
+                var (r, save) = await client.StoreSave(Current(), replace);
                 if (save == null) changed = true;
                 else
                 {
                     if (replace) Mark(ReplaceKey, false);
                     // something was earned while the answer was on its way: that goes up first, the joined result comes with it
                     if (changed) again = true;
-                    else if (client.Account != null) Apply(save);
+                    else if (client.Account != null)
+                    {
+                        Apply(save);
+                        bool open = Json.Bool(r.Body, "nameOpen"), given = open && !client.Account.NameOpen;
+                        client.Account.NameOpen = open;
+                        if (given)
+                        {
+                            var app = Object.FindFirstObjectByType<Boot>();
+                            app?.Refresh();
+                            app?.Toast(Lang.F(NameGiven, Store.Profile.DisplayName));
+                        }
+                    }
                     synced = Now;
                 }
             }

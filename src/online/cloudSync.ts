@@ -75,6 +75,8 @@ export class CloudSync {
   /** The game takes part: the progress could not be loaded for now; the player starts over after a reset of everybody. */
   onLoadFailed: (() => void) | null = null;
   onStartedOver: (() => void) | null = null;
+  /** The account's wanted name was somebody else's: it has this one for now, and may choose another once. */
+  onNameGiven: ((name: string) => void) | null = null;
   /** When the profile block (name, civilization, looks) last changed here, and what it was. */
   private stamp: { at: number; block: string; form?: number };
 
@@ -224,8 +226,23 @@ export class CloudSync {
     return this.client.account ? true : !this.client.me && store.get(SIGNED_KEY) !== null;
   }
 
+  /** Asks for the name before it is saved: an account's name is nobody else's. Null when it may be used (also when the
+   *  server cannot be reached: it has the last word later), else the i18n key of what is wrong. */
+  async takeName(name: string): Promise<'profile.nameTaken' | 'profile.nameTakenGuest' | 'profile.nameLater' | null> {
+    if (!this.client.available) return null;
+    if (this.client.account?.nameOpen) {
+      if (name === this.profiles.get().username) return null;
+      const r = await this.client.chooseName(name);
+      if (r.ok) return null;
+      if (r.error === 'name_fixed') void this.client.checkSession(); // chosen on another device meanwhile
+      return r.error === 'name_taken' ? 'profile.nameTaken' : 'profile.nameLater';
+    }
+    return (await this.client.nameFree(name)) !== false ? null : this.client.account ? 'profile.nameTaken' : 'profile.nameTakenGuest';
+  }
+
   /** The name belongs to the signed-in account and stays (the server keeps it too); a guest may change theirs. */
   get nameFixed(): boolean {
+    if (this.client.account?.nameOpen) return false;
     const p = this.profiles.get();
     return this.signed && (p.onboarded || this.civFixed) && !usernameError(p.username);
   }
@@ -355,6 +372,11 @@ export class CloudSync {
         const now = this.current();
         const more = JSON.stringify(now) !== JSON.stringify(sent);
         this.apply(more ? mergeCloudSaves(save, now) : save);
+        const open = r.ok && r.body.nameOpen === true;
+        if (open !== !!this.client.account.nameOpen) {
+          this.client.noteNameOpen(open);
+          if (open) this.onNameGiven?.(save.profile.username);
+        }
         if (more) this.again = true;
         this.synced = Date.now();
       }

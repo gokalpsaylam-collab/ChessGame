@@ -21,6 +21,7 @@ import { achievementPoints, mergeCloudSaves, normalizeCloudSave, sameProgress, t
 import type { MatchService } from './matchService';
 import type { Social } from './social';
 import { cleanAvatar, cleanName, nameAllowed, shownName } from './validate';
+import { firstName, nameKey, nameTaken, takeName, NAME_MAX } from './names';
 import { ChessEngine } from '../src/core/ChessEngine';
 
 export const MAX_BLOCKS = 500;
@@ -64,6 +65,8 @@ export interface AccountInfo {
   since: number;
   /** Every way to sign in to this account, the first one first (`provider` and `email` above are its). */
   methods: { provider: Provider; email: string | null }[];
+  /** The name was given because the wanted one was taken: the player may choose another, once. */
+  nameOpen?: boolean;
 }
 
 /** What the player is asked about before two accounts are joined: the other one, as its owner knows it. */
@@ -111,13 +114,13 @@ export class Accounts {
   // ───────────────────────── who ─────────────────────────
 
   async account(playerId: string, q: Db | Tx = this.o.db): Promise<AccountInfo | null> {
-    const r = await q.query<{ account_at: Date; provider: Provider; email: string | null }>(
-      `SELECT p.account_at, i.provider, i.email FROM players p JOIN oauth_identities i ON i.player_id = p.id
+    const r = await q.query<{ account_at: Date; name_open: boolean; provider: Provider; email: string | null }>(
+      `SELECT p.account_at, p.name_open, i.provider, i.email FROM players p JOIN oauth_identities i ON i.player_id = p.id
         WHERE p.id = $1 AND p.account_at IS NOT NULL ORDER BY i.created_at, i.provider`,
       [playerId],
     );
     const x = r.rows[0];
-    return x ? { provider: x.provider, email: x.email, since: x.account_at.getTime(), methods: r.rows.map((i) => ({ provider: i.provider, email: i.email })) } : null;
+    return x ? { provider: x.provider, email: x.email, since: x.account_at.getTime(), methods: r.rows.map((i) => ({ provider: i.provider, email: i.email })), ...(x.name_open ? { nameOpen: true } : {}) } : null;
   }
 
   // ───────────────────────── a reset of every player ─────────────────────────
@@ -304,6 +307,10 @@ export class Accounts {
       const save = sa && sb ? { ...mergeCloudSaves(sa, sb), profile: sa.profile, updatedAt: Math.max(sa.updatedAt, sb.updatedAt) + 1 } : (sa ?? sb);
       const better = b.rated_games > 0 && (a.rated_games === 0 || b.mmr > a.mmr) ? b.mmr : a.mmr;
       await tx.query('UPDATE players SET mmr = $2, peak_mmr = GREATEST(peak_mmr, $3), rated_games = rated_games + $4, ach_points = GREATEST(ach_points, $5) WHERE id = $1', [playerId, better, b.peak_mmr, b.rated_games, b.ach_points]);
+      // the other account's name is free again; an account without a profile of its own takes it over with the profile
+      const freed = (await tx.query<{ name_key: string | null; name_open: boolean }>('SELECT name_key, name_open FROM players WHERE id = $1', [from])).rows[0];
+      await tx.query('UPDATE players SET name_key = NULL, name_open = false WHERE id = $1', [from]);
+      if (!sa && sb) await tx.query('UPDATE players SET name_key = $2, name_open = $3 WHERE id = $1', [playerId, freed.name_key, freed.name_open]);
       if (save) await this.writeSave(tx, playerId, save);
       // a game the two played against each other keeps its two sides
       const mine = (col: string) => `${col} = CASE WHEN ${col} = $2 THEN $1 ELSE ${col} END`;
@@ -363,7 +370,7 @@ export class Accounts {
       if (await this.o.service.hasLiveMatch(playerId, tx)) throw new AccountError('finish_match_first', 409);
       await tx.query(
         `UPDATE players SET name = $2, avatar = NULL, phone = NULL, email = NULL, password_hash = NULL, account_at = NULL, deleted_at = now(),
-           cloud_save = NULL, cloud_saved_at = NULL, ach_points = 0, last_phrase_ms = NULL WHERE id = $1`,
+           cloud_save = NULL, cloud_saved_at = NULL, ach_points = 0, last_phrase_ms = NULL, name_key = NULL, name_open = false WHERE id = $1`,
         [playerId, DELETED_NAME],
       );
       await tx.query('DELETE FROM sessions WHERE player_id = $1', [playerId]);
@@ -433,29 +440,86 @@ export class Accounts {
    *  place: a profile reset). Returns what is stored now, which the device takes over; the player's other devices are
    *  told to fetch it (`device`: which one need not). `reset`: the device knows of the last reset of every player
    *  (resetAt); one that does not (an older app) gets its progress from before the reset set to zero here. */
-  async putSave(playerId: string, body: Record<string, unknown>): Promise<{ save: CloudSave; savedAt: number }> {
+  async putSave(playerId: string, body: Record<string, unknown>): Promise<{ save: CloudSave; savedAt: number; nameOpen: boolean }> {
     let incoming = normalizeCloudSave(body.save);
     if (!incoming) throw new AccountError('bad_save');
     const reset = await this.resetAt();
     if (reset !== null && body.reset !== reset && !(Date.parse(incoming.profile.createdAt) > reset)) incoming = startedOver(incoming, Date.now());
     const mine = incoming;
-    const { save, news } = await withTx(this.o.db, async (tx) => {
-      const r = await tx.query<{ cloud_save: unknown; account_at: Date | null; save_restarted: boolean }>('SELECT cloud_save, account_at, save_restarted FROM players WHERE id = $1 FOR UPDATE', [playerId]);
+    const { save, news, took } = await withTx(this.o.db, async (tx) => {
+      const r = await tx.query<{ cloud_save: unknown; account_at: Date | null; save_restarted: boolean; name_key: string | null; name_locked: boolean }>('SELECT cloud_save, account_at, save_restarted, name_key, name_locked FROM players WHERE id = $1 FOR UPDATE', [playerId]);
       if (!r.rows[0]?.account_at) throw new AccountError('account_required', 403);
       const stored = r.rows[0].cloud_save ? normalizeCloudSave(r.rows[0].cloud_save) : null;
       // the player reset the profile on another device: what this one still has from before that is over
-      if (stored && body.replace !== true && r.rows[0].save_restarted && Date.parse(mine.profile.createdAt) < Date.parse(stored.profile.createdAt)) return { save: stored, news: false };
+      if (stored && body.replace !== true && r.rows[0].save_restarted && Date.parse(mine.profile.createdAt) < Date.parse(stored.profile.createdAt)) return { save: stored, news: false, took: false };
       const save = stored && body.replace !== true ? mergeCloudSaves(stored, mine) : mine;
       // an account keeps the name and civilization of its first save, also through a profile reset (a stored name the
       // filter refuses may still be replaced; the operator's rename writes the save itself)
       if (stored) save.profile = { ...save.profile, civ: stored.profile.civ, ...(nameAllowed(stored.profile.username) ? { username: stored.profile.username } : {}) };
+      // … and nobody else can have it (server/names.ts)
+      const wanted = save.profile.username;
+      const took = !r.rows[0].name_locked && nameAllowed(wanted) && nameKey(wanted) !== r.rows[0].name_key;
+      if (took) save.profile = { ...save.profile, username: await firstName(tx, playerId, wanted) };
       if (body.replace === true) await tx.query('UPDATE players SET ach_points = 0, save_restarted = true WHERE id = $1', [playerId]);
       await this.writeSave(tx, playerId, save);
-      return { save, news: !stored || !sameProgress(stored, save) };
+      return { save, news: !stored || !sameProgress(stored, save), took };
     });
     this.o.service.forgetName(playerId);
+    if (took) await this.guestsLose(save.profile.username);
     if (news) this.o.service.send(playerId, { type: 'save', ...(typeof body.device === 'string' && /^[a-z0-9-]{8,40}$/.test(body.device) ? { by: body.device } : {}) });
-    return { save, savedAt: this.now() };
+    const open = await this.o.db.query<{ name_open: boolean }>('SELECT name_open FROM players WHERE id = $1', [playerId]);
+    return { save, savedAt: this.now(), nameOpen: !!open.rows[0]?.name_open };
+  }
+
+  // ───────────────────────── names ─────────────────────────
+
+  /** POST /api/name {name}: whether the player (or somebody without a session yet) could have the name. */
+  async nameFree(name: unknown, playerId: string | null): Promise<boolean> {
+    return typeof name === 'string' && !(await nameTaken(this.o.db, name.slice(0, 40), playerId));
+  }
+
+  /** The name others see of a player who has none in an account: never one that belongs to an account. */
+  async guestName(name: string, playerId: string | null): Promise<string> {
+    return name !== 'Guest' && (await nameTaken(this.o.db, name, playerId)) ? 'Guest' : name;
+  }
+
+  /** POST /api/account/name {name}: the account whose wanted name was taken chooses its own, once. */
+  async chooseName(playerId: string, raw: unknown): Promise<string> {
+    const name = typeof raw === 'string' ? raw.replace(/\s+/g, ' ').trim() : '';
+    if (name.length < 2 || name.length > NAME_MAX || cleanName(name) !== name) throw new AccountError('bad_name');
+    await withTx(this.o.db, async (tx) => {
+      const p = (await tx.query<{ name_open: boolean; name_locked: boolean }>('SELECT name_open, name_locked FROM players WHERE id = $1 AND account_at IS NOT NULL FOR UPDATE', [playerId])).rows[0];
+      if (!p) throw new AccountError('account_required', 403);
+      if (!p.name_open || p.name_locked) throw new AccountError('name_fixed', 409);
+      if (!(await takeName(tx, playerId, name))) throw new AccountError('name_taken', 409);
+      await tx.query("UPDATE players SET name = $2::text, cloud_save = jsonb_set(cloud_save, '{profile,username}', to_jsonb($2::text)) WHERE id = $1", [playerId, name]);
+    });
+    this.o.service.forgetName(playerId);
+    await this.guestsLose(name);
+    this.o.service.send(playerId, { type: 'save' });
+    return name;
+  }
+
+  /** A guest who played under the name an account has now shows as "Guest" from here on. */
+  private async guestsLose(name: string): Promise<void> {
+    const r = await this.o.db.query<{ id: string }>("UPDATE players SET name = 'Guest' WHERE account_at IS NULL AND deleted_at IS NULL AND NOT name_locked AND lower(name) = lower($1) RETURNING id", [name]);
+    for (const { id } of r.rows) this.o.service.forgetName(id);
+  }
+
+  /** Accounts from before names were unique: the oldest keeps the name, a later one gets a free one and may choose. */
+  async claimOldNames(): Promise<number> {
+    const old = await this.o.db.query<{ id: string }>(
+      "SELECT id FROM players WHERE name_key IS NULL AND account_at IS NOT NULL AND deleted_at IS NULL AND NOT name_locked AND COALESCE(cloud_save->'profile'->>'username', '') <> '' ORDER BY account_at, id",
+    );
+    for (const { id } of old.rows) {
+      await withTx(this.o.db, async (tx) => {
+        const p = (await tx.query<{ username: string }>("SELECT cloud_save->'profile'->>'username' AS username FROM players WHERE id = $1 AND name_key IS NULL FOR UPDATE", [id])).rows[0];
+        if (!p?.username || !nameAllowed(p.username)) return;
+        const name = await firstName(tx, id, p.username);
+        if (name !== p.username) await tx.query("UPDATE players SET name = $2::text, cloud_save = jsonb_set(cloud_save, '{profile,username}', to_jsonb($2::text)) WHERE id = $1", [id, name]);
+      });
+    }
+    return old.rows.length;
   }
 
   // ───────────────────────── archive ─────────────────────────

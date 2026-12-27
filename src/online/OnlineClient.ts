@@ -107,6 +107,8 @@ export interface AccountInfo {
   since: number;
   /** Every sign-in that leads to this account (Google, Apple or both), the first one first. */
   methods: { provider: SignInProvider; email: string | null }[];
+  /** The wanted name was somebody else's: the account has a similar free one, and may choose another once. */
+  nameOpen?: boolean;
 }
 
 /** An account the player proved to be theirs too, before it is joined to the one signed in to. */
@@ -576,8 +578,27 @@ export class OnlineClient {
   }
 
   /** Sends this device's progress; the server joins it with what it has and answers with the result. */
-  async storeSave(save: unknown, replace = false): Promise<ApiResult<{ save: unknown; savedAt: number }>> {
+  async storeSave(save: unknown, replace = false): Promise<ApiResult<{ save: unknown; savedAt: number; nameOpen?: boolean }>> {
     return this.call('POST', '/api/account/save', { save, device: this.device, ...(replace ? { replace } : {}), ...(getReset() ? { reset: getReset() } : {}) });
+  }
+
+  /** Whether nobody's account has the name yet; null when the server did not say. Makes no session. */
+  async nameFree(name: string): Promise<boolean | null> {
+    const late = new Promise<null>((done) => setTimeout(() => done(null), 4000));
+    const r = await Promise.race([this.call<{ free?: boolean }>('POST', '/api/name', { name }), late]);
+    return r?.ok && typeof r.body.free === 'boolean' ? r.body.free : null;
+  }
+
+  /** An account whose wanted name was taken (`nameOpen`) chooses its own, once. */
+  async chooseName(name: string): Promise<ApiResult> {
+    const r = await this.call('POST', '/api/account/name', { name });
+    if (r.ok) this.account = validAccount(r.body.account) ?? this.account;
+    return r;
+  }
+
+  /** The answer to a save says whether the account's name is one it was given (see `nameOpen`). */
+  noteNameOpen(open: boolean): void {
+    if (this.account) this.account = { ...this.account, nameOpen: open };
   }
 
   /** Signs this device out (or every device); this device carries on as a new guest. */
@@ -768,7 +789,7 @@ function validAccount(v: unknown): AccountInfo | null {
   if (!a || !Number.isFinite(a.since) || (a.provider !== 'google' && a.provider !== 'apple')) return null;
   const email = typeof a.email === 'string' ? a.email : null;
   const methods = (Array.isArray(a.methods) ? a.methods : []).flatMap((m) => (m?.provider === 'google' || m?.provider === 'apple' ? [{ provider: m.provider, email: typeof m.email === 'string' ? m.email : null }] : []));
-  return { provider: a.provider, email, since: a.since!, methods: methods.length ? methods : [{ provider: a.provider, email }] };
+  return { provider: a.provider, email, since: a.since!, methods: methods.length ? methods : [{ provider: a.provider, email }], ...(a.nameOpen === true ? { nameOpen: true } : {}) };
 }
 
 /** Shared instance (one connection per tab). */

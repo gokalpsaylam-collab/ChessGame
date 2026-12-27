@@ -587,6 +587,9 @@ describe('moderation (operator tools)', () => {
     expect(await admin('rename', c.welcome.you.id, 'Player Three')).toContain('is now "Player Three"');
     expect((await c.api('POST', '/api/account/save', { save: { ...(third as object), updatedAt: Date.now() } })).body.save.profile.username).toBe('Player Three');
     expect(await admin('unlock-name', c.welcome.you.id)).toContain('its name stays');
+    // … and it is that account's alone; the old one is free
+    expect(await admin('rename', a.welcome.you.id, 'player three').catch((e) => String(e.stdout ?? e))).toContain("another account's name");
+    expect((await a.api('POST', '/api/name', { name: 'Third' })).body.free).toBe(true);
     expect((await c.api('POST', '/api/session', { name: 'Third', civ: 'roman' })).body.player.name).toBe('Player Three');
     const g2 = await finishedGame(a, b);
     await a.api('POST', '/api/reports', { playerId: b.welcome.you.id, matchId: g2.id, reason: 'abuse' });

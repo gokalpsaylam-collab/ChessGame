@@ -67,6 +67,8 @@ export class ProfileView {
   private mode: ProfileTab;
   private el!: HTMLElement;
   private error = '';
+  /** The server is being asked for the name. */
+  private saving = false;
   private preview = new MatchPreview('lg');
   /** The avatar picker under the portrait (opened by clicking the portrait or its edit button). */
   private avatarOpen = false;
@@ -105,6 +107,7 @@ export class ProfileView {
       }
     });
     this.paint();
+    void this.checkOwnName();
     return this.el;
   }
 
@@ -196,7 +199,7 @@ export class ProfileView {
         ${tried ? `<p class="pf-try" role="status"><b>${esc(tried.name)}</b><span>${icon('lock')}${esc(this.needOf(tierOf(FRAMES, tried.id)))}</span></p>` : ''}
         <label class="pf-name-field"><span class="w-label">${esc(t('pw.player'))}</span>
           <span class="pf-name-row">${mark ? `<span class="pf-name-mark" aria-hidden="true">${mark}<span>${esc(d.username)}</span></span>` : ''}<input id="profile-username" class="pf-name-input" type="text" ${fixed ? 'readonly' : ''} maxlength="18" autocomplete="nickname" spellcheck="false" value="${esc(this.draft.username)}" aria-label="${esc(t('profile.username'))}" placeholder="${esc(t('profile.username'))}">${fixed ? `<span class="pf-name-lock" aria-hidden="true">${icon('lock')}</span>` : `<button type="button" class="pf-edit pf-edit-name" data-act="edit-name" aria-label="${esc(t('pw.editName'))}" title="${esc(t('pw.editName'))}">${icon('edit')}</button>`}</span>
-          <small>${esc(t(fixed ? 'profile.nameFixed' : 'profile.usernameHint'))}</small></label>
+          <small>${esc(t(fixed ? 'profile.nameFixed' : online.account?.nameOpen ? 'profile.nameOpen' : 'profile.usernameHint'))}</small></label>
         </div>
         ${online.card ? `<p class="pf-fair" title="${esc(t('fair.title'))}">${stars(online.card.fair?.score)}<span>${esc(fairText(online.card.fair))}</span></p>` : ''}
         <div class="pf-rank">
@@ -556,6 +559,23 @@ export class ProfileView {
     this.refresh();
   }
 
+  /** The account was given a name just now (the wanted one was taken): shown, with the pencil to choose another. */
+  nameGiven(): void {
+    this.draft.username = this.store.get().username;
+    this.error = '';
+    this.refresh();
+  }
+
+  /** A guest whose name an account has taken since: said on opening the page, so another one can be chosen. */
+  private async checkOwnName(): Promise<void> {
+    const { username, onboarded } = this.store.get();
+    if (!onboarded || online.account || cloud.nameFixed || usernameError(username)) return;
+    const taken = await cloud.takeName(username);
+    if (!taken || online.account || this.isDirty() || this.mode !== 'profile' || !this.el.isConnected) return;
+    this.error = t(taken);
+    this.paintFoot();
+  }
+
   private onInput(e: Event): void {
     const input = e.target as HTMLInputElement;
     if (input.id !== 'profile-username' || input.readOnly) return;
@@ -708,9 +728,20 @@ export class ProfileView {
         this.deps.exit();
         return;
       case 'save':
-        if (!this.isDirty() || !this.validUsername()) return;
+        if (this.saving || !this.isDirty() || !this.validUsername()) return;
         // signed in since the page opened: the account's name stays
         if (cloud.nameFixed) this.draft.username = this.store.get().username;
+        else if (cleanUsername(this.draft.username) !== this.store.get().username) {
+          this.saving = true;
+          const refused = await cloud.takeName(cleanUsername(this.draft.username)).finally(() => (this.saving = false));
+          if (!this.el.isConnected) return;
+          if (refused) {
+            this.error = t(refused);
+            this.paintFoot();
+            this.el.querySelector<HTMLInputElement>('#profile-username')?.focus();
+            return;
+          }
+        }
         this.store.save(this.draft);
         this.draft = this.store.draft(); // a copy: what is typed next is a change again
         this.deps.toast(this.mode === 'appearance' ? t('appearance.saved') : t('profile.saved'));

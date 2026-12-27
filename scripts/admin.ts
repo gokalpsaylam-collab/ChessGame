@@ -24,7 +24,8 @@
  *
  * DATABASE_URL must be set (as for the server). Nothing here is logged. Addresses are never printed.
  */
-import { createPool } from '../server/db';
+import { createPool, withTx } from '../server/db';
+import { nameTaken, takeName, NAME_MAX } from '../server/names';
 import { cleanName } from '../server/validate';
 
 const USAGE = `usage: DATABASE_URL=… npm run admin -- <command>
@@ -138,19 +139,31 @@ async function moderate(what: string, playerId: string): Promise<void> {
     await db.query('UPDATE players SET banned_at = NULL WHERE id = $1', [playerId]);
     console.log(`"${name}" may play online again`);
   } else if (what === 'rename') {
-    const fresh = cleanName(rest.length ? rest.join(' ') : 'Guest');
+    const fresh = cleanName(rest.length ? rest.join(' ').slice(0, NAME_MAX) : 'Guest');
     // an account's name is the one in its save: replaced there too, so the player's devices take the new one over
-    await db.query(
-      `UPDATE players SET name = $2, name_locked = true,
-              cloud_save = CASE WHEN cloud_save ? 'profile' THEN jsonb_set(cloud_save, '{profile,username}', to_jsonb(left($2::text, 18))) ELSE cloud_save END WHERE id = $1`,
-      [playerId, fresh],
-    );
+    const done = await withTx(db, async (tx) => {
+      const p = await tx.query<{ saved: boolean }>("SELECT cloud_save ? 'profile' AS saved FROM players WHERE id = $1 FOR UPDATE", [playerId]);
+      // "Guest" is nobody's: the old name is free again. Any other name must not be another account's
+      if (fresh === 'Guest') await tx.query('UPDATE players SET name_key = NULL, name_open = false WHERE id = $1', [playerId]);
+      else if (p.rows[0]?.saved ? !(await takeName(tx, playerId, fresh)) : await nameTaken(tx, fresh, playerId)) return false;
+      await tx.query(
+        `UPDATE players SET name = $2::text, name_locked = true,
+                cloud_save = CASE WHEN cloud_save ? 'profile' THEN jsonb_set(cloud_save, '{profile,username}', to_jsonb($2::text)) ELSE cloud_save END WHERE id = $1`,
+        [playerId, fresh],
+      );
+      return true;
+    });
+    if (!done) {
+      console.log(`"${fresh}" is another account's name: choose a different one`);
+      process.exitCode = 1;
+      return;
+    }
     await handled();
     console.log(`"${name}" is now "${fresh}" (locked); their open reports are handled`);
   } else if (what === 'unlock-name') {
     const r = await db.query<{ fixed: boolean }>("UPDATE players SET name_locked = false WHERE id = $1 RETURNING COALESCE(cloud_save->'profile'->>'username', '') <> '' AS fixed", [playerId]);
-    // a signed-in account never changes its own name
-    console.log(r.rows[0]?.fixed ? `"${name}" has an account: its name stays; use rename <id> <new name> to change it` : `"${name}" may choose a name again`);
+    // a signed-in account never changes its own name; one that was called "Guest" gets a name with its next save and may choose once
+    console.log(r.rows[0]?.fixed && name !== 'Guest' ? `"${name}" has an account: its name stays; use rename <id> <new name> to change it` : `"${name}" may choose a name again`);
   } else if (what === 'dismiss') {
     const r = await handled();
     console.log(`${r.rowCount} report(s) on "${name}" marked handled`);

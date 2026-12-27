@@ -248,6 +248,7 @@ namespace ChessCiv.App
             Fact(mine.transform, 2, Lang.T("Member since"), SinceText(acc), lw);
             float my = -316;
             if (flow.Pending) { flow.WaitBox(mine.transform, 26, my, lw - 52, 150, 20, Paint); my -= 164; }
+            else if (acc.NameOpen) { GoldNote(mine.transform, "NameGiven", Lang.F(CloudSync.NameGiven, Store.Profile.DisplayName), 26, my, lw - 52, 66, 19); my -= 80; }
             else if (acc.Methods.Count < 2) { ConnectNote(mine.transform, acc, 26, my, lw - 52, 66, 19); my -= 80; }
             Para(mine.transform, "Own", Lang.T("Your progress is saved to your account and comes with you to every device.") + " " + Lang.T("Your password and sign-in security are managed by your Google or Apple account."), 26, my, lw - 52, 72, 18, Win.Muted, FontStyle.Italic);
             ErrorLine(mine.transform, 26, my - 84, lw - 52);
@@ -297,9 +298,27 @@ namespace ChessCiv.App
             GoldNote(parent, "ConnectNote", Lang.F("Connect {0} too: whichever one you choose on the web, iPhone or Android, the same progress opens.", SignInFlow.NameOf(acc.Provider == "apple" ? "google" : "apple")), x, y, w, h, size);
 
         /// <summary>Before a guest becomes an account: the name they have now is the one that stays.</summary>
-        static string NameNoteText => Store.Profile.onboarded && Store.Profile.DisplayName.Length > 0
-            ? Lang.F("A new account takes the name “{0}”, and it can't be changed later. If you want another one, change it in your profile first.", Store.Profile.DisplayName) : null;
-
+        string NameNoteText
+        {
+            get
+            {
+                var name = Store.Profile.DisplayName;
+                if (!Store.Profile.onboarded || name.Length == 0) return null;
+                if (askedName != name) AskName(name);
+                return Lang.F(nameTaken ? "The name “{0}” belongs to another account. If it is yours, sign in with it; a new account chooses its name in the profile afterwards."
+                    : "A new account takes the name “{0}”, and it can't be changed later. If you want another one, change it in your profile first.", name);
+            }
+        }
+        string askedName;
+        bool nameTaken;
+        async void AskName(string name)
+        {
+            askedName = name;
+            nameTaken = false;
+            if (await Net.Client.NameFree(name) != false || root == null || askedName != name || Net.Client.Account != null) return;
+            nameTaken = true;
+            Paint();
+        }
         static void GoldNote(Transform parent, string id, string text, float x, float y, float w, float h, int size)
         {
             var box = Ui.Image(parent, id, Theme.Hex("#c99a4e", 0.14f), Theme.Rounded);

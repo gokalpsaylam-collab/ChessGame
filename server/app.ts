@@ -19,6 +19,8 @@
  *   POST /api/auth/logout      {all?} → this device (or every device) signed out
  *   POST /api/account/delete   the account (or the guest) is deleted
  *   GET|POST /api/account/save the account's progress (POST {save, replace?} merges and returns the result)
+ *   POST /api/name             {name} → {free}: whether an account has the name already (no session needed)
+ *   POST /api/account/name     {name}: an account whose name was taken when it was made chooses its own, once
  *   GET  /api/account/export   everything kept about the player, as JSON
  *   GET  /api/matches          the player's finished games (?before=<endedAt>&limit=)
  *   GET  /api/matches/:id      one of them with its moves
@@ -221,6 +223,7 @@ export function createApp(opts: AppOptions): App {
   // shared by every process (a load balancer may send each attempt elsewhere)
   const sessionLimit = new SharedRateLimiter(opts.db, opts.inviteSecret, 'session', 10, 10 / 60); // per IP: 10 sessions, refills 10/min
   let board: { at: number; data: Awaited<ReturnType<MatchService['leaderboard']>> } | null = null;
+  const nameLimit = new RateLimiter(30, 0.5); // per IP: "is this name free?"
   const cmdLimit = new RateLimiter(20, 10); // per player: burst 20, 10 commands/s
   const joinLimit = new SharedRateLimiter(opts.db, opts.inviteSecret, 'join', 8, 8 / 60); // per player: invite / watch code attempts
   const disconnects = new Set<Promise<void>>();
@@ -343,10 +346,10 @@ export function createApp(opts: AppOptions): App {
         } catch {
           return json(res, 400, { error: 'bad_body' }, cors);
         }
-        const name = cleanName(body?.name);
         const civ = cleanCiv(body?.civ);
         const avatar = cleanAvatar(body?.avatar, civ);
         const existing = token ? await service.playerByToken(token) : null;
+        const name = await accounts.guestName(cleanName(body?.name), existing?.id ?? null);
         if (existing && (await service.isBanned(existing.id))) return json(res, 403, { error: 'banned' }, cors);
         if (existing) {
           const p = await service.updatePlayer(existing.id, name, civ, avatar, cleanTitle(body?.title));
@@ -386,6 +389,27 @@ export function createApp(opts: AppOptions): App {
       // the asking player's own place on both boards (not cached: it is theirs alone)
       const standing = me ? await service.standing(me) : null;
       return json(res, 200, { ranked: pub(board.data.ranked), achievement: pub(board.data.achievement), fair: board.data.fair.map((r, i) => ({ ...pub([r])[0], score: Math.round(r.score * 100) / 100, votes: board!.data.fair[i].votes })), ...(standing ? { me: standing } : {}) }, { ...cors, 'cache-control': 'no-store' });
+    }
+    if (url.pathname === '/api/name') {
+      // before a profile is made or renamed: is the name somebody's already? (a session is not needed, none is made)
+      const app = fromApp(req);
+      const cors = corsHeaders(req);
+      if (req.method === 'OPTIONS') {
+        if (!app) return json(res, 403, { error: 'bad_origin' });
+        res.writeHead(204, { ...cors, 'access-control-allow-methods': 'POST', 'access-control-allow-headers': 'content-type, authorization', 'access-control-max-age': '600' });
+        return void res.end();
+      }
+      if (req.method !== 'POST') return json(res, 405, { error: 'method' }, cors);
+      if (req.headers.origin && !app && !sameOrigin(req)) return json(res, 403, { error: 'bad_origin' }, cors);
+      if (!nameLimit.take(clientIp(req))) return json(res, 429, { error: 'rate_limited' }, cors);
+      const token = app ? bearer(req) : readCookie(req, COOKIE);
+      const me = token ? await service.playerByToken(token) : null;
+      try {
+        const body = (await readBody(req)) as Record<string, unknown>;
+        return json(res, 200, { free: await accounts.nameFree(body?.name, me?.id ?? null) }, cors);
+      } catch {
+        return json(res, 400, { error: 'bad_body' }, cors);
+      }
     }
     if (url.pathname === '/api/progress') {
       const app = fromApp(req);
@@ -520,6 +544,11 @@ export function createApp(opts: AppOptions): App {
           return json(res, 200, await accounts.getSave(me.id), cors);
         case 'POST /api/account/save':
           return json(res, 200, await accounts.putSave(me.id, body), cors);
+        case 'POST /api/account/name': {
+          const name = await accounts.chooseName(me.id, body.name);
+          board = null;
+          return json(res, 200, { name, account: await accounts.account(me.id) }, cors);
+        }
         case 'POST /api/auth/logout': {
           if (body.all === true) {
             await opts.db.query('DELETE FROM sessions WHERE player_id = $1', [me.id]);
@@ -736,6 +765,7 @@ export function createApp(opts: AppOptions): App {
     service,
     accounts,
     async listen(port, host = '127.0.0.1') {
+      await accounts.claimOldNames();
       await service.restore();
       void keep();
       retentionTimer = setInterval(() => void keep(), 3_600_000);

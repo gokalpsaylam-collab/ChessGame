@@ -221,11 +221,23 @@ namespace ChessCiv.App
             Foot(f);
         }
 
-        void Create()
+        bool creating;
+
+        async void Create()
         {
+            if (creating) return;
             var name = Profile.CleanName(NameFixed ? Store.Profile.username : username);
             if (name.Length < 2) { error = "Enter a name of 2–18 characters."; Paint(); return; }
             if (NameError(name) is string bad) { error = bad; Paint(); return; }
+            if (!NameFixed)
+            {
+                creating = true;
+                string taken;
+                try { taken = await CloudSync.TakeName(name); }
+                finally { creating = false; }
+                if (root == null) return;   // left meanwhile
+                if (taken != null) { error = taken; Paint(); return; }
+            }
             var p = Store.Profile;
             p.username = name; p.Civ = civ; p.avatar = avatar; p.onboarded = true;
             // a new profile starts with the classic look (board, hall) and the Ivory & Ebony pieces

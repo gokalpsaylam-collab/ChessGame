@@ -94,7 +94,9 @@ Uçlar (hepsi oturum ister; web'de yazma istekleri aynı origin'den gelmelidir):
 | `POST /api/auth/logout` | `{all?: true}` |
 | `POST /api/account/delete` | hesap ya da misafir kaydı silinir |
 | `GET /api/account/save` | `{save, savedAt}` (kayıt yoksa `save: null`) |
-| `POST /api/account/save` | `{save, replace?, device?, reset?}` → birleşmiş `{save, savedAt}` |
+| `POST /api/account/save` | `{save, replace?, device?, reset?}` → birleşmiş `{save, savedAt, nameOpen}` |
+| `POST /api/name` | `{name}` → `{free}`: ad bir hesabın mı (oturum gerekmez, IP başına sınırlı) |
+| `POST /api/account/name` | `{name}`: adı alınmış çıkan hesap kendi adını bir kez seçer (`name_taken`, `name_fixed` 409; `bad_name` 400) |
 | `GET /api/account/export` | JSON dökümü |
 | `GET /api/matches?before=&limit=` / `GET /api/matches/:id` | maç arşivi / tek maç (hamleler SAN ile) |
 | `GET /api/shop` | `{civ, credits, google}`: sunucudaki medeniyet, kullanılmamış değişiklik hakları, Google Play satışının açık olup olmadığı |
@@ -110,6 +112,12 @@ Hata kodları: `provider_unavailable` (503), `cancelled`, `provider_refused`, `p
 
 ### Oyuncu adı
 Misafir adını istediği zaman değiştirir. Hesaba giriş yapınca ad kalıcı olur: hesabın **ilk kaydındaki** ad her cihazda ve profil sıfırlamasından sonra da aynı kalır. Kuralı sunucu uygular (`server/accounts.ts` → `putSave`, `server/matchService.ts` → `updatePlayer`), bu yüzden eski uygulamalar da değiştiremez. Ekranlarda ad kilit simgesiyle gösterilir (`cloud.nameFixed`, Unity `CloudSync.NameFixed`); giriş sayfası ve profil formu bunu önceden söyler. Adı yalnızca yönetici değiştirebilir: `scripts/admin.ts rename` hesabın kaydını da değiştirir, cihazlar yeni adı oradan alır.
+
+**Bir ad tek hesabındır** (`server/names.ts`). Ad, hesabın ilk kaydıyla alınır; hesap silinince ya da başka hesapla birleşince boşa çıkar. Büyük/küçük harf, boşluk, noktalama ve aksan farkı aynı ad sayılır ("Işık Er" = "ISIKER"), rakam farkı sayılmaz ("Kurt1" ≠ "Kurt2"). Son güvence `players.name_key` üzerindeki benzersiz dizindir.
+- **Misafir:** adı kimseye ayrılmaz, ama bir hesabın adını kullanamaz. Formlar kaydetmeden önce `POST /api/name` ile sorar; yine de o adla bağlanan misafir başkalarına "Guest" görünür.
+- **Yeni hesap, adı o sırada alınmış:** benzer boş bir ad verilir ("Bozkurt2") ve `account.nameOpen` işaretlenir. Oyuncu profilinden bir kez kendi adını seçer (`POST /api/account/name`), sonra ad kalıcı olur.
+- **Kuraldan önceki aynı adlı hesaplar:** sunucu ilk açılışta en eski hesaba adı bırakır, sonrakilere yukarıdaki gibi ad verir.
+- Yönetici de başka hesabın adını veremez (`rename` reddeder). "Guest", "Misafir" ve "Deleted" kimseye verilmez.
 
 ### Mağaza (medeniyet değişikliği)
 Medeniyet profille bir kez seçilir. **Medeniyet Değişikliği** paketi (App Store, Google Play ve web; 2,99 USD, `com.chesscivilizations.game.civchange`) onu bir kez değiştirir. Kod: `server/shop.ts`, `src/ui/ShopView.ts`; Unity `App/ShopScreen.cs`, `App/Iap.cs`, `Plugins/iOS/CCStore.swift` (StoreKit 2), `Plugins/Android/CCStore.java` (Google Play Billing 8.3; kitaplığı `Editor/BuildAndroid.cs` ekler); web `src/online/webCheckout.ts` (Paddle).

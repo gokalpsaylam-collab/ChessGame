@@ -995,6 +995,16 @@ async System.Threading.Tasks.Task OnlineIntegration(string url)
         var zed = Of("Zed", 90);
         var fixedName = await pia.StoreSave(CloudSave.ToCloud(zed, none, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + 5000));
         Check("integration: an account's name stays", fixedName.result.Ok && Json.Str(Json.Obj(fixedName.save, "profile"), "username") == "Pia", fixedName.result.Error);
+        // a name belongs to one account: a second one that wants it gets a free one, and chooses its own once
+        var pub = New("p3"); await pub.Connect("Guesty", "roman");
+        bool? mine = await pia.NameFree("Pia"), theirs = await pub.NameFree("PIA");
+        await SignInWith(pub, "google", "r" + stamp);
+        var second = await pub.StoreSave(CloudSave.ToCloud(Of("Pia", 5), none, 1000));
+        var given = Json.Str(Json.Obj(second.save, "profile"), "username");
+        await pub.CheckSession();
+        bool open = pub.Account.NameOpen;
+        var no = await pub.ChooseName("pia"); var yes = await pub.ChooseName("Q" + stamp);
+        Check("integration: a taken name is refused, a new account may choose once", mine == true && theirs == false && given.StartsWith("Pia") && given != "Pia" && open && no.Error == "name_taken" && yes.Ok && !pub.Account.NameOpen, $"{mine} {theirs} {given} {open} {no.Error} {yes.Error}");
         Check("integration: joining keeps the name here and the higher count", together.Ok && pia.Account.Methods.Count == 2 && Json.Str(Json.Obj(js, "profile"), "username") == "Pia" && Json.Int(Json.Obj(Json.Obj(js, "progress"), "points"), "single") == 90, together.Error);
         Check("integration: the other account's device moved along", await pio.CheckSession() && pio.Me?.Id == pia.Me.Id && pio.Account?.Methods.Count == 2);
         // an open device hears of another one's progress, not of its own

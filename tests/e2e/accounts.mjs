@@ -112,9 +112,12 @@ try {
   const asGuest = await nameField(web);
   await web.page.fill('#profile-username', 'Adam');
   await web.page.click('[data-act="save"]');
+  const named = (d, name) => d.page.waitForFunction(([k, n]) => JSON.parse(localStorage.getItem(k))?.username === n, [KEY, name], { timeout: 8000 }).catch(() => undefined);
+  await named(web, 'Adam');
   const renamed = (await prof(web)).username;
   await web.page.fill('#profile-username', 'Ada');
   await web.page.click('[data-act="save"]');
+  await named(web, 'Ada');
   check('a guest can change the name', !asGuest.fixed && asGuest.pencil && renamed === 'Adam' && (await prof(web)).username === 'Ada', JSON.stringify(asGuest));
   await account(web);
   check('before signing in the page says which name stays', /“Ada”.*can’t be changed later/.test(await web.page.textContent('.acc-connect')));
@@ -255,6 +258,53 @@ try {
   await slow.page.click('.modal [data-v="1"]');
   await slow.page.waitForFunction((k) => JSON.parse(localStorage.getItem(k)).username === 'Guesty', KEY, { timeout: 10000 });
   check('signing out gives the guest back as it was', (await points(slow)) === 999);
+
+  // ── a name belongs to one account ──
+  chooses.Max = { sub: 'google-max', email: 'max@example.com' };
+  const max = await device('Max');
+  await max.page.click('[data-act="guest"]');
+  await max.page.fill('.screen-onboarding input', 'KIM');
+  await max.page.click('[data-act="create"]');
+  await max.page.waitForSelector('#username-msg.is-error', { timeout: 8000 });
+  check('a new profile cannot take the name of an account', /This name is taken/.test(await max.page.textContent('#username-msg')) && !(await prof(max))?.onboarded);
+  await max.page.waitForTimeout(300);
+  await max.page.screenshot({ path: `${OUT}/accounts-name-taken.png` });
+  await max.page.fill('.screen-onboarding input', 'Max');
+  await max.page.click('[data-act="create"]');
+  await named(max, 'Max');
+  await max.page.goto(URL);
+  await max.page.click('.mm-profile');
+  await max.page.fill('#profile-username', 'kim');
+  await max.page.click('[data-act="save"]');
+  await max.page.waitForSelector('[data-role="dirty"].is-error', { timeout: 8000 });
+  check('… nor can a guest change theirs to it', /This name is taken.*sign in/.test(await max.page.textContent('[data-role="dirty"]')) && (await prof(max)).username === 'Max');
+  await max.page.screenshot({ path: `${OUT}/accounts-name-taken-profile.png` });
+  // somebody else took "Max" before this guest signs in
+  await admin.query("UPDATE players SET name_key = 'max' WHERE id = (SELECT player_id FROM oauth_identities WHERE subject = 'google-kim')");
+  await account(max);
+  await max.page.waitForFunction(() => /belongs to another account/.test(document.querySelector('.acc-connect')?.textContent ?? ''), null, { timeout: 8000 }).catch(() => undefined);
+  check('the sign-in page says that the name went to somebody else', /“Max” belongs to another account/.test(await max.page.textContent('.acc-connect')));
+  await signIn(max, 'google');
+  await max.page.waitForSelector('.acc-facts', { timeout: 15000 });
+  await named(max, 'Max2');
+  await max.page.waitForTimeout(400);
+  await max.page.screenshot({ path: `${OUT}/accounts-name-given.png` });
+  await max.page.goto(URL);
+  await max.page.click('.mm-profile');
+  await max.page.waitForFunction(() => document.querySelector('#profile-username')?.readOnly === false, null, { timeout: 8000 }).catch(() => undefined);
+  const given = await nameField(max);
+  check('a new account whose name is taken gets a free one it may change once', given.value === 'Max2' && !given.fixed && /change this one once/.test(given.hint), JSON.stringify(given));
+  await max.page.screenshot({ path: `${OUT}/accounts-name-open.png` });
+  await max.page.fill('#profile-username', 'max');
+  await max.page.click('[data-act="save"]');
+  await max.page.waitForSelector('[data-role="dirty"].is-error', { timeout: 8000 });
+  await max.page.fill('#profile-username', 'Maxim');
+  await max.page.click('[data-act="save"]');
+  await named(max, 'Maxim');
+  await max.page.waitForTimeout(4500);
+  const own = await nameField(max);
+  const kept = (await admin.query("SELECT name, name_key, name_open FROM players WHERE id = (SELECT player_id FROM oauth_identities WHERE subject = 'google-max')")).rows[0];
+  check('… and the one it chooses stays', own.value === 'Maxim' && own.fixed && kept.name === 'Maxim' && kept.name_key === 'maxim' && !kept.name_open, JSON.stringify([own, kept]));
 
   // ── every player removed ──
   await stopServer();

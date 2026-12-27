@@ -271,6 +271,84 @@ describe('the name of an account', () => {
   });
 });
 
+describe('a name belongs to one account', () => {
+  const put = async (c: Client, name: string, more: Record<string, unknown> = {}) => (await c.api('POST', '/api/account/save', { save: save(name, 10), ...more })).body;
+  const free = async (c: Client, name: string) => (await c.api('POST', '/api/name', { name })).body.free;
+  const account = async (name: string, identity = testIdentity()) => {
+    const c = await client(name);
+    await c.oauth(identity);
+    return c;
+  };
+
+  it('is taken with the first save, whatever its case, spaces and accents, and free again when the account goes', async () => {
+    const a = await account('Işık Er');
+    const guest = await client('Guesty');
+    expect(await free(guest, 'Işık Er')).toBe(true); // nothing saved yet
+    expect(await put(a, 'Işık Er')).toMatchObject({ save: { profile: { username: 'Işık Er' } }, nameOpen: false });
+    for (const same of ['Işık Er', 'ISIK ER', 'ışıker', 'isik-er']) expect(await free(guest, same)).toBe(false);
+    expect(await free(guest, 'Işık Er2')).toBe(true);
+    expect(await free(guest, 'Misafir')).toBe(false);
+    expect(await free(a, 'Işık Er')).toBe(true); // its own
+    // without a session too, and none is made
+    const before = (await db.query('SELECT count(*)::int AS n FROM players')).rows[0].n;
+    const r = await fetch(`${base}/api/name`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: 'isik er' }) });
+    expect(await r.json()).toEqual({ free: false });
+    expect((await db.query('SELECT count(*)::int AS n FROM players')).rows[0].n).toBe(before);
+    expect((await a.api('POST', '/api/account/delete')).status).toBe(200);
+    expect(await free(guest, 'Işık Er')).toBe(true);
+  });
+
+  it('a guest cannot play under it, also one who had it first', async () => {
+    const guest = await client('Ada');
+    const a = await account('Someone');
+    await put(a, 'Ada');
+    expect((await me(guest)).player.name).toBe('Guest');
+    expect((await guest.api('POST', '/api/session', { name: 'ADA', civ: 'roman' })).body.player.name).toBe('Guest');
+    expect((await guest.api('POST', '/api/session', { name: 'Ada Two', civ: 'roman' })).body.player.name).toBe('Ada Two');
+    expect((await me(a)).player.name).toBe('Ada');
+  });
+
+  it('a new account whose name is taken gets a free one, and chooses its own once', async () => {
+    const a = await account('A');
+    await put(a, 'Bozkurt');
+    const b = await account('B');
+    expect(await put(b, 'BOZKURT')).toMatchObject({ save: { profile: { username: 'BOZKURT2' } }, nameOpen: true });
+    expect(await me(b)).toMatchObject({ player: { name: 'BOZKURT2' }, account: { nameOpen: true } });
+    // a save (an older app, another device) does not use the choice up
+    expect(await put(b, 'Whatever')).toMatchObject({ save: { profile: { username: 'BOZKURT2' } }, nameOpen: true });
+    const choose = (name: string) => b.api('POST', '/api/account/name', { name });
+    expect(await choose('bozkurt')).toMatchObject({ status: 409, body: { error: 'name_taken' } });
+    expect(await choose('x')).toMatchObject({ status: 400, body: { error: 'bad_name' } });
+    expect(await choose('orospu')).toMatchObject({ status: 400, body: { error: 'bad_name' } });
+    const done = await choose('Asena');
+    expect(done.body).toMatchObject({ name: 'Asena' });
+    expect(done.body.account.nameOpen).toBeUndefined();
+    expect(await put(b, 'Whatever')).toMatchObject({ save: { profile: { username: 'Asena' } }, nameOpen: false });
+    expect(await choose('Another')).toMatchObject({ status: 409, body: { error: 'name_fixed' } });
+    expect(await free(a, 'Bozkurt2')).toBe(true); // let go
+    // the first account cannot choose at all, a guest neither
+    expect((await a.api('POST', '/api/account/name', { name: 'New' })).body.error).toBe('name_fixed');
+    expect((await (await client('G')).api('POST', '/api/account/name', { name: 'New' })).status).toBe(403);
+  });
+
+  it('two who save the same name at the same moment: one gets it', async () => {
+    const all = await Promise.all(['A', 'B', 'C', 'D'].map((n) => account(n)));
+    const names = (await Promise.all(all.map((c) => put(c, 'Kaan')))).map((r) => r.save.profile.username).sort();
+    expect(names).toEqual(['Kaan', 'Kaan2', 'Kaan3', 'Kaan4']);
+  });
+
+  it('accounts from before: the oldest keeps the name at the start of the server', async () => {
+    const [a, b] = [await account('A'), await account('B')];
+    await put(a, 'Older');
+    await put(b, 'Newer');
+    await db.query("UPDATE players SET name_key = NULL, name = 'Older', cloud_save = jsonb_set(cloud_save, '{profile,username}', '\"Older\"') WHERE account_at IS NOT NULL");
+    await app.close();
+    ({ app, base } = await startApp(db));
+    const rows = (await db.query("SELECT name, cloud_save->'profile'->>'username' AS saved, name_open FROM players WHERE account_at IS NOT NULL ORDER BY account_at")).rows;
+    expect(rows).toEqual([{ name: 'Older', saved: 'Older', name_open: false }, { name: 'Older2', saved: 'Older2', name_open: true }]);
+  });
+});
+
 describe('reset of every player', () => {
   const run = (...args: string[]) =>
     new Promise<{ code: number; out: string }>((resolve) =>

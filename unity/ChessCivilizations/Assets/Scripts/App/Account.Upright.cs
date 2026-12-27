@@ -126,6 +126,7 @@ namespace ChessCiv.App
             foreach (var p in SignInAvailability.Methods) y = UMethod(c, y, p, acc);
             y = UFact(c, y, Lang.T("Member since"), SinceText(acc));
             if (flow.Pending) { flow.WaitBox(c, Pad, y, Inner, 220, L.Small, Paint); y -= 232; }
+            else if (acc.NameOpen) { GoldNote(c, "NameGiven", Lang.F(CloudSync.NameGiven, Store.Profile.DisplayName), Pad, y, Inner, 112, L.Small); y -= 124; }
             else if (acc.Methods.Count < 2) { ConnectNote(c, acc, Pad, y, Inner, 112, L.Small); y -= 124; }
             y = Win.Para(c, "Own", Lang.T("Your progress is saved to your account and comes with you to every device.") + " " + Lang.T("Your password and sign-in security are managed by your Google or Apple account."), Pad, y - 4, Inner, L.Min, Win.Muted, FontStyle.Italic);
             y = UError(c, y) - 10;

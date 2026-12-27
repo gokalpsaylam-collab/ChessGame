@@ -29,6 +29,18 @@ namespace ChessCiv.App
             if (OpenOnAppearance) mode = Mode.Appearance;
             OpenOnAppearance = false;
             Paint();
+            CheckOwnName();
+        }
+
+        /// <summary>A guest whose name an account has taken since: said on opening the page, so another one can be chosen.</summary>
+        async void CheckOwnName()
+        {
+            var name = Store.Profile.DisplayName;
+            if (!Store.Profile.onboarded || !Net.Configured || Net.Client.Account != null || CloudSync.NameFixed || name.Length < 2 || ScreenBase.NameError(name) != null) return;
+            var taken = await CloudSync.TakeName(name);
+            if (taken == null || root == null || Net.Client.Account != null || Dirty || mode != Mode.Profile) return;
+            error = taken;
+            PaintFoot();
         }
 
         bool Dirty => JsonUtility.ToJson(draft) != JsonUtility.ToJson(Store.Profile);
@@ -40,7 +52,7 @@ namespace ChessCiv.App
         /// ends the name's editing first, and a rebuild there would take the plate away from under the finger.</summary>
         void WatchFoot(Win.Frame f, Button save) { foot = f; saveButton = save; PaintFoot(); }
 
-        static string NameHint => Lang.T(CloudSync.NameFixed ? "Your account's name; it can't be changed." : "2–18 characters");
+        static string NameHint => Lang.T(CloudSync.NameFixed ? "Your account's name; it can't be changed." : CloudSync.NameOpen ? "You can change this name once." : "2–18 characters");
 
         void NameEdited(string v)
         {
@@ -54,7 +66,7 @@ namespace ChessCiv.App
                 if (foot.Foot.Find(n) is Transform old) { old.name = "Old"; Object.Destroy(old.gameObject); }
             footDirty = Dirty;
             var f = foot;
-            if (error.Length > 0) Win.Status(f, Lang.T(error), Lang.T("Fix the name to save your changes."), Theme.Danger);
+            if (error.Length > 0) Win.Status(f, Lang.T(error), Lang.T(error == CloudSync.NameTaken && Net.Client.Account == null ? "If it is yours, sign in to your account." : "Fix the name to save your changes."), Theme.Danger);
             else if (footDirty) Win.Status(f, Lang.T("Unsaved changes"), Lang.T("Save to keep them, or cancel to discard them."), Win.GoldHi);
             else if (mode == Mode.Appearance) Win.Status(f, Lang.T("Your appearance is up to date"), Lang.T("Looks never change the rules; the classic look is always available."));
             else if (mode == Mode.Achievements) Win.Status(f, Lang.T("Achievements"), Lang.T("Ranked achievements need online play."));
@@ -425,13 +437,25 @@ namespace ChessCiv.App
         /// <summary>A name that cannot be saved: back to the tab where it stands.</summary>
         void Refuse() { mode = Mode.Profile; Paint(); }
 
-        void Save()
+        bool saving;
+
+        async void Save()
         {
+            if (saving) return;
             if (CloudSync.NameFixed) draft.username = Store.Profile.username;   // signed in since the screen opened
             var nm = Profile.CleanName(draft.username);
             if (nm.Length < 2) { error = "Your name needs 2–18 characters."; Refuse(); return; }
             if (ScreenBase.NameError(nm) is string bad) { error = bad; Refuse(); return; }
             draft.username = nm;
+            if (!CloudSync.NameFixed && nm != Store.Profile.username)
+            {
+                saving = true;
+                string taken;
+                try { taken = await CloudSync.TakeName(nm); }
+                finally { saving = false; }
+                if (root == null) return;   // left meanwhile
+                if (taken != null) { error = taken; Refuse(); return; }
+            }
             draft.Normalize();
             error = "";
             JsonUtility.FromJsonOverwrite(JsonUtility.ToJson(draft), Store.Profile);

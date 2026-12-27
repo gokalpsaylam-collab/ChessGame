@@ -11,7 +11,7 @@ import type { CivilizationId } from '../civ/CivilizationManager';
 import { civilizations } from '../civ/CivilizationManager';
 import { applyLanguage, getLanguage, LANGUAGE_NAMES, t, type Lang } from '../i18n/i18n';
 import { settings } from '../settings/SettingsManager';
-import { profiles, normalize, usernameError, USERNAME_MAX, type Profile, type ProfileStore } from '../profile/ProfileStore';
+import { profiles, normalize, cleanUsername, usernameError, USERNAME_MAX, type Profile, type ProfileStore } from '../profile/ProfileStore';
 import { findById, AVATARS } from '../profile/catalog';
 import { h, esc, icon } from './kit';
 import { appBar, windowHead, footBar, plate } from './window';
@@ -37,6 +37,8 @@ export interface SetupDeps {
   civFixed?: boolean;
   /** … and so does its name. */
   nameFixed?: boolean;
+  /** Asks the server for the name: the i18n key of what is wrong with it, or null. */
+  takeName?: (name: string) => Promise<string | null>;
   /** The name to start from (an account that has a name but no profile yet). */
   name?: string;
   /** Back to the sign-in screen (guests). */
@@ -66,7 +68,7 @@ export class SetupView {
 
   render(): HTMLElement {
     this.el = h('section', 'setup-flow w-screen w-fit');
-    this.el.addEventListener('click', (e) => this.onClick(e));
+    this.el.addEventListener('click', (e) => void this.onClick(e));
     this.el.addEventListener('input', (e) => this.onInput(e));
     this.el.addEventListener('keydown', (e) => this.onKey(e));
     this.paint();
@@ -322,7 +324,7 @@ export class SetupView {
     this.el.querySelector<HTMLElement>(d.civPick ? `[data-civ-pick="${d.civPick}"]` : d.pieceSet ? `[data-piece-set="${d.pieceSet}"]` : `[data-avatar="${d.avatar}"]`)?.focus({ preventScroll: true });
   }
 
-  private onClick(e: Event): void {
+  private async onClick(e: Event): Promise<void> {
     const el = (e.target as HTMLElement).closest<HTMLElement>('[data-civ-pick],[data-avatar],[data-piece-set],[data-act],[data-goto],[data-lang]');
     if (!el || (el as HTMLButtonElement).disabled) return;
     const ds = el.dataset;
@@ -367,6 +369,18 @@ export class SetupView {
         }
         this.creating = true;
         (el as HTMLButtonElement).disabled = true;
+        if (this.deps.takeName && !this.deps.nameFixed) {
+          this.draft.username = cleanUsername(this.draft.username);
+          const refused = await this.deps.takeName(this.draft.username);
+          if (!this.el.isConnected) return; // left meanwhile
+          if (refused) {
+            this.creating = false;
+            this.error = t(refused);
+            this.paint();
+            this.el.querySelector<HTMLInputElement>('#profile-username')?.focus();
+            return;
+          }
+        }
         // a new profile keeps the classic look (board, hall, pieces); civilization looks open with MMR
         this.store.save({ ...this.draft, onboarded: true });
         this.deps.created?.();

@@ -544,6 +544,7 @@ export class AccountView {
               <div><dt>${esc(t('account.since'))}</dt><dd>${esc(since)}</dd></div>
             </dl>
             ${this.flow.pending ? this.flow.waitHTML() : ''}
+            ${acc.nameOpen ? `<p class="acc-connect">${icon('edit')}<span>${esc(t('account.nameGiven', { name: profiles.get().username }))}</span></p>` : ''}
             ${acc.methods.length < 2 ? `<p class="acc-connect">${icon('shield')}<span>${esc(t('account.connectNote', { other: providerName(acc.provider === 'apple' ? 'google' : 'apple') }))}</span></p>` : ''}
             <p class="lb-hint">${esc(t('account.syncNote'))} ${esc(t('account.providerNote'))}</p>
           </div>
@@ -586,10 +587,23 @@ export class AccountView {
       </div>`;
   }
 
+  private askedName = '';
+  private nameTaken = false;
+
   /** Before a guest becomes an account: the name they have now is the one that stays. */
   private nameNote(): string {
     const name = cleanUsername(profiles.get().username);
-    return name && profiles.isOnboarded() ? `<p class="acc-connect">${icon('lock')}<span>${esc(t('account.nameNote', { name }))}</span></p>` : '';
+    if (!name || !profiles.isOnboarded()) return '';
+    if (this.askedName !== name) {
+      this.askedName = name;
+      this.nameTaken = false;
+      void this.deps.client.nameFree(name).then((free) => {
+        if (free !== false || this.askedName !== name || this.deps.client.account) return;
+        this.nameTaken = true;
+        this.paint();
+      });
+    }
+    return `<p class="acc-connect">${icon('lock')}<span>${esc(t(this.nameTaken ? 'account.nameTakenNote' : 'account.nameNote', { name }))}</span></p>`;
   }
 
   private resultOf(g: ArchivedGame): 'win' | 'loss' | 'draw' {

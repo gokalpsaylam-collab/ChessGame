@@ -215,6 +215,10 @@ export class UIManager {
       if (e.type === 'account') this.profileView?.accountChanged();
     });
     cloud.onLoadFailed = () => this.toast(t('account.loadLater'));
+    cloud.onNameGiven = (name) => {
+      this.toast(t('account.nameGiven', { name }));
+      this.profileView?.nameGiven();
+    };
     // everybody starts anew (the server's players were reset): this device begins at the entry screen again
     cloud.onStartedOver = () => {
       this.closeModal();
@@ -985,7 +989,7 @@ export class UIManager {
     return new SetupView({
       name,
       ...(online.account ? { provider: providerName(online.account.provider), civFixed: cloud.civFixed, nameFixed: cloud.nameFixed } : {}),
-      ...(online.available ? { back: () => this.show('welcome') } : {}),
+      ...(online.available ? { back: () => this.show('welcome'), takeName: (n: string) => cloud.takeName(n) } : {}),
       // a session made on the sign-in screen has no name of its own yet
       created: () => {
         const p = profiles.get();
