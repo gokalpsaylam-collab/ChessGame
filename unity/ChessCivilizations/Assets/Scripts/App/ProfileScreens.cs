@@ -73,6 +73,7 @@ namespace ChessCiv.App
             else if (mode == Mode.Achievements) Win.Status(f, Lang.T("Achievements"), Lang.T("Ranked achievements need online play."));
             else if (mode == Mode.Army) Win.Status(f, Lang.T("Your army"), Lang.T("Every civilization plays by the same rules."));
             else Win.Status(f, Lang.T("Your profile is up to date"), Lang.T("Statistics and history are recorded after every match."));
+            FitStatus();
             saveButton.interactable = footDirty;
         }
 
@@ -115,11 +116,41 @@ namespace ChessCiv.App
             var acts = Net.Supported && mode == Mode.Profile
                 ? Win.Actions(f, (Lang.T("Account & games"), false, OpenAccount), (Lang.T("Cancel"), false, Close), (Lang.T("Save changes"), true, Save))
                 : Win.Actions(f, (Lang.T("Cancel"), false, Close), (Lang.T("Save changes"), true, Save));
+            CentreFoot(f, acts);
             WatchFoot(f, acts[acts.Count - 1]);
             if (mode == Mode.Profile)
             {
                 var reset = Ui.Button(f.Foot, "Reset", Lang.Upper(Lang.T("Reset profile")), Ui.ButtonKind.Quiet, () => app.Confirm(Lang.T("Delete this profile and start again?"), Lang.T("Reset"), () => CloudSync.ResetProfile(app)), 15);
-                reset.GetComponent<RectTransform>().At(Net.Supported ? -806 : -580, 0, 190, 40, 1, 0.5f);
+                reset.GetComponent<RectTransform>().At(-28, 0, 190, 48, 1, 0.5f);
+            }
+        }
+
+        /// <summary>The foot's plates in one size, side by side in a groove in the middle, right under the gem (web: .pf-plates in
+        /// src/profile-screens.css): the status keeps the left side, Reset the right one.</summary>
+        void CentreFoot(Win.Frame f, System.Collections.Generic.List<Button> acts)
+        {
+            const float pw = 270, ph = 60, gap = 8, pad = 8;
+            float w = acts.Count * pw + (acts.Count - 1) * gap + 2 * pad;
+            var well = Win.Well(f.Foot, "Plates");
+            well.rectTransform.At(0, -2, w, ph + 2 * pad);
+            for (int i = 0; i < acts.Count; i++)
+            {
+                acts[i].transform.SetParent(well.transform, false);
+                acts[i].GetComponent<RectTransform>().At(pad + i * (pw + gap), 0, pw, ph, 0, 0.5f);
+            }
+            statusW = (f.Foot.rect.width - w) / 2 - 40 - 24;
+        }
+
+        /// <summary>The room for the foot's words beside the plates; the note may take two lines there.</summary>
+        float statusW;
+        void FitStatus()
+        {
+            if (Compact || statusW <= 0) return;
+            if (foot.Foot.Find("StatusTitle") is RectTransform t) t.At(40, 27, statusW, 30, 0, 0.5f);
+            if (foot.Foot.Find("StatusNote") is RectTransform n)
+            {
+                n.At(40, -16, statusW, 54, 0, 0.5f);
+                n.GetComponent<Text>().alignment = TextAnchor.UpperLeft;
             }
         }
 

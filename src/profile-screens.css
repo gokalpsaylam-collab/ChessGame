@@ -21,6 +21,29 @@
   .screen-profile .pf-main { padding: clamp(14px, 2vh, 22px) clamp(16px, 2vw, 26px); }
 }
 
+/* the profile's foot: equal plates in one groove, centred under the gem; the status and Reset keep the balance at its sides */
+.screen-profile .w-foot { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 10px 24px; }
+.screen-profile .w-foot-actions { display: contents; }
+.pf-plates { grid-column: 2; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 6px; padding: 6px; border-radius: 8px; background: rgba(0, 0, 0, 0.42); box-shadow: inset 0 2px 7px rgba(0, 0, 0, 0.9), inset 0 0 0 1px rgba(0, 0, 0, 0.6), 0 1px 0 rgba(255, 235, 200, 0.1); }
+.screen-profile .pf-plates .plate, .screen-profile .pf-plates .plate.gold { box-sizing: border-box; min-width: 222px; min-height: 52px; padding-inline: 0; gap: 7px; font-size: 12px; letter-spacing: 0.04em; white-space: nowrap; }
+.screen-profile .w-foot .w-link-danger { grid-column: 3; justify-self: end; min-height: 44px; padding: 0 2px 0 12px; }
+@media (min-width: 761px) and (max-width: 1100px) { .pf-head .w-toggle { flex: 1 1 100%; box-sizing: border-box; } .pf-head .w-toggle .plate { flex: 1 1 auto; } }
+@media (max-width: 1180px) {
+  /* narrower: the status and Reset in one line, the plates over the whole width under it */
+  .screen-profile .w-foot { grid-template-columns: minmax(0, 1fr) auto; }
+  .screen-profile .w-foot .w-link-danger { grid-column: 2; grid-row: 1; }
+  .pf-plates { grid-column: 1 / -1; grid-row: 2; }
+  .screen-profile .pf-plates .plate, .screen-profile .pf-plates .plate.gold { min-width: 0; }
+}
+@media (max-width: 1180px) and (max-height: 500px) {
+  /* a phone on its side: the height belongs to the content */
+  .screen-profile .w-foot { gap: 2px 24px; padding-block: 4px 8px; }
+  .screen-profile .w-foot-status span { display: none; }
+  .profile-screen:not([data-view='profile']) .w-foot-status { padding-top: 6px; }
+  .screen-profile .pf-plates { padding: 4px; }
+  .screen-profile .pf-plates .plate, .screen-profile .pf-plates .plate.gold { min-height: 44px; }
+}
+
 /* ── the two finest frames: rendered metal and stones around the common ring, larger than it ── */
 .mring.frame-laurel, .mring.frame-crown { --hi: #f4cf7c; --lo: #5b3a0e; z-index: 0; box-shadow: none; background: radial-gradient(closest-side, transparent 74%, color-mix(in srgb, var(--civ-band) 74%, #000) 75% 95%, transparent 96%); }
 .mring.frame-laurel::after, .mring.frame-crown::after { inset: calc((1 - var(--art)) * 50%); border-radius: 0; background: var(--frame-art) center / 100% 100% no-repeat; -webkit-mask: none; mask: none; filter: drop-shadow(0 3px 4px rgba(0, 0, 0, 0.55)); }
@@ -377,6 +400,12 @@
   .screen-profile .w-foot, .settings-screen .w-foot { padding: 12px 10px 10px; }
   .settings-screen .w-foot-status, .profile-screen:not([data-view='profile']) .w-foot-status { display: none; }
   .screen-profile .w-foot .plate { white-space: nowrap; padding: 0 2px; font: 600 14px/1 var(--f-name); letter-spacing: 0; text-transform: none; }
+  .screen-profile .w-foot { gap: 8px 12px; }
+  .profile-screen:not([data-view='profile']) .pf-plates { grid-row: 1; }
+  .screen-profile .w-foot .plate .icon { display: none; }
+  .screen-profile .pf-plates { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; padding: 5px; }
+  .screen-profile .pf-plates .plate, .screen-profile .pf-plates .plate.gold { min-height: 48px; }
+  .screen-profile .pf-plates .plate:nth-child(3) { grid-column: 1 / -1; }
   /* the player's card in one line: picture, name, rank */
   .pf-id .pf-idcard { display: grid; grid-template-columns: 104px minmax(0, 1fr); align-items: center; gap: 4px 16px; padding: 14px 16px; }
   .pf-idcard:has(.frame-laurel), .pf-idcard:has(.frame-crown) { padding: 40px 16px 34px 36px; gap: 4px 40px; }

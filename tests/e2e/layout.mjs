@@ -210,6 +210,38 @@ try {
     await page.screenshot({ path: `${OUT}/layout-${w}.png` });
     await ctx.close();
   }
+  // the profile's foot: equal plates in one groove, centred under the gem, no label cut
+  for (const language of ['tr', 'en']) {
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+    const page = await ctx.newPage();
+    page.on('pageerror', (e) => errors.push(String(e)));
+    await page.addInitScript((l) => localStorage.setItem('chess-civilizations.settings.v1', JSON.stringify({ language: l })), language);
+    await page.goto(URL);
+    await onboard(page, 'Ada');
+    await page.goto(URL);
+    await page.click('.mm-avatar');
+    const bad = [];
+    for (const [w, h] of [[1600, 900], [1280, 720], [1024, 768], [844, 390], [768, 1024], [390, 844], [360, 640]]) {
+      await page.setViewportSize({ width: w, height: h });
+      for (const mode of ['profile', 'appearance']) {
+        await page.click(`.pf-head [data-mode="${mode}"]`);
+        const f = await page.evaluate(() => {
+          const r = (e) => e.getBoundingClientRect(), foot = r(document.querySelector('.screen-profile .w-foot')), well = r(document.querySelector('.pf-plates'));
+          const rows = {};
+          for (const b of document.querySelectorAll('.pf-plates .plate')) (rows[Math.round(r(b).top)] ??= []).push(b);
+          const mid = (foot.left + foot.right) / 2;
+          return {
+            centred: Math.abs((well.left + well.right) / 2 - mid) < 1.5,
+            rows: Object.values(rows).every((bs) => Math.abs((r(bs[0]).left + r(bs.at(-1)).right) / 2 - mid) < 1.5 && bs.every((b) => Math.abs(r(b).width - r(bs[0]).width) < 1.5)),
+            cut: [...document.querySelectorAll('.screen-profile .w-foot button')].some((b) => b.scrollWidth > b.clientWidth + 1),
+          };
+        });
+        if (!f.centred || !f.rows || f.cut) bad.push(`${w} ${mode} ${JSON.stringify(f)}`);
+      }
+    }
+    check(`${language}: the profile's foot is symmetric at seven sizes: equal plates centred under the gem, no label cut`, !bad.length, bad.join(' · '));
+    await ctx.close();
+  }
   check('no page errors', errors.length === 0, errors.join(' | ').slice(0, 300));
 } finally {
   await browser.close();

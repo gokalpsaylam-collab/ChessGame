@@ -247,11 +247,12 @@ export class ProfileView {
           ? [t('pw.upToDateAppearance'), t('pw.previewOnly')]
           : [t('pw.upToDateProfile'), t('pw.profileNote')];
     const status = `<b data-role="dirty" class="${this.error ? 'is-error' : dirty ? 'is-dirty' : ''}">${esc(head)}</b><span>${esc(sub)}</span>`;
-    const actions = `
-      ${this.mode === 'profile' ? `<button class="w-link-danger" data-act="reset" title="${esc(t('profile.resetHint'))}">${icon('restart')}<span>${esc(t('profile.reset'))}</span></button>` : ''}
+    // plates of one size in one groove under the gem; what is saved on the left, Reset on the right
+    const actions = `<div class="pf-plates">
       ${this.mode === 'profile' && this.deps.account ? plate(t('account.open'), { act: 'account', icon: 'shield' }) : ''}
       ${plate(t(dirty ? 'profile.cancel' : 'common.back'), { act: 'cancel' })}
-      ${plate(t('pw.saveChanges'), { act: 'save', gold: true, icon: 'check', attrs: `data-role="save" ${dirty ? '' : 'disabled'}` })}`;
+      ${plate(t('pw.saveChanges'), { act: 'save', gold: true, icon: 'check', attrs: `data-role="save" ${dirty ? '' : 'disabled'}` })}</div>
+      ${this.mode === 'profile' ? `<button class="w-link-danger" data-act="reset" title="${esc(t('profile.resetHint'))}">${icon('restart')}<span>${esc(t('profile.reset'))}</span></button>` : ''}`;
     this.el.querySelector<HTMLElement>('[data-role="foot"]')!.innerHTML = footBar(status, actions);
   }
 
