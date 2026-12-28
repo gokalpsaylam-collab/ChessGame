@@ -10,7 +10,7 @@
  *
  * Accounts (server/accounts.ts; every call needs the session, changes need the page's own origin):
  *   GET  /api/auth/providers   {google, apple} → current sign-in availability
- *   POST /api/auth/oauth/start {provider, client: 'web'|'app', lang} → {id, url}: open the url (a popup, or the
+ *   POST /api/auth/oauth/start {provider, client: 'web'|'app', lang, link?, sheet?} → {id, url}: open the url (a popup, or the
  *                              system browser), then poll with the id
  *   POST /api/auth/oauth/poll  {id} → {result: 'pending'} | the error | {result: 'account_created', account}
  *                              (this guest became the account) | {result: 'signed_in', player, account, token?}
@@ -178,6 +178,11 @@ const PAGE_TEXT = {
 /** The page the provider returns to: a line for the player; a popup closes itself, the app's browser offers the
  *  way back (the app learns the result by polling). */
 function callbackPage(res: ServerResponse, o: OAuthOutcome | null): void {
+  // the app's own sheet (iOS) closes itself on this address; the app then asks how it went
+  if (o?.sheet) {
+    res.writeHead(303, { location: 'chesscivilizations://signin', 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' });
+    return void res.end();
+  }
   const t = PAGE_TEXT[o?.lang === 'tr' ? 'tr' : 'en'];
   const ok = !!o && !o.error;
   const web = o?.client === 'web';
@@ -218,7 +223,7 @@ export function createApp(opts: AppOptions): App {
   const social = new Social({ db: opts.db, service, now: opts.now });
   // once at the start and every hour: data past the time the privacy policy gives it
   let retentionTimer: NodeJS.Timeout | undefined;
-  const keep = () => accounts.retention().catch((e) => report('sweep_failed', e));
+  const keep = () => accounts.retention().then(() => accounts.revokeAtApple()).catch((e) => report('sweep_failed', e));
   const shop = new Shop({ db: opts.db, service, appleRoot: opts.appleRoot, googleKey: opts.googleKey, paddle: opts.paddle });
   // shared by every process (a load balancer may send each attempt elsewhere)
   const sessionLimit = new SharedRateLimiter(opts.db, opts.inviteSecret, 'session', 10, 10 / 60); // per IP: 10 sessions, refills 10/min

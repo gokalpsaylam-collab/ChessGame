@@ -313,7 +313,7 @@ Metinler oyunun gerçekte tuttuğu verilere göre yazıldı ama hukuki görüş 
 
 ### Google ve Apple ile giriş (ücretsiz)
 
-Oyuncular ayrı bir e-posta, telefon ya da şifreyle hesap açmaz: Hesap ekranında **Google ile devam et** ya da **Apple ile devam et** düğmesine basar, sağlayıcının kendi sayfasında (web'de küçük bir pencere, uygulamalarda tarayıcı) cihazındaki hesabı seçer ve oyuna döner. İlk girişte o cihazdaki misafir ilerlemesi hesaba geçer; başka bir cihazda aynı hesapla giriş yapınca aynı ilerleme gelir. Şifre değiştirme ve hesap kurtarma Google'ın ya da Apple'ın kendi işidir; oyunda "şifremi unuttum" yoktur.
+Oyuncular ayrı bir e-posta, telefon ya da şifreyle hesap açmaz: Hesap ekranında **Google ile devam et** ya da **Apple ile devam et** düğmesine basar, sağlayıcının kendi sayfasında (web'de küçük bir pencere, iPhone ve iPad'de oyunun üstünde açılan pencere, diğer uygulamalarda tarayıcı) cihazındaki hesabı seçer ve oyuna döner. İlk girişte o cihazdaki misafir ilerlemesi hesaba geçer; başka bir cihazda aynı hesapla giriş yapınca aynı ilerleme gelir. Şifre değiştirme ve hesap kurtarma Google'ın ya da Apple'ın kendi işidir; oyunda "şifremi unuttum" yoktur.
 
 Sunucu yalnızca sağlayıcının verdiği değişmeyen hesap numarasını ve paylaşılan e-posta adresini tutar. Her iki düğme de görünür. Yalnızca çalışan sağlayıcılarla giriş yapılabilir. İkisi de devre dışıysa misafir özellikleri kullanılabilir. Eski şifreli hesaplar (bu sürümden önce açılanlar) silinmez; girişleri kapanır ve hâlâ açık olan cihazlarda misafir gibi devam eder. O cihazdan Google ya da Apple ile giriş yapılırsa ilerleme o hesaba geçer.
 
@@ -360,7 +360,7 @@ Deneme:
 
 Oyunda Profil → Hesap → **Google ile devam et**. Giriş sayfası "redirect_uri_mismatch" derse Google'daki dönüş adresi yukarıdakiyle birebir aynı değildir. Hata günlüğü: `journalctl -u chess-civ -n 50` (`oauth_failed` satırları yalnızca hata kodunu içerir; adres ya da kimlik yazılmaz).
 
-Uygulamalarda (iOS/Android/Windows) giriş sayfası tarayıcıda açılır; bittiğinde sayfadaki **Chess Civilizations'ı aç** bağlantısı uygulamayı öne getirir (iOS'ta `chesscivilizations://` adresi). Oyun her iki saniyede bir sunucuya sorar; bağlantıya basılmasa da oyuna dönülünce giriş tamamlanmış olur.
+iPhone ve iPad'de giriş sayfası oyunun üstünde Apple'ın güvenli penceresinde açılır ve bitince kendiliğinden kapanır. Android ve Windows'ta sayfa tarayıcıda açılır; bittiğinde sayfadaki **Chess Civilizations'ı aç** bağlantısı uygulamayı öne getirir. Oyun her iki saniyede bir sunucuya sorar; bağlantıya basılmasa da oyuna dönülünce giriş tamamlanmış olur.
 
 **Destek:** Oyuncu hesabına giremiyorsa Google'ın ya da Apple'ın hesap kurtarma sayfasına yönlendirin; oyunun tutacağı bir şifre yoktur. Bir oyuncunun hesabını bulmak için (oyuncu kendi adresinden yazdıysa):
 
@@ -465,7 +465,7 @@ Sonrası için:
 
 ## 2. aşama (sonra)
 
-- **Yerel giriş penceresi:** iOS'ta Apple ile giriş şimdilik tarayıcı sayfasıyla yapılıyor. App Store incelemesi yerel pencereyi (AuthenticationServices) isterse Unity tarafına eklenir; sunucu tarafı aynı kalır.
+- **Yerel Apple düğmesi:** iOS'ta Google ve Apple ile giriş, oyunun üstünde açılan güvenli pencerede sağlayıcının web sayfasıyla yapılıyor (`ASWebAuthenticationSession`). Apple'ın tamamen yerel girişi (`ASAuthorizationController`) istenirse ayrıca eklenir; bunun için sunucunun paket kimliğine verilen jetonları da kabul etmesi gerekir.
 - **Ölçek:** binlerce eşzamanlı oyuncuda ikinci bir süreç ve yönetilen PostgreSQL (`docs/online.md` → "Birden fazla süreç").
 
 ## Kim ne yapar?

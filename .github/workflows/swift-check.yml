@@ -1,0 +1,32 @@
+# Compiles the game's own Swift plugins against Apple's iPhone SDK (about a minute), without Unity, signing or secrets.
+# The app itself is built, signed and sent to TestFlight by the private build repository.
+name: Swift plugins
+
+on:
+  push:
+    paths:
+      - 'unity/ChessCivilizations/Assets/Plugins/iOS/*.swift'
+      - '.github/workflows/swift-check.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: macos-26
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: unity/ChessCivilizations/Assets/Plugins/iOS
+      - name: Compile
+        working-directory: unity/ChessCivilizations/Assets/Plugins/iOS
+        run: |
+          set -euo pipefail
+          xcodebuild -version
+          # one library, as in Unity's framework, so the C names the game calls can be read as well
+          xcrun --sdk iphoneos swiftc -parse-as-library -swift-version 5 -target arm64-apple-ios15.0 -module-name UnityFramework -emit-library *.swift -o "$RUNNER_TEMP/plugins.dylib"
+          nm -gU "$RUNNER_TEMP/plugins.dylib" | grep -oE '_CC_[A-Za-z]+$' | sort | tee "$RUNNER_TEMP/names"
+          for name in $(grep -hoE '@_cdecl\("[A-Za-z_]+"\)' *.swift | cut -d'"' -f2); do grep -qx "_$name" "$RUNNER_TEMP/names"; done

@@ -1,6 +1,7 @@
 // Signing in with Google or Apple, shared by the first-run sign-in screen (WelcomeScreen) and the account
-// screen: which providers can be used, the provider's page in the system browser, and asking the server how
-// it went until it ends. Also the two provider plates and the "finish in your browser" box.
+// screen: which providers can be used, the provider's page (iPhone and iPad: a sheet over the game,
+// SignInSheet; elsewhere the system browser), and asking the server how it went until it ends. Also the two
+// provider plates and the box shown meanwhile.
 using System;
 using System.Threading.Tasks;
 using ChessCiv.Core;
@@ -20,6 +21,8 @@ namespace ChessCiv.App
         SignInStart start;
         float until, nextPoll;
         bool polling, closed;
+        /// <summary>The player closed the sheet: the server is asked once more (the page may have been done), then it is over.</summary>
+        bool sheetClosed;
 
         /// <summary>Which providers the server offers (null: not known yet).</summary>
         public SignInAvailability Providers { get; private set; }
@@ -39,13 +42,17 @@ namespace ChessCiv.App
         public void Close()
         {
             closed = true;
-            start = null;
+            Cancel();
             Application.deepLinkActivated -= OnDeepLink;
         }
 
         void OnDeepLink(string url) { if (start != null) nextPoll = 0; }
 
-        public void Cancel() => start = null;
+        public void Cancel()
+        {
+            if (start != null) SignInSheet.Close();
+            start = null;
+        }
 
         public void Forget() => Providers = null;
 
@@ -56,17 +63,26 @@ namespace ChessCiv.App
             if (!closed) Providers = p;
         }
 
-        /// <summary>Opens the provider's page in the system browser; Tick then asks the server how it went.
+        /// <summary>Opens the provider's page; Tick then asks the server how it went.
         /// `link`: connects the provider to the account signed in to.</summary>
         public async Task<ApiResult> Start(string provider, bool link = false)
         {
-            var (r, s) = await net.StartSignIn(provider, Lang.Tr ? "tr" : "en", link);
+            var (r, s) = await net.StartSignIn(provider, Lang.Tr ? "tr" : "en", link, SignInSheet.Supported);
             if (!r.Ok || s == null) return r.Ok ? ApiResult.Fail("generic") : r;
             if (closed) return r;
-            start = s; Provider = provider;
+            start = s; Provider = provider; sheetClosed = false;
             until = Time.realtimeSinceStartup + 600; nextPoll = Time.realtimeSinceStartup + 2;
-            Application.OpenURL(s.Url);
+            if (SignInSheet.Supported) SignInSheet.Open(s.Url, how => SheetEnded(s, how));
+            else Application.OpenURL(s.Url);
             return r;
+        }
+
+        void SheetEnded(SignInStart which, SignInSheet.End how)
+        {
+            if (start != which) return;
+            if (how == SignInSheet.End.Failed) { Application.OpenURL(which.Url); return; }
+            sheetClosed = how == SignInSheet.End.Closed;
+            nextPoll = 0;
         }
 
         public void Tick()
@@ -77,10 +93,12 @@ namespace ChessCiv.App
         async void Poll()
         {
             var p = start;
+            bool last = sheetClosed;
             polling = true;
             var (r, state) = await net.PollSignIn(p.Id);
             polling = false;
-            nextPoll = Time.realtimeSinceStartup + 2;
+            // the sheet closed while this answer was on its way: ask again at once
+            nextPoll = sheetClosed && !last ? 0 : Time.realtimeSinceStartup + 2;
             if (start != p) return;
             bool late = Time.realtimeSinceStartup > until;
             if (!r.Ok && (r.Error == "network" || r.Error == "server"))
@@ -90,10 +108,10 @@ namespace ChessCiv.App
             }
             else if (r.Ok && state == "pending")
             {
-                if (!late) return;
-                r = ApiResult.Fail("expired");
+                if (!late && !last) return;
+                r = ApiResult.Fail(last ? "cancelled" : "expired");
             }
-            start = null;
+            Cancel();
             AttemptId = p.Id;
             ended(r, state);
         }
@@ -153,7 +171,7 @@ namespace ChessCiv.App
         {
             var box = Ui.Image(parent, "Wait", Theme.Hex("#0a0705", 0.45f), Theme.Rounded);
             box.rectTransform.At(x, y, w, h, 0, 1);
-            var t = Ui.Label(box.transform, "Text", Lang.F("Finish signing in on the {0} page in your browser, then come back here.", NameOf(Provider)), Theme.Name, size, Win.Ivory, TextAnchor.MiddleCenter);
+            var t = Ui.Label(box.transform, "Text", Lang.F(SignInSheet.Supported ? "Finish signing in on the {0} page." : "Finish signing in on the {0} page in your browser, then come back here.", NameOf(Provider)), Theme.Name, size, Win.Ivory, TextAnchor.MiddleCenter);
             t.horizontalOverflow = HorizontalWrapMode.Wrap;
             t.rectTransform.At(0, -14, w - 40, h - 80, 0.5f, 1);
             var b = Win.Plate(box.transform, "Cancel", Lang.T("Cancel"), false, () => { Cancel(); cancelled(); }, 15);

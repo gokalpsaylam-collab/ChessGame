@@ -14,7 +14,7 @@
  */
 import { createHash, randomUUID } from 'node:crypto';
 import { withTx, type Db, type Tx } from './db';
-import { OAuth, OAuthError, isProvider, randomToken, type Provider } from './oauth';
+import { OAuth, OAuthError, isProvider, randomToken, seal, unseal, type Provider } from './oauth';
 import { SharedRateLimiter } from './rateLimit';
 import { log } from './log';
 import { achievementPoints, mergeCloudSaves, normalizeCloudSave, sameProgress, type CloudSave } from '../src/online/cloudSave';
@@ -81,6 +81,8 @@ export interface OtherAccount {
 /** What the callback page tells the player (and the device reads by polling). */
 export interface OAuthOutcome {
   client: 'web' | 'app';
+  /** The app shows the page in a sheet of its own: the return goes to the app's link. */
+  sheet: boolean;
   lang: string;
   error: string | null;
 }
@@ -139,8 +141,8 @@ export class Accounts {
 
   // ───────────────────────── sign in with Google / Apple ─────────────────────────
 
-  /** POST /api/auth/oauth/start {provider, client, lang, link?}: the provider's page to open, and the attempt's id the
-   *  device polls with. `link`: a signed-in player connects this provider to their account. */
+  /** POST /api/auth/oauth/start {provider, client, lang, link?, sheet?}: the provider's page to open, and the attempt's id
+   *  the device polls with. `sheet`: the app shows the page in a sheet of its own (iOS). `link`: a signed-in player connects this provider to their account. */
   async startOAuth(playerId: string, ip: string, body: Record<string, unknown>): Promise<{ id: string; url: string }> {
     const oauth = this.o.oauth;
     const provider = body.provider;
@@ -152,6 +154,7 @@ export class Accounts {
     if (link && mine!.methods.some((m) => m.provider === provider)) throw new AccountError('already_linked');
     if (!(await this.startIp.take(ip))) throw new AccountError('rate_limited', 429);
     const client = body.client === 'app' ? 'app' : 'web';
+    const sheet = client === 'app' && body.sheet === true;
     const lang = body.lang === 'tr' ? 'tr' : 'en';
     const id = randomUUID();
     const state = randomToken();
@@ -159,9 +162,9 @@ export class Accounts {
     const verifier = randomToken(48);
     await this.o.db.query('DELETE FROM oauth_states WHERE expires_ms < $1', [this.now() - 3_600_000]);
     await this.o.db.query(
-      `INSERT INTO oauth_states (id, state_hash, provider, player_id, client, lang, nonce, verifier, expires_ms, link)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
-      [id, sha(state), provider, playerId, client, lang, nonce, verifier, this.now() + OAUTH_MINUTES * 60_000, link],
+      `INSERT INTO oauth_states (id, state_hash, provider, player_id, client, lang, nonce, verifier, expires_ms, link, sheet)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+      [id, sha(state), provider, playerId, client, lang, nonce, verifier, this.now() + OAUTH_MINUTES * 60_000, link, sheet],
     );
     log('oauth_started', { code: provider });
     return { id, url: oauth.authUrl(provider, state, nonce, verifier) };
@@ -171,13 +174,13 @@ export class Accounts {
    *  records which player it signs in to. Never throws for the player's mistakes: the page says what happened. */
   async finishOAuth(provider: Provider, params: { state?: string; code?: string; error?: string }): Promise<OAuthOutcome | null> {
     if (!params.state || params.state.length > 200) return null;
-    const r = await this.o.db.query<{ id: string; provider: string; player_id: string; client: 'web' | 'app'; lang: string; nonce: string; verifier: string; expires_ms: string; done: boolean; link: boolean }>(
-      'SELECT id, provider, player_id, client, lang, nonce, verifier, expires_ms, done, link FROM oauth_states WHERE state_hash = $1',
+    const r = await this.o.db.query<{ id: string; provider: string; player_id: string; client: 'web' | 'app'; lang: string; nonce: string; verifier: string; expires_ms: string; done: boolean; link: boolean; sheet: boolean }>(
+      'SELECT id, provider, player_id, client, lang, nonce, verifier, expires_ms, done, link, sheet FROM oauth_states WHERE state_hash = $1',
       [sha(params.state)],
     );
     const st = r.rows[0];
     if (!st || st.provider !== provider) return null;
-    const out = (error: string | null): OAuthOutcome => ({ client: st.client, lang: st.lang, error });
+    const out = (error: string | null): OAuthOutcome => ({ client: st.client, sheet: st.sheet, lang: st.lang, error });
     const fail = async (error: string) => {
       await this.o.db.query('UPDATE oauth_states SET done = true, error = $2 WHERE id = $1', [st.id, error]);
       log('oauth_failed', { code: error });
@@ -192,6 +195,7 @@ export class Accounts {
     } catch (e) {
       return fail(e instanceof OAuthError ? 'provider_refused' : 'provider_unreachable');
     }
+    const token = claims.refreshToken ? seal(claims.refreshToken, this.o.secret) : null;
     try {
       const result = await withTx(this.o.db, async (tx): Promise<{ player: string; created: boolean; other?: string }> => {
         // two devices signing in with one new identity or address at the same moment: one after the other
@@ -205,13 +209,13 @@ export class Accounts {
         const k = known.rows[0];
         if (k && !k.deleted) {
           if (k.banned) throw new AccountError('banned', 403);
-          if (claims.email) await tx.query('UPDATE oauth_identities SET email = $3 WHERE provider = $1 AND subject = $2', [provider, claims.sub, claims.email]);
+          if (claims.email || token) await tx.query('UPDATE oauth_identities SET email = COALESCE($3, email), refresh_token = COALESCE($4, refresh_token) WHERE provider = $1 AND subject = $2', [provider, claims.sub, claims.email, token]);
           // the player's own account already, or somebody else's (their other one): the device asks before they are joined
           if (st.link && k.player_id !== st.player_id) return { player: st.player_id, created: false, other: k.player_id };
           return { player: k.player_id, created: false };
         }
         if (k) await tx.query('DELETE FROM oauth_identities WHERE provider = $1 AND subject = $2', [provider, claims.sub]);
-        const attach = (player: string) => tx.query('INSERT INTO oauth_identities (provider, subject, player_id, email) VALUES ($1, $2, $3, $4)', [provider, claims.sub, player, claims.email]);
+        const attach = (player: string) => tx.query('INSERT INTO oauth_identities (provider, subject, player_id, email, refresh_token) VALUES ($1, $2, $3, $4, $5)', [provider, claims.sub, player, claims.email, token]);
         if (st.link && !(await this.account(st.player_id, tx))) throw new AccountError('no_session', 401);
         // the same proven address with the other provider: the same person, so the same account
         if (claims.email) {
@@ -378,6 +382,8 @@ export class Accounts {
       // nobody is left to act on; reports the player sent stay until they are reviewed, without the name
       await tx.query('DELETE FROM reports WHERE reported_id = $1', [playerId]);
       await this.o.social?.().forget(tx, playerId);
+      // the game's permission at Apple ends as well (below; kept until Apple has confirmed it)
+      await tx.query('INSERT INTO oauth_revocations (token) SELECT refresh_token FROM oauth_identities WHERE player_id = $1 AND refresh_token IS NOT NULL', [playerId]);
       await tx.query('DELETE FROM oauth_identities WHERE player_id = $1', [playerId]);
       await tx.query('DELETE FROM oauth_states WHERE player_id = $1', [playerId]);
       // the store's transaction stays (so it cannot be used again, and for refunds), without the player
@@ -387,6 +393,31 @@ export class Accounts {
     this.o.service.fairChanged();
     this.o.service.endSessions(playerId);
     log('account_deleted');
+    // the player does not wait for Apple; what fails now is tried again with the hourly housekeeping
+    void this.revokeAtApple().catch(() => log('oauth_revoke_failed'));
+  }
+
+  /** Ends the game's permission at Apple for deleted accounts. A row goes once Apple confirmed it; after 30 days it goes anyway. */
+  async revokeAtApple(): Promise<number> {
+    await this.o.db.query(`DELETE FROM oauth_revocations WHERE created_at < now() - interval '30 days'`);
+    if (!this.o.oauth?.has('apple')) return 0;
+    const rows = (await this.o.db.query<{ id: string; token: string }>('SELECT id, token FROM oauth_revocations ORDER BY id LIMIT 200')).rows;
+    let ended = 0;
+    for (const { id, token } of rows) {
+      const plain = unseal(token, this.o.secret);
+      if (plain) {
+        try {
+          await this.o.oauth.revoke(plain);
+        } catch (e) {
+          log('oauth_revoke_failed', { code: e instanceof OAuthError ? e.message : 'provider_unreachable' });
+          if (e instanceof OAuthError) continue;
+          break; // Apple cannot be reached: the others wait too
+        }
+        ended++;
+      }
+      await this.o.db.query('DELETE FROM oauth_revocations WHERE id = $1', [id]);
+    }
+    return ended;
   }
 
   /** What the privacy policy says is not kept for good (hourly, server/app.ts): the answers kept for repeated commands

@@ -27,7 +27,7 @@ try {
               (SELECT count(*)::int FROM players WHERE banned_at IS NOT NULL) AS banned,
               (SELECT count(*)::int FROM purchases WHERE player_id IS NOT NULL AND used_at IS NULL AND refunded_at IS NULL AND NOT sandbox) AS unused,
               EXISTS (SELECT 1 FROM server_nodes WHERE heartbeat_at > now() - interval '20 seconds') AS beat,
-              to_regclass('resets') IS NOT NULL AS known`,
+              to_regclass('oauth_revocations') IS NOT NULL AS known`,
     )
   ).rows[0];
   console.log(`players: ${n.players} (signed in with Google or Apple: ${n.accounts}), games: ${n.matches}, banned: ${n.banned}, paid changes not used yet: ${n.unused}`);
@@ -39,6 +39,8 @@ try {
       await tx.query('UPDATE purchases SET player_id = NULL WHERE player_id IS NOT NULL');
       await tx.query('DELETE FROM match_commands');
       await tx.query('DELETE FROM matches');
+      // the server ends the game's permission at Apple when it starts again (server/accounts.ts revokeAtApple)
+      await tx.query('INSERT INTO oauth_revocations (token) SELECT refresh_token FROM oauth_identities WHERE refresh_token IS NOT NULL');
       await tx.query('DELETE FROM players');
       await tx.query('INSERT INTO resets (players, accounts) VALUES ($1, $2)', [n.players, n.accounts]);
     });

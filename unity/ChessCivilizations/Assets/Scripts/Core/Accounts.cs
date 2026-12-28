@@ -298,12 +298,14 @@ namespace ChessCiv.Core
             return new SignInAvailability(await Call(HttpMethod.Get, "/api/auth/providers"));
         }
 
-        /// <summary>Starts signing in with "google" or "apple": open the page (Application.OpenURL), then PollSignIn.
-        /// `link`: connects the provider to the account this device is signed in to.</summary>
-        public async Task<(ApiResult result, SignInStart start)> StartSignIn(string provider, string lang, bool link = false)
+        /// <summary>Starts signing in with "google" or "apple": open the page (App/SignInFlow.cs), then PollSignIn.
+        /// `link`: connects the provider to the account this device is signed in to. `sheet`: the page is shown in a sheet over
+        /// the game, which closes when the server sends it to the game's link.</summary>
+        public async Task<(ApiResult result, SignInStart start)> StartSignIn(string provider, string lang, bool link = false, bool sheet = false)
         {
             var ask = new Dictionary<string, object> { ["provider"] = provider, ["client"] = "app", ["lang"] = lang == "tr" ? "tr" : "en" };
             if (link) ask["link"] = true;
+            if (sheet) ask["sheet"] = true;
             var r = await Call(HttpMethod.Post, "/api/auth/oauth/start", ask);
             if (!r.Ok) return (r, null);
             var id = Json.Str(r.Body, "id");

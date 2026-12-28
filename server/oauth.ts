@@ -14,7 +14,7 @@
  * token endpoint over TLS, so its claims are trusted without checking the signature (OpenID Connect Core 3.1.3.7);
  * the issuer, audience, expiry and our nonce are still checked. Codes, tokens and addresses never reach the log.
  */
-import { createHash, createPrivateKey, randomBytes, sign, type KeyObject } from 'node:crypto';
+import { createCipheriv, createDecipheriv, createHash, createHmac, createPrivateKey, randomBytes, sign, type KeyObject } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 
 export const PROVIDERS = ['google', 'apple'] as const;
@@ -26,6 +26,8 @@ export interface Claims {
   sub: string;
   email: string | null;
   nonce?: string;
+  /** Apple only: ends the game's permission when the account is deleted (revoke). */
+  refreshToken?: string;
 }
 
 export interface OAuthOptions {
@@ -34,6 +36,8 @@ export interface OAuthOptions {
   apple?: { clientId: string; teamId: string; keyId: string; privateKey: string };
   /** Tests: stands in for the provider's token endpoint (code → claims). */
   exchange?: (provider: Provider, code: string, verifier: string) => Promise<Claims>;
+  /** Tests: stands in for Apple's revoke endpoint. */
+  revoke?: (refreshToken: string) => Promise<void>;
   now?: () => number;
 }
 
@@ -42,6 +46,28 @@ export class OAuthError extends Error {}
 const b64url = (b: Buffer) => b.toString('base64url');
 export const randomToken = (bytes = 32) => b64url(randomBytes(bytes));
 export const challenge = (verifier: string) => b64url(createHash('sha256').update(verifier).digest());
+
+const sealKey = (secret: string) => createHmac('sha256', secret).update('oauth-refresh-token').digest();
+
+/** Encrypts a provider's token for the database (AES-256-GCM, a key made from the server's secret). */
+export function seal(token: string, secret: string): string {
+  const iv = randomBytes(12);
+  const c = createCipheriv('aes-256-gcm', sealKey(secret), iv);
+  const body = Buffer.concat([c.update(token, 'utf8'), c.final()]);
+  return b64url(Buffer.concat([iv, c.getAuthTag(), body]));
+}
+
+/** The token again; null when it was made with another secret or is damaged. */
+export function unseal(sealed: string, secret: string): string | null {
+  try {
+    const b = Buffer.from(sealed, 'base64url');
+    const d = createDecipheriv('aes-256-gcm', sealKey(secret), b.subarray(0, 12), { authTagLength: 16 });
+    d.setAuthTag(b.subarray(12, 28));
+    return Buffer.concat([d.update(b.subarray(28)), d.final()]).toString('utf8');
+  } catch {
+    return null;
+  }
+}
 
 export function oauthFromEnv(env: NodeJS.ProcessEnv): OAuthOptions | undefined {
   const publicUrl = (env.PUBLIC_URL ?? '').trim().replace(/\/+$/, '');
@@ -116,6 +142,20 @@ export class OAuth {
     return claims;
   }
 
+  /** Ends the game's permission at Apple (the account was deleted). Apple also says yes to a token that is no longer valid. */
+  async revoke(refreshToken: string): Promise<void> {
+    if (!this.has('apple')) throw new OAuthError('provider_off');
+    if (this.o.revoke) return this.o.revoke(refreshToken);
+    const res = await fetch('https://appleid.apple.com/auth/revoke', {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ client_id: this.o.apple!.clientId, client_secret: this.appleSecret(), token: refreshToken, token_type_hint: 'refresh_token' }),
+      signal: AbortSignal.timeout(15_000),
+    });
+    await res.body?.cancel();
+    if (!res.ok) throw new OAuthError('revoke_refused');
+  }
+
   private async tokenEndpoint(p: Provider, code: string, verifier: string): Promise<Claims> {
     const google = p === 'google';
     const body = new URLSearchParams({
@@ -133,7 +173,7 @@ export class OAuth {
       signal: AbortSignal.timeout(15_000),
     });
     if (!res.ok) throw new OAuthError('token_refused');
-    const json = (await res.json()) as { id_token?: unknown };
+    const json = (await res.json()) as { id_token?: unknown; refresh_token?: unknown };
     if (typeof json.id_token !== 'string') throw new OAuthError('no_id_token');
     const c = decodeJwt(json.id_token);
     const iss = google ? ['https://accounts.google.com', 'accounts.google.com'] : ['https://appleid.apple.com'];
@@ -145,6 +185,7 @@ export class OAuth {
       sub: String(c.sub ?? ''),
       email: typeof c.email === 'string' && verified ? c.email.toLowerCase() : null,
       nonce: typeof c.nonce === 'string' ? c.nonce : undefined,
+      ...(!google && typeof json.refresh_token === 'string' ? { refreshToken: json.refresh_token } : {}),
     };
   }
 

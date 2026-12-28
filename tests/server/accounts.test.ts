@@ -3,11 +3,11 @@
  * endpoints), one account per identity, signing in on another device, signing out, deleting, the cloud save, the
  * archive, data export, blocking and reporting.
  */
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { freshDb, startApp, Client, FakeClock, startInviteMatch, play, testIdentity, fakeCode, TEST_DB } from './helpers';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { freshDb, startApp, Client, FakeClock, startInviteMatch, play, testIdentity, fakeCode, TEST_DB, TEST_OAUTH } from './helpers';
 import { execFile } from 'node:child_process';
 import { createServer } from 'node:http';
-import { decodeJwt } from '../../server/oauth';
+import { decodeJwt, OAuth } from '../../server/oauth';
 import { mergeCloudSaves, normalizeCloudSave } from '../../src/online/cloudSave';
 import type { Db } from '../../server/db';
 import type { App } from '../../server/app';
@@ -135,6 +135,23 @@ describe('sign in with Google / Apple', () => {
     expect((await fetch(`${base}/api/session`, { headers: { origin: APP, authorization: `Bearer ${s.token}` } })).status).toBe(401);
     const me = (await (await fetch(`${base}/api/session`, { headers: { origin: APP, authorization: `Bearer ${body.token}` } })).json()) as any;
     expect(me.player.id).toBe(owner.welcome.you.id);
+  });
+
+  it('an app with a sheet of its own (iOS) is sent straight to its link, also after a cancel', async () => {
+    const a = await client('A');
+    const back = async (body: object, more: Record<string, string>) => {
+      const start = await a.api('POST', '/api/auth/oauth/start', { provider: 'apple', lang: 'en', ...body });
+      const q = new URL(start.body.url).searchParams;
+      const code = fakeCode({ ...testIdentity(), nonce: q.get('nonce')! });
+      const res = await fetch(`${base}/auth/apple/callback`, { method: 'POST', redirect: 'manual', body: new URLSearchParams({ state: q.get('state')!, ...(more.error ? more : { code }) }) });
+      return { status: res.status, to: res.headers.get('location'), poll: await a.api('POST', '/api/auth/oauth/poll', { id: start.body.id }) };
+    };
+    const no = await back({ client: 'app', sheet: true }, { error: 'user_cancelled_authorize' });
+    expect([no.status, no.to, no.poll.body.error]).toEqual([303, 'chesscivilizations://signin', 'cancelled']);
+    // a web page has no such link
+    expect((await back({ client: 'web', sheet: true }, { error: 'x' })).status).toBe(400);
+    const yes = await back({ client: 'app', sheet: true }, {});
+    expect([yes.status, yes.to, yes.poll.body.result]).toEqual([303, 'chesscivilizations://signin', 'account_created']);
   });
 
   it('a cancelled, refused, replayed, foreign or expired attempt signs nobody in', async () => {
@@ -331,6 +348,67 @@ describe('signing out, deleting', () => {
     expect((await b.api('GET', '/api/matches')).body.matches[0].opponent).toMatchObject({ name: 'Deleted', deleted: true });
     const c = await client('C');
     expect((await c.oauth(a.identity!)).body.result).toBe('account_created');
+  });
+
+  it('ends the permission at Apple with the account; when Apple does not answer it is tried again', async () => {
+    await app.close();
+    const ended: string[] = [];
+    let down = true;
+    const oauth = { ...TEST_OAUTH, revoke: async (t: string) => { if (down) throw new Error('unreachable'); ended.push(t); } };
+    ({ app, base } = await startApp(db, clock, { oauth }));
+    const a = await client('Elma');
+    const id = testIdentity();
+    expect((await a.oauth({ ...id, refresh: 'apple-token-1' }, 'apple')).body.result).toBe('account_created');
+    // a later sign-in brings a newer token; it is never stored as it is
+    const b = await client('Ikinci');
+    expect((await b.oauth({ ...id, refresh: 'apple-token-2' }, 'apple')).body.result).toBe('signed_in');
+    const kept = (await db.query('SELECT refresh_token FROM oauth_identities')).rows[0].refresh_token;
+    expect(kept).toBeTruthy();
+    expect(kept).not.toContain('apple-token');
+    expect(JSON.stringify((await a.api('GET', '/api/account/export')).body)).not.toContain(kept);
+
+    expect((await a.api('POST', '/api/account/delete', {})).body.result).toBe('deleted');
+    await new Promise((r) => setTimeout(r, 100));
+    expect((await db.query('SELECT 1 FROM oauth_identities')).rowCount).toBe(0);
+    expect((await db.query('SELECT 1 FROM oauth_revocations')).rowCount).toBe(1);
+    down = false;
+    expect(await app.accounts.revokeAtApple()).toBe(1);
+    expect(ended).toEqual(['apple-token-2']);
+    expect((await db.query('SELECT 1 FROM oauth_revocations')).rowCount).toBe(0);
+    // a Google account has nothing to end there
+    const g = await client('G', true);
+    expect((await g.api('POST', '/api/account/delete', {})).body.result).toBe('deleted');
+    expect(await app.accounts.revokeAtApple()).toBe(0);
+    // unknown to this server's secret, or 30 days old: gone without asking Apple
+    await db.query("INSERT INTO oauth_revocations (token, created_at) VALUES ('damaged', now()), ('old', now() - interval '31 days')");
+    expect(await app.accounts.revokeAtApple()).toBe(0);
+    expect((await db.query('SELECT 1 FROM oauth_revocations')).rowCount).toBe(0);
+    expect(ended).toHaveLength(1);
+  });
+
+  it('asks Apple as its documents say: the token at sign-in, its end at the deletion', async () => {
+    const { exchange: _, ...real } = TEST_OAUTH;
+    const oauth = new OAuth(real);
+    const jwt = (c: object) => `x.${Buffer.from(JSON.stringify(c)).toString('base64url')}.x`;
+    const asked: { url: string; body: URLSearchParams }[] = [];
+    let status = 200;
+    const spy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, init) => {
+      asked.push({ url: String(url), body: init!.body as URLSearchParams });
+      const id_token = jwt({ iss: 'https://appleid.apple.com', aud: 'test.apple', exp: Date.now() / 1000 + 60, sub: 's1', nonce: 'n1' });
+      return String(url).endsWith('/token') ? Response.json({ id_token, refresh_token: 'r1' }) : new Response(null, { status });
+    });
+    try {
+      expect(await oauth.exchange('apple', 'c1', 'v', 'n1')).toMatchObject({ sub: 's1', refreshToken: 'r1' });
+      await oauth.revoke('r1');
+      expect(asked[1].url).toBe('https://appleid.apple.com/auth/revoke');
+      const { client_secret, ...rest } = Object.fromEntries(asked[1].body);
+      expect(rest).toEqual({ client_id: 'test.apple', token: 'r1', token_type_hint: 'refresh_token' });
+      expect(decodeJwt(client_secret)).toMatchObject({ iss: 'TEAM', sub: 'test.apple', aud: 'https://appleid.apple.com' });
+      status = 400;
+      await expect(oauth.revoke('r1')).rejects.toThrow('revoke_refused');
+    } finally {
+      spy.mockRestore();
+    }
   });
 
   it('a guest deletes itself with its session alone', async () => {

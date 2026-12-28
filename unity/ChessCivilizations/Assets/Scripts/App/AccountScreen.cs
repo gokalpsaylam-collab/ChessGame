@@ -1,5 +1,5 @@
 // Account window (web: src/ui/AccountView.ts) – three tabs:
-//  • Account: sign in with Google or Apple (the provider's page in the system browser; the screen asks the
+//  • Account: sign in with Google or Apple (the provider's page, SignInFlow; the screen asks the
 //    server every 2 s until the player is back), how the account signs in and its e-mail address,
 //    sign out here / everywhere, data export, deleting the account or the guest record (after a question);
 //  • Game archive: finished online games, newest first; one opens on a board with step buttons, the game analysis (and the

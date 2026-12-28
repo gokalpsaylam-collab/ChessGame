@@ -14,7 +14,7 @@ export function testIdentity(): { sub: string; email: string } {
 }
 
 /** The tests' stand-in for Google's and Apple's token endpoints: the "code" carries the claims as JSON. */
-export const fakeCode = (claims: { sub: string; email?: string | null; nonce?: string }) => Buffer.from(JSON.stringify(claims)).toString('base64url');
+export const fakeCode = (claims: { sub: string; email?: string | null; nonce?: string; refresh?: string }) => Buffer.from(JSON.stringify(claims)).toString('base64url');
 const APPLE_TEST_KEY = generateKeyPairSync('ec', { namedCurve: 'P-256' }).privateKey.export({ type: 'pkcs8', format: 'pem' }) as string;
 export const TEST_OAUTH = {
   publicUrl: 'https://chess.test',
@@ -23,7 +23,7 @@ export const TEST_OAUTH = {
   exchange: async (_p: string, code: string) => {
     const c = JSON.parse(Buffer.from(code, 'base64url').toString('utf8'));
     if (c.refuse) throw new OAuthError('token_refused');
-    return { sub: c.sub, email: c.email ?? null, nonce: c.nonce };
+    return { sub: c.sub, email: c.email ?? null, nonce: c.nonce, ...(c.refresh ? { refreshToken: c.refresh } : {}) };
   },
 };
 
@@ -31,7 +31,7 @@ export const TEST_DB = process.env.TEST_DATABASE_URL ?? 'postgres://chess:chess-
 
 export async function freshDb(): Promise<Db> {
   const db = createPool(TEST_DB);
-  await db.query('DROP TABLE IF EXISTS opponent_ratings, friendships, purchases, match_commands, matches, players, schema_migrations, server_nodes, player_sockets, player_away, match_queue, spectators, rate_buckets, sessions, auth_codes, blocks, reports, password_resets, oauth_identities, oauth_states, resets CASCADE');
+  await db.query('DROP TABLE IF EXISTS opponent_ratings, friendships, purchases, match_commands, matches, players, schema_migrations, server_nodes, player_sockets, player_away, match_queue, spectators, rate_buckets, sessions, auth_codes, blocks, reports, password_resets, oauth_identities, oauth_states, oauth_revocations, resets CASCADE');
   await migrate(db);
   return db;
 }
@@ -101,7 +101,7 @@ export class Client {
 
   /** Signs this guest in with a provider identity: the start call, the provider's return, the poll.
    *  A new identity turns the guest into the account; a known one moves this device to its account. */
-  async oauth(id: { sub: string; email?: string | null }, provider: 'google' | 'apple' = 'google', opts: { client?: 'web' | 'app'; refuse?: boolean; cancel?: boolean } = {}): Promise<{ status: number; body: any; page: string }> {
+  async oauth(id: { sub: string; email?: string | null; refresh?: string }, provider: 'google' | 'apple' = 'google', opts: { client?: 'web' | 'app'; refuse?: boolean; cancel?: boolean } = {}): Promise<{ status: number; body: any; page: string }> {
     const start = await this.api('POST', '/api/auth/oauth/start', { provider, client: opts.client ?? 'web', lang: 'en' });
     if (start.status !== 200) return { ...start, page: '' };
     const q = new URL(start.body.url).searchParams;

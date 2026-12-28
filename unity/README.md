@@ -109,7 +109,7 @@ profile does). A guest and a new account go on to the profile form, whose foot s
 that already has a profile gets it back (`CloudSync.LoadFirst`) and lands on the main menu. The guest plate does not wait
 for the server, so the game also starts offline. Nothing blank is ever sent to an account: until the profile is made
 `CloudSync` stays silent, and a player who closed the game in between goes on from there (`NetClient.CheckSession`).
-The provider plates, the browser page and the polling are shared with the account screen (`App/SignInFlow.cs`).
+The provider plates, the provider's page and the polling are shared with the account screen (`App/SignInFlow.cs`).
 
 ### Shop (`App/ShopScreen.cs`, `App/Iap.cs`)
 One pack: the civilization change (consumable `com.chesscivilizations.game.civchange`, $2.99). The player picks the new
@@ -211,7 +211,8 @@ device hearing of new progress (it waits 35 s first: the server allows an addres
 
 Opened from Profile → "Account & games", or from the lobby when a guest tries a ranked game. It is the web's
 account window. "Continue with Apple" and "Continue with Google" stay visible on both layouts. Unavailable methods are disabled with a reason and a retry action
-(`/api/auth/providers`). The button opens the provider's page in the system browser (`Application.OpenURL`); the
+(`/api/auth/providers`). The button opens the provider's page: on iPhone and iPad in Apple's own sheet over the game (`App/SignInSheet.cs`,
+`Plugins/iOS/CCAuth.swift`: `ASWebAuthenticationSession`; App Review does not like players sent out to Safari), elsewhere in the system browser (`Application.OpenURL`); the
 screen asks the server every 2 s (`NetClient.PollSignIn`) until the player is back, at once when the sign-in page's
 `chesscivilizations://signin` link brings the app forward (`Application.deepLinkActivated`; the iOS URL scheme is set
 by `MobileSetup`). A new identity makes this guest the account (its progress goes up); a known one moves the device to

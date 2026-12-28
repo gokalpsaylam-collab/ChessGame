@@ -46,11 +46,13 @@ Yavaş ağın kendisi otomatik olarak sınanıyor: `npm run test:e2e:network` ik
 
 - [ ] Sunucuda sağlayıcı ayarları yüklü (`docs/canliya-gecis.md`, "Google ve Apple ile giriş" → Deneme); sitede Hesap sekmesi hem **Google ile devam et** hem **Apple ile devam et** düğmesini gösteriyor. (`curl …/api/auth/providers` oturumsuz 401 döner, bu normaldir.)
 - [ ] B cihazı (telefon) misafir olarak sıralı kuyruğa girmeye çalışır → "hesap gerekir"; **Google ile devam et** → tarayıcıda hesabını seçer → oyuna döner, hesap açılır; MMR, geçmiş maçlar ve ilerleme korunmuş.
+- [ ] iPhone ve iPad: iki giriş de oyunun üstündeki pencerede açılıyor (Safari'ye geçmiyor), bitince pencere kendiliğinden kapanıyor. Pencere elle kapatılınca oyun hemen giriş düğmelerine dönüyor.
 - [ ] Aynı şey **Apple ile devam et** ile (iPhone'da ve web'de); Apple'da "E-postamı gizle" seçilince kartta gizli adres görünür.
 - [ ] Aynı Google hesabıyla **başka bir cihazdan** giriş: ad, medeniyet, puanlar, başarımlar, dersler ve MMR gelir. Çıkış yapınca o cihazın misafir ilerlemesi geri gelir.
 - [ ] Web'de kazanılan bir başarım birkaç saniye sonra Unity/uygulamada da görünür (ve tersi).
 - [ ] Sağlayıcı sayfasında **İptal**: oyunda hata yok, misafir olarak sürer. Web'de açılır pencere engellenirse anlaşılır bir uyarı çıkar.
 - [ ] "Tüm cihazlardan çık" diğer cihazı misafire düşürür.
+- [ ] Apple ile açılmış yeni bir hesap silinince oyun, iPhone'da Ayarlar → adınız → Apple ile Giriş Yap listesinden kalkıyor (sunucuda `SELECT count(*) FROM oauth_revocations` 0).
 - [ ] Hesap silme bir onay sorusuyla yapılır; rakibin arşivinde maç "Silinmiş oyuncu" olarak kalır.
 - [ ] Sunucu günlüklerinde e-posta, sağlayıcı kimliği ya da kod yok (`journalctl -u chess-civ | grep -E "@|state=|code="` boş).
 
