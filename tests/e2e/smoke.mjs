@@ -210,9 +210,19 @@ try {
   }));
   check('profile window: PROFILE / STATISTICS / COLLECTION / ACHIEVEMENTS tabs (no Your army), name under the avatar, rank card, foot bar', /Player Profile/i.test(win.title) && win.toggle.join() === 'profile*,stats,appearance,achievements' && win.name === 'Commander Ada' && win.rank && win.foot, JSON.stringify(win));
   check('Save Changes is disabled while nothing changed', await page.locator('[data-role="save"]').isDisabled());
-  const profOnly = await page.evaluate(() => ({ frames: document.querySelectorAll('.rr-frame .mring').length, titles: document.querySelectorAll('.rr-title img.rank-insignia').length, road: [...document.querySelectorAll('.rr-road b')].map((b) => b.textContent).join(), open: document.querySelectorAll('.rr-card:not(.locked)').length, stats: document.querySelectorAll('.pf-stats, .history-table, .pf-empty').length }));
-  check('Profile tab holds the frame and title choices only (statistics moved out)', profOnly.frames === 6 && profOnly.titles === 6 && profOnly.stats === 0, JSON.stringify(profOnly));
-  check('the road of ranks: level 1 and 10, then the highest MMR; a new player has the first step only', profOnly.road === 'Level 1,Level 10,1200 MMR,1400 MMR,1600 MMR,1800 MMR' && profOnly.open === 2, JSON.stringify(profOnly));
+  // frames and titles are two headings with what is worn, both closed; a press opens one and closes the other
+  const heads = () => page.evaluate(() => [...document.querySelectorAll('[data-road-row]')].map((b) => `${b.querySelector('.cx-chosen').textContent}:${b.getAttribute('aria-expanded')}`).join());
+  const cards = () => page.evaluate(() => ({ frames: document.querySelectorAll('.rr-card.rr-frame .mring').length, titles: document.querySelectorAll('.rr-card.rr-title img.rank-insignia').length, open: document.querySelectorAll('.rr-card:not(.locked)').length, needs: [...document.querySelectorAll('.rr-need')].map((b) => b.textContent.trim()).join() }));
+  const bothShut = [await heads(), await cards()];
+  await page.click('[data-road-row="title"]');
+  const titlesOpen = [await heads(), await cards()];
+  await page.click('[data-road-row="frame"]');
+  const framesOpen = [await heads(), await cards()];
+  const steps = 'Level 1,Level 10,1200 MMR,1400 MMR,1600 MMR,1800 MMR';
+  check('frames and titles are closed headings that name what is worn; a press opens one and closes the other', bothShut[0] === 'Iron Ring:false,Recruit:false' && bothShut[1].frames + bothShut[1].titles === 0 && titlesOpen[0] === 'Iron Ring:false,Recruit:true' && titlesOpen[1].titles === 6 && titlesOpen[1].frames === 0 && titlesOpen[1].open === 1 && titlesOpen[1].needs === steps && framesOpen[0] === 'Iron Ring:true,Recruit:false' && framesOpen[1].frames === 6 && framesOpen[1].titles === 0 && framesOpen[1].open === 1 && framesOpen[1].needs === steps, JSON.stringify([bothShut, titlesOpen, framesOpen]));
+  const profOnly = await page.evaluate(() => ({ road: [...document.querySelectorAll('.rr-road b')].map((b) => b.textContent).join(), stats: document.querySelectorAll('.pf-stats, .history-table, .pf-empty').length }));
+  check('Profile tab holds the frame and title choices only (statistics moved out)', profOnly.stats === 0, JSON.stringify(profOnly));
+  check('the road of ranks: level 1 and 10, then the highest MMR', profOnly.road === steps, JSON.stringify(profOnly));
   await page.click('[data-frame-try="crown"]');
   const tried = await page.evaluate(() => ({ worn: !!document.querySelector('.pf-idcard .mring.frame-crown'), says: document.querySelector('.pf-try')?.textContent ?? '', save: document.querySelector('[data-role="save"]').disabled }));
   check('a locked frame is tried on the own picture only: its condition is named, nothing to save', tried.worn && /1800 MMR/.test(tried.says) && tried.save, JSON.stringify(tried));

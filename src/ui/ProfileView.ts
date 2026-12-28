@@ -78,6 +78,8 @@ export class ProfileView {
   private colCat: ColTab = 'board';
   /** The collection line whose choices are open; the others show only their name and what is chosen. */
   private openRow: ColTab | null = null;
+  /** The part of the road of ranks whose cards are open. */
+  private openRoad: 'frame' | 'title' | null = null;
   /** A frame not won yet, tried on the player's own picture (it changes nothing). */
   private tryFrame: string | null = null;
   /** The achievement family on show. */
@@ -414,7 +416,8 @@ export class ProfileView {
   // ───────────────────────── profile ─────────────────────────
 
   /**
-   * The road of ranks: six steps, each opening one frame (above) and one title (below). The first two ask for a level,
+   * The road of ranks: six steps, each opening one frame and one title. The road is always in sight; the frames
+   * and the titles are two headings under it, and a press on one opens its six cards. The first two ask for a level,
    * the others for the highest MMR reached. The gold of the road ends where the player stands.
    */
   private profileHTML(): string {
@@ -437,6 +440,15 @@ export class ProfileView {
         </button>`;
     };
     const step = (i: number) => `<li class="${tierOpen(i, level, peak) ? 'is-open' : ''}" style="--i:${i}"><i></i><b>${esc(need(i))}</b></li>`;
+    const road = `<ol class="rr-road" style="--at:${((top + part) / (RANK_TIERS.length - 1)).toFixed(3)}" aria-hidden="true">${RANK_TIERS.map((_, i) => step(i)).join('')}</ol>`;
+    // a heading like the collection's: what is worn; a press opens the six steps under it
+    const row = (kind: 'frame' | 'title', label: string, chosen: string, thumb: string, cards: string[]) => {
+      const open = this.openRoad === kind;
+      return `<section class="cx-row rr-part ${open ? 'is-open' : ''}" data-part="${kind}">
+          <h4 class="cx-row-head"><button type="button" data-road-row="${kind}" aria-expanded="${open}" aria-controls="rr-${kind}"><span class="cx-thumb rr-thumb">${thumb}</span><b>${esc(label)}</b><span class="cx-chosen">${esc(chosen)}</span>${icon('next')}</button></h4>
+          ${open ? `<div class="cx-open" id="rr-${kind}"><div class="rr-row" role="radiogroup" aria-label="${esc(label)}">${cards.join('')}</div></div>` : ''}
+        </section>`;
+    };
     const say = !next
       ? t('road.done')
       : next.mmr
@@ -445,11 +457,11 @@ export class ProfileView {
     return `
       <div class="rr">
         <p class="rr-say"><span>${esc(say)}</span><small>${esc(peak ? t('road.peak', { n: peak }) : t('road.unranked'))}</small></p>
-        <h4 class="px-title">${esc(t('profile.frame'))}</h4>
-        <div class="rr-row" role="radiogroup" aria-label="${esc(t('profile.frame'))}">${FRAMES.map((f, i) => card('frame', i, f, f.id === d.frameId, this.ringed({ ...d, frameId: f.id }))).join('')}</div>
-        <ol class="rr-road" style="--at:${((top + part) / (RANK_TIERS.length - 1)).toFixed(3)}" aria-hidden="true">${RANK_TIERS.map((_, i) => step(i)).join('')}</ol>
-        <h4 class="px-title">${esc(t('profile.title.label'))}</h4>
-        <div class="rr-row" role="radiogroup" aria-label="${esc(t('profile.title.label'))}">${TITLES.map((ti, i) => card('title', i, ti, ti.id === d.titleId, rankInsignia(ti.id, 96))).join('')}</div>
+        <div class="px rr-over">${road}</div>
+        <div class="cx-rows rr-parts">
+          ${row('frame', t('profile.frame'), FRAMES.find((f) => f.id === d.frameId)!.name, this.ringed(d), FRAMES.map((f, i) => card('frame', i, f, f.id === d.frameId, this.ringed({ ...d, frameId: f.id }))))}
+          ${row('title', t('profile.title.label'), TITLES.find((x) => x.id === d.titleId)!.name, rankInsignia(d.titleId, 96), TITLES.map((ti, i) => card('title', i, ti, ti.id === d.titleId, rankInsignia(ti.id, 96))))}
+        </div>
       </div>`;
   }
 
@@ -635,8 +647,15 @@ export class ProfileView {
     return false;
   }
 
+  /** A pressed heading keeps the focus; when a longer part closed above it, it may have left over the top of a short screen. */
+  private holdHead(sel: string): void {
+    const head = this.el.querySelector<HTMLElement>(sel);
+    head?.focus({ preventScroll: true });
+    if (head && head.getBoundingClientRect().top < 0) head.scrollIntoView({ block: 'start' });
+  }
+
   private async onClick(e: Event): Promise<void> {
-    const el = (e.target as HTMLElement).closest<HTMLElement>('[data-mode],[data-col-cat],[data-col-row],[data-ach-family],[data-frame-try],[data-avatar],[data-title-pick],[data-frame-pick],[data-act]');
+    const el = (e.target as HTMLElement).closest<HTMLElement>('[data-mode],[data-col-cat],[data-col-row],[data-road-row],[data-ach-family],[data-frame-try],[data-avatar],[data-title-pick],[data-frame-pick],[data-act]');
     if (!el || (el as HTMLButtonElement).disabled || el.getAttribute('aria-disabled') === 'true') return;
     this.held = selectorOf(el);
     const ds = el.dataset;
@@ -659,15 +678,20 @@ export class ProfileView {
       this.el.querySelector<HTMLElement>(`[data-col-cat="${this.colCat}"]`)?.focus({ preventScroll: true });
       return;
     }
+    if (ds.roadRow) {
+      const row = ds.roadRow as 'frame' | 'title';
+      this.openRoad = this.openRoad === row ? null : row;
+      this.tryFrame = null;
+      this.refresh();
+      this.holdHead(`[data-road-row="${row}"]`);
+      return;
+    }
     if (ds.colRow) {
       const row = ds.colRow as ColTab;
       this.openRow = this.openRow === row ? null : row;
       if (this.openRow) this.colCat = row; // the stage shows what the open line changes
       this.paintMain();
-      const head = this.el.querySelector<HTMLElement>(`[data-col-row="${row}"]`);
-      head?.focus({ preventScroll: true });
-      // a longer line closed above it: on a short screen the pressed heading may have left over the top
-      if (head && head.getBoundingClientRect().top < 0) head.scrollIntoView({ block: 'start' });
+      this.holdHead(`[data-col-row="${row}"]`);
       return;
     }
     if (ds.achFamily) {

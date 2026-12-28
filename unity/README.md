@@ -374,9 +374,9 @@ sent as a bearer token; the server's rules are in [docs/online.md](../docs/onlin
   banner, name and tag in its head and has the PROFILE / STATISTICS / COLLECTION / ACHIEVEMENTS toggle (YOUR ARMY opens from the collection); the
   username is edited under the avatar. The portrait and the name carry small gold pencil buttons;
   clicking the portrait opens the avatar picker under it. The tabs are drawn in
-  `App/Profile.Parts.cs` for the desktop and the phone alike. PROFILE is the road of ranks: six frames over six titles
-  (Recruit, Novice, Tactician, Sentinel, Regent, Sovereign) with a line between them that shows how far the player is; a
-  closed frame can be tried on the own picture. STATISTICS shows the record, the rating with its next reward, the points
+  `App/Profile.Parts.cs` for the desktop and the phone alike. PROFILE is the road of ranks: a line that shows how
+  far the player is over two headings, the frames and the titles (Recruit, Novice, Tactician, Sentinel, Regent,
+  Sovereign); a press opens the six cards of one and closes the other. A closed frame can be tried on the own picture. STATISTICS shows the record, the rating with its next reward, the points
   and the match history. COLLECTION has the stage (match or main menu) beside four rows of tiles, all on one screen; a
   closed tile is only shown on the stage. ACHIEVEMENTS has a tab for each family and medals of iron, bronze and gold.
   Notices use the game's serif on dark leather in a thin gold frame. YOUR ARMY

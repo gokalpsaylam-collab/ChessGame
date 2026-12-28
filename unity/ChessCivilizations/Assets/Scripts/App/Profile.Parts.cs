@@ -41,7 +41,8 @@ namespace ChessCiv.App
         // ───────── the road of ranks ─────────
 
         /// <summary>Six steps, each opening one frame and one title. The first two ask for a level, the others for the highest MMR
-        /// reached. A frame that is not open yet can be tried on the player's own picture.</summary>
+        /// reached. Frames and titles are two headings with what is worn; a press opens the six cards of one and closes the other
+        /// (web: profileHTML in src/ui/ProfileView.ts). A frame that is not open yet can be tried on the player's own picture.</summary>
         float Road(Transform t, float x, float y, float w)
         {
             int level = draft.Level, peak = draft.progress.Peak, top = Balance.TopTier(level, peak);
@@ -52,16 +53,60 @@ namespace ChessCiv.App
                 : Lang.F("{0} levels to {1}", next.level - level, Lang.T(Catalog.Titles[top + 1].Name));
             y = Say(t, say, peak > 0 ? Lang.F("Highest MMR {0}", peak) : Lang.T("Play ranked games to climb"), x, y, w);
 
-            Win.PanelTitle(t, Lang.T("Profile frame"), x, y, w, CapSize);
-            y -= 38;
+            if (!Compact)
+            {
+                float from = top > 0 && Balance.RankTiers[top].mmr > 0 ? Balance.RankTiers[top].mmr : Balance.RatingStart;
+                float part = last ? 0 : next.mmr > 0 ? Mathf.Clamp01((peak - from) / (next.mmr - from)) : (level - 1f) / (next.level - 1f);
+                var well = Win.Well(t, "RoadWell");
+                well.rectTransform.At(x, y, w, 84, 0, 1);
+                RoadLine(t, x + 12, y - 15, w - 24, (w - 24 - 5 * 12) / 6, (top + part) / (Balance.RankTiers.Length - 1), level, peak);
+                y -= 84 + 14;
+            }
+
+            // the two headings: beside each other over the cards of the open one, on a phone one above the other with the cards between
+            const float headH = 92, pad = 12;
+            float side = Compact ? 10 : 14, hw = Compact ? w : (w - side) / 2;
             int cols = Compact ? 3 : 6;
-            float gap = Compact ? 10 : 12, cw = (w - (cols - 1) * gap) / cols;
-            float fh = Compact ? 262 : 250, th = Compact ? 196 : 190;
+            float gap = Compact ? 10 : 12, cw = (w - 2 * pad - (cols - 1) * gap) / cols;
+            float fh = Compact ? 262 : 276, th = Compact ? 196 : 216, end = y;
+            for (int k = 0; k < 2; k++)
+            {
+                bool frames = k == 0, shown = openRoad == k;
+                float h = frames ? fh : th, cardsH = pad + 6 / cols * (h + gap) - gap + pad;
+                float hx = x + (Compact ? 0 : k * (hw + side)), hy = Compact ? end : y;
+                var box = RowBox(t, frames ? "RowFrame" : "RowTitle", hx, hy, hw, headH + (Compact && shown ? cardsH : 0), shown);
+                int part = k;
+                var head = RowHead(box, hw, headH, shown, 92, () => { openRoad = shown ? -1 : part; tryFrame = null; Paint(); }, out var thumb);
+                if (frames)
+                {
+                    float d = draft.Frame.Art == null ? 60 : 42;
+                    PlayerFrame.Round(thumb, "Ring", Theme.Avatar(draft.Civ, draft.avatar), d, draft.Frame, Primary).At(0, 0, d, d, 0.5f, 0.5f);
+                }
+                else Ui.Picture(thumb, "Insignia", Theme.Art("Ranks/" + draft.titleId)).rectTransform.Fill(5, 5, 5, 5);
+                float tx = 9 + 92 + 16, tw = hw - tx - 46;
+                Ui.Label(head, "Title", Ui.Spaced(Lang.Upper(Lang.T(frames ? "Profile frame" : "Title")), 1), Theme.Display, CapSize, Win.GoldHi, TextAnchor.MiddleLeft).rectTransform.At(tx, 15, tw, 30, 0, 0.5f);
+                Ui.Label(head, "Chosen", Lang.T(frames ? draft.Frame.Name : draft.Title.Name), Theme.Name, NameSize, Win.Ivory, TextAnchor.MiddleLeft).rectTransform.At(tx, -15, tw, 30, 0, 0.5f);
+                end = Compact ? hy - box.rect.height - side : Mathf.Min(end, y - headH - side);
+                if (!shown) continue;
+                var into = Compact ? box : RowBox(t, "RowCards", x, y - headH - side, w, cardsH, true);
+                float y0 = -(Compact ? headH : 0) - pad;
+                if (frames) FrameCards(into, pad, y0, cols, cw, fh, gap, level, peak);
+                else TitleCards(into, pad, y0, cols, cw, th, gap, level, peak);
+                if (!Compact) end = y - headH - side - cardsH;
+            }
+            return end;
+        }
+
+        /// <summary>Which heading of the road of ranks is open: 0 the frames, 1 the titles, -1 neither.</summary>
+        int openRoad = -1;
+
+        void FrameCards(Transform t, float x, float y, int cols, float cw, float h, float gap, int level, int peak)
+        {
             for (int i = 0; i < Catalog.Frames.Length; i++)
             {
                 var fd = Catalog.Frames[i];
                 bool open = Balance.TierOpen(i, level, peak), trying = !open && tryFrame == fd.Id;
-                var card = RoadCard(t, "Frame" + fd.Id, Lang.T(fd.Name), i, open, draft.frameId == fd.Id, trying, x + (i % cols) * (cw + gap), y - (i / cols) * (fh + gap), cw, fh, () =>
+                var card = RoadCard(t, "Frame" + fd.Id, Lang.T(fd.Name), i, open, draft.frameId == fd.Id, trying, x + (i % cols) * (cw + gap), y - (i / cols) * (h + gap), cw, h, () =>
                 {
                     if (open) { draft.frameId = fd.Id; tryFrame = null; }
                     else tryFrame = trying ? null : fd.Id;
@@ -73,24 +118,16 @@ namespace ChessCiv.App
                 ring.At(0, mid + art / 2 - (fd.Id == "crown" ? 4 : 0), art, art, 0.5f, 1);
                 if (!open && fd.Art == null) ring.gameObject.AddComponent<CanvasGroup>().alpha = 0.55f;
             }
-            y -= ((Catalog.Frames.Length + cols - 1) / cols) * (fh + gap) + (Compact ? 8 : 2);
+        }
 
-            if (!Compact)
-            {
-                float from = top > 0 && Balance.RankTiers[top].mmr > 0 ? Balance.RankTiers[top].mmr : Balance.RatingStart;
-                float part = last ? 0 : next.mmr > 0 ? Mathf.Clamp01((peak - from) / (next.mmr - from)) : (level - 1f) / (next.level - 1f);
-                RoadLine(t, x, y, w, cw, (top + part) / (Balance.RankTiers.Length - 1), level, peak);
-                y -= 62;
-            }
-
-            Win.PanelTitle(t, Lang.T("Title"), x, y, w, CapSize);
-            y -= 38;
+        void TitleCards(Transform t, float x, float y, int cols, float cw, float h, float gap, int level, int peak)
+        {
             for (int i = 0; i < Catalog.Titles.Length; i++)
             {
                 var ti = Catalog.Titles[i];
                 bool open = Balance.TierOpen(i, level, peak);
                 int step = i;
-                var card = RoadCard(t, "Rank" + ti.Id, Lang.T(ti.Name), i, open, draft.titleId == ti.Id, false, x + (i % cols) * (cw + gap), y - (i / cols) * (th + gap), cw, th, () =>
+                var card = RoadCard(t, "Rank" + ti.Id, Lang.T(ti.Name), i, open, draft.titleId == ti.Id, false, x + (i % cols) * (cw + gap), y - (i / cols) * (h + gap), cw, h, () =>
                 {
                     if (!open) { app.Toast(NeedOf(step)); return; }
                     draft.ChooseTitle(ti.Id); Paint();
@@ -100,7 +137,36 @@ namespace ChessCiv.App
                 pic.rectTransform.At(0, -14, cw - 24, ph, 0.5f, 1);
                 if (!open) pic.color = Theme.Hex("#8f8578", 0.9f);
             }
-            return y - ((Catalog.Titles.Length + cols - 1) / cols) * (th + gap);
+        }
+
+        /// <summary>The dark box of a heading that opens (the collection and the road of ranks).</summary>
+        static RectTransform RowBox(Transform t, string name, float x, float y, float w, float h, bool open)
+        {
+            var box = Ui.Image(t, name, Theme.Hex("#0c0806", open ? 0.6f : 0.42f));
+            box.rectTransform.At(x, y, w, h, 0, 1);
+            var edge = box.gameObject.AddComponent<Outline>();
+            edge.effectColor = Theme.Hex(open ? "#8a6a3c" : "#4d3b2a"); edge.effectDistance = new Vector2(1, -1);
+            return box.rectTransform;
+        }
+
+        /// <summary>The heading itself: a press over its whole width, the place of a picture at its left and an arrow at its right. The words are the caller's.</summary>
+        static RectTransform RowHead(RectTransform box, float w, float headH, bool open, float thumbW, UnityEngine.Events.UnityAction toggle, out RectTransform thumb)
+        {
+            var head = Ui.Image(box, "Head", new Color(0, 0, 0, 0), null, true);
+            head.rectTransform.At(0, 0, w, headH, 0, 1);
+            var press = head.gameObject.AddComponent<Button>();
+            press.targetGraphic = head;
+            press.onClick.AddListener(() => { Sfx.Play(SoundName.Select); toggle(); });
+            var pic = Ui.Image(head.transform, "Thumb", Color.white, Theme.Gradient(true, 0, Theme.Hex("#33271d"), Theme.Hex("#15100c")));
+            thumb = pic.rectTransform;
+            thumb.At(9, 0, thumbW, headH - 18, 0, 0.5f);
+            // turned about its middle: the arrow points down while closed, up while open
+            const float arrow = 18;
+            var turn = Ui.Picture(head.transform, "Arrow", Theme.Icon("next"));
+            turn.color = Theme.Hex("#d3ad66");
+            turn.rectTransform.Place(new Vector2(1, 0.5f), new Vector2(1, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-14 - arrow / 2, 0), new Vector2(arrow, arrow));
+            turn.rectTransform.localRotation = Quaternion.Euler(0, 0, open ? 90 : -90);
+            return head.rectTransform;
         }
 
         /// <summary>A step's card: the picture is added by the caller; its name and what it asks for stand at the foot.</summary>
@@ -108,14 +174,14 @@ namespace ChessCiv.App
         {
             var b = Win.Card(t, id, x, y, w, h, selected, pick, tier > 3, tried);
             var r = b.GetComponent<RectTransform>();
-            float foot = Compact ? 40 : 14;
+            const float foot = 40;
             Win.Words(r, "Name", name, NameSize, open || tried ? Win.Ivory : Theme.Hex("#a99b84"), 6, -(h - foot - 50), w - 12, 50);
-            if (Compact) Win.Need(r, NeedOf(tier), !open, w / 2, -(h - 38), w - 16, L.Min, Theme.Hex("#d3ad66"));
+            Win.Need(r, NeedOf(tier), !open, w / 2, -(h - 38), w - 16, SmallSize, Theme.Hex("#d3ad66"));
             if (selected) Win.Check(r, -8, -8, Compact ? 32 : 28);
             return r;
         }
 
-        /// <summary>The road between the frames and the titles (desktop): six diamonds, gold up to where the player stands.</summary>
+        /// <summary>The road over the two headings (desktop): six diamonds, gold up to where the player stands.</summary>
         void RoadLine(Transform t, float x, float y, float w, float cw, float at, int level, int peak)
         {
             float x0 = x + cw / 2, len = w - cw;
@@ -375,43 +441,26 @@ namespace ChessCiv.App
             {
                 bool open = openRow == index;
                 float openH = open ? (cond != null ? condH : 0) + tileH + pad + 4 : 0;
-                var box = Ui.Image(t, "Row" + index, Theme.Hex("#0c0806", open ? 0.6f : 0.42f));
-                box.rectTransform.At(x, y, w, headH + openH, 0, 1);
-                var edge = box.gameObject.AddComponent<Outline>();
-                edge.effectColor = Theme.Hex(open ? "#8a6a3c" : "#4d3b2a"); edge.effectDistance = new Vector2(1, -1);
-
-                var head = Ui.Image(box.transform, "Head", new Color(0, 0, 0, 0), null, true);
-                head.rectTransform.At(0, 0, w, headH, 0, 1);
-                var press = head.gameObject.AddComponent<Button>();
-                press.targetGraphic = head;
-                press.onClick.AddListener(() =>
+                var box = RowBox(t, "Row" + index, x, y, w, headH + openH, open);
+                float tw = (headH - 18) * 1.45f;
+                var head = RowHead(box, w, headH, open, tw, () =>
                 {
-                    Sfx.Play(SoundName.Select);
                     openRow = open ? -1 : index;
                     // the stage shows what the open line changes
                     if (!open && menuStage != (index == 3)) { menuStage = index == 3; previewLook = null; previewTheme = null; }
                     Paint();
-                });
-                float th = headH - 18, tw = th * 1.45f;
-                var thumb = Ui.Image(head.transform, "Thumb", Color.white, Theme.Gradient(true, 0, Theme.Hex("#33271d"), Theme.Hex("#15100c")));
-                thumb.rectTransform.At(9, 0, tw, th, 0, 0.5f);
+                }, out var thumb);
                 thumb.gameObject.AddComponent<RectMask2D>();
                 var own = tiles.Find(o => o.Selected);
                 if (own.Art != null)
                 {
-                    if (own.Piece) Ui.Picture(thumb.transform, "Piece", own.Art).rectTransform.Fill(3, 3, 3, 3);
-                    else Ui.Cover(thumb.transform, "Img", own.Art, Color.white);
+                    if (own.Piece) Ui.Picture(thumb, "Piece", own.Art).rectTransform.Fill(3, 3, 3, 3);
+                    else Ui.Cover(thumb, "Img", own.Art, Color.white);
                 }
                 const float arrow = 18;
                 float tx = 9 + tw + 16, titleW = Compact ? 206 : 190, cx = tx + titleW + 10;
-                Ui.Label(head.transform, "Title", Ui.Spaced(Lang.Upper(title), 1), Theme.Display, CapSize, Win.GoldHi, TextAnchor.MiddleLeft).rectTransform.At(tx, 0, titleW, headH, 0, 0.5f);
-                Ui.Label(head.transform, "Chosen", chosen, Theme.Name, NameSize, Win.Ivory, TextAnchor.MiddleLeft).rectTransform.At(cx, 0, w - cx - arrow - 28, headH, 0, 0.5f);
-                // turned about its middle: the arrow points down while closed, up while open
-                var turn = Ui.Picture(head.transform, "Arrow", Theme.Icon("next"));
-                turn.color = Theme.Hex("#d3ad66");
-                turn.rectTransform.Place(new Vector2(1, 0.5f), new Vector2(1, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-14 - arrow / 2, 0), new Vector2(arrow, arrow));
-                turn.rectTransform.localRotation = Quaternion.Euler(0, 0, open ? 90 : -90);
-
+                Ui.Label(head, "Title", Ui.Spaced(Lang.Upper(title), 1), Theme.Display, CapSize, Win.GoldHi, TextAnchor.MiddleLeft).rectTransform.At(tx, 0, titleW, headH, 0, 0.5f);
+                Ui.Label(head, "Chosen", chosen, Theme.Name, NameSize, Win.Ivory, TextAnchor.MiddleLeft).rectTransform.At(cx, 0, w - cx - arrow - 28, headH, 0, 0.5f);
                 if (open)
                 {
                     float ty = -headH;

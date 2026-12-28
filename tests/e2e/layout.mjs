@@ -240,6 +240,28 @@ try {
       }
     }
     check(`${language}: the profile's foot is symmetric at seven sizes: equal plates centred under the gem, no label cut`, !bad.length, bad.join(' · '));
+    // the two headings of the road of ranks: one size, over or beside each other, and the cards of the open one keep inside
+    const off = [];
+    for (const [w, h] of [[1600, 900], [1280, 720], [1024, 768], [844, 390], [768, 1024], [390, 844], [360, 640]]) {
+      await page.setViewportSize({ width: w, height: h });
+      await page.click('.pf-head [data-mode="appearance"]');
+      await page.click('.pf-head [data-mode="profile"]');
+      for (const row of ['frame', 'title', 'closed']) {
+        await page.click(row === 'closed' ? '[data-road-row][aria-expanded="true"]' : `[data-road-row="${row}"][aria-expanded="false"]`);
+        const f = await page.evaluate(() => {
+          const r = (e) => e.getBoundingClientRect(), all = (s) => [...document.querySelectorAll(s)], box = r(document.querySelector('.rr-parts'));
+          const [a, b] = all('.rr-part .cx-row-head').map(r), wide = innerWidth >= 960, open = document.querySelector('.rr-part .cx-open');
+          const widths = all('.rr-card').map((c) => r(c).width);
+          return {
+            heads: Math.abs(a.width - b.width) < 1.5 && Math.abs(a.height - b.height) < 1.5 && Math.abs(a.left - box.left) < 2.5 && Math.abs(b.right - box.right) < 2.5 && (wide ? Math.abs(a.top - b.top) < 1.5 && a.right < b.left : a.bottom < b.top + 1),
+            cards: !open || (Math.abs(r(open).left - box.left) < 2.5 && Math.abs(r(open).right - box.right) < 2.5 && Math.max(...widths) - Math.min(...widths) < 1.5),
+            cut: all('.rr-part b, .cx-chosen, .rr-name, .rr-need').filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => e.textContent.trim().slice(0, 20)),
+          };
+        });
+        if (!f.heads || !f.cards || f.cut.length) off.push(`${w} ${row} ${JSON.stringify(f)}`);
+      }
+    }
+    check(`${language}: frames and titles are two headings of one size at seven sizes, the open cards even and inside`, !off.length, off.join(' · '));
     await ctx.close();
   }
   check('no page errors', errors.length === 0, errors.join(' | ').slice(0, 300));
