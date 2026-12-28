@@ -2,7 +2,7 @@
 // drawn in Profile.Parts.cs):
 //   PROFILE       the player's card (picture, name), level and rank, then the road of ranks: frames and titles, three a line;
 //   STATISTICS    the record, the rating, the points, the match history (a game in two lines);
-//   COLLECTION    the stage beside its switch, the civilization, its army and the shop, then four lines of tiles, all on one screen;
+//   COLLECTION    the stage beside its switch, the civilization, its army and the shop, then four headings, each opening its tiles;
 //   ACHIEVEMENTS  the six families, then one medal a line.
 // YOUR ARMY opens from the collection. The foot keeps Cancel · Save; on PROFILE also the account and what is saved.
 using System.Linq;
@@ -172,19 +172,17 @@ namespace ChessCiv.App
         }
 
         // ───────── collection ─────────
-        /// <summary>Everything on one screen: the tiles take the height that is left under the stage.</summary>
+        /// <summary>The stage beside its switch, then the four headings; with one open they still end above the foot where the screen
+        /// is tall enough (a shorter one scrolls). The stage keeps one height, so opening a line moves nothing above it.</summary>
         float UprightCollection(RectTransform c, float y, float room)
         {
-            const float headH = 32, gap = 9;
-            float free = room + y - 8, tileH = Mathf.Clamp((free - 206 - 14 - 4 * headH - 4 * gap) / 4, 84, 136);
-            float stage = Mathf.Clamp(free - 14 - 4 * (headH + tileH + gap), 206, 260), sw = Mathf.Min(stage + 24, 264);
+            const float headH = 74, gap = 9, tileH = 140;
+            float free = room + y - 8, stage = Mathf.Clamp(free - 14 - 4 * (headH + gap) - tileH - 28 - 16, 206, 260), sw = Mathf.Min(stage + 24, 264);
             Stage(c, Pad, y, sw, stage);
             float x = Pad + sw + 16, w = Inner - sw - 16;
             StageSwitch(c, x, y, w, 60);
             CivBox(c, x, y - 60 - (stage - 60 - 130) / 2, w, 62);
-            y -= stage + 14;
-            CollectionRows(c, Pad, y, Inner, headH, tileH, gap);
-            return y - 4 * (headH + tileH + gap) + gap;
+            return CollectionRows(c, Pad, y - stage - 14, Inner, headH, tileH, gap);
         }
 
         // ───────── achievements ─────────

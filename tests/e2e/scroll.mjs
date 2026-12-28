@@ -46,17 +46,18 @@ async function run(w, h, phone) {
     profile: () => profile('profile'),
     achievements: () => profile('achievements'),
     collection: () => profile('appearance'),
+    ...Object.fromEntries(['board', 'hall', 'pieces', 'theme'].map((row) => [`collection, ${row} open`, async () => { await profile('appearance'); await page.click(`[data-col-row="${row}"]`); }])),
   };
   for (const [name, open] of Object.entries(screens)) {
     await page.goto(URL);
     await page.waitForSelector('.screen-menu');
     await open();
     await page.waitForTimeout(200);
-    const choices = await page.evaluate((leaves) => {
+    const choices = await page.evaluate(({ leaves, open }) => {
       const sel = (e) => e.tagName.toLowerCase() + Object.entries(e.dataset).filter(([k]) => !/scroll|watch|fade/.test(k)).map(([k, v]) => `[data-${k.replace(/[A-Z]/g, (x) => `-${x.toLowerCase()}`)}=${JSON.stringify(v)}]`).join('');
       return [...new Set([...document.querySelectorAll('.w-window button, .w-window input[type="checkbox"]')]
-        .filter((e) => !e.disabled && e.getClientRects().length && Object.keys(e.dataset).length && !e.closest('.w-foot, .pf-head') && !leaves.includes(e.dataset.act)).map(sel))];
-    }, LEAVES);
+        .filter((e) => !e.disabled && e.getClientRects().length && Object.keys(e.dataset).length && !e.closest('.w-foot, .pf-head') && !(open && e.dataset.colRow) && !leaves.includes(e.dataset.act)).map(sel))];
+    }, { leaves: LEAVES, open: name.includes('open') });
     const moved = [];
     let used = 0;
     for (const c of choices) {
@@ -68,6 +69,8 @@ async function run(w, h, phone) {
       await page.waitForTimeout(60);
       const after = await y();
       if (after === null) continue;
+      // a heading of the collection opens and closes in its place; the next one starts with all of them closed again
+      if (c.includes('data-col-row') && !name.includes('open')) await page.evaluate((c) => document.querySelector(`.w-window ${c}[aria-expanded="true"]`)?.click(), c);
       used++;
       if (Math.abs(after - before) > NEAR) moved.push(`${c} ${Math.round(after - before)}`);
     }

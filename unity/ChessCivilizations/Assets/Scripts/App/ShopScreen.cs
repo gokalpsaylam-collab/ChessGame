@@ -174,7 +174,7 @@ namespace ChessCiv.App
             float tx = Compact ? 22 : 258, ty = Compact ? -128 : -20, tw = Compact ? w - 44 : w - 258 - 270;
             var name = Ui.Label(card.transform, "Name", Ui.Spaced(Lang.Upper(Lang.T("Civilization Change")), 1), Theme.Display, Compact ? 26 : 30, Win.Ivory, TextAnchor.MiddleLeft);
             name.rectTransform.At(tx, ty, tw, 40, 0, 1);
-            ty = Flow(card.transform, "Note", Lang.T("Move your profile to another civilization: its banner, avatars and pieces become yours."), tx, ty - 44, tw, small, Win.Ivory) - 4;
+            ty = Flow(card.transform, "Note", Lang.T("Move your profile to another civilization and go on from where you are: nothing you have earned is lost."), tx, ty - 44, tw, small, Win.Ivory) - 4;
             int n = 0;
             foreach (var p in new[] { "One pack changes your civilization once.", "Your name, progress, achievements and rating stay.", "It only changes how things look; the rules are the same for everyone." })
             {

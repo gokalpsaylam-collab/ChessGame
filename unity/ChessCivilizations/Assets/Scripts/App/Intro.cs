@@ -8,7 +8,7 @@ namespace ChessCiv.App
 {
     /// <summary>
     /// The opening film: plays once per launch over the whole window while the first screen is built
-    /// underneath, with its sound (a button turns it off and on). Skip (button, Esc, Enter or Space) or the end of the film fades it away; a film that
+    /// underneath, with its sound (a word on it turns it off and on). Skip (word, Esc, Enter or Space) or the end of the film fades it away; a film that
     /// fails or never starts closes on its own so the game is never held behind it.
     /// The film is never cropped; what it leaves free (most of an upright phone) is filled by its own light: the picture mirrored
     /// at its edges, small, soft and dimmed (web: .intro-glow).
@@ -95,8 +95,8 @@ namespace ChessCiv.App
             Buttons();
         }
 
-        /// <summary>Sound and Skip as the game's own plates, large enough for a thumb (web: .intro-bar in src/styles.css): on an
-        /// upright screen side by side just under the film, on the black; else in the film's lower right corner.</summary>
+        /// <summary>Sound and Skip as two quiet words without a frame (web: .intro-bar in src/styles.css): on an upright screen side
+        /// by side just under the film; else in the film's lower right corner. Each takes a press of a thumb's size around it.</summary>
         void Buttons()
         {
             Ui.Clear(bar);
@@ -106,20 +106,40 @@ namespace ChessCiv.App
             Around(w / h);
             bool upright = h > w, sound = Store.Settings.EffectsVolume > 0;   // effects off in Settings: nothing to turn on
             // one unit of the web layout: the screen's width in points
-            float u = w / (Boot.Compact ? 390 : upright ? 820 : Application.isMobilePlatform ? 1180 : 1440);
-            float gap = 14 * u, bh = 58 * u, bw = 156 * u;
+            float u = w / (Boot.Compact ? 390 : upright ? 820 : Application.isMobilePlatform ? 1180 : 1440), bh = 48 * u;
+            var skip = Word("Skip", Lang.T("Skip"), Close, u);
+            // what a press does (the table's "Sound on" names a state)
+            var tone = sound ? Word("Sound", Lang.Tr ? (muted ? "Sesi aç" : "Sesi kapat") : muted ? "Sound on" : "Sound off", () => Mute(!muted), u) : null;
+            float sw = skip.sizeDelta.x, tw = tone != null ? tone.sizeDelta.x : 0;
             if (upright)
             {
-                float total = Mathf.Min(420 * u, w - 40 * u);
-                bw = sound ? (total - gap) / 2 : total / 2;
-                float y = Mathf.Max(-w * 9 / 32 - 28 * u - bh / 2, -h / 2 + 42 * u + Boot.Inset.y + bh / 2);
-                if (sound) SoundPlate(-(bw + gap) / 2, y, bw, bh, u, 0.5f);
-                Plate("Skip", Lang.T("Skip"), false, Close, "next", true, sound ? (bw + gap) / 2 : 0, y, bw, bh, u, 0.5f);
+                float gap = tone != null ? 28 * u : 0, left = -(tw + gap + sw) / 2;
+                float y = Mathf.Max(-w * 9 / 32 - 10 * u - bh / 2, -h / 2 + 16 * u + Boot.Inset.y + bh / 2);
+                if (tone != null) tone.At(left + tw / 2, y, tw, bh);
+                skip.At(left + tw + gap + sw / 2, y, sw, bh);
                 return;
             }
-            float right = 24 * u + Boot.Inset.x, bottom = 24 * u + Boot.Inset.y;
-            Plate("Skip", Lang.T("Skip"), false, Close, "next", true, -right, bottom, bw, bh, u, 1);
-            if (sound) SoundPlate(-right - bw - gap, bottom, bw + 16 * u, bh, u, 1);
+            float right = 18 * u + Boot.Inset.x, bottom = 14 * u + Boot.Inset.y;
+            skip.At(-right, bottom, sw, bh, 1, 0);
+            if (tone != null) tone.At(-right - sw - 8 * u, bottom, tw, bh, 1, 0);
+        }
+
+        /// <summary>A word on the picture: no plate and no icon, only a soft dark edge so that it reads on a bright scene.</summary>
+        RectTransform Word(string name, string label, UnityEngine.Events.UnityAction act, float u)
+        {
+            var area = Ui.Image(bar, name, new Color(0, 0, 0, 0), null, true);
+            var b = area.gameObject.AddComponent<Button>();
+            b.transition = Selectable.Transition.None;
+            b.onClick.AddListener(act);
+            var t = Ui.Label(area.transform, "Label", label, Theme.Name, Mathf.RoundToInt(17 * u), Theme.Hex("#f3e6c8", 0.86f), TextAnchor.MiddleCenter);
+            t.horizontalOverflow = HorizontalWrapMode.Overflow;
+            var edge = t.gameObject.AddComponent<Outline>();
+            edge.effectColor = new Color(0, 0, 0, 0.45f); edge.effectDistance = new Vector2(u, -u);
+            var drop = t.gameObject.AddComponent<Shadow>();
+            drop.effectColor = new Color(0, 0, 0, 0.7f); drop.effectDistance = new Vector2(0, -2 * u);
+            area.rectTransform.sizeDelta = new Vector2(Mathf.Max(48 * u, t.preferredWidth + 28 * u), 48 * u);
+            t.rectTransform.Fill();
+            return area.rectTransform;
         }
 
         /// <summary>Fits the light and the film's melting edges to the window's shape (web: glow() in src/ui/intro.ts).</summary>
@@ -147,24 +167,6 @@ namespace ChessCiv.App
             Graphics.Blit(from, light);
             RenderTexture.ReleaseTemporary(from);
             glow.enabled = true;
-        }
-
-        // gold while there is no sound, stone once it plays (what a press does; the table's "Sound on" names a state)
-        void SoundPlate(float x, float y, float w, float h, float u, float anchor) =>
-            Plate("Sound", Lang.Tr ? (muted ? "Sesi aç" : "Sesi kapat") : muted ? "Sound on" : "Sound off", muted, () => Mute(!muted), muted ? "sound" : "sound-off", false, x, y, w, h, u, anchor);
-
-        /// <summary>A plate cut to round corners, with a gold hairline (anchor 1: from the lower right corner, 0.5: from the middle).</summary>
-        void Plate(string name, string label, bool gold, UnityEngine.Events.UnityAction act, string icon, bool iconRight, float x, float y, float w, float h, float u, float anchor)
-        {
-            var ring = Ui.Image(bar, name, Theme.Hex("#94794c"), Theme.Rounded);
-            ring.pixelsPerUnitMultiplier = 10 / (13 * u);
-            ring.rectTransform.At(x, y, w, h, anchor, anchor < 1 ? 0.5f : 0);
-            var cut = Ui.Image(ring.transform, "Cut", Color.white, Theme.Rounded);
-            cut.pixelsPerUnitMultiplier = 10 / (12 * u);
-            cut.rectTransform.Fill(1.5f * u, 1.5f * u, 1.5f * u, 1.5f * u);
-            cut.gameObject.AddComponent<Mask>().showMaskGraphic = false;
-            var b = Win.Plate(cut.transform, "Plate", label, gold, act, Mathf.RoundToInt(15 * u), icon, iconRight);
-            b.GetComponent<RectTransform>().Fill(-3 * u, -3 * u, -3 * u, -3 * u);   // the art's stone corners stay outside
         }
 
         void Update()

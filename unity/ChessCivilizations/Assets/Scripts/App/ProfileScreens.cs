@@ -322,7 +322,9 @@ namespace ChessCiv.App
             float stageH = h - 18 - 46 - 10 - 14 - 132 - 14;
             Stage(main, MainPad, y - 56, sw, stageH);
             CivBox(main, MainPad, y - 56 - stageH - 14, sw, 60);
-            float headH = 28, rg = 12, th = (h - 18 - 14 - 4 * headH - 3 * rg) / 4;
+            // one height whichever line is open, so nothing else moves
+            const float headH = 72, rg = 12;
+            float th = Mathf.Clamp(h - 18 - 14 - 4 * headH - 3 * rg - 28 - 16, 110, 200);
             CollectionRows(main, MainPad + sw + gap, y, MainInner - sw - gap, headH, th, rg);
         }
 

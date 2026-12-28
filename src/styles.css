@@ -2079,6 +2079,7 @@ body:not([data-screen="menu"]):not([data-screen="game"]) { background-color: var
 .lb-card .option-label .icon { width: 15px; height: 15px; }
 .lb-seg { grid-auto-columns: minmax(0, 1fr); }
 .lb-seg .seg-opt { min-height: 58px; }
+@media (max-width: 380px) { .lb-seg .seg-opt { padding-inline: 2px; letter-spacing: 0; } .lb-seg .seg-opt .seg-title { font-size: 12.5px; letter-spacing: 0; } }
 .lb-actions { display: flex; flex-wrap: wrap; gap: 10px; justify-content: flex-end; margin-top: 4px; }
 .lb-hint { margin: 0; font: italic 400 15px/1.35 var(--f-name); color: var(--w-muted); }
 /* privacy · support · terms: three equal badges recessed into the panel; one column when the space is narrow */
@@ -3020,21 +3021,13 @@ body.no-anim .phrase-bubble.is-in { animation: none; }
 /* its edges melt into that light: above and below on a tall screen, at the sides on a very wide one */
 @media (max-aspect-ratio: 17/10) { .intro-video { -webkit-mask-image: linear-gradient(transparent, #000 8%, #000 92%, transparent); mask-image: linear-gradient(transparent, #000 8%, #000 92%, transparent); } }
 @media (min-aspect-ratio: 185/100) { .intro-video { -webkit-mask-image: linear-gradient(90deg, transparent, #000 5%, #000 95%, transparent); mask-image: linear-gradient(90deg, transparent, #000 5%, #000 95%, transparent); } }
-/* the game's own plates, large enough for a thumb: in the film's lower right corner … */
-.intro-bar { position: absolute; z-index: 3; right: calc(24px + env(safe-area-inset-right)); bottom: calc(24px + env(safe-area-inset-bottom)); display: flex; gap: 14px; filter: drop-shadow(0 4px 12px rgba(0, 0, 0, 0.75)); }
-.intro-btn { min-width: 156px; min-height: 58px; font-size: 15px; letter-spacing: 0.1em; white-space: nowrap;
-  clip-path: inset(3px round 13px); }   /* the plate's art ends in stone corners, made for the game's windows: off here */
-.intro-btn .icon { width: 20px; height: 20px; }
-.intro-btn::before { content: ""; position: absolute; inset: -9px; border-radius: 12px; border: 1.5px solid rgba(214, 178, 110, 0.6); pointer-events: none; }
-.intro-btn:focus-visible { outline: none; }
-.intro-btn:focus-visible::before { border-width: 3px; border-color: #ffe9b0; }
-/* … and on an upright screen side by side just under it, on the black: nothing of the film is covered */
-@media (max-aspect-ratio: 1/1) {
-  .intro-bar { left: 50%; right: auto; top: min(calc(50% + 28.125vw + 28px), calc(100% - 100px - env(safe-area-inset-bottom))); bottom: auto; transform: translateX(-50%); width: min(420px, calc(100vw - 40px)); }
-  .intro-btn { flex: 1; min-width: 0; padding: 0 6px; }
-}
-@media (max-width: 370px) and (max-aspect-ratio: 1/1) { .intro-bar { gap: 20px; } .intro-btn { padding: 0; gap: 6px; font-size: 13px; letter-spacing: 0.04em; } }
-@media (max-height: 480px) and (min-aspect-ratio: 1/1) { .intro-bar { right: calc(16px + env(safe-area-inset-right)); bottom: calc(16px + env(safe-area-inset-bottom)); gap: 12px; } .intro-btn { min-width: 140px; min-height: 52px; font-size: 14px; } }
+/* two quiet words, no frame: in the film's lower right corner … */
+.intro-bar { position: absolute; z-index: 3; right: calc(18px + env(safe-area-inset-right)); bottom: calc(14px + env(safe-area-inset-bottom)); display: flex; gap: 8px; }
+.intro-btn { min-width: 44px; min-height: 44px; padding: 0 14px; border: 0; background: none; cursor: pointer; font: 500 17px/1 var(--f-name); color: rgba(243, 230, 200, 0.86); text-shadow: 0 0 2px rgba(0, 0, 0, 0.9), 0 1px 6px rgba(0, 0, 0, 0.9); white-space: nowrap; transition: color 160ms; }
+.intro-btn:hover { color: #fff3d6; }
+.intro-btn:focus-visible { outline: 2px solid #ffe9b0; outline-offset: -4px; border-radius: 6px; }
+/* … and on an upright screen just under the film */
+@media (max-aspect-ratio: 1/1) { .intro-bar { left: 0; right: 0; top: min(calc(50% + 28.125vw + 10px), calc(100% - 60px - env(safe-area-inset-bottom))); bottom: auto; justify-content: center; gap: 28px; } }
 .intro-btn[hidden] { display: none; }
 
 /* ═════════ v24 · Match panel: the status and a lesson's task get room of their own ═════════

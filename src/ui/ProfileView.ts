@@ -76,6 +76,8 @@ export class ProfileView {
   private previewLook: Look | null = null;
   /** The collection line used last: the stage shows the match for the looks and the main menu for the theme. */
   private colCat: ColTab = 'board';
+  /** The collection line whose choices are open; the others show only their name and what is chosen. */
+  private openRow: ColTab | null = null;
   /** A frame not won yet, tried on the player's own picture (it changes nothing). */
   private tryFrame: string | null = null;
   /** The achievement family on show. */
@@ -85,7 +87,7 @@ export class ProfileView {
 
   constructor(private deps: ProfileViewDeps, initial: ProfileTab = 'profile', colCat?: ColTab) {
     this.store = deps.store ?? profiles;
-    if (colCat) this.colCat = colCat;
+    if (colCat) this.colCat = this.openRow = colCat;
     this.draft = this.store.draft();
     this.mode = initial;
   }
@@ -311,12 +313,12 @@ export class ProfileView {
 
   private previewNote = () => `<p class="col-preview-note"><span>${esc(t('cx.trying'))}</span>${plate(t('col.backToSelection'), { act: 'end-preview', icon: 'back' })}</p>`;
 
-  /** One line of the collection: its name, what is chosen, and every choice as a tile. */
-  private rowHTML(cat: ColTab, chosen: string, cond: string, tiles: string[]): string {
-    const n = tiles.length;
-    return `<section class="cx-row col-area" data-area="${cat}">
-        <h4 class="cx-row-head"><b>${esc(t(`col.${cat}`))}</b><span>${esc(chosen)}</span>${cond}</h4>
-        <div class="cx-tiles" style="--n:${n}" role="group" aria-label="${esc(t(`col.${cat}`))}">${tiles.join('')}</div>
+  /** One line of the collection: a heading with what is chosen; a press opens its choices as tiles (one line at a time). */
+  private rowHTML(cat: ColTab, chosen: string, thumb: string, cond: string, tiles: string[]): string {
+    const open = this.openRow === cat;
+    return `<section class="cx-row col-area ${open ? 'is-open' : ''}" data-area="${cat}">
+        <h4 class="cx-row-head"><button type="button" data-col-row="${cat}" aria-expanded="${open}" aria-controls="cx-${cat}"><span class="cx-thumb">${thumb}</span><b>${esc(t(`col.${cat}`))}</b><span class="cx-chosen">${esc(chosen)}</span>${icon('next')}</button></h4>
+        ${open ? `<div class="cx-open" id="cx-${cat}">${cond}<div class="cx-tiles" style="--n:${tiles.length}" role="group" aria-label="${esc(t(`col.${cat}`))}">${tiles.join('')}</div></div>` : ''}
       </section>`;
   }
 
@@ -340,12 +342,14 @@ export class ProfileView {
     const progress = this.store.get().progress;
     const selected = this.draft.look[cat];
     const need = tierFor(cat);
-    const tiles = visibleChoices(cat, this.draft.civ).map((c) => {
+    const art = (c: { id: string; thumb?: string }) => (cat === 'pieces' ? `<img class="is-piece" src="${pieceAssetFor(c.id)}" alt="">` : c.thumb ? `<img src="${c.thumb}" alt="">` : `<i class="col-thumb-${cat}-classic"></i>`);
+    const choices = visibleChoices(cat, this.draft.civ);
+    const tiles = choices.map((c) => {
       const open = isChoiceOpen(c, progress);
       return this.tileHTML({
         attrs: `data-act="${open ? 'select' : 'preview'}" data-cat="${cat}" data-choice="${c.id}"`,
         name: this.choiceName(cat, c.id),
-        art: cat === 'pieces' ? `<img class="is-piece" src="${pieceAssetFor(c.id)}" alt="">` : c.thumb ? `<img src="${c.thumb}" alt="">` : `<i class="col-thumb-${cat}-classic"></i>`,
+        art: art(c),
         selected: c.id === selected,
         open,
         shown: this.previewLook?.[cat] === c.id && c.id !== selected,
@@ -353,7 +357,8 @@ export class ProfileView {
       });
     });
     const open = (progress.rating?.peak ?? 0) >= need;
-    return this.rowHTML(cat, this.choiceName(cat, selected), open ? '' : `<small>${icon('lock')}${esc(t('cx.condition', { n: need }))}</small>`, tiles);
+    const own = choices.find((c) => c.id === selected);
+    return this.rowHTML(cat, this.choiceName(cat, selected), own ? art(own) : '', open ? '' : `<small class="cx-cond">${icon('lock')}${esc(t('cx.condition', { n: need }))}</small>`, tiles);
   }
 
   /** The stage with the chosen (or previewed) main-menu theme. */
@@ -384,7 +389,8 @@ export class ProfileView {
         need: th.unlock.kind === 'free' ? '' : t('road.level', { n: th.unlock.level }),
       });
     });
-    return this.rowHTML('theme', t(findTheme(this.draft.menuThemeId)?.nameKey ?? ''), '', tiles);
+    const own = findTheme(this.draft.menuThemeId) ?? STARTER_THEMES[0];
+    return this.rowHTML('theme', t(own.nameKey), `<img src="${themeImage(own)}" alt="">`, '', tiles);
   }
 
   private avatarHTML(): string {
@@ -629,7 +635,7 @@ export class ProfileView {
   }
 
   private async onClick(e: Event): Promise<void> {
-    const el = (e.target as HTMLElement).closest<HTMLElement>('[data-mode],[data-col-cat],[data-ach-family],[data-frame-try],[data-avatar],[data-title-pick],[data-frame-pick],[data-act]');
+    const el = (e.target as HTMLElement).closest<HTMLElement>('[data-mode],[data-col-cat],[data-col-row],[data-ach-family],[data-frame-try],[data-avatar],[data-title-pick],[data-frame-pick],[data-act]');
     if (!el || (el as HTMLButtonElement).disabled || el.getAttribute('aria-disabled') === 'true') return;
     this.held = selectorOf(el);
     const ds = el.dataset;
@@ -650,6 +656,17 @@ export class ProfileView {
       this.colCat = ds.colCat as ColTab;
       this.paintMain();
       this.el.querySelector<HTMLElement>(`[data-col-cat="${this.colCat}"]`)?.focus({ preventScroll: true });
+      return;
+    }
+    if (ds.colRow) {
+      const row = ds.colRow as ColTab;
+      this.openRow = this.openRow === row ? null : row;
+      if (this.openRow) this.colCat = row; // the stage shows what the open line changes
+      this.paintMain();
+      const head = this.el.querySelector<HTMLElement>(`[data-col-row="${row}"]`);
+      head?.focus({ preventScroll: true });
+      // a longer line closed above it: on a short screen the pressed heading may have left over the top
+      if (head && head.getBoundingClientRect().top < 0) head.scrollIntoView({ block: 'start' });
       return;
     }
     if (ds.achFamily) {

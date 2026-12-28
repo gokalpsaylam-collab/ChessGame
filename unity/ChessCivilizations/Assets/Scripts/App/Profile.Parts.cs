@@ -353,33 +353,77 @@ namespace ChessCiv.App
             : string.Join(" · ", Balance.Categories.Where(c => Of(previewLook, c) != Of(draft.look, c)).Select(c => Lang.T(LookName(c, Of(previewLook, c)))));
         bool Trying => menuStage ? previewTheme != null : previewLook != null;
 
-        /// <summary>Board, hall, pieces and menu theme, each a caption and one line of tiles; every choice is in sight at once.</summary>
-        void CollectionRows(Transform t, float x, float y, float w, float headH, float tileH, float gap)
+        /// <summary>The line of the collection whose choices are open (none: only the four headings).</summary>
+        int openRow = -1;
+
+        /// <summary>Board, hall, pieces and menu theme as four headings, each with the picture and the name of what is chosen; a press
+        /// opens its choices under it and closes the others (web: rowHTML in src/ui/ProfileView.ts). Returns the y below the last one.</summary>
+        float CollectionRows(Transform t, float x, float y, float w, float headH, float tileH, float gap)
         {
-            foreach (var cat in Balance.Categories)
+            const float pad = 12, condH = 28;
+            for (int i = 0; i < 4; i++)
             {
+                if (i == 3) { Row(3, Lang.T("Menu Theme"), Looks.Theme(Looks.EffectiveTheme(draft.menuThemeId, draft.progress)).Name, null, ThemeTiles()); break; }
+                var cat = Balance.Categories[i];
                 int need = Balance.CosmeticMmr(cat);
-                Row(Lang.T(cat == CosmeticCategory.Board ? "Board" : cat == CosmeticCategory.Hall ? "Hall" : "Pieces"), Lang.T(LookName(cat, Of(draft.look, cat))),
+                Row(i, Lang.T(cat == CosmeticCategory.Board ? "Board" : cat == CosmeticCategory.Hall ? "Hall" : "Pieces"), Lang.T(LookName(cat, Of(draft.look, cat))),
                     draft.progress.Peak >= need ? null : Lang.F("Civilization items open at {0} MMR", need), LookTiles(cat));
             }
-            Row(Lang.T("Menu Theme"), Looks.Theme(Looks.EffectiveTheme(draft.menuThemeId, draft.progress)).Name, null, ThemeTiles());
+            return y + gap;
 
-            void Row(string title, string chosen, string cond, List<TileInfo> tiles)
+            void Row(int index, string title, string chosen, string cond, List<TileInfo> tiles)
             {
-                var k = Ui.Label(t, "Row" + title, Ui.Spaced(Lang.Upper(title), 1), Theme.Display, CapSize, Win.GoldHi, TextAnchor.MiddleLeft);
-                float kw = k.preferredWidth + 4, cw = 0;
-                k.rectTransform.At(x, y, kw, headH, 0, 1);
-                if (cond != null)
+                bool open = openRow == index;
+                float openH = open ? (cond != null ? condH : 0) + tileH + pad + 4 : 0;
+                var box = Ui.Image(t, "Row" + index, Theme.Hex("#0c0806", open ? 0.6f : 0.42f));
+                box.rectTransform.At(x, y, w, headH + openH, 0, 1);
+                var edge = box.gameObject.AddComponent<Outline>();
+                edge.effectColor = Theme.Hex(open ? "#8a6a3c" : "#4d3b2a"); edge.effectDistance = new Vector2(1, -1);
+
+                var head = Ui.Image(box.transform, "Head", new Color(0, 0, 0, 0), null, true);
+                head.rectTransform.At(0, 0, w, headH, 0, 1);
+                var press = head.gameObject.AddComponent<Button>();
+                press.targetGraphic = head;
+                press.onClick.AddListener(() =>
                 {
-                    var c = Ui.Label(t, "Cond" + title, cond, Theme.Name, Compact ? 16 : 15, Theme.Hex("#d3ad66"), TextAnchor.MiddleRight);
-                    cw = Mathf.Min(c.preferredWidth + 4, w - kw - 90);
-                    c.rectTransform.At(x + w - cw, y, cw, headH, 0, 1);
+                    Sfx.Play(SoundName.Select);
+                    openRow = open ? -1 : index;
+                    // the stage shows what the open line changes
+                    if (!open && menuStage != (index == 3)) { menuStage = index == 3; previewLook = null; previewTheme = null; }
+                    Paint();
+                });
+                float th = headH - 18, tw = th * 1.45f;
+                var thumb = Ui.Image(head.transform, "Thumb", Color.white, Theme.Gradient(true, 0, Theme.Hex("#33271d"), Theme.Hex("#15100c")));
+                thumb.rectTransform.At(9, 0, tw, th, 0, 0.5f);
+                thumb.gameObject.AddComponent<RectMask2D>();
+                var own = tiles.Find(o => o.Selected);
+                if (own.Art != null)
+                {
+                    if (own.Piece) Ui.Picture(thumb.transform, "Piece", own.Art).rectTransform.Fill(3, 3, 3, 3);
+                    else Ui.Cover(thumb.transform, "Img", own.Art, Color.white);
                 }
-                var ch = Ui.Label(t, "Chosen" + title, chosen, Theme.Name, SmallSize, Win.Sand, TextAnchor.MiddleLeft);
-                ch.rectTransform.At(x + kw + 12, y, w - kw - cw - 24, headH, 0, 1);
-                float tg = Compact ? 8 : 10, tw = (w - (tiles.Count - 1) * tg) / tiles.Count;
-                for (int i = 0; i < tiles.Count; i++) Tile(t, tiles[i], x + i * (tw + tg), y - headH, tw, tileH);
-                y -= headH + tileH + gap;
+                const float arrow = 18;
+                float tx = 9 + tw + 16, titleW = Compact ? 206 : 190, cx = tx + titleW + 10;
+                Ui.Label(head.transform, "Title", Ui.Spaced(Lang.Upper(title), 1), Theme.Display, CapSize, Win.GoldHi, TextAnchor.MiddleLeft).rectTransform.At(tx, 0, titleW, headH, 0, 0.5f);
+                Ui.Label(head.transform, "Chosen", chosen, Theme.Name, NameSize, Win.Ivory, TextAnchor.MiddleLeft).rectTransform.At(cx, 0, w - cx - arrow - 28, headH, 0, 0.5f);
+                // turned about its middle: the arrow points down while closed, up while open
+                var turn = Ui.Picture(head.transform, "Arrow", Theme.Icon("next"));
+                turn.color = Theme.Hex("#d3ad66");
+                turn.rectTransform.Place(new Vector2(1, 0.5f), new Vector2(1, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-14 - arrow / 2, 0), new Vector2(arrow, arrow));
+                turn.rectTransform.localRotation = Quaternion.Euler(0, 0, open ? 90 : -90);
+
+                if (open)
+                {
+                    float ty = -headH;
+                    if (cond != null)
+                    {
+                        Ui.Label(box.transform, "Cond", cond, Theme.Name, SmallSize, Theme.Hex("#d3ad66"), TextAnchor.MiddleLeft).rectTransform.At(pad, ty, w - 2 * pad, condH - 4, 0, 1);
+                        ty -= condH;
+                    }
+                    float tg = Compact ? 8 : 10, one = (w - 2 * pad - (tiles.Count - 1) * tg) / tiles.Count;
+                    for (int n = 0; n < tiles.Count; n++) Tile(box.transform, tiles[n], pad + n * (one + tg), ty - 2, one, tileH);
+                }
+                y -= headH + openH + gap;
             }
         }
 

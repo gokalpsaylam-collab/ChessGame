@@ -15,7 +15,6 @@
 import { settings, sfxLevel } from '../settings/SettingsManager';
 import { t } from '../i18n/i18n';
 import { profiles } from '../profile/ProfileStore';
-import { icon } from './icons';
 import { inApp } from './legal';
 
 export const INTRO_SRC = (import.meta.env?.BASE_URL ?? './') + 'assets/intro/intro.mp4';
@@ -90,8 +89,8 @@ export function playIntro(): Promise<void> {
       <canvas class="intro-glow" width="64" height="64" aria-hidden="true" hidden></canvas>
       <video class="intro-video" playsinline webkit-playsinline preload="auto" disablepictureinpicture></video>
       <div class="intro-bar">
-        <button type="button" class="plate intro-btn" data-intro="sound"></button>
-        <button type="button" class="plate intro-btn" data-intro="skip"><span>${t('intro.skip')}</span>${icon('next')}</button>
+        <button type="button" class="intro-btn" data-intro="sound"></button>
+        <button type="button" class="intro-btn" data-intro="skip">${t('intro.skip')}</button>
       </div>`;
     const video = root.querySelector('video')!;
     const soundBtn = root.querySelector<HTMLButtonElement>('[data-intro="sound"]')!;
@@ -101,8 +100,7 @@ export function playIntro(): Promise<void> {
     // one button for both ways: gold while there is no sound (what most players want then), stone once it plays
     const showSound = () => {
       soundBtn.hidden = volume <= 0; // effects are off in Settings: there is nothing to turn on
-      soundBtn.classList.toggle('gold', video.muted);
-      soundBtn.innerHTML = `${icon(video.muted ? 'sound' : 'mute')}<span>${t(video.muted ? 'intro.soundOn' : 'intro.soundOff')}</span>`;
+      soundBtn.textContent = t(video.muted ? 'intro.soundOn' : 'intro.soundOff');
     };
 
     const finish = (fade: boolean) => {

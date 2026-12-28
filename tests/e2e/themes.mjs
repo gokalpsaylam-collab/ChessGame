@@ -48,7 +48,8 @@ const menu = async (page) => {
 const gallery = async (page) => {
   await page.click('.mm-avatar');
   await page.click('[data-mode="appearance"]');
-  await page.waitForSelector('.col-area[data-area="theme"]');
+  await page.click('[data-col-row="theme"][aria-expanded="false"]');
+  await page.waitForSelector('.col-area[data-area="theme"].is-open');
   return page.evaluate(() => [...document.querySelectorAll('.col-theme')].map((b) => ({ id: b.dataset.theme, open: !b.classList.contains('locked'), sel: b.classList.contains('selected'), name: b.querySelector('.cx-name').textContent, cond: b.querySelector('.cx-need')?.textContent.trim() ?? '', img: b.querySelector('img').getAttribute('src') })));
 };
 

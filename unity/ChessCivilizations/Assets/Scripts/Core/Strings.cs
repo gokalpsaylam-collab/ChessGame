@@ -798,7 +798,7 @@ namespace ChessCiv.Core
             // the shop
             ["Shop"] = "Mağaza",
             ["Civilization Change"] = "Medeniyet Değişikliği",
-            ["Move your profile to another civilization: its banner, avatars and pieces become yours."] = "Profilini başka bir medeniyete taşı: sancağı, avatarları ve taşları senin olsun.",
+            ["Move your profile to another civilization and go on from where you are: nothing you have earned is lost."] = "Profilini başka bir medeniyete taşı ve kaldığın yerden devam et: kazandığın hiçbir şey kaybolmaz.",
             ["One pack changes your civilization once."] = "Bir paket, medeniyetini bir kez değiştirir.",
             ["Your name, progress, achievements and rating stay."] = "Adın, ilerlemen, başarımların ve puanın korunur.",
             ["It only changes how things look; the rules are the same for everyone."] = "Yalnızca görünüm değişir; kurallar herkes için aynıdır.",

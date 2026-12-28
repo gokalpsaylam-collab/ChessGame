@@ -241,17 +241,26 @@ try {
   const ach = await page.evaluate(() => ({ n: document.querySelectorAll('.ach').length, done: [...document.querySelectorAll('.ach.complete')].map((e) => e.dataset.ach), castle: document.querySelector('.ach[data-ach="tut.first-castle"]')?.textContent.replace(/\s+/g, ' ').trim() }));
   check('achievements: six families hold all 54, First Castle is a gold medal with its points', fam.length === 6 && shownAch === 54 && ach.n === fam[0].all && (await page.locator('.ach[data-ach="tut.first-castle"][data-medal="gold"]').count()) === 1 && ach.done.includes('tut.first-castle') && /10/.test(ach.castle), JSON.stringify(ach));
   await page.screenshot({ path: `${OUT}/08a-achievements.png` });
-  // Collection: every choice on one screen (a row each for board, hall, pieces, menu theme); free items plus the player's
+  // Collection: four headings (board, hall, pieces, menu theme), each opening its own choices; free items plus the player's
   // civilization's own; other civilizations' items are not shown; locked items preview only
   await mode('appearance');
-  const colItems = (cat) => page.evaluate((cat) => [...document.querySelectorAll(`.col-item[data-cat="${cat}"]`)].map((e) => `${e.dataset.choice}${e.classList.contains('selected') ? '*' : ''}${e.classList.contains('locked') ? '!' : ''}`), cat);
+  const openRow = async (cat) => { const head = page.locator(`[data-col-row="${cat}"]`); if ((await head.getAttribute('aria-expanded')) === 'false') await head.click(); };
+  const colItems = async (cat) => (await openRow(cat), page.evaluate((cat) => [...document.querySelectorAll(`.col-item[data-cat="${cat}"]`)].map((e) => `${e.dataset.choice}${e.classList.contains('selected') ? '*' : ''}${e.classList.contains('locked') ? '!' : ''}`), cat));
   const rowsNow = await page.evaluate(() => [...document.querySelectorAll('.col-area')].map((b) => b.dataset.area));
-  const fits = await page.evaluate(() => { const m = document.querySelector('.pf-main'); return [...document.querySelectorAll('.cx-tile')].every((e) => e.getBoundingClientRect().bottom <= m.getBoundingClientRect().bottom + 1) && m.scrollHeight <= m.clientHeight + 1; });
-  check('collection: board, hall, pieces and menu theme together, every choice in view without scrolling', rowsNow.join() === 'board,hall,pieces,theme' && fits, JSON.stringify({ rowsNow, fits }));
+  const shut = await page.evaluate(() => ({ tiles: document.querySelectorAll('.cx-tile').length, heads: [...document.querySelectorAll('[data-col-row]')].map((b) => `${b.querySelector('b').textContent}: ${b.querySelector('.cx-chosen').textContent}`), art: [...document.querySelectorAll('.cx-thumb')].every((e) => e.firstElementChild) }));
+  check('collection: board, hall, pieces and menu theme are four closed headings that name what is chosen', rowsNow.join() === 'board,hall,pieces,theme' && shut.tiles === 0 && shut.art && shut.heads.join('|') === 'Board: Classic Board|Hall: Classic Hall|Pieces: Ivory & Ebony|Menu Theme: Endless Observatory', JSON.stringify({ rowsNow, shut }));
+  const opened = [];
+  for (const cat of rowsNow) {
+    await page.click(`[data-col-row="${cat}"]`);
+    opened.push(await page.evaluate(() => { const m = document.querySelector('.pf-main').getBoundingClientRect(); return { open: [...document.querySelectorAll('.cx-row.is-open')].map((r) => r.dataset.area).join(), fits: [...document.querySelectorAll('.cx-row')].every((e) => e.getBoundingClientRect().bottom <= m.bottom + 1), theme: !!document.querySelector('.pf-theme-stage') }; }));
+  }
+  check('a press opens one heading and closes the last; all four stay in view and the stage follows', opened.every((o, i) => o.open === rowsNow[i] && o.fits && o.theme === (rowsNow[i] === 'theme')), JSON.stringify(opened));
+  await page.click('[data-col-row="theme"]');
+  check('a second press closes it again', (await page.locator('.cx-tile').count()) === 0);
   const col = { board: await colItems('board') };
   col.hall = await colItems('hall');
   col.pieces = await colItems('pieces');
-  col.cond = await page.evaluate(() => document.querySelector('.col-area[data-area="pieces"] .cx-row-head small')?.textContent.trim());
+  col.cond = await page.evaluate(() => document.querySelector('.col-area[data-area="pieces"] .cx-cond')?.textContent.trim());
   check('a Turkish player sees the free items and only the Turkish collection (locked below the MMR tier)', col.board.join() === 'classic*,marble-walnut,turkish-velvet!' && col.hall.join() === 'classic*,steppe-dawn!,khagan-court!' && col.pieces.join() === 'ivory-ebony*,cut-stone!,palace-seal!,turkish!', JSON.stringify(col));
   const sealCard = await page.evaluate(() => document.querySelector('.col-item[data-choice="palace-seal"]')?.textContent.replace(/\s+/g, ' ').trim());
   check('Collection: Palace Seal shows its level condition and previews instead of selecting', /Level 5/.test(sealCard) && (await page.locator('.col-item[data-choice="palace-seal"][data-act="preview"]').count()) === 1, sealCard);
@@ -269,6 +278,7 @@ try {
   await page.click('[data-act="end-preview"]');
   check('the stored look stays unchanged after previewing', JSON.stringify((await prof()).look) === `{"board":"classic","hall":"classic","pieces":"${SET}"}`);
   // the free shared board is selectable with one click; Save stores it
+  await openRow('board');
   await page.click('.col-item[data-cat="board"][data-choice="marble-walnut"]');
   check('one click selects an open board and flags unsaved changes', (await page.locator('.col-item.selected[data-choice="marble-walnut"]').count()) === 1 && /Unsaved/i.test(await page.locator('[data-role="dirty"]').textContent()) && !(await page.locator('[data-role="save"]').isDisabled()));
   await saveNow();
@@ -298,6 +308,7 @@ try {
   check('1059 MMR: no unlock notice', (await page.locator('.unlock-notice').count()) === 0);
   await page.click('.mm-avatar');
   await mode('appearance');
+  await openRow('board');
   check('1059 MMR: the Japanese board still locked (1 MMR to go)', (await page.locator('.col-item.locked[data-cat="board"]').count()) === 1);
   await page.click('[data-act="close"]');
   await page.waitForSelector('.screen-menu');
@@ -314,6 +325,7 @@ try {
   const hall1060 = await colItems('hall');
   const pieces1060 = await colItems('pieces');
   check('1060 MMR: the Japanese board is open, halls and pieces still locked; no other civilization shown', board1060.join() === 'classic,marble-walnut*,japanese-navy' && hall1060.join() === 'classic*,sakura-garden!,castle-rain!' && pieces1060.filter((x) => x.endsWith('!')).join() === 'cut-stone!,palace-seal!,japanese!', JSON.stringify({ board1060, hall1060, pieces1060 }));
+  await openRow('board');
   await page.click('.col-item[data-cat="board"][data-choice="japanese-navy"]');
   await saveNow();
   await page.click('[data-act="close"]');
