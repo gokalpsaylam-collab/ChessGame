@@ -35,6 +35,8 @@ namespace ChessCiv.Core
             ["Classic hall"] = "Klasik Salon",
             ["Civilization items open at {0} MMR"] = "Medeniyet öğeleri {0} MMR ile açılır",
             ["Only a look: your choice has not changed."] = "Yalnızca bakıyorsun: seçimin değişmedi.",
+            ["Preview: {0}"] = "Önizleme: {0}",
+            ["Not open yet, so not saved. Your saved choice stays."] = "Henüz açılmadı; kaydedilmez. Kayıtlı seçimin aynı.",
             ["Back to my choice"] = "Seçimime dön",
             ["{0} of {1} achievements won"] = "{1} başarımın {0} tanesi kazanıldı",
             ["{0} achievement points"] = "{0} başarım puanı",

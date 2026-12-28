@@ -348,6 +348,9 @@ namespace ChessCiv.App
         static string Of(Look l, CosmeticCategory c) => c == CosmeticCategory.Board ? l.board : c == CosmeticCategory.Hall ? l.hall : l.pieces;
         static void Put(Look l, CosmeticCategory c, string id) { if (c == CosmeticCategory.Board) l.board = id; else if (c == CosmeticCategory.Hall) l.hall = id; else l.pieces = id; }
         static string LookName(CosmeticCategory c, string id) => c == CosmeticCategory.Pieces ? Looks.SetName(id) : id == Looks.Classic ? (c == CosmeticCategory.Board ? "Classic board" : "Classic hall") : c == CosmeticCategory.Board ? Catalog.Board(id).Name : Catalog.Hall(id).Name;
+        /// <summary>The closed choices on the stage, by name.</summary>
+        string TryingNames => menuStage ? Looks.Theme(previewTheme).Name
+            : string.Join(" · ", Balance.Categories.Where(c => Of(previewLook, c) != Of(draft.look, c)).Select(c => Lang.T(LookName(c, Of(previewLook, c)))));
         bool Trying => menuStage ? previewTheme != null : previewLook != null;
 
         /// <summary>Board, hall, pieces and menu theme, each a caption and one line of tiles; every choice is in sight at once.</summary>
@@ -384,7 +387,7 @@ namespace ChessCiv.App
         /// <summary>The classic hall: a warm dark vignette (no painting).</summary>
         static Sprite ClassicHall => classicHall != null ? classicHall : classicHall = Theme.Gradient(true, 0, Theme.Hex("#1b1714"), Theme.Hex("#4a3a2c"), Theme.Hex("#1b1714"));
 
-        /// <summary>A choice: its picture over its name; a closed one is darkened and says what opens it (a tap shows it on the stage).</summary>
+        /// <summary>A choice: its picture over its name; a closed one is dimmed (not while it is on the stage) and says along its foot what opens it (a tap shows it on the stage).</summary>
         void Tile(Transform parent, TileInfo o, float x, float y, float w, float h)
         {
             var b = Win.Card(parent, "Tile" + o.Id, x, y, w, h, o.Selected, () => o.Pick(), false, o.Shown);
@@ -394,24 +397,24 @@ namespace ChessCiv.App
             bool two = name.preferredWidth > w - 10;
             float nh = two ? fs * 2.15f : fs * 1.5f;
             Object.Destroy(name.gameObject); name.gameObject.SetActive(false);
-            Win.Words(r, "Name", o.Name, fs, o.Open ? Win.Ivory : Theme.Hex("#a99b84"), 3, -(h - nh - 4), w - 6, nh);
+            Win.Words(r, "Name", o.Name, fs, o.Open || o.Shown ? Win.Ivory : Theme.Hex("#a99b84"), 3, -(h - nh - 4), w - 6, nh);
             var clip = Ui.Rect("Clip", r).Fill(5, 5, 5, nh + 5);
             clip.gameObject.AddComponent<RectMask2D>();
+            float chipH = fs * 1.6f;
             if (o.Piece)
             {
                 Ui.Image(clip, "Bg", Color.white, Theme.Gradient(true, 0, Theme.Hex("#33271d"), Theme.Hex("#15100c"))).rectTransform.Fill();
                 var pc = Ui.Picture(clip, "Piece", o.Art);
-                pc.rectTransform.Fill(4, 3, 4, 2);
-                if (!o.Open) pc.color = Theme.Hex("#857b6e");
+                pc.rectTransform.Fill(4, 3, 4, o.Open ? 2 : chipH * 0.6f);
+                if (!o.Open && !o.Shown) pc.color = Theme.Hex("#b5aca0");
             }
-            else Ui.Cover(clip, "Img", o.Art, o.Open ? Color.white : Theme.Hex("#7a7269"));
+            else Ui.Cover(clip, "Img", o.Art, o.Open || o.Shown ? Color.white : Theme.Hex("#b0a79b"));
             if (!o.Open)
             {
-                var chip = Ui.Image(clip, "Chip", Theme.Hex("#0a0705", 0.8f), Theme.Rounded);
-                chip.pixelsPerUnitMultiplier = 2;
-                float cw = w - 14;
-                chip.rectTransform.At(0, 0, cw, fs * 1.7f);
-                Win.Need(chip.transform, o.Need, !Compact, cw / 2, -fs * 0.09f, cw - 8, fs - 1, Theme.Hex("#f3d590"));
+                var chip = Ui.Image(clip, "Chip", Theme.Hex("#0a0705", 0.8f));
+                float cw = w - 10;
+                chip.rectTransform.At(0, 0, cw, chipH, 0.5f, 0);
+                Win.Need(chip.transform, o.Need, !Compact, cw / 2, -fs * 0.06f, cw - 8, fs - 1, Theme.Hex("#f3d590"));
             }
             if (o.Selected) Win.Check(r, -7, -7, Compact ? 26 : 24);
         }

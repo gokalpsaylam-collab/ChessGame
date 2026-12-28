@@ -125,7 +125,7 @@
 .sx-history .history-table th { background: none; color: #cdb48c; font: 500 13.5px/1 var(--f-name); letter-spacing: 0; text-transform: none; }
 
 /* ── collection: every choice on one screen ── */
-.cx { display: grid; grid-template-columns: clamp(230px, 25vw, 300px) minmax(0, 1fr); gap: 16px; }
+.cx { display: grid; grid-template-columns: clamp(230px, 28vw, 348px) minmax(0, 1fr); gap: 16px; }
 .cx-stage { display: flex; flex-direction: column; gap: 8px; min-width: 0; min-height: 0; }
 .cx-views { display: grid; grid-template-columns: 1fr 1fr; border-radius: 5px; background: #120d0a; box-shadow: inset 0 2px 7px rgba(0, 0, 0, 0.8), 0 1px 0 rgba(255, 235, 200, 0.1); overflow: hidden; }
 .cx-view { padding: 9px 6px; border: 0; background: none; cursor: pointer; font: 600 14px/1 var(--f-name); color: #cdb48c; }
@@ -135,12 +135,14 @@
 .cx .pf-stage, .cx .pf-stage.pf-theme-stage { flex: 1; min-height: 0; border: 1px solid #5d4830; }
 .cx .pf-stage::before { background: linear-gradient(180deg, rgba(10, 8, 7, 0.1), rgba(10, 8, 7, 0.3)); }
 .cx .pf-stage-board { padding: 8px; }
-.cx .pf-stage-board .match-preview { --board-size: min(236px, 19.5vw, 36vh); transform: none; }
+.cx .pf-stage-board .match-preview { --board-size: min(292px, 28vw - 58px, 33vh); transform: none; }
 .cx .pf-theme-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .cx .pf-theme-stage figcaption { position: absolute; inset: auto 0 0; padding: 22px 12px 10px; font: 600 16px/1.1 var(--f-name); color: var(--w-ivory); text-align: center; background: linear-gradient(transparent, rgba(8, 5, 3, 0.85)); }
 .cx .pf-stage.is-preview { border-color: #f0cf86; box-shadow: 0 0 0 1px #f0cf86; }
 .cx .col-preview-note { display: grid; gap: 8px; margin: 0; font: italic 500 14px/1.25 var(--f-name); color: #e3c287; text-align: center; }
-.cx .col-preview-note .plate { min-height: 44px; }
+.cx .col-preview-note .plate { min-height: 44px; padding: 0 8px; white-space: nowrap; letter-spacing: 0.08em; }
+/* while something closed is looked at, the way back takes the place of the civilization: the stage keeps its size */
+.cx-stage:has(.col-preview-note) .cx-civ { display: none; }
 .cx-civ { display: flex; align-items: center; gap: 10px; padding: 6px 0 0 4px; }
 .cx-civ-flag { width: auto; height: 40px; }
 .cx-civ > span { flex: 1; display: grid; gap: 2px; font: 600 16px/1.1 var(--f-name); color: var(--w-ivory); }
@@ -159,15 +161,18 @@
 .cx-tile.col-card:focus-visible { outline: 2px solid var(--w-gold-hi); outline-offset: 1px; }
 .cx-tile.selected { border-color: #f0cf86; box-shadow: 0 0 0 1px #f0cf86, 0 0 14px rgba(240, 200, 115, 0.3); }
 .cx-tile.previewed { border-color: #f0cf86; border-style: dashed; }
-.cx-art { flex: 1; min-height: 0; display: grid; place-items: center; overflow: hidden; border-radius: 3px; background: radial-gradient(ellipse at 50% 40%, #3a2c20, #120d0a 80%); }
+.cx-art { position: relative; flex: 1; min-height: 0; display: grid; place-items: center; overflow: hidden; border-radius: 3px; background: radial-gradient(ellipse at 50% 40%, #3a2c20, #120d0a 80%); }
 .cx-art img { width: 100%; height: 100%; min-height: 0; object-fit: cover; }
 .cx-art img.is-piece { object-fit: contain; padding: 3px; }
 .cx-art .col-thumb-board-classic { width: 100%; height: 100%; border: 0; background-size: 24px 24px; }
 .cx-name { flex: none; padding: 5px 0 3px; font: 600 13px/1.1 var(--f-name); letter-spacing: -0.01em; color: var(--w-ivory); text-align: center; }
 .cx-tile .cx-mark { right: 5px; top: 5px; width: 20px; height: 20px; }
-.cx-tile.locked .cx-art > * { filter: brightness(0.5) saturate(0.6); }
-.cx-tile.locked .cx-name { color: #a99b84; }
-.cx-need { position: absolute; left: 50%; top: calc(50% - 10px); translate: -50% -50%; display: inline-flex; align-items: center; gap: 5px; padding: 5px 8px; border-radius: 3px; background: rgba(10, 7, 5, 0.78); box-shadow: 0 0 0 1px rgba(201, 154, 78, 0.45); font: 600 12.5px/1 var(--f-name); color: #f0d08a; white-space: nowrap; }
+.cx-tile.locked .cx-art > :not(.cx-need) { filter: brightness(0.74) saturate(0.8); }
+.cx-tile.locked:is(.previewed, :hover, :focus-visible) .cx-art > :not(.cx-need) { filter: none; }
+.cx-tile.locked .cx-name { color: #b9aa91; }
+.cx-tile.previewed .cx-name { color: var(--w-ivory); }
+/* what opens it, along the foot of the picture: the picture itself stays in sight */
+.cx-need { position: absolute; inset: auto 0 0; justify-content: center; display: inline-flex; align-items: center; gap: 5px; padding: 5px 4px; background: rgba(10, 7, 5, 0.8); box-shadow: 0 -1px 0 rgba(201, 154, 78, 0.45); font: 600 12.5px/1 var(--f-name); color: #f0d08a; white-space: nowrap; }
 .cx-need .icon { width: 11px; height: 11px; }
 
 /* ── achievements: medals ── */
@@ -244,6 +249,12 @@
 @media (min-width: 761px) {
   .pf-main[data-mode='appearance'] { display: grid; overflow: hidden auto; }
   .cx { min-height: 372px; height: 100%; }
+  .cx-tile.locked .cx-art img.is-piece { padding-bottom: 24px; }
+}
+@media (min-width: 761px) and (max-height: 800px) {
+  .cx-need { padding: 2px; font-size: 12px; }
+  .cx-need .icon { display: none; }
+  .cx-tile.locked .cx-art img.is-piece { padding-bottom: 14px; }
 }
 @media (min-width: 761px) and (max-width: 1080px) {
   .rr-name { font-size: 11.5px; letter-spacing: 0; }
@@ -289,7 +300,7 @@
   .cx-rows { grid-template-rows: none; }
   .cx-tiles { grid-auto-rows: 76px; gap: 6px; }
   .cx-name { padding: 3px 0 1px; font-size: 11.5px; line-height: 1; }
-  .cx-need { padding: 4px 5px; font-size: 11px; }
+  .cx-need { padding: 3px 2px; font-size: 11px; }
   .cx-row-head:has(small) > span { display: none; } /* the chosen tile says it; the condition needs the line */
   .cx-need .icon { display: none; }
   /* the stage beside its switch, the civilization and the shop: everything on one screen */
@@ -299,7 +310,6 @@
   .cx-civ, .cx .col-preview-note { grid-column: 2; grid-row: 2; align-self: end; }
   .cx-civ { flex-wrap: wrap; padding: 0; gap: 8px; }
   .cx-civ .plate { flex: 1 0 100%; }
-  .cx-stage:has(.col-preview-note) .cx-civ { display: none; }
   .ax-tabs { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .ax-tab { gap: 7px; padding-inline: 8px; }
   .ax-tab-icon .icon { width: 16px; height: 16px; }

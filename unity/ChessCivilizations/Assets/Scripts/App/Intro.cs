@@ -10,6 +10,8 @@ namespace ChessCiv.App
     /// The opening film: plays once per launch over the whole window while the first screen is built
     /// underneath, with its sound (a button turns it off and on). Skip (button, Esc, Enter or Space) or the end of the film fades it away; a film that
     /// fails or never starts closes on its own so the game is never held behind it.
+    /// The film is never cropped; what it leaves free (most of an upright phone) is filled by its own light: the picture mirrored
+    /// at its edges, small, soft and dimmed (web: .intro-glow).
     /// The file is StreamingAssets/intro.mp4 (the same 720p film the web build plays).
     /// </summary>
     public class Intro : MonoBehaviour
@@ -19,7 +21,10 @@ namespace ChessCiv.App
         const float StallSeconds = 6f, FadeSeconds = 0.6f;
 
         VideoPlayer player;
-        RenderTexture texture;
+        RenderTexture texture, light;
+        RawImage glow;
+        FilmImage film;
+        float lightAt;
         CanvasGroup group;
         float opened;
         bool leaving, muted;
@@ -46,11 +51,21 @@ namespace ChessCiv.App
             tap.onClick.AddListener(() => { if (muted) Mute(false); });
 
             texture = new RenderTexture(1280, 720, 0);
+            light = new RenderTexture(160, 90, 0) { wrapMode = TextureWrapMode.Mirror, filterMode = FilterMode.Bilinear };
+            var glowRect = Ui.Rect("Glow", root);
+            glowRect.Fill();
+            glow = glowRect.gameObject.AddComponent<RawImage>();
+            glow.texture = light;
+            glow.color = new Color(0.72f, 0.72f, 0.72f, 1);
+            glow.raycastTarget = false;
+            glow.enabled = false;   // until the film has a picture
+            var shade = Ui.Image(root, "Shade", Color.white, Theme.Gradient(true, 0, new Color(0, 0, 0, 0.8f), new Color(0, 0, 0, 0.1f), new Color(0, 0, 0, 0), new Color(0, 0, 0, 0.1f), new Color(0, 0, 0, 0.8f)));
+            shade.rectTransform.Fill();
             var view = Ui.Rect("Film", root);
             view.Fill();
-            var raw = view.gameObject.AddComponent<RawImage>();
-            raw.texture = texture;
-            raw.raycastTarget = false;
+            film = view.gameObject.AddComponent<FilmImage>();
+            film.texture = texture;
+            film.raycastTarget = false;
             var fit = view.gameObject.AddComponent<AspectRatioFitter>();
             fit.aspectMode = AspectRatioFitter.AspectMode.FitInParent;
             fit.aspectRatio = 16f / 9f;
@@ -88,6 +103,7 @@ namespace ChessCiv.App
             float w = bar.rect.width, h = bar.rect.height;
             barFor = new Vector2(w, h);
             if (w <= 0 || h <= 0) return;
+            Around(w / h);
             bool upright = h > w, sound = Store.Settings.EffectsVolume > 0;   // effects off in Settings: nothing to turn on
             // one unit of the web layout: the screen's width in points
             float u = w / (Boot.Compact ? 390 : upright ? 820 : Application.isMobilePlatform ? 1180 : 1440);
@@ -104,6 +120,33 @@ namespace ChessCiv.App
             float right = 24 * u + Boot.Inset.x, bottom = 24 * u + Boot.Inset.y;
             Plate("Skip", Lang.T("Skip"), false, Close, "next", true, -right, bottom, bw, bh, u, 1);
             if (sound) SoundPlate(-right - bw - gap, bottom, bw + 16 * u, bh, u, 1);
+        }
+
+        /// <summary>Fits the light and the film's melting edges to the window's shape (web: glow() in src/ui/intro.ts).</summary>
+        void Around(float window)
+        {
+            const float shape = 16f / 9f;
+            float tall = Mathf.Max(1, shape / window), wide = Mathf.Max(1, window / shape);   // the window, measured in films
+            glow.uvRect = new Rect(0.5f - wide / 2, 0.5f - tall / 2, wide, tall);
+            film.Melt = tall > 1.03f ? new Vector2(0, 0.08f) : wide > 1.03f ? new Vector2(0.05f, 0) : Vector2.zero;
+        }
+
+        /// <summary>The film's picture halved down to 20 × 11 and back up: soft without a shader of its own.</summary>
+        void Light()
+        {
+            RenderTexture from = texture;
+            foreach (int w in new[] { 640, 320, 160, 80, 40, 20, 40, 80 })
+            {
+                var to = RenderTexture.GetTemporary(w, w * 9 / 16, 0);
+                to.filterMode = FilterMode.Bilinear;
+                to.wrapMode = TextureWrapMode.Clamp;
+                Graphics.Blit(from, to);
+                if (from != texture) RenderTexture.ReleaseTemporary(from);
+                from = to;
+            }
+            Graphics.Blit(from, light);
+            RenderTexture.ReleaseTemporary(from);
+            glow.enabled = true;
         }
 
         // gold while there is no sound, stone once it plays (what a press does; the table's "Sound on" names a state)
@@ -127,6 +170,7 @@ namespace ChessCiv.App
         void Update()
         {
             if (bar.rect.size != barFor) Buttons();   // turned, or the window changed
+            if (player.isPlaying && player.frame > 0 && Time.unscaledTime >= lightAt) { lightAt = Time.unscaledTime + 1 / 15f; Light(); }
             if (leaving)
             {
                 group.alpha = Mathf.Max(0, group.alpha - Time.unscaledDeltaTime / FadeSeconds);
@@ -158,6 +202,37 @@ namespace ChessCiv.App
             Playing = false;
             if (player != null) player.Stop();
             if (texture != null) { texture.Release(); Destroy(texture); }
+            if (light != null) { light.Release(); Destroy(light); }
+        }
+    }
+
+    /// <summary>The film with edges that melt into the light around it.</summary>
+    public class FilmImage : RawImage
+    {
+        Vector2 melt;
+        /// <summary>The part of the width and the height that fades at each edge (0: a hard edge).</summary>
+        public Vector2 Melt { set { if (melt == value) return; melt = value; SetVerticesDirty(); } }
+
+        protected override void OnPopulateMesh(VertexHelper vh)
+        {
+            vh.Clear();
+            var r = GetPixelAdjustedRect();
+            float[] xs = { 0, melt.x, 1 - melt.x, 1 }, ys = { 0, melt.y, 1 - melt.y, 1 };
+            for (int j = 0; j < 4; j++)
+            for (int i = 0; i < 4; i++)
+            {
+                bool edge = melt.x > 0 && (i == 0 || i == 3) || melt.y > 0 && (j == 0 || j == 3);
+                Color c = color;
+                if (edge) c.a = 0;
+                vh.AddVert(new Vector3(r.x + r.width * xs[i], r.y + r.height * ys[j]), c, new Vector2(xs[i], ys[j]));
+            }
+            for (int j = 0; j < 3; j++)
+            for (int i = 0; i < 3; i++)
+            {
+                int v = j * 4 + i;
+                vh.AddTriangle(v, v + 4, v + 5);
+                vh.AddTriangle(v, v + 5, v + 1);
+            }
         }
     }
 }

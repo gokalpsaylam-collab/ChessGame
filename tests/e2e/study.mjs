@@ -81,6 +81,18 @@ try {
   await page.click('.mm-band [data-act="play"]');
   await page.waitForSelector('[data-tut-tab="puzzles"]');
   await page.click('[data-tut-tab="puzzles"]');
+  // the tabs once stood out of the window's right edge, in Turkish on every desktop size
+  const usual = page.viewportSize();
+  for (const [width, height] of [[1869, 905], [820, 1180], [844, 390], [390, 844], [320, 568]]) {
+    await page.setViewportSize({ width, height });
+    await page.waitForTimeout(120);
+    const fit = await page.evaluate(() => {
+      const r = (q) => document.querySelector(q).getBoundingClientRect(), m = r('.modal:has(.w-lessons)'), t = r('.w-lessons .w-toggle'), body = document.querySelector('.w-lessons-body');
+      return { window: m.left >= 0 && m.right <= innerWidth && m.bottom <= innerHeight, tabs: t.left >= m.left && t.right <= m.right, sideways: body.scrollWidth - body.clientWidth, list: Math.round(body.clientHeight) };
+    });
+    check(`puzzles ${width}×${height}: window on the screen, tabs in the window, room for the list`, fit.window && fit.tabs && fit.sideways <= 0 && fit.list >= 140, JSON.stringify(fit));
+  }
+  await page.setViewportSize(usual);
   await page.waitForSelector('[data-puzzle]');
   const count = await page.locator('[data-puzzle]').count();
   check('the Puzzles tab lists the puzzles', count >= 30, String(count));

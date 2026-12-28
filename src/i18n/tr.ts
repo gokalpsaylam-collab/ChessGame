@@ -1101,6 +1101,8 @@ export const tr: Record<string, string> = {
   "cx.viewMatch": "Maç",
   "cx.viewMenu": "Ana menü",
   "cx.civNote": "Medeniyetin",
+  "cx.previewing": "Önizleme: {items}",
+  "cx.previewingNote": "Henüz açılmadı; kaydedilmez. Kayıtlı seçimin aynı.",
   "cx.trying": "Yalnızca bakıyorsun: seçimin değişmedi.",
   "cx.condition": "Medeniyet öğeleri {n} MMR ile açılır",
   "road.level": "Seviye {n}",

@@ -222,6 +222,7 @@ export class ProfileView {
         const look = this.previewLook ?? this.draft.look;
         const set = pieceStyle(look);
         this.preview.update({ white: set, black: set, boardId: look.board, backgroundId: look.hall === CLASSIC ? undefined : look.hall });
+        this.paintFoot(); // its line names a closed choice that is only looked at
       } else if (this.mode === 'achievements') {
         box.innerHTML = this.achievementsHTML();
       } else if (this.mode === 'stats') {
@@ -238,6 +239,8 @@ export class ProfileView {
       ? [this.error, t('pw.fixName')]
       : dirty
         ? [t('profile.unsaved'), t('pw.unsavedNote')]
+        : this.mode === 'appearance' && this.tryingNames().length
+          ? [t('cx.previewing', { items: this.tryingNames().join(' · ') }), t('cx.previewingNote')]
         : this.mode === 'appearance'
           ? [t('pw.upToDateAppearance'), t('pw.previewOnly')]
           : [t('pw.upToDateProfile'), t('pw.profileNote')];
@@ -245,7 +248,7 @@ export class ProfileView {
     const actions = `
       ${this.mode === 'profile' ? `<button class="w-link-danger" data-act="reset" title="${esc(t('profile.resetHint'))}">${icon('restart')}<span>${esc(t('profile.reset'))}</span></button>` : ''}
       ${this.mode === 'profile' && this.deps.account ? plate(t('account.open'), { act: 'account', icon: 'shield' }) : ''}
-      ${plate(t('profile.cancel'), { act: 'cancel' })}
+      ${plate(t(dirty ? 'profile.cancel' : 'common.back'), { act: 'cancel' })}
       ${plate(t('pw.saveChanges'), { act: 'save', gold: true, icon: 'check', attrs: `data-role="save" ${dirty ? '' : 'disabled'}` })}`;
     this.el.querySelector<HTMLElement>('[data-role="foot"]')!.innerHTML = footBar(status, actions);
   }
@@ -296,6 +299,16 @@ export class ProfileView {
         ${previewing ? this.previewNote() : ''}`;
   }
 
+  /** The closed choices being looked at on the stage, by name (empty: the stage shows the own choice). */
+  private tryingNames(): string[] {
+    if (this.colCat === 'theme') {
+      const theme = this.previewTheme !== this.draft.menuThemeId ? findTheme(this.previewTheme ?? '') : null;
+      return theme ? [t(theme.nameKey)] : [];
+    }
+    const look = this.previewLook;
+    return look ? CATEGORIES.filter((c) => look[c] !== this.draft.look[c]).map((c) => this.choiceName(c, look[c])) : [];
+  }
+
   private previewNote = () => `<p class="col-preview-note"><span>${esc(t('cx.trying'))}</span>${plate(t('col.backToSelection'), { act: 'end-preview', icon: 'back' })}</p>`;
 
   /** One line of the collection: its name, what is chosen, and every choice as a tile. */
@@ -310,8 +323,8 @@ export class ProfileView {
   private tileHTML(o: { attrs: string; cls?: string; name: string; art: string; selected: boolean; open: boolean; shown: boolean; need: string }): string {
     const label = o.selected ? t('col.selectedItem', { name: o.name }) : o.open ? t('col.selectItem', { name: o.name }) : `${t('col.previewItem', { name: o.name })} – ${o.need}`;
     return `<button class="cx-tile col-card col-item ${o.cls ?? ''} ${o.selected ? 'selected' : ''} ${o.open ? '' : 'locked'} ${o.shown ? 'previewed' : ''}" ${o.attrs} aria-pressed="${o.selected || o.shown}" aria-label="${esc(label)}" title="${esc(o.open ? o.name : `${o.name} – ${o.need}`)}">
-          <span class="cx-art">${o.art}</span><span class="cx-name">${esc(o.name)}</span>
-          ${o.selected ? `<span class="cx-mark">${icon('check')}</span>` : o.open ? '' : `<span class="cx-need">${icon('lock')}${esc(o.need)}</span>`}
+          <span class="cx-art">${o.art}${o.open ? '' : `<span class="cx-need">${icon('lock')}${esc(o.need)}</span>`}</span><span class="cx-name">${esc(o.name)}</span>
+          ${o.selected ? `<span class="cx-mark">${icon('check')}</span>` : ''}
         </button>`;
   }
 

@@ -1417,7 +1417,7 @@ body:not([data-screen="menu"]):not([data-screen="game"]) { background-color: var
   transition: filter 160ms, transform 160ms, color 160ms; }
 .plate > * { margin-block: -13px; }
 .plate .icon { width: 15px; height: 15px; flex: none; }
-.plate.gold { border-image-source: var(--ui-plate-gold); color: #2f1f0b; text-shadow: 0 1px 0 rgba(255, 228, 170, 0.45); }
+.plate.gold { border-image-source: var(--ui-plate-gold); color: #1c1003; text-shadow: 0 0 5px rgba(255, 222, 150, 0.75), 0 1px 0 rgba(255, 228, 170, 0.55); }
 .plate:hover:not(:disabled) { filter: brightness(1.14); }
 .plate:active:not(:disabled) { transform: translateY(1px); filter: brightness(0.95); }
 .plate:focus-visible { outline: 2px solid var(--w-gold-hi); outline-offset: 3px; }
@@ -1639,14 +1639,40 @@ body:not([data-screen="menu"]):not([data-screen="game"]) { background-color: var
 }
 
 /* the lesson list is a small window: head, sunken list, foot bar – like Profile and Settings */
-.modal.w-dialog:has(.w-lessons) { width: min(640px, 100%); padding: 0; max-height: calc(100dvh - 24px); display: flex; flex-direction: column; }
+.modal.w-dialog:has(.w-lessons) { box-sizing: border-box; width: min(960px, 100%); min-width: 0; padding: 0; max-height: calc(100dvh - 24px); display: flex; flex-direction: column; }
 .modal.w-dialog:has(.w-lessons)::after { content: none; }
-.w-lessons { display: flex; flex-direction: column; min-height: 0; text-align: left; }
+.w-lessons { display: flex; flex-direction: column; min-width: 0; min-height: 0; text-align: left; }
 .w-lessons .w-head { padding: clamp(16px, 2.4vh, 24px) clamp(18px, 2.6vw, 28px); }
-.w-lessons-body { min-height: 0; overflow-y: auto; padding: clamp(12px, 2vh, 18px) clamp(18px, 2.6vw, 28px); }
+.w-lessons .w-head-text { min-width: 0; }
+.w-lessons .w-toggle { flex: none; max-width: 100%; box-sizing: border-box; }
+.w-lessons-body { min-height: 0; overflow-y: auto; padding: clamp(12px, 2vh, 18px) clamp(18px, 2.6vw, 28px); scrollbar-width: thin; scrollbar-color: #5a4633 transparent; }
 .w-lessons .mp-lead { margin: 0 0 12px; text-align: left; }
 .w-lessons .mode-list { margin: 0; padding: 8px; }
 .w-lessons .w-foot-actions .plate { min-width: 140px; min-height: 50px; }
+.w-lessons .mode-list > li { display: grid; min-width: 0; }
+/* two columns where there is room: 44 puzzles are a long list */
+@media (min-width: 761px) { .w-lessons .mode-list { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+/* a phone: what a lesson gives stands under its task, which keeps the width of the row */
+@media (max-width: 480px) {
+  .w-lessons .mode-opt { flex-wrap: wrap; gap: 6px 12px; }
+  .w-lessons .mode-text { flex: 1 1 calc(100% - 40px); }
+  .w-lessons .mode-state { margin-left: 40px; }
+  .w-lessons .mode-state:empty { display: none; }
+}
+@media (max-width: 380px) { .w-lessons .w-toggle .plate { padding-inline: 0; font-size: 12px; letter-spacing: 0.04em; } }
+/* a phone held sideways: head and foot in one slim line each, the height belongs to the list */
+@media (max-height: 480px) and (min-width: 561px) {
+  .modal.w-dialog:has(.w-lessons) { max-height: calc(100dvh - 32px); }
+  .w-lessons .w-head { flex-direction: row; align-items: center; padding-block: 6px; }
+  .w-lessons .w-head .w-kicker, .w-lessons .mp-lead { display: none; }
+  .w-lessons .w-head .w-title { margin: 0; font-size: 22px; }
+  .w-lessons .w-head .w-toggle { align-self: center; padding: 4px; }
+  .w-lessons .w-head .w-toggle .plate { flex: none; min-height: 44px; }
+  .w-lessons-body { padding-block: 8px; }
+  .w-lessons .daily-card { margin-bottom: 8px; padding-block: 8px; }
+  .w-lessons .w-foot { flex-direction: row; align-items: center; padding-block: 5px; }
+  .w-lessons .w-foot-actions .plate { flex: none; min-height: 44px; }
+}
 /* dialogs share the window frame: brown panel, gold edge, plate buttons */
 .modal.w-dialog { position: relative; width: min(520px, 100%); padding: clamp(22px, 3.5vh, 34px) clamp(20px, 3vw, 34px) clamp(20px, 3vh, 28px); border: 1px solid #55432f; border-radius: 3px; color: var(--w-text);
   background: linear-gradient(180deg, rgba(70, 58, 47, 0.5), rgba(30, 24, 20, 0.25) 40%), var(--ui-panel) 0 0 / 256px 256px, var(--w-win);
@@ -2279,7 +2305,7 @@ body:not([data-screen="menu"]):not([data-screen="game"]) { background-color: var
 /* mode pickers (lessons, VS) */
 .mode-pick .mp-lead { margin: 4px 0 14px; color: var(--text-dim); font: italic 400 15px/1.35 var(--f-name); }
 .mode-list { list-style: none; margin: 10px 0 16px; padding: 0; display: grid; gap: 8px; text-align: left; }
-.mode-opt { width: 100%; display: flex; align-items: center; gap: 12px; padding: 11px 14px; border: 1px solid rgba(201, 164, 102, 0.22); border-radius: 6px; cursor: pointer; color: #ece3d2;
+.mode-opt { width: 100%; text-align: left; display: flex; align-items: center; gap: 12px; padding: 11px 14px; border: 1px solid rgba(201, 164, 102, 0.22); border-radius: 6px; cursor: pointer; color: #ece3d2;
   background: linear-gradient(180deg, rgba(60, 50, 44, 0.9), rgba(34, 28, 25, 0.95)); box-shadow: inset 0 1px 0 rgba(255, 235, 200, 0.06); transition: border-color 160ms, filter 160ms; }
 .mode-opt:hover, .mode-opt:focus-visible { border-color: rgba(222, 186, 120, 0.7); filter: brightness(1.08); }
 .mode-opt > .icon { width: 24px; height: 24px; flex: none; color: #c99a4e; }
@@ -2984,11 +3010,18 @@ body.no-anim .phrase-bubble.is-in { animation: none; }
   background: radial-gradient(1100px 620px at 50% -8%, rgba(150, 160, 175, 0.14), transparent 70%), linear-gradient(180deg, #23272d 0%, #1a1d22 55%, #14171b 100%); }
 .first-cover.is-leaving { opacity: 0; transition: opacity 1s ease-in-out 1.2s; pointer-events: none; }
 .first-cover.is-leaving .first { opacity: 0; transition: opacity 1.3s ease-in-out; }
-.intro { position: fixed; inset: 0; z-index: 10000; background: #000; display: grid; place-items: center; }
+.intro { position: fixed; inset: 0; z-index: 10000; overflow: hidden; background: #000; display: grid; place-items: center; }
 .intro.is-leaving { opacity: 0; transition: opacity 0.6s ease; pointer-events: none; }
-.intro-video { width: 100%; height: 100%; object-fit: contain; background: #000; }
+/* the film in full, never cropped; what it leaves free is filled by its own light: the picture itself, soft and dimmed */
+.intro-glow { position: absolute; inset: 0; width: 100%; height: 100%; filter: blur(16px) brightness(0.72) saturate(1.1); }
+.intro-glow[hidden] { display: none; }
+.intro::before { content: ''; position: absolute; inset: 0; z-index: 1; pointer-events: none; background: linear-gradient(180deg, rgba(0, 0, 0, 0.8), transparent 40%, transparent 60%, rgba(0, 0, 0, 0.8)); }
+.intro-video { position: relative; z-index: 2; width: min(100vw, 100vh * 16 / 9); width: min(100vw, 100dvh * 16 / 9); aspect-ratio: 16 / 9; object-fit: contain; }
+/* its edges melt into that light: above and below on a tall screen, at the sides on a very wide one */
+@media (max-aspect-ratio: 17/10) { .intro-video { -webkit-mask-image: linear-gradient(transparent, #000 8%, #000 92%, transparent); mask-image: linear-gradient(transparent, #000 8%, #000 92%, transparent); } }
+@media (min-aspect-ratio: 185/100) { .intro-video { -webkit-mask-image: linear-gradient(90deg, transparent, #000 5%, #000 95%, transparent); mask-image: linear-gradient(90deg, transparent, #000 5%, #000 95%, transparent); } }
 /* the game's own plates, large enough for a thumb: in the film's lower right corner … */
-.intro-bar { position: absolute; right: calc(24px + env(safe-area-inset-right)); bottom: calc(24px + env(safe-area-inset-bottom)); display: flex; gap: 14px; filter: drop-shadow(0 4px 12px rgba(0, 0, 0, 0.75)); }
+.intro-bar { position: absolute; z-index: 3; right: calc(24px + env(safe-area-inset-right)); bottom: calc(24px + env(safe-area-inset-bottom)); display: flex; gap: 14px; filter: drop-shadow(0 4px 12px rgba(0, 0, 0, 0.75)); }
 .intro-btn { min-width: 156px; min-height: 58px; font-size: 15px; letter-spacing: 0.1em; white-space: nowrap;
   clip-path: inset(3px round 13px); }   /* the plate's art ends in stone corners, made for the game's windows: off here */
 .intro-btn .icon { width: 20px; height: 20px; }
@@ -3000,6 +3033,7 @@ body.no-anim .phrase-bubble.is-in { animation: none; }
   .intro-bar { left: 50%; right: auto; top: min(calc(50% + 28.125vw + 28px), calc(100% - 100px - env(safe-area-inset-bottom))); bottom: auto; transform: translateX(-50%); width: min(420px, calc(100vw - 40px)); }
   .intro-btn { flex: 1; min-width: 0; padding: 0 6px; }
 }
+@media (max-width: 370px) and (max-aspect-ratio: 1/1) { .intro-bar { gap: 20px; } .intro-btn { padding: 0; gap: 6px; font-size: 13px; letter-spacing: 0.04em; } }
 @media (max-height: 480px) and (min-aspect-ratio: 1/1) { .intro-bar { right: calc(16px + env(safe-area-inset-right)); bottom: calc(16px + env(safe-area-inset-bottom)); gap: 12px; } .intro-btn { min-width: 140px; min-height: 52px; font-size: 14px; } }
 .intro-btn[hidden] { display: none; }
 

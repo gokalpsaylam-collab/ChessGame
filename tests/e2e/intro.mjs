@@ -229,6 +229,8 @@ try {
       return { full: Math.round(v.width) === innerWidth, inside: b.every((x) => x.left >= 0 && x.right <= innerWidth && x.bottom <= innerHeight - 20), size: b.map((x) => [Math.round(x.width), Math.round(x.height)]), under: Math.round(b[0].top - filmEnds), cut: [...document.querySelectorAll('.intro-btn')].some((x) => [...x.children].some((c) => c.getBoundingClientRect().left < x.getBoundingClientRect().left + 12 || c.getBoundingClientRect().right > x.getBoundingClientRect().right - 12)) };
     });
     check('phone: the film fills the width; two large buttons side by side just under it, never on it', fit.full && fit.inside && !fit.cut && fit.size.every(([w, h]) => w >= 150 && h >= 56) && fit.under >= 16 && fit.under <= 60, JSON.stringify(fit));
+    const light = await page.evaluate(() => { const c = document.querySelector('.intro-glow'), r = c.getBoundingClientRect(), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let on = 0; for (let i = 3; i < d.length; i += 4) on += d[i] > 200 ? 1 : 0; return { shown: !c.hidden, full: r.width === innerWidth && r.height === innerHeight, filled: +(on / (d.length / 4)).toFixed(2) }; });
+    check('phone: the film\'s own light fills the screen around it', light.shown && light.full && light.filled > 0.97, JSON.stringify(light));
     await page.tap('.intro video');
     f = await film(page);
     check('a tap on the film turns the sound on', f && !f.muted && !f.sound && !f.paused, JSON.stringify(f));

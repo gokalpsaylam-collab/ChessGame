@@ -261,6 +261,9 @@ try {
   await page.waitForTimeout(250);
   const prev = await page.evaluate(() => ({ note: !!document.querySelector('.col-preview-note'), stage: document.querySelector('.pf-stage')?.classList.contains('is-preview'), imgs: [...document.querySelectorAll('.pf-stage img')].filter((i) => /pieces\/turkish\//.test(i.getAttribute('src'))).length, dirty: document.querySelector('[data-role="dirty"]')?.textContent }));
   check('previewing a locked piece set shows it on the stage, not as a change', prev.note && prev.stage && prev.imgs >= 20 && !/Unsaved/i.test(prev.dirty) && (await page.locator('[data-role="save"]').isDisabled()), JSON.stringify(prev));
+  check('the foot bar names what is only previewed', /^Preview: /.test(prev.dirty), prev.dirty);
+  const board = await page.evaluate(() => { const s = document.querySelector('.pf-stage').getBoundingClientRect(), b = document.querySelector('.pf-stage .board-frame').getBoundingClientRect(); return { inside: b.top >= s.top && b.bottom <= s.bottom && b.left >= s.left && b.right <= s.right, part: +(b.width / s.width).toFixed(2) }; });
+  check('the previewed board fits the stage, uncut', board.inside && board.part > 0.6, JSON.stringify(board));
   await page.waitForTimeout(300);
   await page.screenshot({ path: `${OUT}/08h-collection-preview.png` });
   await page.click('[data-act="end-preview"]');

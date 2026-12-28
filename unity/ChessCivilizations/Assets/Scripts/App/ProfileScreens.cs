@@ -68,6 +68,7 @@ namespace ChessCiv.App
             var f = foot;
             if (error.Length > 0) Win.Status(f, Lang.T(error), Lang.T(error == CloudSync.NameTaken && Net.Client.Account == null ? "If it is yours, sign in to your account." : "Fix the name to save your changes."), Theme.Danger);
             else if (footDirty) Win.Status(f, Lang.T("Unsaved changes"), Lang.T("Save to keep them, or cancel to discard them."), Win.GoldHi);
+            else if (mode == Mode.Appearance && Trying) Win.Status(f, Lang.F("Preview: {0}", TryingNames), Lang.T("Not open yet, so not saved. Your saved choice stays."));
             else if (mode == Mode.Appearance) Win.Status(f, Lang.T("Your appearance is up to date"), Lang.T("Looks never change the rules; the classic look is always available."));
             else if (mode == Mode.Achievements) Win.Status(f, Lang.T("Achievements"), Lang.T("Ranked achievements need online play."));
             else if (mode == Mode.Army) Win.Status(f, Lang.T("Your army"), Lang.T("Every civilization plays by the same rules."));
