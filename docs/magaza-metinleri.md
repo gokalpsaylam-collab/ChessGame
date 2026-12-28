@@ -431,7 +431,7 @@ No sign-in is needed to start: tap Skip on the opening film, then Continue as a 
 
 **App Store inceleme notu (App Review Information → Notes)**
 
-Bu metin, giriş seçeneklerini görünür tutan düzeltmeyi içeren **yeni paket** için hazırlandı. İncelemeye göndermeden önce aşağıdaki adımları yeni pakette doğrulayın.
+(3056/4000 bayt; alan daha uzununu almaz.) Bu metin **yeni paket** içindir; köşeli parantezli yerleri doldurun. İncelemeye göndermeden önce aşağıdaki adımları yeni pakette doğrulayın.
 
 - App Store Connect’te seçilen sürüm ve paket numarasını TestFlight ile eşleştirin. Kaydı aynı paketin fiziksel cihazdaki açılışından başlatın. Yalnızca doğrulanmış cihaz ve işletim sistemi bilgilerini ekleyin.
 - Gerçek iPhone ve iPad’de temiz kurulum ve güncelleme sonrası çevrimdışı oyunu, misafir odasını, seyirci modunu, iki giriş sağlayıcısını, dereceli eşleşmeyi, hazır mesajları, arşivi, bildirim ve engellemeyi deneyin. Hesap silmeyi son adımda ayrı bir test hesabında doğrulayın.
@@ -441,37 +441,62 @@ Bu metin, giriş seçeneklerini görünür tutan düzeltmeyi içeren **yeni pake
 - App Privacy yanıtlarını hem misafir hem giriş yapmış kullanıcılar için kontrol edin. Telefon numarası dahil tüm veri türlerini yayındaki sunucu, uygulama, SDK’lar ve gizlilik metniyle karşılaştırın.
 
 ```
-Chess Civilizations is a classic chess game for learners and experienced players. The four civilizations change the artwork. They use the same rules. The game supports English and Turkish. Players must be at least 13 or have parental permission to create an account or play online.
+Chess Civilizations is a classic chess game in English and Turkish. The four civilizations change only the artwork. No feature is hidden, tied to a date or region, or reserved for or withheld from App Review. No ads, subscriptions or analytics SDK.
 
-Access and connectivity
+DEMO ACCOUNTS: see Sign-In Information. A second account for a two-device ranked test: [SECOND ACCOUNT]
+VIDEO of this build on a physical device: [VIDEO LINK]
 
-The phone layout is portrait by default. Tablets normally use landscape. Both have the same game modes and account requirements. There are no region-specific modes or review-only unlocks. There are no ads or subscriptions. One optional in-app purchase is offered (step 7).
+1. First launch: the opening video (Skip ends it), then Continue as a guest, with Apple or with Google, then the player profile. Guests get the whole offline game: Play > Play vs Computer, Local Match, Lessons, Custom Position.
 
-1. On first launch, after the opening video (tap Skip to end it), choose Continue as a guest, Continue with Apple or Continue with Google, then create a player profile. No sign-in is needed: Continue as a guest opens the whole offline game. In Play, select Play vs Computer, Local Match, Lessons or Custom Position, then tap Play. These modes work offline. The computer opponent and analysis run on the device.
+2. Online as a guest: leaderboards on the main menu; Play > Play a Friend > Play > Create room. A second device enters the 8-character code under Join a room. Both tap "I'm ready". The match menu can allow spectators and copy a watch code (Watch a game).
 
-2. With internet access, guests can view both leaderboards on the main menu. For a private match, choose Play > Play a Friend > Play > Create room. Use a second device to open the same lobby, enter the 8-character room code under Join a room, then tap Join. Both players tap "I'm ready". No provider sign-in is required.
+3. Sign-in (first screen, or Profile > Account & games) is needed for Ranked, friends and cloud save. The provider's page opens in a system sheet over the game. Ranked > Find Match pairs two signed-in players with the same time control; there are no bots in Ranked, so a search waits until a second player looks for a game.
 
-3. During an online game, use the match menu to allow spectators and copy the 10-character watch code. On another device, open Play > Play a Friend > Play > Watch a game, enter the code and tap Watch. Spectators cannot play or message the players.
+4. Friends and ratings: after an online game the result window offers one to five stars and "Add as friend". Friends on the main menu shows who is online, invites them and watches their game. Settings > Hide my online status hides presence.
 
-4. Ranked games and cross-device saves require sign-in. Sign in on the first screen, or later: open Profile > Account & games > Continue with Apple or Continue with Google. The provider's page opens in a secure system sheet over the game and closes by itself when you are done. The first sign-in with a new identity creates an account from the guest profile. The game does not issue its own password. Open Ranked > Find Match. Matching needs another signed-in player using the same time control. For a two-device test, use different accounts.
+5. Moderation: no free text, only preset messages (can be turned off in Settings). Names are filtered. "Report or block" is in the result window and in Profile > Account & games > Game archive.
 
-5. Online players can choose a filtered display name and a built-in avatar. The speech bubble offers preset messages only. Incoming messages can be disabled in Settings. After an online game, tap Report or block on the results screen. You can also open Profile > Account & games > Game archive, select a finished game, then choose Report or Block. Open Blocked to unblock a player.
+6. Account deletion: Profile > Account & games > Account > Delete account. It also revokes Sign in with Apple. Download my data is on the same tab.
 
-6. To delete the signed-in game account, open Profile > Account & games > Account > Delete account and confirm. For Sign in with Apple the server also revokes the app's permission at Apple. Past games may remain in opponents' archives under Deleted player. Download my data is on the same tab. Guests can delete their guest record separately.
+7. In-app purchase, consumable "Civilization Change": Shop on the main menu > choose another civilization > Buy. It changes the profile's civilization once; cosmetic only. No account needed; our server verifies the transaction. "Check my purchases" delivers an interrupted purchase. The same item is offered in our Android version and planned for our website; an unused change on a player's account can also be used here.
 
-7. In-app purchase: the civilization chosen with the profile is fixed. The consumable "Civilization Change" changes it once. Open Shop on the main menu (or Profile > Collection > Shop), choose another civilization and tap Buy. The change is applied at once: banner, avatars and piece looks. It is cosmetic; name, progress, achievements and rating stay. No account is needed. Internet access is required: our server verifies the signed transaction. An unused change waits in the Shop and moves to the player's account at sign-in. "Check my purchases" in the Shop delivers a paid purchase that was interrupted.
+8. Content opened by playing, listed with its requirement in the game: civilization boards, halls and pieces in Profile > Collection at a ranked rating of 1060, 1120 and 1200; menu backgrounds, extra piece sets and civilization menu music by player level; portrait frames and titles by level or rating. All free, cosmetic and the same for everyone. None can be bought.
 
-Services and changes
+9. What our server decides: online play, leaderboards, accounts and the Shop need chesscivilization.com. If it or a sign-in provider is unavailable, the buttons stay visible but disabled, with a reason and Try again. The server cannot add features to the app.
 
-The game uses chesscivilization.com for guest sessions, real-time online play, matchmaking, leaderboards, ratings, cloud saves, game archives and moderation. Apple and Google provide authentication. Purchases use StoreKit 2 only; there is no third-party payment or analytics SDK. There is no external chess AI service.
-
-If a sign-in service cannot be reached, its button stays visible but disabled, with a retry action. This version adds the Shop (step 7), a friend list and opponent ratings. Friends and ratings need an account: after an online game the result window offers one to five stars and "Add as friend"; Friends on the main menu shows who is online or in a game, invites a friend and watches a friend's game with a short delay. Players cannot send free text; blocking a player also removes the friendship, and Settings > Hide my online status hides presence.
+10. Devices: upright layout on iPhone, landscape on iPad. Same features on both.
 
 Support https://chesscivilization.com/legal/support.html
 Privacy https://chesscivilization.com/legal/privacy.html
-Terms https://chesscivilization.com/legal/terms.html
+```
+
+**App Store ret yanıtı (Guideline 5.6)**
+
+App Store Connect'te ret mesajına yanıt olarak, yeni paket seçildikten ve yukarıdaki not girildikten sonra gönderilir. Yalnızca doğru olan cümleleri bırakın; köşeli parantezleri doldurun.
+
+```
+Hello,
+
+Thank you for the review. We did not intend to hide anything and have audited the app for anything that could look hidden.
+
+What we found in build [REJECTED BUILD NUMBER]:
+- The account screen drew "Continue with Apple" and "Continue with Google" only after our server reported them as available. If that answer was missing or negative, the buttons were absent, and Ranked and cloud save could not be reached.
+- Our review notes did not explain content that opens with play (cosmetic boards, halls, pieces, menu backgrounds and music), nor what depends on our server.
+
+What we changed in build [NEW BUILD NUMBER]:
+- Both sign-in buttons are always visible. If a service is unavailable they are disabled, with a reason and a retry button.
+- Sign-in opens in a system sheet inside the app instead of Safari.
+- The review notes now list every feature, all content that opens with play and its requirement, the in-app purchase, and what our server decides.
+- Demo accounts and a video of this build on a physical device are attached.
+
+The app has no code that detects App Review, and no feature that is switched on by date, region or after approval.
+
+If you saw something else, please tell us the screen or behavior and the device, and we will explain or correct it.
+
+Kind regards,
+Gökalp Saylam
 ```
 
 ## Ekran görüntüleri hakkında
-- Ana menüdeki sıralama tablolarında görünen oyuncu adları (SteppeRider, Kitsune vb.) **örnek veridir**. Ekran görüntüsü sunucusuz alındığı için tablo betikle dolduruldu. Gerçek oyuncular gelince isterseniz gerçek sunucudan yeniden çekebilirim.
+- **App Store'a yüklemeyin:** ana menüdeki sıralama tablolarında görünen oyuncu adları (SteppeRider, Kitsune vb.) **örnek veridir**; Guideline 5.6 reddinden sonra ekran görüntüleri gerçek uygulamadan alınmalıdır. Ekran görüntüsü sunucusuz alındığı için tablo betikle dolduruldu. Gerçek oyuncular gelince isterseniz gerçek sunucudan yeniden çekebilirim.
 - Diğer bütün ekranlar oyunun gerçek görüntüsü (Opera Partisi analizi, gerçek bulmaca, gerçek koleksiyon).

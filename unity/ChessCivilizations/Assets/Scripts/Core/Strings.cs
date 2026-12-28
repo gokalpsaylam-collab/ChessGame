@@ -134,7 +134,7 @@ namespace ChessCiv.Core
             ["Connect"] = "Bağla",
             ["Join accounts"] = "Birleştir",
             ["The two accounts are one now."] = "İki hesap artık tek hesap.",
-            ["Connect {0} too: whichever one you choose on the web, iPhone or Android, the same progress opens."] = "{0} hesabını da bağla: web, iPhone ya da Android'de hangisiyle girersen gir, aynı ilerleme açılır.",
+            ["Connect {0} too: whichever one you choose, on any device, the same progress opens."] = "{0} hesabını da bağla: hangi cihazda hangisiyle girersen gir, aynı ilerleme açılır.",
             ["This sign-in already has its own progress: “{0}”, {1} game points, {2} matches. Join it to this account? Your name and civilization here ({3}) stay; the higher count, all achievements, the better rating, games and friends are kept. This cannot be undone."] = "Bu girişin kendi ilerlemesi var: “{0}”, {1} oyun puanı, {2} maç. Bu hesapla birleştirilsin mi? Buradaki adın ve medeniyetin ({3}) kalır; yüksek olan sayılar, tüm başarımlar, iyi olan puan, maçlar ve arkadaşlar korunur. Bu geri alınamaz.",
             ["Your account's progress could not be loaded yet. It comes as soon as the connection is back."] = "Hesabının ilerlemesi henüz yüklenemedi. Bağlantı gelir gelmez yüklenecek.",
             ["The game started anew for everybody. Sign in or play as a guest to make your profile."] = "Oyun herkes için sıfırdan başladı. Profilini oluşturmak için giriş yap ya da misafir olarak oyna.",

@@ -295,7 +295,7 @@ namespace ChessCiv.App
 
         /// <summary>Why to connect the other one too.</summary>
         void ConnectNote(Transform parent, AccountInfo acc, float x, float y, float w, float h, int size) =>
-            GoldNote(parent, "ConnectNote", Lang.F("Connect {0} too: whichever one you choose on the web, iPhone or Android, the same progress opens.", SignInFlow.NameOf(acc.Provider == "apple" ? "google" : "apple")), x, y, w, h, size);
+            GoldNote(parent, "ConnectNote", Lang.F("Connect {0} too: whichever one you choose, on any device, the same progress opens.", SignInFlow.NameOf(acc.Provider == "apple" ? "google" : "apple")), x, y, w, h, size);
 
         /// <summary>Before a guest becomes an account: the name they have now is the one that stays.</summary>
         string NameNoteText
