@@ -10,9 +10,9 @@ engine, on every platform including iOS.
 
 ## Open it
 
-1. Install **Unity 6** (6000.0 LTS or newer) with Unity Hub.
+1. Install **Unity 6** (6000.0.86f1; never below 6000.0.58f2, which Google Play refuses for CVE-2025-59489) with Unity Hub.
 2. Unity Hub → **Add** → **Add project from disk** → choose `unity/ChessCivilizations`.
-   If Hub offers a different Editor version, any Unity 6 version works.
+   If Hub offers a different Editor version, any newer Unity 6 version works.
 3. On the first open Unity imports the art (about a minute). The setup script then creates
    `Assets/Scenes/Main.unity` with a **Boot** object and adds it to the build settings.
 4. Press **Play**. (Menu *Chess Civilizations → Create or Repair Main Scene* recreates the scene.)
@@ -51,7 +51,7 @@ Already in the project:
 - **Command-line iOS export** (`Assets/Scripts/Editor/BuildIOS.cs`). `ChessCiv.EditorTools.BuildIOS.Export` creates the
   scene if needed, applies the mobile Player Settings, sets version 1.0 and writes the Xcode project to the
   folder given by `-customBuildPath`. The private iOS build repository runs it in GitHub Actions (game-ci, Unity
-  6000.0.40f1) before archiving, signing and uploading to TestFlight on a Mac runner.
+  6000.0.86f1) before archiving, signing and uploading to TestFlight on a Mac runner.
 - **Command-line Android bundle** (`Assets/Scripts/Editor/BuildAndroid.cs`). `ChessCiv.EditorTools.BuildAndroid.Bundle`
   does the same for Google Play: the adaptive icon (`Assets/Branding/android-icon-*.png`), an AAB, and two manifest
   entries: the Back key keeps working on Android 16 and `chesscivilizations://signin` returns from the sign-in page.

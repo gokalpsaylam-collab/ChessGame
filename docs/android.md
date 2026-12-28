@@ -9,6 +9,8 @@ Ekran görüntüleri ayrı bir iş akışıdır (**Android screens**). Öykünü
 
 Sürüm kodu (`versionCode`) 100 + çalışma numarasıdır; her derleme yüklenebilir. Medeniyet paketi Google Play ile satılır (`Plugins/Android/CCStore.java`, `App/Iap.cs`); ürün ve anahtar ayarı: [`docs/canliya-gecis.md`](canliya-gecis.md) → "Android ve web'de satış".
 
+**Unity sürümü 6000.0.58f2'nin altına inmemeli** (şu an 6000.0.86f1). Google Play eski sürümlerle derlenen paketleri CVE-2025-59489 açığı yüzünden "Cihazları ve Ağı Kötüye Kullanma" gerekçesiyle reddeder ve bütün kanallara bakar: eski paket açık, kapalı ya da dahili testte kaldıysa orada da yenisiyle değiştirilir.
+
 Aşağıdaki Capacitor kabuğu web oyununu açar ve ekran düzeni farklıdır; **mağazaya yüklenmez**, yalnızca geliştirme içindir.
 
 ## Capacitor kabuğu (web oyunu)
