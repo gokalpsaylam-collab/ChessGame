@@ -457,3 +457,16 @@
   .ax-tab b { font-size: 12px; letter-spacing: -0.01em; }
   .screen-profile .w-toggle .plate { font-size: 13px; }
 }
+
+/* ── the background music's picker: a step to each side of the track's name, in the groove of the sound packs ── */
+.tx-track { grid-column: 1 / -1; display: grid; grid-template-columns: 52px minmax(0, 1fr) 52px; align-items: center; gap: 8px; padding: 6px; border-radius: 8px; background: rgba(0, 0, 0, 0.42); box-shadow: inset 0 2px 7px rgba(0, 0, 0, 0.9), inset 0 0 0 1px rgba(0, 0, 0, 0.6), 0 1px 0 rgba(255, 235, 200, 0.1); }
+.track-step { display: grid; place-items: center; min-height: 44px; padding: 0; border: 0; border-radius: 6px; background: linear-gradient(180deg, #4a3520, #2b1d11); color: #ffe2a6; box-shadow: inset 0 0 0 1px rgba(227, 194, 135, 0.45), inset 0 1px 0 rgba(255, 235, 200, 0.18), 0 2px 5px rgba(0, 0, 0, 0.6); cursor: pointer; }
+.track-step:hover { background: linear-gradient(180deg, #5f4528, #382616); }
+.track-step:active { box-shadow: inset 0 3px 6px rgba(0, 0, 0, 0.8), inset 0 0 0 1px rgba(227, 194, 135, 0.45); }
+.track-step:focus-visible { outline: 2px solid var(--w-gold); outline-offset: 2px; }
+.track-step .icon { width: 20px; height: 20px; }
+.track-name { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 3px 10px; min-width: 0; margin: 0; text-align: center; font: 600 16px/1.15 var(--f-name); color: var(--w-ivory); }
+.track-name b { font-weight: 600; }
+.track-name span { font: 500 14px/1 var(--f-name); color: #bda88a; }
+.track-name .icon { width: 15px; height: 15px; margin-right: 7px; vertical-align: -2px; }
+.track-name.is-locked b { color: #bda88a; }

@@ -117,7 +117,7 @@ namespace ChessCiv.App
             Volume(p, "music", Lang.T("Music volume"), pad, py, iw, thin, s.musicVolume, v => { s.musicVolume = v; Music.Refresh(); }); py -= thin;
 
             float tw = Compact ? 330 : 350, th = Compact ? Mathf.Min(r - 6, 56) : 52;
-            Label(p, "line", "music", Lang.T("Menu music"), "", pad, py, iw, thin, tw);
+            Label(p, "line", "music", Lang.T("Background music"), "", pad, py, iw, thin, tw);
             TrackPicker(p, pad + iw - tw, py - (thin - th) / 2, tw, th, Compact ? 16 : 15);
             if (!Compact) Win.Words(p, "MusicHint", MusicHint, 16, Theme.Hex("#bda88a"), pad + 42, py - thin + 2, iw - 42, 46, TextAnchor.UpperLeft, Theme.Name);
             py -= trackH;
@@ -283,10 +283,10 @@ namespace ChessCiv.App
             return slider;
         }
 
-        /// <summary>The menu music row's hint (names the levels that open the civilization's own tracks).</summary>
-        static string MusicHint => Lang.F("Plays on the main menu. Your civilization's own music opens at levels {0} and {1}.", Balance.CivMusicLevels[0], Balance.CivMusicLevels[1]);
+        /// <summary>The background music row's hint (names the levels that open the civilization's own tracks).</summary>
+        static string MusicHint => Lang.F("Plays throughout the game, softer in a match. Your civilization's own music opens at levels {0} and {1}.", Balance.CivMusicLevels[0], Balance.CivMusicLevels[1]);
 
-        /// <summary>The menu music picker: ‹ arrow, the track's name in a well (and its place, e.g. 3 / 11), › arrow. It
+        /// <summary>The background music picker: ‹ arrow, the track's name in a well (and its place, e.g. 3 / 11), › arrow. It
         /// steps through the shared tracks and the player's civilization's own; a step to an open track saves it and the
         /// music crossfades to it, a locked one shows a lock and the level that opens it (nothing changes).</summary>
         static void TrackPicker(Transform t, float x, float y, float w, float h, int size)

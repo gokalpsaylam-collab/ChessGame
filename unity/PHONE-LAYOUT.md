@@ -76,7 +76,7 @@ No text in the upright files is set below `L.Min`; a one-line label that does no
 | Sign-in (first launch) | `WelcomeScreen.cs` | the menu painting with the game's name and a TR / EN switch, a stone dock with Apple, Google and guest plates, terms and privacy links |
 | Onboarding | `Setup.Upright.cs` | name, civilization banners, avatars, preview, where the profile is kept, Back (guest), Create profile |
 | Profile | `Profile.Upright.cs`, `Profile.Parts.cs` | four tabs in one line that stay in place over the scroll. **Profile**: the player card (picture in its frame, name beside it; a frame that is still closed can be tried on it), level and rank, then the road of ranks: frames and titles as two headings with what is worn; a tap opens the six cards of one (three a line, each with what opens it) and closes the other. **Statistics**: record with its dial, rating, points, match history (two lines a game). **Collection**: stage, civilization, army and shop, then board / hall / pieces / menu theme as four headings with what is chosen; a tap opens one line of tiles under its heading and closes the others. **Achievements**: six families, then one medal a line. Your army opens from the collection. The foot is one low row (Cancel · Save) except on Profile |
-| Settings | `SettingsScreen.cs` | the bar names the screen, no head; trays cut into the stone (`Win.Panel`) for sound (switch in its caption, effects and music volume, menu music ‹ track ›, piece sounds), play, language and phone layout (with a note on what *Off* does), then the small links. Everything fits one screen: the rows share the height there is (46–64) and the explanations stay on the desktop |
+| Settings | `SettingsScreen.cs` | the bar names the screen, no head; trays cut into the stone (`Win.Panel`) for sound (switch in its caption, effects and music volume, background music ‹ track ›, piece sounds), play, language and phone layout (with a note on what *Off* does), then the small links. Everything fits one screen: the rows share the height there is (46–64) and the explanations stay on the desktop |
 | Lessons | `Lessons.Upright.cs` | Lessons / Puzzles plates, the daily puzzle card, one card per lesson or puzzle |
 | Lobby | `Lobby.Upright.cs` | connection line, time-control plates, rating, create / join / watch sections, the room seats and invite code |
 | Account | `Account.Upright.cs` | three tab plates, sign up / sign in, account facts, password / contact / delete steps, game archive with replay (the board shrinks so its five equal step plates stay above the foot), report, blocked players |
@@ -99,6 +99,9 @@ Development aid: Settings → Phone layout → On forces the upright form in the
   hangs under the portrait on the cloth.
 - **Result windows** (`GameScreen.ResultHead`, phone and desktop, local and online): the winner's name and the king of the
   winner's civilization (whatever set is on the board) take the place of Victory / Defeat; a draw shows both kings.
+  The cross, "See the board" and the back button close them. The tools of the finished match are then Prev / Next / Result /
+  (Say) / Flip (`GameScreen.RefreshDoneTools`): they step through the game without the review bar, and Result opens the
+  window again. A rematch asked for meanwhile is told in a toast with the way back to it.
 - **Match tools**: the icon over a one-word name, equal plates (`ToolPlate`); the draw plate reads Draw, Offered or Accept.
 - **Ranked record**: the rating on the middle axis, wins, losses and win rate in three equal columns under it.
 - Low screens (16:9): the player strips go down to 62 units, so they no longer slide under the status well.

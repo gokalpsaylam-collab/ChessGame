@@ -17,8 +17,8 @@ const SHELL = __SHELL__;
 const REST = __REST__;
 const CACHE = `chess-civilizations-${VERSION}`;
 const ONLINE = /\/(api|ws|health)(\/|$)/;
-// the opening film goes straight to the network (byte-range requests; never cached)
-const DIRECT = /\/assets\/intro\//;
+// the opening film and the music go straight to the network (byte-range requests; never cached)
+const DIRECT = /\/assets\/(intro|music)\//;
 
 self.addEventListener('install', (event) => {
   event.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL.map((url) => new Request(url, { cache: 'no-cache' })))));

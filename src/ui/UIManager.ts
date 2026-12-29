@@ -36,7 +36,7 @@ import { assets } from '../assets/AssetManager';
 import { audio } from '../audio/AudioManager';
 import { watchScrollEdges } from './scrollFade';
 import { voice, CIV_VOICES, primeSpeech } from '../audio/voice';
-import { settings } from '../settings/SettingsManager';
+import { DEFAULT_SETTINGS, musicLevel, settings } from '../settings/SettingsManager';
 import { getLanguage, t } from '../i18n/i18n';
 import { icon } from './icons';
 import { h, esc, btn, iconBtn, sceneVar, bannerImg, heading, civStyle, ringPortrait, wornFrame } from './kit';
@@ -971,7 +971,7 @@ export class UIManager {
             return this.app.querySelector<HTMLElement>('.screen-settings');
           },
           toast: (m, tone) => this.toast(m, tone),
-          back: () => this.show(this.previousScreen === 'game' && this.game.gameResult === null ? 'game' : 'menu'),
+          back: () => this.show(this.previousScreen === 'game' ? 'game' : 'menu'), // a finished match too: its board is still being looked at
         }),
       profile: () => this.profileScreen(),
       welcome: () => this.welcomeScreen(),
@@ -1464,6 +1464,7 @@ export class UIManager {
               ${onlineMode && !this.spectating ? `<button role="menuitem" data-act="watch-link" data-role="watch-link">${icon('link')}<span>${esc(t('watch.copyLink'))}</span></button>
               <button role="menuitem" data-act="watch-toggle" data-role="watch-toggle">${icon('eye')}<span></span></button>` : ''}
               ${lessonMode ? '' : `<button role="menuitem" data-act="analysis" data-role="menu-analysis" hidden>${icon('target')}<span>${esc(t('analysis.open'))}</span></button>`}
+              <button role="menuitem" data-act="match-music" data-role="match-music">${icon('music')}<span></span></button>
               <button role="menuitem" data-act="pgn">${icon('history')}<span>${esc(t('game.copyPgn'))}</span></button>
               <button role="menuitem" data-act="menu">${icon('home')}<span>${esc(t('game.menu'))}</span></button>
             </div>
@@ -1514,11 +1515,13 @@ export class UIManager {
             ${toolButton(t('review.prev'), { act: 'review-prev', icon: 'prev', attrs: `data-role="review-prev" data-review-tool hidden aria-label="${esc(t('review.prevFull'))}" title="${esc(t('review.prevFull'))}"` })}
             ${toolButton(t('review.next'), { act: 'review-next', icon: 'next', attrs: `data-role="review-next" data-review-tool hidden aria-label="${esc(t('review.nextFull'))}" title="${esc(t('review.nextFull'))}"` })}
             ${toolButton(t('review.back'), { act: 'review-live', icon: 'live', attrs: `data-role="review-live" data-review-tool hidden aria-label="${esc(t('review.backFull'))}" title="${esc(t('review.backFull'))}"` })}
+            ${lessonMode ? '' : toolButton(t('result.tool'), { act: 'result', icon: 'crown', full: t('result.toolFull'), attrs: 'data-role="result" data-result-tool hidden' })}
             ${toolButton(t('game.flipShort'), { act: 'flip', icon: 'flip', full: t('game.flip'), attrs: 'aria-pressed="false" data-role="flip"' })}
           </div>
         </div>
       </aside>`;
     el.querySelector('.board-slot')!.append(this.board.root);
+    this.paintMatchMusic(el);
     if (matchMedia('(max-width: 900px)').matches) {
       el.querySelector('.mp-moves')!.classList.add('collapsed');
       el.querySelector('[data-act="toggle-moves"]')!.setAttribute('aria-expanded', 'false');
@@ -1627,7 +1630,7 @@ export class UIManager {
         return;
       }
       if (act === 'match-menu') return setMenu(menuBtn.getAttribute('aria-expanded') !== 'true');
-      if (act === 'restart' || act === 'menu' || act === 'pgn' || act === 'analysis' || act === 'watch-link' || act === 'watch-toggle') setMenu(false);
+      if (act === 'restart' || act === 'menu' || act === 'pgn' || act === 'analysis' || act === 'watch-link' || act === 'watch-toggle' || act === 'match-music') setMenu(false);
       if (act === 'watch-link') void this.copyWatchLink();
       if (act === 'watch-toggle') {
         const om = this.onlineMatch;
@@ -1643,7 +1646,9 @@ export class UIManager {
       if (act === 'analysis') this.openAnalysis();
       if (act === 'takeback') this.game.takeBack();
       if (act === 'redo') this.game.redo();
-      if (act === 'review-prev' && this.reviewPly !== null) this.reviewAt(this.reviewPly - 1);
+      if (act === 'review-prev') this.reviewAt((this.reviewPly ?? this.game.engine.history().length) - 1);
+      if (act === 'result' && this.game.gameResult) this.resultDialog(this.game.gameResult);
+      if (act === 'match-music') this.switchMatchMusic();
       if (act === 'review-next' && this.reviewPly !== null) this.reviewAt(this.reviewPly + 1);
       if (act === 'review-live') this.returnToLive();
       const plyBtn = target.closest<HTMLElement>('[data-ply]');
@@ -1817,6 +1822,24 @@ export class UIManager {
     if (om) return om.opponent?.name ?? t('online.opponent');
     if (this.matchMode === 'hotseat') return t('vs.guest');
     return t(`ai.${this.setup.aiCiv}.${this.setup.difficulty}`);
+  }
+
+  /** Whether the music is heard in matches now (its switch, its volume and the game's sound). */
+  private get matchMusicOn(): boolean {
+    const s = settings.get();
+    return s.matchMusic && musicLevel(s) > 0;
+  }
+
+  /** The match menu's music switch: off for matches only; on again also undoes a silent volume or "Sound off". */
+  private switchMatchMusic(): void {
+    const s = settings.get();
+    settings.update(this.matchMusicOn ? { matchMusic: false } : { matchMusic: true, soundOn: true, musicVolume: s.musicVolume || DEFAULT_SETTINGS.musicVolume });
+    this.paintMatchMusic(this.app);
+  }
+
+  private paintMatchMusic(root: HTMLElement): void {
+    const label = root.querySelector('[data-role="match-music"] span');
+    if (label) label.textContent = t(this.matchMusicOn ? 'game.musicOff' : 'game.musicOn');
   }
 
   /** The post-game analysis of the game on the board (from the result window or the game menu). */
@@ -2088,7 +2111,7 @@ export class UIManager {
       const ply = this.reviewPly!;
       const m = history[ply - 1];
       title = t('review.title');
-      sub = m ? t('review.after', { move: `${Math.ceil(ply / 2)}.${m.color === 'b' ? '..' : ''} ${m.san}` }) : t('review.start');
+      sub = m ? t(over ? 'review.afterDone' : 'review.after', { move: `${Math.ceil(ply / 2)}.${m.color === 'b' ? '..' : ''} ${m.san}` }) : t(over ? 'review.startDone' : 'review.start');
     }
     this.gameEls.status.textContent = title;
     this.gameEls.statusSub.textContent = sub;
@@ -2106,13 +2129,19 @@ export class UIManager {
       if (this.gameEls.taskKicker.textContent !== task.kicker) this.gameEls.taskKicker.textContent = task.kicker;
       if (this.gameEls.taskText.textContent !== task.text) this.gameEls.taskText.textContent = task.text;
     }
-    // review tools take the place of the live ones (flip stays)
+    // review tools take the place of the live ones (flip stays); a finished match keeps them, beside its result window
+    const done = !!over && this.matchMode !== 'lesson';
+    const stepping = reviewing || done;
     this.gameEls.tools?.toggleAttribute('data-review', reviewing);
     this.gameEls.tools?.querySelectorAll<HTMLButtonElement>('.tool-btn').forEach((b) => {
-      const reviewTool = b.hasAttribute('data-review-tool');
-      if (b.dataset.act !== 'flip') b.hidden = reviewTool !== reviewing;
+      if (b.hasAttribute('data-result-tool')) b.hidden = !done;
+      else if (b.dataset.act === 'review-live') b.hidden = done || !reviewing;
+      else if (b.dataset.act !== 'flip') b.hidden = b.hasAttribute('data-review-tool') !== stepping;
     });
-    if (reviewing) (this.gameEls.tools?.querySelector('[data-act="review-prev"]') as HTMLButtonElement | null)?.toggleAttribute('disabled', this.reviewPly === 0);
+    if (stepping) {
+      this.gameEls.tools?.querySelector('[data-act="review-prev"]')?.toggleAttribute('disabled', (this.reviewPly ?? history.length) === 0);
+      this.gameEls.tools?.querySelector('[data-act="review-next"]')?.toggleAttribute('disabled', !reviewing);
+    }
 
     const claims = this.game.playerDrawClaims();
     let claimHtml = claims
@@ -2429,8 +2458,13 @@ export class UIManager {
     });
   }
 
+  /** The result whose window was opened (it can be closed to look at the board, and opened again from the tools). */
+  private resultShown: GameResult | null = null;
+
   private resultDialog(r: GameResult): void {
     if (this.screen !== 'game' || this.game.gameResult !== r) return;
+    this.resultShown = r;
+    const look = plate(t('result.board'), { act: 'board', icon: 'board' });
     const onlineMode = this.matchMode === 'online';
     const who = r.claimedBy ? t(r.claimedBy === 'player' ? 'who.player' : onlineMode ? 'who.opponent' : 'who.ai') : '';
     const moves = this.game.engine.history();
@@ -2456,22 +2490,26 @@ export class UIManager {
       : `<figure class="result-seal">${seal(r.winner)}</figure>`;
     const buttons = watching
       ? `${analyse}
+         ${look}
          ${plate(t('online.downloadPgn'), { act: 'download-pgn', icon: 'history' })}
          ${plate(t('result.mainMenu'), { act: 'menu', icon: 'home', gold: true })}`
       : onlineMode
       ? `${plate(t('online.rematch'), { act: 'rematch', icon: 'swords', gold: true, attrs: 'data-role="rematch"' })}
+         ${look}
          ${analyse}
          ${plate(t('online.downloadPgn'), { act: 'download-pgn', icon: 'history' })}
          ${plate(t('result.mainMenu'), { act: 'menu', icon: 'home' })}
          ${this.onlineMatch?.opponent ? plate(t('result.report'), { act: 'report', icon: 'shield' }) : ''}`
       : `${plate(t('result.playAgain'), { act: 'again', icon: 'restart', gold: true })}
          ${plate(t('result.rematchSwap', { side: t(this.setup.playerColor === 'w' ? 'setup.black' : 'setup.white') }), { act: 'swap', icon: 'swords' })}
+         ${look}
          ${analyse}
          ${plate(t('result.mainMenu'), { act: 'menu', icon: 'home' })}`;
     const content = h(
       'div',
       `result result-${watching ? (r.winner === null ? 'draw' : 'victory') : r.outcome}`,
       `<div class="result-rays" aria-hidden="true"></div>
+       <button type="button" class="result-close" data-act="board" aria-label="${esc(t('result.board'))}" title="${esc(t('result.board'))}">${icon('close')}</button>
        <div class="result-seals">${kings}</div>
        ${r.winner === null ? '' : `<p class="result-kicker"><span>${esc(t('result.winner'))}</span></p>`}
        <h2 class="uname" style="--len:${[...heading].length}">${esc(heading)}</h2>
@@ -2490,6 +2528,7 @@ export class UIManager {
         this.closeModal();
         void this.game.restart();
       }
+      if (act === 'board') this.closeModal(); // the final position; its tools step through the game and bring this window back
       if (act === 'swap') {
         this.closeModal();
         this.setup.playerColor = this.setup.playerColor === 'w' ? 'b' : 'w';
@@ -2516,7 +2555,9 @@ export class UIManager {
     const opp = onlineMode && !watching ? this.onlineMatch?.opponent : null;
     const rate = opp?.id ? rateBox(opp, this.onlineMatch!.id, moves.length, (m, tone) => this.toast(m, tone)) : null;
     if (rate) content.querySelector('.modal-buttons')!.before(rate);
-    this.openModal(content, undefined, 'cinematic');
+    // beside the window or Escape closes it too, but not a tap still meant for the board as it opens
+    const opened = performance.now();
+    this.openModal(content, () => performance.now() - opened > 600 && this.closeModal(), 'cinematic');
     content.querySelector<HTMLElement>('.modal-buttons button')?.focus({ preventScroll: true });
     this.refreshRematch();
     if (this.lastReport?.unlocked.length) this.unlockNotice(this.lastReport.unlocked);
@@ -2539,13 +2580,24 @@ export class UIManager {
     return rewardHtml(this.lastReport, this.matchMode === 'hotseat' ? 'vs' : 'single', note);
   }
 
+  /** The match whose rematch request the player has been told about. */
+  private rematchTold = '';
+
   /** Rematch button + note in the online result dialog, from the server's rematch flags. */
   private refreshRematch(): void {
     const om = this.onlineMatch;
     const b = this.modal?.querySelector<HTMLButtonElement>('[data-role="rematch"]');
     const note = this.modal?.querySelector<HTMLElement>('[data-role="rematch-note"]');
-    if (!om || !b || !note) return;
+    if (!om) return;
     const { you, opponent } = om.view.rematch;
+    const r = om.gameResult;
+    // asked while the player looks at the board: say so once, with a way back to the window that answers it
+    const news = opponent && !you && this.rematchTold !== om.id;
+    if (news && (b || (r && this.resultShown === r))) {
+      this.rematchTold = om.id;
+      if (!b) this.toast(t('online.rematchAsked'), 'ok', { label: t('result.tool'), run: () => this.resultDialog(r!) });
+    }
+    if (!b || !note) return;
     b.disabled = you || !!om.view.nextMatchId;
     b.querySelector('span')!.textContent = t(you ? 'online.rematchWaiting' : opponent ? 'online.rematchAccept' : 'online.rematch');
     note.textContent = opponent && !you ? t('online.rematchAsked') : you && !om.opponentOnline ? t('online.opponentOffline') : '';

@@ -3,6 +3,9 @@
  * background motion, language). Every change is saved at once through the settings store.
  */
 import { audio, SOUND_PACKS, type SoundPackId } from '../audio/AudioManager';
+import { CIV_MUSIC_LEVELS, resolveTrack, shownTracks, trackOpen } from '../audio/music';
+import { profiles } from '../profile/ProfileStore';
+import { playerLevel } from '../profile/looks';
 import { settings } from '../settings/SettingsManager';
 import { applyLanguage, getLanguage, LANGUAGE_NAMES, t, type Lang } from '../i18n/i18n';
 import { social } from '../online/social';
@@ -11,6 +14,7 @@ import { icon, type IconName } from './icons';
 import { h, esc } from './kit';
 import { appBar, footBar, plate } from './window';
 import { legalLinks } from './legal';
+import { trackName } from './rewards';
 import { canInstall, install, offlineStatus, onAppStateChange, runsInstalled } from '../pwa/register';
 
 export interface SettingsHost {
@@ -39,7 +43,14 @@ export function settingsScreen(host: SettingsHost): HTMLElement {
       <div class="w-body tx">
         <section class="px tx-sound settings-group">
           <h4 class="px-title">${esc(t('settings.audio'))}</h4>
-          ${audio.hasMusic ? slider('musicVolume', 'music', t('settings.music'), t('settings.musicHint')) : ''}
+          ${slider('musicVolume', 'sound', t('settings.music'), '')}
+          <div class="setting setting-track" role="group" aria-labelledby="track-label">${icon('music')}<span class="setting-text"><span class="setting-label" id="track-label">${esc(t('settings.track'))}</span><span class="setting-hint">${esc(t('settings.trackHint', { a: CIV_MUSIC_LEVELS[0], b: CIV_MUSIC_LEVELS[1] }))}</span></span>
+            <div class="tx-track">
+              <button class="track-step" data-track="-1" aria-label="${esc(t('settings.trackPrev'))}" title="${esc(t('settings.trackPrev'))}">${icon('back')}</button>
+              <p class="track-name" role="status" aria-live="polite" data-role="track"></p>
+              <button class="track-step" data-track="1" aria-label="${esc(t('settings.trackNext'))}" title="${esc(t('settings.trackNext'))}">${icon('next')}</button>
+            </div>
+          </div>
           ${slider('sfxVolume', 'sound', t('settings.sfx'), s.soundOn ? '' : t('settings.soundOff'))}
           <div class="setting setting-packs" role="group" aria-labelledby="pack-label">${icon('pawn')}<span class="setting-text"><span class="setting-label" id="pack-label">${esc(t('settings.soundPack'))}</span><span class="setting-hint">${esc(t('settings.soundPackHint'))}</span></span>
             <div class="tx-packs" role="radiogroup" aria-labelledby="pack-label">${SOUND_PACKS.map(
@@ -76,6 +87,26 @@ export function settingsScreen(host: SettingsHost): HTMLElement {
       ${footBar(`<b>${esc(t('win.settings.status'))}</b><span>${esc(t('win.settings.statusNote'))}</span>`, plate(t('common.back'), { act: 'back', icon: 'back', gold: true }))}
     </div>
     <p class="w-tagline">${esc(t('pw.tagline'))}</p>`;
+  // the music picker steps through the shared tracks and the civilization's own; a locked one is shown, not chosen
+  const { civ, progress } = profiles.get();
+  const level = playerLevel(progress);
+  const tracks = shownTracks(civ);
+  let at = tracks.indexOf(resolveTrack(s.menuMusic, civ, level));
+  const paintTrack = () => {
+    const x = tracks[at];
+    const open = trackOpen(x, civ, level);
+    const box = el.querySelector<HTMLElement>('[data-role="track"]')!;
+    box.classList.toggle('is-locked', !open);
+    box.innerHTML = `<b>${open ? '' : icon('lock')}${esc(trackName(x))}</b><span>${open ? `${at + 1} / ${tracks.length}` : esc(t('settings.trackLevel', { n: x.level! }))}</span>`;
+  };
+  paintTrack();
+  el.querySelectorAll<HTMLElement>('[data-track]').forEach((b) =>
+    b.addEventListener('click', () => {
+      at = (at + Number(b.dataset.track) + tracks.length) % tracks.length;
+      if (trackOpen(tracks[at], civ, level)) settings.update({ menuMusic: tracks[at].key });
+      paintTrack();
+    }),
+  );
   el.addEventListener('input', (e) => {
     const input = e.target as HTMLInputElement;
     const key = input.dataset.key;

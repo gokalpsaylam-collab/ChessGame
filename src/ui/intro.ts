@@ -15,6 +15,7 @@
 import { settings, sfxLevel } from '../settings/SettingsManager';
 import { t } from '../i18n/i18n';
 import { profiles } from '../profile/ProfileStore';
+import { audio } from '../audio/AudioManager';
 import { inApp } from './legal';
 
 export const INTRO_SRC = (import.meta.env?.BASE_URL ?? './') + 'assets/intro/intro.mp4';
@@ -75,7 +76,8 @@ function glow(canvas: HTMLCanvasElement, video: HTMLVideoElement): () => void {
 
 /** Plays the opening film over the page; resolves when it has ended, was skipped or could not play. */
 export function playIntro(): Promise<void> {
-  return new Promise((resolve) => {
+  audio.music.hold(true);
+  return new Promise<void>((resolve) => {
     try {
       sessionStorage.setItem(SEEN, '1');
     } catch {
@@ -163,5 +165,5 @@ export function playIntro(): Promise<void> {
       showSound();
       void video.play().catch(() => finish(false));
     });
-  });
+  }).finally(() => audio.music.hold(false));
 }

@@ -211,6 +211,7 @@ namespace ChessCiv.App
                 var b = Win.Plate(menuPop, "Item" + i, it.Item1, false, () => { menuPop.gameObject.SetActive(false); it.Item2(); }, 15);
                 b.GetComponent<RectTransform>().At(0, -12 - i * 60, Online && !Spectating ? 306 : 226, 54, 0.5f, 1);
                 if (it.Item1 == WatchToggleLabel) watchToggleBtn = b;
+                if (it.Item1 == MusicLabel) musicBtn = b;
             }
             menuPop.gameObject.SetActive(false);
 
@@ -436,7 +437,55 @@ namespace ChessCiv.App
             hintBtn.gameObject.SetActive(!Hotseat && !Online);   // no engine help between two people
             toolRow = Hotseat || Online ? new[] { takeBackBtn, redoBtn, flip } : new[] { takeBackBtn, redoBtn, hintBtn, flip };
             toolW = (W - tx - 24 - (toolRow.Length - 1) * 10) / toolRow.Length;
+            doneToolW = tw;
+            backBtn = Win.Plate(t, "StepBack", Lang.T("Prev"), false, StepBack, 16, "play");
+            backBtn.transform.Find("Icon").localScale = new Vector3(-1, 1, 1);
+            onBtn = Win.Plate(t, "StepOn", Lang.T("Next"), false, StepOn, 16, "play");
+            resultBtn = Win.Plate(t, "Result", Lang.T("Result"), false, OpenResult, 16, "crown");
+            AddDoneTools();
+        }
+
+        // ───────── the finished match ─────────
+        // Its result window can be closed to look at the board: these tools take the place of the live ones, step through
+        // the game and bring the window back. (A finished lesson or puzzle keeps its own window.)
+        UnityEngine.UI.Button backBtn, onBtn, resultBtn;
+        float doneToolW;
+        System.Action openResult;
+        bool Done => over && !Tutor;
+
+        void StepBack() => ShowPly((timeline.Reviewing ? timeline.ReviewPly : board.History.Count) - 1);
+        void StepOn() { if (timeline.Reviewing) ShowPly(timeline.ReviewPly + 1); }
+        void OpenResult() => openResult?.Invoke();
+
+        /// <summary>Opens the result window and keeps how, for the Result tool.</summary>
+        void ShowResult(System.Action open)
+        {
+            if (!over) return;   // a new game was started meanwhile
+            openResult = open;
+            open();
+        }
+
+        void AddDoneTools()
+        {
+            var row = new List<UnityEngine.UI.Button> { backBtn, onBtn, resultBtn };
+            row.AddRange(toolRow);
+            toolRow = row.ToArray();
+            foreach (var b in new[] { backBtn, onBtn, resultBtn }) b.gameObject.SetActive(false);
             LayoutTools();
+        }
+
+        void RefreshDoneTools()
+        {
+            if (resultBtn.gameObject.activeSelf != Done)
+            {
+                foreach (var b in new[] { backBtn, onBtn, resultBtn }) b.gameObject.SetActive(Done);
+                takeBackBtn.gameObject.SetActive(!Done);
+                hintBtn.gameObject.SetActive(!Done && !Hotseat && !Online);
+                LayoutTools();
+            }
+            if (!Done) return;
+            backBtn.interactable = (timeline.Reviewing ? timeline.ReviewPly : board.History.Count) > 0;
+            onBtn.interactable = timeline.Reviewing;
         }
 
         UnityEngine.UI.Button[] toolRow;
@@ -447,12 +496,12 @@ namespace ChessCiv.App
         {
             if (toolRow == null) return;
             if (Compact) { LayoutUprightTools(); return; }
-            float x = -24;
+            float x = -24, w = Done ? doneToolW : toolW;
             for (int i = toolRow.Length - 1; i >= 0; i--)
             {
                 if (!toolRow[i].gameObject.activeSelf) continue;
-                toolRow[i].GetComponent<RectTransform>().At(x, 0, toolW, 66, 1, 0.5f);
-                x -= toolW + 10;
+                toolRow[i].GetComponent<RectTransform>().At(x, 0, w, 66, 1, 0.5f);
+                x -= w + 10;
             }
         }
 
@@ -572,7 +621,7 @@ namespace ChessCiv.App
             board = timeline.Board;
             foreach (var uci in startMoves) timeline.Play(Sq.Parse(uci.Substring(0, 2)), Sq.Parse(uci.Substring(2, 2)), uci.Length > 4 ? PromoOf(uci[4]) : PieceType.None);
             timeline.ClearRedo();
-            over = false; overReason = GameOverReason.None; winner = null; timedOut = false;
+            over = false; overReason = GameOverReason.None; winner = null; timedOut = false; openResult = null;
             lessonMistakes = 0;
             scripted = false;
             runId = $"{(puzzle != null ? "puzzle" : mode.ToString().ToLowerInvariant())}:{lesson?.Id ?? puzzle?.Id ?? ""}:{System.Guid.NewGuid():N}";
@@ -889,7 +938,7 @@ namespace ChessCiv.App
             if (over && Tutor) statusSub.text = puzzle != null ? puzzle.KindName : lesson.Title;
             if (lesson != null && !over) statusSub.text = lessonMistakes > 0 ? Lang.F("{0} wrong moves", lessonMistakes) : lesson.Title;
             if (puzzle != null && !over) { if (scripted) status.text = Ui.Spaced(Lang.Upper(Lang.T("The opponent answers…")), 1); statusSub.text = lessonMistakes > 0 ? Lang.F("{0} wrong moves", lessonMistakes) : puzzle.Task; }
-            if (reviewing) { status.text = Ui.Spaced(Lang.Upper(Lang.T("Reviewing")), 1); status.color = Theme.Hex("#e6cf9c"); statusSub.text = Lang.T("Live:") + " " + statusSub.text; }
+            if (reviewing) { status.text = Ui.Spaced(Lang.Upper(Lang.T("Reviewing")), 1); status.color = Theme.Hex("#e6cf9c"); statusSub.text = Done ? ReviewedMove() : Lang.T("Live:") + " " + statusSub.text; }
             if (!Compact)
             {
                 // the line after the status starts where the status ends (Turkish "HAMLE SIRASI SENDE" is twice as long); it keeps
@@ -919,8 +968,9 @@ namespace ChessCiv.App
             }
             hintBtn.interactable = canMove && hintTask == null;
             // Redo only shows while there is a move to bring back (as the web); online it is the draw offer and stays
-            bool showRedo = !Spectating && (Online || redoBtn.interactable);
+            bool showRedo = !Done && !Spectating && (Online || redoBtn.interactable);
             if (redoBtn.gameObject.activeSelf != showRedo) { redoBtn.gameObject.SetActive(showRedo); LayoutTools(); }
+            RefreshDoneTools();
 
             // claims
             Ui.Clear(claimRow);
@@ -1017,15 +1067,19 @@ namespace ChessCiv.App
             l.resizeTextForBestFit = true; l.resizeTextMinSize = Compact ? L.Min : 12; l.resizeTextMaxSize = Compact ? L.Body : 18;
         }
 
+        /// <summary>What a step through the finished match shows.</summary>
+        string ReviewedMove() => timeline.ReviewPly == 0 ? Lang.T("Start position") : Lang.F("After {0}", ReviewedSan(timeline.ReviewPly));
+
+        string ReviewedSan(int ply) => $"{(ply + 1) / 2}.{(board.History[ply - 1].Side == Side.Black ? ".." : "")} {board.History[ply - 1].San}";
+
         void ReviewBar()
         {
-            bool on = timeline.Reviewing;
+            bool on = timeline.Reviewing && !Done;   // a finished match steps with its own tools
             reviewBar.gameObject.SetActive(on);
             if (!on) return;
             int ply = timeline.ReviewPly;
-            var h = board.History;
             reviewLabel.text = ply == 0 ? Lang.T("Reviewing · start position")
-                : Lang.F("Reviewing · after {0}", $"{(ply + 1) / 2}.{(h[ply - 1].Side == Side.Black ? ".." : "")} {h[ply - 1].San}");
+                : Lang.F("Reviewing · after {0}", ReviewedSan(ply));
             reviewPrev.interactable = ply > 0;
             reviewNext.interactable = true;   // the last step returns to the match
         }
@@ -1425,13 +1479,13 @@ namespace ChessCiv.App
             else
             {
                 string modeName = Lang.T(m == Mode.Tutorial ? "Lessons" : m == Mode.Single ? "Vs computer" : "Vs players");
-                foreach (var l in r.Points) lines.Add(Lang.F(l.Amount == 1 ? "+{0} game point" : "+{0} game points", l.Amount) + $"  <color=#bfae92>· {modeName}{(l.Source == "checkmate" ? " · " + Lang.T("Checkmate") : "")}</color>");
+                foreach (var l in r.Points) lines.Add(l.Source == "short" ? Lang.T("Too short for game points.") : Lang.F(l.Amount == 1 ? "+{0} game point" : "+{0} game points", l.Amount) + $"  <color=#bfae92>· {modeName}{(l.Source == "checkmate" ? " · " + Lang.T("Checkmate") : "")}</color>");
                 if (puzzle != null) { if (r.Awards.Count == 0) lines.Add(Lang.T("Puzzles give no game points – only achievements.")); }
                 else if (r.Points.Count == 0) lines.Add(m == Mode.Tutorial ? Lang.T("Replay – the lesson's game points were given on its first completion.")
                     : Lang.T("Too short for game points."));
                 foreach (var a in r.Awards) lines.Add($"<color=#e2c27e>★</color> {a.Achievement.Name}{(a.Achievement.Tiers.Length > 1 ? " " + Roman(a.Tier + 1) : "")}  <color=#bfae92>+{a.Points} {Lang.T("achievement points")}</color>");
                 if (r.LevelAfter > r.LevelBefore) lines.Add($"<color=#e2c27e>{Lang.F("Level up! Level {0}", r.LevelAfter)}</color>");
-                foreach (var t in MenuMusic.OpenedBy(Store.Profile.Civ, r.LevelBefore, r.LevelAfter)) lines.Add($"<color=#e2c27e>{Lang.F("New menu music: {0}", Lang.T(t.Name))}</color>");
+                foreach (var t in MenuMusic.OpenedBy(Store.Profile.Civ, r.LevelBefore, r.LevelAfter)) lines.Add($"<color=#e2c27e>{Lang.F("New music: {0}", Lang.T(t.Name))}</color>");
                 foreach (var c in r.Unlocked) lines.Add($"<color=#e2c27e>{Lang.F("Unlocked: civilization {0}", Lang.T(c == CosmeticCategory.Board ? "boards" : c == CosmeticCategory.Hall ? "halls" : "piece sets"))}</color>");
                 if (note != null) lines.Add($"<color=#e2c27e>{note}</color>");
             }
@@ -1446,7 +1500,7 @@ namespace ChessCiv.App
             y = PDialog.Text(d, "Rewards", string.Join("\n", RewardTexts(report, Hotseat ? Mode.Vs : Mode.Single)), y - 4, L.Small, Theme.Hex("#e6d6b8"), lineSpacing: 1.15f);
             bool swap = mode != MatchMode.Training || startFen == ChessBoard.StartFen && startMoves.Count == 0;
             string other = Lang.T(playerSide == Side.White ? "Black" : "White");
-            y = PDialog.Row(d, y - 8, (Lang.T("Play again"), true, () => { app.CloseModal(); NewGame(); }));
+            y = PDialog.Row(d, y - 8, (Lang.T("Play again"), true, () => { app.CloseModal(); NewGame(); }), (Lang.T("See the board"), false, app.CloseModal));
             if (swap) y = PDialog.Row(d, y, (Lang.F("Rematch as {0}", other), false, () => { app.CloseModal(); app.MatchPlayerSide = Piece.Other(playerSide); app.Show(ScreenId.Game); }));
             y = CanAnalyse
                 ? PDialog.Row(d, y, (Lang.T("Main menu"), false, () => app.Show(ScreenId.Menu)), (Lang.T("Analyse the game"), false, OpenAnalysis))
@@ -1465,6 +1519,9 @@ namespace ChessCiv.App
         {
             float w = Compact ? PDialog.Inner : 640;
             float y;
+            // closes the window: the final position is still on the board behind it
+            var close = Ui.Button(d, "Close", "×", Ui.ButtonKind.Quiet, app.CloseModal, 40);
+            close.GetComponent<RectTransform>().At(-8, -8, 60, 60, 1, 1);
             if (winner == null)
             {
                 foreach (var side in new[] { playerSide, Piece.Other(playerSide) })
@@ -1534,8 +1591,13 @@ namespace ChessCiv.App
         System.Collections.IEnumerator ShowResultLater(string outcome, Report report)
         {
             yield return new WaitForSeconds(0.9f);
-            if (Compact) { ResultUpright(outcome, report); yield break; }
-            var d = app.OpenModal(720, 790);
+            if (root != null) ShowResult(() => LocalResult(outcome, report));
+        }
+
+        void LocalResult(string outcome, Report report)
+        {
+            if (Compact) { ResultUpright(outcome, report); return; }
+            var d = app.OpenModal(720, 860);
             float hy = ResultHead(d, board.FullmoveNumber);
             RewardLines(d, report, hy - 4, Hotseat ? Mode.Vs : Mode.Single);
             var again = Ui.Button(d, "Again", Lang.T("Play again"), Ui.ButtonKind.Primary, () => { app.CloseModal(); NewGame(); });
@@ -1544,6 +1606,8 @@ namespace ChessCiv.App
             var swap = Ui.Button(d, "Swap", Lang.F("Rematch as {0}", other), Ui.ButtonKind.Secondary, () => { app.CloseModal(); app.MatchPlayerSide = Piece.Other(playerSide); app.Show(ScreenId.Game); });
             swap.GetComponent<RectTransform>().At(150, 110, 270, 60, 0.5f, 0);
             swap.gameObject.SetActive(mode != MatchMode.Training || startFen == ChessBoard.StartFen && startMoves.Count == 0);
+            var look = Ui.Button(d, "Board", Lang.T("See the board"), Ui.ButtonKind.Secondary, app.CloseModal);
+            look.GetComponent<RectTransform>().At(0, 184, 270, 54, 0.5f, 0);
             var menu = Ui.Button(d, "Menu", Lang.T("Main menu"), Ui.ButtonKind.Secondary, () => app.Show(ScreenId.Menu));
             menu.GetComponent<RectTransform>().At(CanAnalyse ? -150 : 0, 36, 270, 54, 0.5f, 0);
             if (CanAnalyse)

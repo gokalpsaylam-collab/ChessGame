@@ -1,5 +1,5 @@
 /**
- * Asset Manager – resolves image / sound URLs.
+ * Asset Manager – resolves image URLs.
  *
  * Real files are looked up by convention:
  *   assets/civilizations/<civ>/banner.png|webp  (civilization flag / logo)
@@ -9,16 +9,14 @@
  *   assets/civilizations/<civ>/symbol.png|webp  (the symbol on the match banner)
  *   assets/avatars/<civ>/avatar-1..3.png|webp   (profile avatars)
  *   assets/boards/<theme>_board.png
- *   assets/sounds/<name>.mp3 | .ogg | .wav
- * Whatever is missing resolves to null (the UI draws a plain fallback) or, for sounds, to a
- * synthesized effect, so dropping real files in needs no code change. The pieces on the board
+ * Whatever is missing resolves to null (the UI draws a plain fallback), so dropping real files in
+ * needs no code change. The pieces on the board
  * come from board/pieceArt.ts (assets/pieces/).
  */
 import { civilizations, type CivilizationId } from '../civ/CivilizationManager';
 
 const BASE = (import.meta.env?.BASE_URL ?? './') + 'assets/';
 const IMAGE_EXTS = ['png', 'webp'];
-const SOUND_EXTS = ['mp3', 'ogg', 'wav'];
 
 function probeImage(url: string): Promise<boolean> {
   return new Promise((resolve) => {
@@ -27,17 +25,6 @@ function probeImage(url: string): Promise<boolean> {
     img.onerror = () => resolve(false);
     img.src = url;
   });
-}
-
-async function probeFile(url: string): Promise<boolean> {
-  try {
-    const res = await fetch(url, { method: 'HEAD', cache: 'no-cache' });
-    const type = res.headers.get('content-type') ?? '';
-    // Dev servers answer unknown paths with index.html – treat that as missing.
-    return res.ok && !type.includes('text/html');
-  } catch {
-    return false;
-  }
 }
 
 async function firstExisting(base: string, exts: string[], probe: (u: string) => Promise<boolean>) {
@@ -50,7 +37,6 @@ async function firstExisting(base: string, exts: string[], probe: (u: string) =>
 
 export class AssetManager {
   private boards = new Map<string, string | null>();
-  private sounds = new Map<string, string | null>();
   private civArt = new Map<string, string | null>();
 
   /** Resolves every civilization's banner and scene image (null when absent). */
@@ -91,14 +77,6 @@ export class AssetManager {
       this.boards.set(theme, await firstExisting(`${BASE}boards/${theme}_board`, IMAGE_EXTS, probeImage));
     }
     return this.boards.get(theme) ?? null;
-  }
-
-  /** Sound file URL, or null to use the synthesized fallback. */
-  async sound(name: string): Promise<string | null> {
-    if (!this.sounds.has(name)) {
-      this.sounds.set(name, await firstExisting(`${BASE}sounds/${name}`, SOUND_EXTS, probeFile));
-    }
-    return this.sounds.get(name) ?? null;
   }
 }
 

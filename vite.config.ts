@@ -22,8 +22,8 @@ function serviceWorker(): Plugin {
         }
       };
       walk(outDir);
-      // the opening film is not stored offline (large; iOS fetches video in byte ranges, which a cached copy cannot answer)
-      const skip = (f: string) => f === 'sw.js' || f.endsWith('.woff') || f === 'assets/brand/piyon.png' || f.startsWith('assets/intro/');
+      // the opening film and the music are not stored offline (large; iOS fetches them in byte ranges, which a cached copy cannot answer)
+      const skip = (f: string) => f === 'sw.js' || f.endsWith('.woff') || f === 'assets/brand/piyon.png' || f.startsWith('assets/intro/') || f.startsWith('assets/music/');
       const shell = (f: string) =>
         f === 'index.html' || f === 'manifest.webmanifest' || /^assets\/[^/]+\.(js|css|woff2)$/.test(f) || f.startsWith('assets/brand/');
       const list = files.filter((f) => !skip(f)).sort();

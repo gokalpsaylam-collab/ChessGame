@@ -417,7 +417,7 @@ try {
   // Settings round trip.
   await page.click('[data-act="settings"]');
   await page.waitForSelector('.screen-settings');
-  check('settings screen has 10 options (incl. sound pack, battle cries, background motion, opening film, opponent messages, language and the app row); no music slider without a music track', (await page.locator('.setting').count()) === 10 && (await page.locator('input[data-key="introVideo"]:checked').count()) === 1 && (await page.locator('input[data-key="backgroundMotion"]').count()) === 1 && (await page.locator('input[data-key="opponentPhrases"]:checked').count()) === 1 && (await page.locator('input[data-key="musicVolume"]').count()) === 0);
+  check('settings screen has 12 options (incl. music volume and track, sound pack, battle cries, background motion, opening film, opponent messages, language and the app row)', (await page.locator('.setting').count()) === 12 && (await page.locator('input[data-key="introVideo"]:checked').count()) === 1 && (await page.locator('input[data-key="backgroundMotion"]').count()) === 1 && (await page.locator('input[data-key="opponentPhrases"]:checked').count()) === 1 && (await page.locator('input[data-key="musicVolume"]').count()) === 1 && (await page.locator('.track-name b').textContent()) === 'Amber');
   await page.waitForTimeout(900);
   await page.screenshot({ path: `${OUT}/01b-settings.png` });
   await page.click('[data-act="back"]');

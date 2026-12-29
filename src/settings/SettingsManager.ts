@@ -5,6 +5,10 @@ import type { SoundPackId } from '../audio/soundPacks';
 export interface Settings {
   musicVolume: number; // 0..1
   sfxVolume: number; // 0..1
+  /** The background music's track (audio/music.ts); the same key as in the Unity game. */
+  menuMusic: string;
+  /** Music during matches; off leaves it to the menus (the match menu's switch). */
+  matchMusic: boolean;
   /** The menu's Sound button: off silences everything and keeps the volumes. */
   soundOn: boolean;
   showLegalMoves: boolean;
@@ -29,6 +33,8 @@ const PROFILE_KEY = 'chess-civilizations.profile.v1';
 export const DEFAULT_SETTINGS: Settings = {
   musicVolume: 0.4,
   sfxVolume: 0.7,
+  menuMusic: 'amber',
+  matchMusic: true,
   soundOn: true,
   showLegalMoves: true,
   animations: true,

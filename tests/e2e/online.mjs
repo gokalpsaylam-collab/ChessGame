@@ -295,7 +295,13 @@ try {
   await C.page.screenshot({ path: `${OUT}/online-spectator-result.png` });
 
   // ── rematch: both confirm → colours swap ──
+  // Bob looks at the board when the request comes: a notice says so and leads back to the result window
+  await B.page.click('.modal [data-act="board"].plate');
+  await B.page.waitForSelector('.modal', { state: 'detached' });
   await A.page.click('[data-act="rematch"]');
+  await B.page.waitForSelector('.toast .toast-act', { timeout: 10000 });
+  check('the rematch request reaches a player who closed the result window', /wants a rematch/.test(await B.page.textContent('.toast:has(.toast-act)')));
+  await B.page.click('.toast .toast-act');
   await B.page.waitForFunction(() => /wants a rematch/.test(document.querySelector('[data-role="rematch-note"]')?.textContent ?? ''), null, { timeout: 10000 });
   check('the opponent sees the rematch request', true);
   await B.page.click('[data-act="rematch"]');

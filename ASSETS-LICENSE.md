@@ -4,7 +4,7 @@ The MIT license in [`LICENSE`](LICENSE) covers the source code of Chess Civiliza
 
 - the name "Chess Civilizations" and the game's logos and icons;
 - the images and film (`public/assets`, `unity/ChessCivilizations/Assets/Resources/Art`, `unity/ChessCivilizations/Assets/StreamingAssets`, `docs`);
-- the music and sounds (`unity/ChessCivilizations/Assets/Resources/Music`, `public/assets/sounds`, `public/assets/voices`).
+- the music and sounds (`unity/ChessCivilizations/Assets/Resources/Music`, `public/assets/music`, `public/assets/voices`).
 
 © 2026 Gökalp Saylam. All rights reserved. They may not be copied, changed or distributed without written permission: chesscivilizations@gmail.com
 

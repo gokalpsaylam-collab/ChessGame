@@ -119,9 +119,9 @@ recorded it, so an interrupted purchase comes back at the next start. The native
 (`Plugins/iOS/CCStore.swift`), not Unity IAP: that package reports to Unity and links the advertising identifier, which the
 game's privacy policy rules out. Outside iOS nothing can be bought; an unused change on the account can still be applied.
 
-### Menu music and the sound switch
+### Background music and the sound switch
 
-`App/Music.cs` plays the main menu's music (`Core/Catalog.cs` `MenuMusic`, files in `Assets/Resources/Music`):
+`App/Music.cs` plays the background music (`Core/Catalog.cs` `MenuMusic`, files in `Assets/Resources/Music`):
 - nine shared tracks: Amber, Deep Lake, Sleepy Valley and Stone Arch (made for the game, seamless loops, `.ogg`) and
   Lanternlight, Silent Atlas, Silk Road, Jade Garden and Marble Hall (supplied by the project owner, `.mp3`);
 - two tracks per civilization (supplied by the project owner, `.mp3`), heard only by that civilization's players and
@@ -131,11 +131,13 @@ game's privacy policy rules out. Outside iOS nothing can be bought; an unused ch
   the match result names a track a level-up opened. A pick of another civilization (after a change of civilization)
   plays the default track and comes back with its civilization (`MenuMusic.Resolve`).
 
-The chosen track loops on the main menu and on Settings (so a new pick is heard at once), fades out and pauses on
-every other screen and picks up where it stopped; a new pick crossfades. It stays silent while the opening film plays.
+The chosen track loops through the whole game, softer during a match (`Music.InMatch`); a new pick crossfades. The match
+menu's "Turn the music off / on" is for matches only (`Settings.matchMusic`). It stays silent while the opening film plays,
+and starts again by itself after a call or a change of headphones stopped it. An iPhone's silent switch mutes it like every
+other sound of the game.
 `Editor/ProjectSetup.cs` `MusicImporter` imports the files as streamed Vorbis (quality 0.6, 44.1 kHz).
 
-Settings → Audio: **Sound** (on/off), effects and music volume, **Menu music** (‹ track ›). The same on/off switch is
+Settings → Audio: **Sound** (on/off), effects and music volume, **Background music** (‹ track ›). The same on/off switch is
 the Sound plate of the main menu, the last of its four equal plates (Profile · Shop · Settings · Sound). Off silences music, effects, check calls and the film's sound
 (`Settings.EffectsVolume`); the choice is saved.
 

@@ -94,9 +94,13 @@ namespace ChessCiv.App
             var flip = ToolPlate("Flip", Lang.T("Flip"), () => { view.SetBottom(Piece.Other(view.Bottom)); PlaceBanners(); }, "flip");
             var say = CanTalk ? ToolPlate("Phrases", Lang.T("Say"), TogglePhrases, "chat") : null;
             if (Spectating) redoBtn.gameObject.SetActive(false);
+            backBtn = ToolPlate("StepBack", Lang.T("Prev"), StepBack, "play");
+            onBtn = ToolPlate("StepOn", Lang.T("Next"), StepOn, "play");
+            resultBtn = ToolPlate("Result", Lang.T("Result"), OpenResult, "crown");
+            backBtn.transform.Find("Icon").localScale = new Vector3(-1, 1, 1);
             toolRow = Spectating ? new[] { takeBackBtn, flip }
                 : Online ? new[] { takeBackBtn, redoBtn, say, flip } : Hotseat ? new[] { takeBackBtn, redoBtn, flip } : say != null ? new[] { takeBackBtn, redoBtn, hintBtn, say, flip } : new[] { takeBackBtn, redoBtn, hintBtn, flip };
-            LayoutTools();
+            AddDoneTools();
 
             // hint / lesson caption over the top strip; the review strip over the tools
             hintBar = Ui.Panel(root, "HintCaption", Theme.Hex("#241912", 0.97f)).rectTransform;
@@ -137,6 +141,7 @@ namespace ChessCiv.App
                 var b = Win.Plate(menuPop, "Item" + i, it.Item1, false, () => { menuPop.gameObject.SetActive(false); it.Item2(); }, 17);
                 b.GetComponent<RectTransform>().At(0, -12 - i * 80, mw - 24, L.Touch, 0.5f, 1);
                 if (it.Item1 == WatchToggleLabel) watchToggleBtn = b;
+                if (it.Item1 == MusicLabel) musicBtn = b;
             }
             menuPop.gameObject.SetActive(false);
             if (CanTalk)

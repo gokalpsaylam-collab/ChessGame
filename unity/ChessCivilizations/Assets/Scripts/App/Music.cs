@@ -1,6 +1,6 @@
-// Main menu music (Settings: soundOn, menuMusic, musicVolume). The chosen track loops on the main menu and on the
-// Settings screen (so a new pick is heard at once); on every other screen it fades out and pauses, and picks up
-// where it stopped when the menu comes back. A new track crossfades in. Silent while the opening film plays.
+// Background music (Settings: soundOn, menuMusic, musicVolume, matchMusic). The chosen track loops through the whole
+// game, softer during a match so that the pieces and the check calls stay in front; the match menu can turn it off for
+// matches. Turned off it pauses and picks up where it stopped. A new track crossfades in. Silent under the opening film.
 // A civilization's own tracks play only for its players, from the level that opens them (MenuMusic.Resolve).
 // The clips live in Resources/Music (streamed from disk on phones, see Editor/ProjectSetup.cs MusicImporter).
 using ChessCiv.Core;
@@ -10,15 +10,19 @@ namespace ChessCiv.App
 {
     public class Music : MonoBehaviour
     {
-        /// <summary>The menu music sits under the effects: the volume slider's top is this loud.</summary>
+        /// <summary>The music sits under the effects: the volume slider's top is this loud.</summary>
         const float Level = 0.7f;
+        /// <summary>How loud it is during a match, next to the menus.</summary>
+        const float InMatch = 0.7f;
         /// <summary>Fade speed, full volume per second (about 1.5 s in, 0.8 s out).</summary>
         const float FadeIn = 0.45f, FadeOut = 0.9f;
 
         static Music instance;
         AudioSource current, previous;
         string currentKey;
-        bool wanted;
+        bool wanted, match;
+        /// <summary>Where the track was heard last: it goes on from here if the phone stopped its sound.</summary>
+        float at;
         ResourceRequest loading;
         string loadingKey;
 
@@ -39,12 +43,13 @@ namespace ChessCiv.App
             return s;
         }
 
-        /// <summary>Called on every screen change: the music plays on the main menu and on Settings.</summary>
+        /// <summary>Called on every screen change: the music plays on all of them, softer on the board.</summary>
         public static void Follow(ScreenId id)
         {
             if (instance == null) return;
-            instance.wanted = id == ScreenId.Menu || id == ScreenId.Settings;
-            if (instance.wanted) instance.Want(Chosen);
+            instance.wanted = true;
+            instance.match = id == ScreenId.Game;
+            instance.Want(Chosen);
         }
 
         /// <summary>After a settings change (track, volume, sound on/off): the next frames follow it.</summary>
@@ -57,7 +62,24 @@ namespace ChessCiv.App
         static string Chosen => MenuMusic.Resolve(Store.Settings.menuMusic, Store.Profile.Civ, Store.Profile.Level);
 
         float Target => wanted && !Intro.Playing && Store.Settings != null && Store.Settings.soundOn
-            ? Mathf.Clamp01(Store.Settings.musicVolume) * Level : 0;
+            ? Mathf.Clamp01(Store.Settings.musicVolume) * Level * (!match ? 1 : Store.Settings.matchMusic ? InMatch : 0) : 0;
+
+        /// <summary>Whether matches have music now: its switch, its volume and the game's sound.</summary>
+        public static bool OnInMatches => Store.Settings.soundOn && Store.Settings.matchMusic && Store.Settings.musicVolume > 0;
+
+        /// <summary>The match menu's switch: off for matches only; on again also undoes a silent volume or the sound switch.</summary>
+        public static void SwitchInMatches()
+        {
+            var s = Store.Settings;
+            if (OnInMatches) s.matchMusic = false;
+            else
+            {
+                s.matchMusic = s.soundOn = true;
+                if (s.musicVolume <= 0) s.musicVolume = new Settings().musicVolume;
+            }
+            Store.SaveSettings();
+            Refresh();
+        }
 
         void Want(string key)
         {
@@ -85,7 +107,13 @@ namespace ChessCiv.App
                 float v = current.volume;
                 current.volume = v < target ? Mathf.Min(target, v + FadeIn * dt) : Mathf.Max(target, v - FadeOut * dt);
                 if (current.volume <= 0.0001f && target <= 0) { if (current.isPlaying) current.Pause(); }
-                else if (!current.isPlaying && loading == null) current.UnPause();
+                else if (!current.isPlaying && loading == null)
+                {
+                    current.UnPause();
+                    // a call, another app or a change of headphones stops a source instead of pausing it: only Play starts it again
+                    if (!current.isPlaying && current.clip.loadState == AudioDataLoadState.Loaded) { current.Play(); current.time = at; }
+                }
+                if (current.isPlaying) at = current.time;
             }
             if (previous.clip != null)
             {
@@ -107,7 +135,7 @@ namespace ChessCiv.App
             (previous, current) = (current, previous);
             current.clip = clip;
             current.volume = 0;
-            current.time = 0;
+            at = 0;
             current.Play();
             currentKey = key;
         }

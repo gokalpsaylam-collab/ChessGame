@@ -1,14 +1,15 @@
 /**
- * Audio Manager – piece and game sounds from the chosen sound pack, plus optional music.
+ * Audio Manager – piece and game sounds from the chosen sound pack, and the background music (music.ts).
  *
  * Sounds are rendered once per pack (see soundPacks.ts), in a worker as soon as the game stands or
  * the pack changes, so that the first tap does not wait for them; a sound asked for earlier is
  * rendered on the spot. Every play picks a random variant and nudges pitch and
  * level slightly, so a long game never repeats the exact same click.
- * Background music is used only if assets/sounds/music.* exists.
  */
-import { assets } from '../assets/AssetManager';
+import { playerLevel } from '../profile/looks';
+import { profiles } from '../profile/ProfileStore';
 import { musicLevel, settings, sfxLevel } from '../settings/SettingsManager';
+import { MusicPlayer, resolveTrack } from './music';
 import { renderSound, SOUND_PACKS, SOUND_RATE, type SoundName, type SoundPackId } from './soundPacks';
 
 export type { SoundName, SoundPackId };
@@ -21,35 +22,31 @@ export class AudioManager {
   private buffers = new Map<string, AudioBuffer[]>();
   private asked = new Set<SoundPackId>();
   private worker: Worker | null = null;
-  private music: HTMLAudioElement | null = null;
-  private musicRequested = false;
+  /** The background music (its track, its fades). */
+  readonly music = new MusicPlayer();
   private lastVariant = new Map<SoundName, number>();
   /** Last sounds asked for (name + pack), for tests and debugging. */
   readonly log: { name: SoundName; pack: SoundPackId }[] = [];
 
   constructor() {
     settings.onChange((s) => {
-      if (this.music) this.music.volume = musicLevel(s);
-      if (this.music && musicLevel(s) === 0) this.music.pause();
-      else if (this.music && this.musicRequested && this.music.paused) void this.music.play().catch(() => {});
+      this.tuneMusic();
       if (this.asked.size) this.warm(s.soundPack);
     });
   }
 
-  /** Resolve the optional music file and have the pack's sounds made (call once at startup). */
-  async init(): Promise<void> {
+  /** Has the pack's sounds made and the music chosen (call once at startup). */
+  init(): void {
     this.warm(settings.get().soundPack);
-    const musicUrl = await assets.sound('music');
-    if (musicUrl) {
-      this.music = new Audio(musicUrl);
-      this.music.loop = true;
-      this.music.volume = musicLevel(settings.get());
-    }
+    this.tuneMusic();
+    profiles.onChange(() => this.tuneMusic()); // a civilization's own tracks play only for its players
   }
 
-  /** Whether a music track is installed (the music volume is offered only then). */
-  get hasMusic(): boolean {
-    return this.music !== null;
+  /** The music as the settings, the civilization and the level have it now. */
+  private tuneMusic(): void {
+    const s = settings.get();
+    const p = profiles.get();
+    this.music.set(resolveTrack(s.menuMusic, p.civ, playerLevel(p.progress)).key, musicLevel(s), s.matchMusic);
   }
 
   /**
@@ -93,14 +90,7 @@ export class AudioManager {
         /* the resume above is enough where this is not needed */
       }
     }
-    if (this.music?.paused) this.startMusic();
-  }
-
-  startMusic(): void {
-    this.musicRequested = true;
-    if (this.music && musicLevel(settings.get()) > 0 && this.music.paused) {
-      void this.music.play().catch(() => {});
-    }
+    this.music.attach(ctx);
   }
 
   /** Has a pack's sounds rendered in the worker (once). */

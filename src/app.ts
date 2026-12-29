@@ -34,12 +34,14 @@ async function boot(): Promise<void> {
   const game = new GameManager();
   // The engine (Kale) starts in its Web Worker when a computer-opponent mode (training / local match) is opened.
 
-  await Promise.all([UIManager.preloadAssets(), audio.init(), document.fonts?.ready]);
+  audio.init();
+  await Promise.all([UIManager.preloadAssets(), document.fonts?.ready]);
 
   // the signed-in account's progress follows it from device to device
   cloud.start();
   const ui = new UIManager(document.getElementById('app')!, game);
   ui.onScreen = (id) => {
+    audio.music.setMatch(id === 'game');
     hall.setMode(id === 'menu' || id === 'welcome' ? 'covered' : 'dim');
     syncMotion();
   };

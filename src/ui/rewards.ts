@@ -3,7 +3,12 @@ import { STARTER_SET_LEVELS } from '../core/balance';
 import type { PieceStyle } from '../board/pieceArt';
 import { pieceSetName } from '../profile/looks';
 import { getLanguage, t } from '../i18n/i18n';
+import { profiles } from '../profile/ProfileStore';
+import { tracksOpenedBy, type Track } from '../audio/music';
 import { esc } from './kit';
+
+/** A music track's name: the first four have a Turkish one, the others keep the titles they came with. */
+export const trackName = (x: Track): string => (['amber', 'deep-lake', 'sleepy-valley', 'stone-arch'].includes(x.key) ? t(`music.${x.key}`) : x.name);
 
 /**
  * What a lesson or match earned, every line naming its point type: game points (and the mode),
@@ -26,6 +31,7 @@ export function rewardHtml(r: Report | null, mode: 'tutorial' | 'puzzle' | 'sing
   for (const [set, lvl] of Object.entries(STARTER_SET_LEVELS)) {
     if (r.levelBefore < lvl && r.levelAfter >= lvl) lines.push(`<li class="rw-level rw-unlock"><b>${esc(t('reward.setUnlocked', { set: pieceSetName(set as PieceStyle) }))}</b></li>`);
   }
+  for (const x of tracksOpenedBy(profiles.get().civ, r.levelBefore, r.levelAfter)) lines.push(`<li class="rw-level rw-unlock"><b>${esc(t('reward.music', { name: trackName(x) }))}</b></li>`);
   // a game can complete many goals at once: the biggest few by name, the rest as one line (all in the Achievements tab)
   const awards = [...r.awards].sort((a, b) => b.points - a.points);
   const shown = awards.length > 3 ? awards.slice(0, 2) : awards;

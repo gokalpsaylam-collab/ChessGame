@@ -10,7 +10,7 @@ import { createRequire } from 'node:module';
 const { chromium, devices } = createRequire(import.meta.url)('playwright');
 
 const ROOT = resolve('dist');
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.webp': 'image/webp', '.png': 'image/png', '.woff2': 'font/woff2', '.webmanifest': 'application/manifest+json' };
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.webp': 'image/webp', '.png': 'image/png', '.woff2': 'font/woff2', '.mp3': 'audio/mpeg', '.webmanifest': 'application/manifest+json' };
 const server = createServer(async (req, res) => {
   let file = normalize(join(ROOT, decodeURIComponent(new URL(req.url, 'http://x').pathname)));
   if (!file.startsWith(ROOT)) return res.writeHead(403).end();
@@ -90,6 +90,15 @@ try {
     await page.tap('.welcome [data-act="guest"]');
     check(`${label}: the first tap turns the sound on`, (await state()) === 'running', await state());
 
+    // the background music: from the first tap on, in the menus and (softer) in a match
+    const music = () => page.evaluate(() => window.__chess.audio.music.state);
+    const plays = async (want) => {
+      await page.waitForFunction((w) => window.__chess.audio.music.state.playing === w, want, { timeout: 8000 }).catch(() => {});
+      return music();
+    };
+    const first = await plays(true);
+    check(`${label}: the first tap starts the background music`, first.playing && first.key === 'amber', JSON.stringify(first));
+
     const before = await page.evaluate(() => window.__started);
     await page.fill('#profile-username', 'Telefon');
     await page.tap('[data-act="create"]');
@@ -106,6 +115,20 @@ try {
     const heard = await page.evaluate(() => ({ started: window.__started, log: window.__chess.audio.log.slice(-6).map((l) => l.name) }));
     check(`${label}: sounds are heard in a match (game start, move)`, heard.started - before >= 2 && heard.log.includes('move'), JSON.stringify({ ...heard, before }));
 
+    const t1 = await music();
+    await page.waitForFunction((t) => window.__chess.audio.music.state.time > t, t1.time, { timeout: 8000 }).catch(() => {});
+    const t2 = await music();
+    check(`${label}: the music goes on in the match, softer than in the menus`, t2.playing && t2.time > t1.time && t2.volume > 0 && t2.volume < first.volume, JSON.stringify(t2));
+    const musicItem = async () => {
+      await page.tap('[data-act="match-menu"]');
+      await page.tap('.match-menu [data-act="match-music"]');
+    };
+    await musicItem();
+    const off = await plays(false);
+    await musicItem();
+    const on = await plays(true);
+    check(`${label}: the match menu turns the music off and on`, !off.playing && on.playing, JSON.stringify({ off, on }));
+
     // the phone suspends audio (another app, a call, the lock screen); back in the game the next tap brings it back
     await page.evaluate(() => (window.__chess.audio.ctx.__state = 'interrupted'));
     await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
@@ -114,6 +137,16 @@ try {
     const n = await page.evaluate(() => window.__started);
     await page.evaluate(() => window.__chess.audio.play('capture'));
     check(`${label}: and the next sound is heard`, (await page.evaluate(() => window.__started)) === n + 1);
+    // behind another app the music stops; it comes back with the game
+    const hide = (hidden) => page.evaluate((h) => {
+      Object.defineProperty(document, 'hidden', { configurable: true, get: () => h });
+      document.dispatchEvent(new Event('visibilitychange'));
+    }, hidden);
+    await hide(true);
+    const behind = await plays(false);
+    await hide(false);
+    const back = await plays(true);
+    check(`${label}: the music stops behind another app and comes back`, !behind.playing && back.playing, JSON.stringify({ behind, back }));
     check(`${label}: no page errors`, errors.length === 0, errors.slice(0, 2).join(' | '));
     await ctx.close();
   }

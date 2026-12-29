@@ -385,9 +385,10 @@ namespace ChessCiv.Core
     {
         /// <summary>Sound on/off (the speaker plate on the menu): off silences music, effects and voices.</summary>
         public bool soundOn = true;
-        /// <summary>Main menu music: a MenuMusic key, and its volume (under the effects).</summary>
+        /// <summary>Background music: a MenuMusic key, its volume (under the effects), and whether matches have it too.</summary>
         public string menuMusic = MenuMusic.Default;
         public float musicVolume = 0.6f;
+        public bool matchMusic = true;
         public float sfxVolume = 0.7f;
         /// <summary>The effects volume as heard: 0 while the sound is off.</summary>
         public float EffectsVolume => soundOn ? sfxVolume : 0;

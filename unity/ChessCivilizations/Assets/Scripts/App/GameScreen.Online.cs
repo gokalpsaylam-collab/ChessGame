@@ -346,6 +346,12 @@ namespace ChessCiv.App
             if (!Spectating && !string.IsNullOrEmpty(v.NextMatchId) && v.NextMatchId != ov.Id) FollowRematch(v.NextMatchId);
             RefreshWatch();
             if (over && resultDialog != null) UpdateRematchButton();
+            else if (over && !Spectating && v.RematchOpponent && !v.RematchYou && openResult != null && rematchTold != v.Id)
+            {
+                // asked while the player looks at the board: say so once, with the way back to the window that answers it
+                rematchTold = v.Id;
+                app.Toast(Lang.T("Your opponent wants a rematch."), Lang.T("Result"), openResult);
+            }
         }
 
         void Enter(MatchView v)
@@ -572,12 +578,19 @@ namespace ChessCiv.App
 
         RectTransform resultDialog;
         UnityEngine.UI.Button rematchBtn;
+        /// <summary>The match whose rematch request the player has been told about.</summary>
+        string rematchTold;
 
         System.Collections.IEnumerator OnlineResultLater(Outcome outcome, Report report)
         {
             yield return new WaitForSeconds(0.9f);
             if (root == null) yield break;
-            if (Compact) { OnlineResultUpright(outcome, report); yield break; }
+            ShowResult(() => OnlineResult(outcome, report));
+        }
+
+        void OnlineResult(Outcome outcome, Report report)
+        {
+            if (Compact) { OnlineResultUpright(outcome, report); return; }
             var d = app.OpenModal(720, CanReport ? 1060 : 790);
             resultDialog = d;
             rematchPlate = false;
@@ -592,7 +605,7 @@ namespace ChessCiv.App
             rematchBtn = Ui.Button(d, "Rematch", Lang.T("Rematch"), Ui.ButtonKind.Primary, () => Command("match.rematch", null, false));
             rematchBtn.GetComponent<RectTransform>().At(-150, 110, 270, 60, 0.5f, 0);
             if (Spectating) { Object.Destroy(rematchBtn.gameObject); rematchBtn = null; }
-            var board = Ui.Button(d, "Board", Lang.T("Return to match"), Ui.ButtonKind.Secondary, app.CloseModal);
+            var board = Ui.Button(d, "Board", Lang.T("See the board"), Ui.ButtonKind.Secondary, app.CloseModal);
             board.GetComponent<RectTransform>().At(150, 110, 270, 60, 0.5f, 0);
             var menu = Ui.Button(d, "Menu", Lang.T("Main menu"), Ui.ButtonKind.Secondary, () => app.Show(ScreenId.Menu));
             menu.GetComponent<RectTransform>().At(CanAnalyse ? -150 : 0, 36, 270, 54, 0.5f, 0);
@@ -635,10 +648,10 @@ namespace ChessCiv.App
             y = PDialog.Text(d, "Rewards", string.Join("\n", OnlineResultLines(report)), y - 4, L.Small, Theme.Hex("#e6d6b8"), lineSpacing: 1.15f);
             if (CanReport) y = SocialUi.RateOpponent(d, app, ov.OpponentInfo, ov.Id, ov.Moves.Count, y - 2);
             y -= 8;
-            if (Spectating) { rematchBtn = null; y = PDialog.Row(d, y, (Lang.T("Return to match"), true, app.CloseModal)); }
+            if (Spectating) { rematchBtn = null; y = PDialog.Row(d, y, (Lang.T("See the board"), true, app.CloseModal)); }
             else
             {
-                rematchBtn = PDialog.RowButtons(d, y, (Lang.T("Rematch"), true, () => Command("match.rematch", null, false)), (Lang.T("Return to match"), false, app.CloseModal))[0];
+                rematchBtn = PDialog.RowButtons(d, y, (Lang.T("Rematch"), true, () => Command("match.rematch", null, false)), (Lang.T("See the board"), false, app.CloseModal))[0];
                 rematchPlate = true;
                 y -= L.Touch + 12;
             }
@@ -668,7 +681,7 @@ namespace ChessCiv.App
                 foreach (var l in report.Points) lines.Add(Lang.F(l.Amount == 1 ? "+{0} game point" : "+{0} game points", l.Amount) + $"  <color=#bfae92>· {Lang.T("Vs players")}</color>");
                 foreach (var a in report.Awards) lines.Add($"<color=#e2c27e>★</color> {a.Achievement.Name}{(a.Achievement.Tiers.Length > 1 ? " " + Roman(a.Tier + 1) : "")}  <color=#bfae92>+{a.Points} {Lang.T("achievement points")}</color>");
                 if (report.LevelAfter > report.LevelBefore) lines.Add($"<color=#e2c27e>{Lang.F("Level up! Level {0}", report.LevelAfter)}</color>");
-                foreach (var t in MenuMusic.OpenedBy(Store.Profile.Civ, report.LevelBefore, report.LevelAfter)) lines.Add($"<color=#e2c27e>{Lang.F("New menu music: {0}", Lang.T(t.Name))}</color>");
+                foreach (var t in MenuMusic.OpenedBy(Store.Profile.Civ, report.LevelBefore, report.LevelAfter)) lines.Add($"<color=#e2c27e>{Lang.F("New music: {0}", Lang.T(t.Name))}</color>");
                 foreach (var c in report.Unlocked) lines.Add($"<color=#e2c27e>{Lang.F("Unlocked: civilization {0}", Lang.T(c == CosmeticCategory.Board ? "boards" : c == CosmeticCategory.Hall ? "halls" : "piece sets"))}</color>");
             }
             else if (report != null) lines.Add(Lang.T("Already counted – rewards are given once per game."));
@@ -685,9 +698,18 @@ namespace ChessCiv.App
         /// <summary>The match menu: players also copy the watch code and open / close the game to spectators.</summary>
         (string, UnityEngine.Events.UnityAction)[] MenuItems()
         {
-            if (Spectating) return new (string, UnityEngine.Events.UnityAction)[] { (Lang.T("Copy PGN"), CopyPgn), (Lang.T("Main menu"), LeaveToMenu) };
-            if (Online) return new (string, UnityEngine.Events.UnityAction)[] { (Lang.T("Copy watch code"), CopyWatchCode), (WatchToggleLabel, ToggleWatch), (Lang.T("Copy PGN"), CopyPgn), (Lang.T("Main menu"), LeaveToMenu) };
-            return new (string, UnityEngine.Events.UnityAction)[] { (Lang.T("Restart"), Restart), (Lang.T("Copy PGN"), CopyPgn), (Lang.T("Main menu"), LeaveToMenu) };
+            if (Spectating) return new (string, UnityEngine.Events.UnityAction)[] { (MusicLabel, SwitchMusic), (Lang.T("Copy PGN"), CopyPgn), (Lang.T("Main menu"), LeaveToMenu) };
+            if (Online) return new (string, UnityEngine.Events.UnityAction)[] { (Lang.T("Copy watch code"), CopyWatchCode), (WatchToggleLabel, ToggleWatch), (MusicLabel, SwitchMusic), (Lang.T("Copy PGN"), CopyPgn), (Lang.T("Main menu"), LeaveToMenu) };
+            return new (string, UnityEngine.Events.UnityAction)[] { (Lang.T("Restart"), Restart), (MusicLabel, SwitchMusic), (Lang.T("Copy PGN"), CopyPgn), (Lang.T("Main menu"), LeaveToMenu) };
+        }
+
+        // the match menu's music switch: its label names what a tap does
+        string MusicLabel => Lang.T(Music.OnInMatches ? "Turn the music off" : "Turn the music on");
+        UnityEngine.UI.Button musicBtn;
+        void SwitchMusic()
+        {
+            Music.SwitchInMatches();
+            musicBtn.SetLabel(Ui.Spaced(Lang.Upper(MusicLabel), 1));
         }
 
         /// <summary>Opens the match menu over everything built after it (banners, pennants).</summary>
