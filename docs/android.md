@@ -1,13 +1,18 @@
 # Android uygulaması
 
-**Google Play'e giden sürüm Unity sürümüdür:** iPhone uygulamasıyla aynı oyun, aynı ekranlar. Özel `chesscivilizations-ios-build` deposunda **Actions → Chess Civilizations Android (Unity) → Run workflow** ile derlenir. Çalışma bitince "Artifacts" altında şunlar olur:
+**Google Play'e giden sürüm Unity sürümüdür:** iPhone uygulamasıyla aynı oyun, aynı ekranlar. Bu depoda **Actions → Android for Google Play (Unity) → Run workflow** ile derlenir (`.github/workflows/android-play.yml`); sürüm kodu Play'e yüklenmiş bütün kodlardan büyük yazılır. Çalışma bitince "Artifacts" altında `android-aab-<kod>` olur: içindeki `chess-civilizations-<kod>-unsigned.aab` **imzasızdır** ve yükleme anahtarıyla imzalanır:
 
-- `android-aab`: Google Play paketi, imzasız. Yükleme anahtarıyla imzalanır: `jarsigner -keystore chess-upload.jks chess-civilizations.aab upload`. Anahtar ve şifresi depoya ya da iş akışına konmaz.
-- `android-apk`: telefona doğrudan kurulan deneme sürümü (Play'e yüklenmez).
+```bash
+jarsigner -keystore chess-upload.jks -signedjar chess-civilizations-<kod>-signed.aab chess-civilizations-<kod>-unsigned.aab upload
+```
 
-Ekran görüntüleri ayrı bir iş akışıdır (**Android screens**). Öykünücü için `arch = x86_64` ile alınmış bir deneme derlemesi ister; telefon derlemesi (`arm64`) öykünücünün çevirisinde kapanabiliyor.
+Yükleme anahtarı ve şifresi depoya ya da iş akışına konmaz. İş akışı üç depo gizli değişkeni ister (**Settings → Secrets and variables → Actions**): `UNITY_EMAIL`, `UNITY_PASSWORD`, `UNITY_LICENSE` (`Unity_lic.ulf` dosyasının tüm metni). Yalnızca elle başlar; itme ve PR'lar bu değişkenleri görmez.
 
-Sürüm kodu (`versionCode`) 100 + çalışma numarasıdır; her derleme yüklenebilir. Medeniyet paketi Google Play ile satılır (`Plugins/Android/CCStore.java`, `App/Iap.cs`); ürün ve anahtar ayarı: [`docs/canliya-gecis.md`](canliya-gecis.md) → "Android ve web'de satış".
+**Unity sürümü 6000.0.58f2'nin altına inmemeli** (iş akışında `UNITY`, şu an 6000.0.85f2). Google Play eski sürümlerle derlenen paketleri CVE-2025-59489 açığı yüzünden reddeder.
+
+Ekran görüntüleri özel `chesscivilizations-ios-build` deposundaki ayrı bir iş akışıdır (**Android screens**). Öykünücü için `arch = x86_64` ile alınmış bir deneme derlemesi ister; telefon derlemesi (`arm64`) öykünücünün çevirisinde kapanabiliyor.
+
+Medeniyet paketi Google Play ile satılır (`Plugins/Android/CCStore.java`, `App/Iap.cs`); ürün ve anahtar ayarı: [`docs/canliya-gecis.md`](canliya-gecis.md) → "Android ve web'de satış".
 
 Aşağıdaki Capacitor kabuğu web oyununu açar ve ekran düzeni farklıdır; **mağazaya yüklenmez**, yalnızca geliştirme içindir.
 
