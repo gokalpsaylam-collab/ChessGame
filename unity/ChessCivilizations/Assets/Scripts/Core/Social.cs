@@ -56,18 +56,20 @@ namespace ChessCiv.Core
         }
     }
 
-    /// <summary>GET /api/friends (server/social.ts): the own code, whether friends see this player and may invite them, and both lists.</summary>
+    /// <summary>GET /api/friends (server/social.ts): the own code, whether friends see this player and may invite them, the friends, the requests to
+    /// answer and the ones this player sent (a declined one still looks unanswered).</summary>
     public class FriendList
     {
         public string Code = "";
         public bool Hidden, Busy;
-        public List<SocialPlayer> Friends = new List<SocialPlayer>(), Requests = new List<SocialPlayer>();
+        public List<SocialPlayer> Friends = new List<SocialPlayer>(), Requests = new List<SocialPlayer>(), Sent = new List<SocialPlayer>();
 
         public static FriendList From(Dictionary<string, object> o)
         {
             var l = new FriendList { Code = Json.Str(o, "code") ?? "", Hidden = Json.Bool(o, "hidden"), Busy = Json.Bool(o, "busy") };
             foreach (var x in Json.Arr(o, "friends") ?? new List<object>()) if (SocialPlayer.From(x) is SocialPlayer f) l.Friends.Add(f);
             foreach (var x in Json.Arr(o, "requests") ?? new List<object>()) if (SocialPlayer.From(x) is SocialPlayer r) l.Requests.Add(r);
+            foreach (var x in Json.Arr(o, "sent") ?? new List<object>()) if (SocialPlayer.From(x) is SocialPlayer s) l.Sent.Add(s);
             return l;
         }
     }
@@ -91,10 +93,11 @@ namespace ChessCiv.Core
             return (r, r.Ok ? FriendList.From(r.Body) : null);
         }
 
-        /// <summary>Asks someone met in a game to be a friend. Body "result": "sent", "accepted" (they had asked already) or "already".</summary>
+        /// <summary>Asks someone met in a game (or whose request came) to be a friend. Body "result": "sent", "accepted" (they had asked already) or "already".</summary>
         public Task<ApiResult> AddFriend(string playerId) => Call(HttpMethod.Post, "/api/friends", new Dictionary<string, object> { ["playerId"] = playerId });
         public Task<ApiResult> AddFriendByCode(string code) => Call(HttpMethod.Post, "/api/friends", new Dictionary<string, object> { ["code"] = code });
         public Task<ApiResult> AnswerFriend(string playerId, bool accept) => Call(HttpMethod.Post, "/api/friends/respond", new Dictionary<string, object> { ["playerId"] = playerId, ["accept"] = accept });
+        /// <summary>Ends a friendship, or takes back a request this player sent.</summary>
         public Task<ApiResult> RemoveFriend(string playerId) => Call(HttpMethod.Delete, "/api/friends/" + System.Uri.EscapeDataString(playerId ?? ""));
         /// <summary>Hidden: friends see this player as offline. Busy: friends see them, but cannot invite them.</summary>
         public Task<ApiResult> SetStatus(bool hidden, bool busy) => Call(HttpMethod.Post, "/api/friends/privacy", new Dictionary<string, object> { ["hidden"] = hidden, ["busy"] = busy });

@@ -20,6 +20,7 @@ import './frames.css';
 import './social.css';
 import './menu-dock.css';
 import './profile-screens.css';
+import './fit.css';
 import { restoreNativeStorage } from './platform/native';
 import { registerApp } from './pwa/register';
 

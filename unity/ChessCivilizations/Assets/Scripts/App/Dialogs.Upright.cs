@@ -16,11 +16,14 @@ namespace ChessCiv.App
         /// <summary>Opens the dialog window (its height is set by <see cref="Finish"/>).</summary>
         public static RectTransform Open(Boot app) => app.OpenModal(W, 400);
 
-        /// <summary>Sets the height to the content (lowest y plus the bottom margin), at most the canvas.</summary>
+        /// <summary>Sets the height to the content (lowest y plus the bottom margin); a window taller than the canvas is drawn
+        /// smaller as a whole, so its last buttons stay in reach.</summary>
         public static void Finish(RectTransform d, float y)
         {
-            float h = Mathf.Min(-y + 30, Boot.Canvas.y - 24);
+            float h = -y + 30, room = Boot.Canvas.y - 24;
             d.sizeDelta = new Vector2(W, h);
+            float s = Mathf.Min(1, room / h);
+            d.localScale = new Vector3(s, s, 1);
         }
 
         public static float Kicker(RectTransform d, string text, float y)

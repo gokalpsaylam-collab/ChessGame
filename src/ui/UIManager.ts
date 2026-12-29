@@ -101,6 +101,8 @@ export class UIManager {
   private setup: GameConfig = { playerCiv: 'turkish', aiCiv: 'roman', playerColor: 'w', difficulty: 'normal', level: 5 };
   private gameEls: Record<string, HTMLElement> = {};
   private modal: HTMLElement | null = null;
+  /** What a click beside the open window (or Escape) does; null: the window must be answered. */
+  private dismiss: (() => void) | null = null;
   private screenCleanup: (() => void) | null = null;
   /** Notified on every screen change (e.g. to dim the throne hall). */
   onScreen: (id: ScreenId) => void = () => undefined;
@@ -226,7 +228,9 @@ export class UIManager {
       this.toast(t('account.startedOver'));
     };
     // friends: the list, presence, a friend's call to a game
-    social.onRequest = (from) => this.toast(t('friends.wantsToast', { name: from.name }));
+    social.onRequest = (from) => this.friendToast(t('friends.wantsToast', { name: from.name }));
+    social.onWaiting = (list) => this.screen === 'menu' && this.friendToast(list.length === 1 ? t('friends.wantsToast', { name: list[0].name }) : t('friends.waitingToast', { n: list.length }));
+    social.onAccepted = (who) => this.friendToast(t('friends.acceptedToast', { name: who.name }));
     social.start();
     window.setInterval(() => this.tickSocial(), 1000);
     // cosmetics opened earlier (e.g. on another visit) whose notice was not shown yet
@@ -682,6 +686,7 @@ export class UIManager {
       this.toast(t(known.includes(n.error) ? `net.rejected.${n.error}` : 'net.rejected.other'), 'warn');
       audio.play('illegal');
     }
+    if (n.type === 'drawDeclined') this.toast(t('online.drawDeclined'), 'warn');
     if (n.type === 'phrase') {
       if (settings.get().opponentPhrases) this.showBubble('ai', n.phrase);
       return;
@@ -723,12 +728,29 @@ export class UIManager {
     this.show('profile');
   }
 
-  private toast(message: string, tone: 'ok' | 'warn' = 'ok'): void {
+  /** News about friends: on the menu and in the shop their button leads to the list. */
+  private friendToast(message: string): void {
+    this.toast(message, 'ok', this.screen !== 'menu' && this.screen !== 'shop' ? undefined : { label: t('friends.show'), run: () => (this.closeModal(), this.show('friends')) });
+  }
+
+  /** A short message under the top edge; it lets taps through, only its own button (if any) takes them. */
+  private toast(message: string, tone: 'ok' | 'warn' = 'ok', act?: { label: string; run: () => void }): void {
     const el = h('div', `toast toast-${tone}`, `${icon(tone === 'warn' ? 'shield' : 'check')}<span>${esc(message)}</span>`);
     el.setAttribute('role', 'status');
-    document.body.append(el);
-    setTimeout(() => el.classList.add('out'), 1800);
-    setTimeout(() => el.remove(), 2300);
+    if (act) {
+      const b = h('button', 'toast-act', esc(act.label)) as HTMLButtonElement;
+      b.addEventListener('click', () => {
+        el.remove();
+        act.run();
+      });
+      el.append(b);
+    }
+    let stack = document.querySelector('.toasts');
+    if (!stack) document.body.append((stack = h('div', 'toasts')));
+    stack.append(el);
+    const stay = act ? 6000 : 1800;
+    setTimeout(() => el.classList.add('out'), stay);
+    setTimeout(() => el.remove(), stay + 500);
   }
 
   /** The piece set both sides are drawn with: the profile's choice (a starter set or a civilization). */
@@ -2371,12 +2393,14 @@ export class UIManager {
     if (onBackdrop) backdrop.addEventListener('click', (e) => e.target === backdrop && onBackdrop());
     document.body.append(backdrop);
     this.modal = backdrop;
+    this.dismiss = onBackdrop ?? null;
     dialog.querySelector<HTMLElement>('button')?.focus({ preventScroll: true });
   }
 
   private closeModal(): void {
     this.modal?.remove();
     this.modal = null;
+    this.dismiss = null;
   }
 
   private promotionDialog(): Promise<PromotionPiece | null> {
@@ -2582,6 +2606,8 @@ export class UIManager {
     if (e.key !== 'Escape') return;
     if (this.modal && this.modal.querySelector('.promotion, .confirm')) {
       this.modal.click(); // backdrop click = cancel
+    } else if (this.modal && this.dismiss) {
+      this.dismiss();
     } else if (this.screen === 'game') {
       this.board.clearSelection();
       if (!this.modal) this.returnToLive();

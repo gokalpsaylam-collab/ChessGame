@@ -674,11 +674,15 @@ export class Accounts {
 
   async block(playerId: string, other: unknown): Promise<void> {
     if (typeof other !== 'string' || !UUID.test(other) || other === playerId) throw new AccountError('bad_player');
-    if (!(await this.metIn(playerId, other))) throw new AccountError('not_found', 404);
+    // somebody met in a game, or a friend or a request that came by code
+    const known = await this.o.db.query('SELECT 1 FROM friendships WHERE a_id = LEAST($1::uuid, $2::uuid) AND b_id = GREATEST($1::uuid, $2::uuid)', [playerId, other]);
+    if (!known.rowCount && !(await this.metIn(playerId, other))) throw new AccountError('not_found', 404);
     const n = await this.o.db.query<{ n: number }>('SELECT count(*)::int AS n FROM blocks WHERE player_id = $1', [playerId]);
     if (n.rows[0].n >= MAX_BLOCKS) throw new AccountError('too_many_blocks');
     await this.o.db.query('INSERT INTO blocks (player_id, blocked_id) VALUES ($1, $2) ON CONFLICT DO NOTHING', [playerId, other]);
-    await this.o.db.query('DELETE FROM friendships WHERE a_id = LEAST($1::uuid, $2::uuid) AND b_id = GREATEST($1::uuid, $2::uuid)', [playerId, other]);
+    // their waiting request ends as declined (they are not told); everything else between the two goes
+    await this.o.db.query("UPDATE friendships SET status = 'declined' WHERE a_id = LEAST($1::uuid, $2::uuid) AND b_id = GREATEST($1::uuid, $2::uuid) AND status = 'pending' AND requested_by = $2", [playerId, other]);
+    await this.o.db.query("DELETE FROM friendships WHERE a_id = LEAST($1::uuid, $2::uuid) AND b_id = GREATEST($1::uuid, $2::uuid) AND NOT (status = 'declined' AND requested_by = $2)", [playerId, other]);
     // whoever is blocked leaves the queue pairing as it is; a pending pairing is not undone
     log('blocked');
   }

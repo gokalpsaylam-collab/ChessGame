@@ -52,6 +52,8 @@ export interface FriendList {
   busy?: boolean;
   friends: FriendInfo[];
   requests: PlayerInfo[];
+  /** Own requests without an answer (absent from an older server). */
+  sent?: PlayerInfo[];
 }
 
 export interface MatchView {

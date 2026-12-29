@@ -1,0 +1,72 @@
+/* Small windows: labels stay whole and in one line, buttons are big enough for a finger, and a phone held sideways
+   keeps its height for the content. Loaded last (main.ts). */
+
+/* ── a finger: links and small buttons take at least 44 px, without moving what stands around them ── */
+@media (pointer: coarse) {
+  .w-brand, .w-home, .w-link { position: relative; }
+  .w-brand::after, .w-home::after, .w-link::after, .pf-edit-name::after { content: ''; position: absolute; left: -6px; right: -6px; top: 50%; height: 44px; translate: 0 -50%; }
+  .pf-edit-name::after { left: -10px; right: -10px; }
+  .w-link-danger { min-height: 44px; }
+}
+
+/* ── phones ── */
+@media (max-width: 480px) {
+  .w-foot-actions .plate, .lb-actions .plate { white-space: nowrap; letter-spacing: 0.05em; padding-inline: 4px; }
+  .lb-code { font-size: min(34px, 8.6vw); letter-spacing: 0.16em; white-space: nowrap; }
+  .lobby-screen .seg-title { letter-spacing: 0.03em; }
+  .st-window .tx .tx-packs { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 0.9fr) minmax(0, 1.25fr); gap: 4px; }
+  .st-window .tx .pack-opt.plate .icon { flex: none; width: 8px; height: 8px; }
+  .st-window .tx .pack-opt.plate { gap: 3px; white-space: nowrap; font-size: 12px; letter-spacing: 0; }
+  .friends-screen .w-foot-actions, .lobby-screen .w-foot-actions { width: 100%; }
+  .friends-screen .w-foot-actions .plate { flex: 1 1 0; min-width: 0; }
+  .friends-screen .w-foot-actions .plate.gold { flex-grow: 1.4; }
+  .account-screen .w-toggle { display: grid; grid-template-columns: repeat(3, auto); gap: 4px; padding: 5px; }
+  .account-screen .w-toggle .plate { min-width: 0; min-height: 46px; padding: 0; white-space: nowrap; border-width: 10px; font: 600 14.5px/1 var(--f-name); letter-spacing: 0; text-transform: none; }
+}
+@media (max-width: 380px) {
+  .friends-screen .w-toggle .plate { min-width: 0; flex: 1; padding-inline: 2px; letter-spacing: 0.06em; }
+  .w-screen .w-brand { gap: 8px; font-size: 14px; letter-spacing: 0.07em; }
+  .w-screen .w-home { gap: 6px; font-size: 11px; letter-spacing: 0.1em; white-space: nowrap; }
+  .fr-mine-opt { gap: 6px; padding: 0 2px; font-size: 14px; }
+}
+@media (max-width: 340px) { .w-screen .w-brand { font-size: 12.5px; letter-spacing: 0.04em; } .fr-mine-row { grid-template-columns: repeat(3, auto); } .friends-screen .fr-mine-opt { font-size: 13px; gap: 4px; } }
+
+/* ── nobody on a leaderboard yet: only the sentence, on a dark ground, without numbers and medals behind it ── */
+.mm3 .hc-board[data-state="empty"] .hc-list, .mm3 .hc-board[data-state="empty"] .hc-podium { visibility: hidden; }
+.mm3 .hc-board[data-state="empty"] .mm-board-note { left: 14%; right: 14%; bottom: 50%; padding: 10px 8px; border-radius: 6px; font-style: normal; font-size: max(14px, calc(var(--u) * 1.3)); color: #f1e2c3; background: rgba(12, 7, 6, 0.72); }
+
+/* ── a phone held sideways: head and foot are one slim line each ── */
+@media (max-height: 500px) and (min-width: 561px) {
+  .w-screen .w-appbar { padding-block: 6px; }
+  .w-screen .w-head:not(.pf-head) { flex-direction: row; align-items: center; padding-block: 6px; }
+  .w-screen .w-head:not(.pf-head) .w-kicker { display: none; }
+  .w-screen .w-head:not(.pf-head) .w-title { margin: 0; font-size: 22px; }
+  .w-screen .w-head .w-toggle { padding: 4px; }
+  .w-screen .w-head .w-toggle .plate { min-height: 44px; }
+  .w-screen .w-body { padding-block: 10px; }
+  .w-screen .w-foot { flex-wrap: nowrap; padding-block: 6px; }
+  .w-screen .w-foot-status span { display: none; }
+  .w-screen .w-foot-actions { flex-wrap: nowrap; }
+  .account-screen .w-body .plate { white-space: nowrap; letter-spacing: 0.06em; padding-inline: 8px; }
+  .w-screen .w-foot-actions .plate { min-height: 44px; }
+  .friends-screen .fr-mine-row { margin-bottom: 10px; }
+  .friends-screen .fr-mine-opt { min-height: 40px; }
+  .friends-screen .fr-who { padding-block: 8px; }
+
+  /* battle setup: the four civilizations of an army side by side */
+  .screen-setup .su-window .army { padding: 8px 10px 10px; gap: 8px; }
+  .screen-setup .su-window .army-head { padding-bottom: 6px; }
+  .screen-setup .su-window .setup-armies .civ-cards { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+  .screen-setup .su-window .setup-armies .civ-card { display: flex; flex-direction: column; justify-content: center; gap: 6px; height: 72px; min-height: 72px; padding: 4px 2px; }
+  .screen-setup .su-window .setup-armies .civ-portrait.emblem-medallion { width: 38px; height: 38px; }
+  .screen-setup .su-window .setup-armies .civ-name { align-self: center; font-size: 13px; letter-spacing: 0.04em; }
+  .screen-setup .su-window .setup-armies .civ-tag { display: none; }
+  .screen-setup .su-window .setup-armies .civ-check { top: 4px; right: 4px; transform: scale(0.6); }
+  .screen-setup .su-window .setup-armies .civ-card.selected .civ-check { transform: scale(0.85); }
+}
+/* the match's tools: the picture beside its label, so nothing is cut */
+@media (orientation: landscape) and (max-height: 600px) and (max-width: 999px) {
+  .screen-game .tool-btn { flex-direction: row; gap: 5px; font-size: 13px; }
+  .screen-game .tool-btn .tool-ic { width: 18px; height: 18px; }
+  .screen-game .tool-btn .tool-label { line-height: 1.3; }
+}

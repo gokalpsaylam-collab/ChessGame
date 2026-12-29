@@ -95,8 +95,8 @@
 .st-light[data-status="busy"] { background: #e0705c; }
 .st-light[data-status="offline"] { background: none; border: 2px solid #8f8479; }
 
-/* friend requests waiting: a number on the corner */
-.mm-count { position: absolute; right: -6px; top: -8px; min-width: 22px; height: 22px; box-sizing: border-box; padding: 0 6px; border-radius: 11px; background: #a3551c; color: #fff; font: 700 12px/22px var(--f-ui); letter-spacing: 0; text-align: center; box-shadow: 0 0 0 2px #f2c55c; }
+/* friend requests waiting: a number right after "Friends" */
+.mm-count { flex: none; margin-left: 2px; min-width: 22px; height: 22px; box-sizing: border-box; padding: 0 6px; border-radius: 11px; background: #a3551c; color: #fff; font: 700 12px/22px var(--f-ui); letter-spacing: 0; text-align: center; box-shadow: 0 0 0 2px #f2c55c; }
 .mm-count[hidden] { display: none; }
 
 /* ── narrow windows and phones: PLAY across, the four plates in a row under it ── */

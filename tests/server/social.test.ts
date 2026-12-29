@@ -163,7 +163,7 @@ describe('friends', () => {
     const a = await client('A');
     const b = await client('B');
     const guest = await client('G', false);
-    expect(await friendsOf(guest)).toEqual({ code: null, hidden: false, busy: false, friends: [], requests: [] });
+    expect(await friendsOf(guest)).toEqual({ code: null, hidden: false, busy: false, friends: [], requests: [], sent: [] });
     const code = (await friendsOf(b)).code;
     expect(code).toMatch(/^[A-Z2-9]{4}-[A-Z2-9]{4}$/);
     expect((await friendsOf(b)).code).toBe(code);
@@ -174,6 +174,7 @@ describe('friends', () => {
     await b.waitFor((m) => m.type === 'friends');
     expect((await friendsOf(b)).requests).toMatchObject([{ id: idOf(a), name: 'A' }]);
     expect((await friendsOf(a)).friends).toEqual([]);
+    expect((await friendsOf(a)).sent).toMatchObject([{ id: idOf(b), name: 'B' }]);
     // the sender cannot accept for the other
     expect((await a.api('POST', '/api/friends/respond', { playerId: idOf(b), accept: true })).status).toBe(404);
     expect((await b.api('POST', '/api/friends/respond', { playerId: idOf(a), accept: true })).status).toBe(200);
@@ -217,6 +218,28 @@ describe('friends', () => {
     expect((await friendsOf(a)).friends).toEqual([]);
     expect((await ask()).body.result).toBe('sent');
     expect((await friendsOf(b)).requests).toEqual([]);
+  });
+
+  it('a request by code can be answered by id and blocked without having met; a sent one is taken back', async () => {
+    const a = await client('A');
+    const b = await client('B');
+    const c = await client('C');
+    const code = (await friendsOf(b)).code;
+    for (const p of [a, c]) await p.api('POST', '/api/friends', { code });
+    // what the card of an installed app sends for "accept"
+    expect((await b.api('POST', '/api/friends', { playerId: idOf(a) })).body.result).toBe('accepted');
+    expect((await b.api('POST', '/api/blocks', { playerId: idOf(c) })).status).toBe(200);
+    expect((await friendsOf(b)).requests).toEqual([]);
+    // the blocked sender sees no difference
+    expect((await friendsOf(c)).sent).toMatchObject([{ id: idOf(b) }]);
+    await c.api('DELETE', `/api/friends/${idOf(b)}`);
+    expect((await friendsOf(c)).sent).toEqual([]);
+    const d = await client('D');
+    await d.api('POST', '/api/friends', { code });
+    await d.api('DELETE', `/api/friends/${idOf(b)}`);
+    expect((await friendsOf(b)).requests).toEqual([]);
+    // a stranger still cannot be blocked or asked by id
+    expect((await d.api('POST', '/api/friends', { playerId: idOf(c) })).status).toBe(404);
   });
 
   it("a friend's game: shown as playing, watched without a code, not when closed or hidden", async () => {

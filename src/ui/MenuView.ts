@@ -137,7 +137,7 @@ export class MenuView {
           ${tool('sound', 'sound', t('menu.sound'))}
         </nav>
         ${online.available ? `<div class="mm-social">
-          <button class="plate mm-friends" data-act="friends"><span class="mm-friends-name">${icon('users')}<span>${esc(t('friends.title'))}</span></span><span class="mm-here"></span><b class="mm-count has-request" hidden></b></button>
+          <button class="plate mm-friends" data-act="friends"><span class="mm-friends-name">${icon('users')}<span>${esc(t('friends.title'))}</span><b class="mm-count has-request" hidden></b></span><span class="mm-here"></span></button>
           <button class="mm-status" data-act="status-menu" aria-haspopup="menu" aria-expanded="false" hidden></button>
         </div>` : ''}
       </section>`;

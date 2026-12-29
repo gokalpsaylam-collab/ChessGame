@@ -359,6 +359,9 @@ sent as a bearer token; the server's rules are in [docs/online.md](../docs/onlin
   side over the same bottom menu, and the player's civilization in the top bar.
   Friends (`App/Social.cs`): the own status is Online, Busy (friends see it, but cannot invite) or Offline; it is
   set on the friends bar or in the friend list, which is a sheet over the menu on phones and a window elsewhere.
+  A request is answered with Decline / Accept in the list, on the player's card and in the result window (`SocialUi.FriendRow`,
+  which follows what happens while the window is open); requests the player sent are listed and can be taken back; the card
+  also blocks. News about friends on the menu and in the shop carries a Show button (`Boot.Toast` with an action).
   In a WebGL build the exit button shows a notice to close the tab; on iOS it is hidden. The match screen's title
   carries the crown.
 - Wording as on the web: Lessons, Vs computer, Vs players, Ranked and MMR (no "Single", "Tutorial" or "Rating").

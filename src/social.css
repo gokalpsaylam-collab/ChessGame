@@ -39,11 +39,21 @@
 .rate-stars:hover button:hover ~ button:not(.on) { color: #5b4a37; }
 .rate-stars button:focus-visible { outline: 2px solid var(--w-gold-hi); outline-offset: -2px; }
 .rate-box .plate { min-height: 44px; }
+.rate-friend { display: grid; justify-items: center; gap: 10px; width: 100%; }
+.rate-acts { display: flex; justify-content: center; gap: 8px; }
+.rate-acts .plate { white-space: nowrap; padding-inline: 14px; }
+.pl-card .modal-buttons:has([data-act="decline-friend"]) { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; width: 100%; max-width: 340px; }
+.pl-card .modal-buttons:has([data-act="decline-friend"]) .plate { width: 100%; min-width: 0; padding-inline: 8px; }
+.modal.w-dialog .rate-box .rate-now { display: flex; align-items: center; gap: 8px; min-height: 44px; font-weight: 600; color: #a9dba3; }
+.rate-now .icon { width: 17px; height: 17px; }
 
 /* ── a player's card, a friend's call ── */
 .pl-card, .friend-call { --face: 116px; display: grid; justify-items: center; gap: 10px; padding-top: 14px; text-align: center; }
 .pl-card h2, .friend-call h2 { margin: 12px 0 0; font: 600 26px/1.15 var(--f-name); color: var(--w-ivory); overflow-wrap: anywhere; }
 .modal.w-dialog .pl-card p, .modal.w-dialog .friend-call p { margin: 0; }
+.modal.w-dialog .pl-card .pl-card-asks { font: 600 16px/1.3 var(--f-name); color: var(--w-gold-hi); }
+.pl-card-more { display: flex; justify-content: center; gap: 18px; }
+.pl-card-more .w-link-danger { min-height: 44px; padding-inline: 12px; font-size: 12px; color: #cdb48c; }
 .pl-card-fair { display: grid; justify-items: center; gap: 8px; width: 100%; box-sizing: border-box; padding: 14px; margin-top: 6px; }
 .pl-card-fair .stars { font-size: 26px; }
 .pl-card-fair b { font: 600 16px/1.2 var(--f-name); color: var(--w-ivory); }
@@ -92,7 +102,6 @@
 .fr-dot[data-state="busy"] { background: #e0705c; }
 .fr-acts { flex: none; display: flex; gap: 8px; }
 .fr-acts .plate { min-height: 44px; padding-inline: 12px; font-size: 13px; letter-spacing: 0.06em; }
-.fr-acts .fr-no { min-width: 44px; padding-inline: 4px; }
 .fb-row { padding-right: 14px; }
 .fb-row .fr-text { flex: 1; }
 .fb-place { flex: none; width: 24px; text-align: center; font: 600 20px/1 var(--f-display); color: var(--w-gold-hi); }
@@ -113,6 +122,10 @@
 }
 @media (max-width: 600px) {
   .friends-screen .fr-row { --face: 48px; }
+  /* a request: the answer stands under the player, two buttons of one size */
+  .fr-row.is-ask { flex-wrap: wrap; gap: 0; padding: 0; }
+  .fr-row.is-ask .fr-who { flex: 1 0 100%; padding-right: 12px; }
+  .fr-row.is-ask .fr-acts { flex: 1; display: grid; grid-template-columns: 1fr 1fr; padding: 0 12px 12px; }
   .fr-acts .plate .icon { display: none; }
   .fr-body .fr-h { flex-wrap: wrap; }
   .vs-pair { --face: 76px; grid-template-columns: minmax(0, 1fr); gap: 4px; }

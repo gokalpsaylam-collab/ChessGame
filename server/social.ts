@@ -8,7 +8,7 @@
  *
  * Friends: a request (to someone met in a game, or by their friend code) and its acceptance. A declined request
  * can be sent again after 30 days; meanwhile, and when either side blocked the other, the sender is only told
- * "sent". Friends see each other online or playing unless the player hides it, may watch each other's games
+ * "sent" and still sees it among the requests they sent. Whoever declined may ask the other themselves. Friends see each other online or playing unless the player hides it, may watch each other's games
  * while those are open to spectators, and may be invited to a private room.
  */
 import { randomInt } from 'node:crypto';
@@ -111,23 +111,26 @@ export class Social {
   // ───────────────────────── friends ─────────────────────────
 
   /** GET /api/friends */
-  async list(me: string): Promise<{ code: string | null; hidden: boolean; busy: boolean; friends: FriendInfo[]; requests: PlayerInfo[] }> {
+  async list(me: string): Promise<{ code: string | null; hidden: boolean; busy: boolean; friends: FriendInfo[]; requests: PlayerInfo[]; sent: PlayerInfo[] }> {
     const own = await this.o.db.query<{ account_at: Date | null; presence_hidden: boolean; presence_busy: boolean }>('SELECT account_at, presence_hidden, presence_busy FROM players WHERE id = $1', [me]);
-    if (!own.rows[0]?.account_at) return { code: null, hidden: false, busy: false, friends: [], requests: [] };
+    if (!own.rows[0]?.account_at) return { code: null, hidden: false, busy: false, friends: [], requests: [], sent: [] };
     const r = await this.o.db.query<{ id: string; status: string; requested_by: string; hidden: boolean; busy: boolean; seen: Date; banned: boolean }>(
       `SELECT p.id, f.status, f.requested_by, p.presence_hidden AS hidden, p.presence_busy AS busy, p.last_seen_at AS seen, p.banned_at IS NOT NULL AS banned
          FROM friendships f JOIN players p ON p.id = CASE WHEN f.a_id = $1 THEN f.b_id ELSE f.a_id END
-        WHERE (f.a_id = $1 OR f.b_id = $1) AND f.status <> 'declined' AND p.deleted_at IS NULL ORDER BY f.updated_ms DESC`,
-      [me],
+        WHERE (f.a_id = $1 OR f.b_id = $1) AND p.deleted_at IS NULL
+          AND (f.status <> 'declined' OR (f.requested_by = $1 AND f.updated_ms > $2 AND NOT f.taken_back)) ORDER BY f.updated_ms DESC`,
+      [me, this.now() - DECLINED_DAYS * DAY],
     );
     const ids = r.rows.filter((x) => x.status === 'accepted').map((x) => x.id);
     const [online, games] = await Promise.all([this.o.service.onlineSet(ids), this.o.service.gamesOf(ids)]);
     const friends: FriendInfo[] = [];
     const requests: PlayerInfo[] = [];
+    const sent: PlayerInfo[] = [];
     for (const x of r.rows) {
       const info = await this.o.service.publicInfo(x.id);
-      if (x.status === 'pending') {
-        if (x.requested_by !== me && !x.banned) requests.push(info);
+      if (x.status !== 'accepted') {
+        if (x.requested_by === me) sent.push(info);
+        else if (!x.banned) requests.push(info);
         continue;
       }
       const here = online.has(x.id) && !x.hidden && !x.banned;
@@ -140,7 +143,7 @@ export class Social {
         ...(!here && !x.hidden ? { lastSeen: Math.max(0, Math.round((Date.now() - x.seen.getTime()) / 60_000)) } : {}),
       });
     }
-    return { code: await this.code(me), hidden: own.rows[0].presence_hidden, busy: own.rows[0].presence_busy, friends, requests };
+    return { code: await this.code(me), hidden: own.rows[0].presence_hidden, busy: own.rows[0].presence_busy, friends, requests, sent };
   }
 
   private async code(me: string): Promise<string> {
@@ -156,7 +159,7 @@ export class Social {
     }
   }
 
-  /** POST /api/friends {playerId} (met in a game) or {code}. 'accepted' when the other had already asked. */
+  /** POST /api/friends {playerId} (met in a game, or whose request came) or {code}. 'accepted' when the other had already asked. */
   async request(me: string, body: Record<string, unknown>): Promise<'sent' | 'accepted' | 'already'> {
     await this.needAccount(me);
     let other: string;
@@ -168,7 +171,11 @@ export class Social {
       if (other === me) throw new AccountError('friend_code_own');
     } else {
       other = this.player(body.playerId, me);
-      const met = await this.o.db.query('SELECT 1 FROM matches WHERE (creator_id = $1 AND opponent_id = $2) OR (creator_id = $2 AND opponent_id = $1) LIMIT 1', [me, other]);
+      const met = await this.o.db.query(
+        `SELECT 1 FROM matches WHERE (creator_id = $1 AND opponent_id = $2) OR (creator_id = $2 AND opponent_id = $1)
+         UNION ALL SELECT 1 FROM friendships WHERE a_id = LEAST($1::uuid, $2::uuid) AND b_id = GREATEST($1::uuid, $2::uuid) LIMIT 1`,
+        [me, other],
+      );
       if (!met.rowCount) throw new AccountError('not_found', 404);
       await this.needAccount(other, 'friend_guest');
     }
@@ -176,11 +183,22 @@ export class Social {
     const out = await withTx(this.o.db, async (tx) => {
       await tx.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [`f:${a}|${b}`]);
       // the sender never learns of a block
-      const blocked = await tx.query('SELECT 1 FROM blocks WHERE (player_id = $1 AND blocked_id = $2) OR (player_id = $2 AND blocked_id = $1)', [me, other]);
-      if (blocked.rowCount) return 'quiet' as const;
+      const blocked = await tx.query<{ mine: boolean }>('SELECT player_id = $1 AS mine FROM blocks WHERE (player_id = $1 AND blocked_id = $2) OR (player_id = $2 AND blocked_id = $1)', [me, other]);
+      if (blocked.rows.some((x) => x.mine)) return 'quiet' as const;
+      if (blocked.rowCount) {
+        await tx.query(
+          `INSERT INTO friendships (a_id, b_id, status, requested_by, updated_ms) VALUES ($1, $2, 'declined', $3, $4)
+           ON CONFLICT (a_id, b_id) DO UPDATE SET status = 'declined', requested_by = $3, updated_ms = $4, taken_back = false`,
+          [a, b, me, this.now()],
+        );
+        return 'quiet' as const;
+      }
       const cur = (await tx.query<{ status: string; requested_by: string; updated_ms: string }>('SELECT status, requested_by, updated_ms FROM friendships WHERE a_id = $1 AND b_id = $2', [a, b])).rows[0];
       if (cur?.status === 'accepted') return 'already' as const;
-      if (cur?.requested_by === me && (cur.status === 'pending' || Number(cur.updated_ms) > this.now() - DECLINED_DAYS * DAY)) return 'quiet' as const;
+      if (cur?.requested_by === me && (cur.status === 'pending' || Number(cur.updated_ms) > this.now() - DECLINED_DAYS * DAY)) {
+        await tx.query('UPDATE friendships SET taken_back = false WHERE a_id = $1 AND b_id = $2', [a, b]);
+        return 'quiet' as const;
+      }
       if (cur?.status === 'pending') {
         await this.room(tx, me, other);
         await tx.query("UPDATE friendships SET status = 'accepted', updated_ms = $3 WHERE a_id = $1 AND b_id = $2", [a, b, this.now()]);
@@ -191,7 +209,7 @@ export class Social {
       await this.room(tx, me);
       await tx.query(
         `INSERT INTO friendships (a_id, b_id, status, requested_by, updated_ms) VALUES ($1, $2, 'pending', $3, $4)
-         ON CONFLICT (a_id, b_id) DO UPDATE SET status = 'pending', requested_by = $3, updated_ms = $4`,
+         ON CONFLICT (a_id, b_id) DO UPDATE SET status = 'pending', requested_by = $3, updated_ms = $4, taken_back = false`,
         [a, b, me, this.now()],
       );
       return 'sent' as const;
@@ -231,6 +249,7 @@ export class Social {
     const [a, b] = pair(me, this.player(other, me));
     const r = await this.o.db.query("DELETE FROM friendships WHERE a_id = $1 AND b_id = $2 AND (status = 'accepted' OR (status = 'pending' AND requested_by = $3))", [a, b, me]);
     if (r.rowCount) this.o.service.send(other, { type: 'friends' });
+    else await this.o.db.query("UPDATE friendships SET taken_back = true WHERE a_id = $1 AND b_id = $2 AND status = 'declined' AND requested_by = $3", [a, b, me]);
   }
 
   /** POST /api/friends/privacy {hidden?, busy?}: friends see the player as offline; friends cannot invite the player.
@@ -253,8 +272,8 @@ export class Social {
 
   /** Two accounts of one person are joined (Accounts.joinAccounts): the friends and stars of `from` become `to`'s. */
   async join(tx: Tx, from: string, to: string): Promise<void> {
-    const rows = await tx.query<{ other: string; status: string; requested_by: string; updated_ms: string }>(
-      `DELETE FROM friendships WHERE a_id = $1 OR b_id = $1 RETURNING CASE WHEN a_id = $1 THEN b_id ELSE a_id END AS other, status, requested_by, updated_ms`,
+    const rows = await tx.query<{ other: string; status: string; requested_by: string; updated_ms: string; taken_back: boolean }>(
+      `DELETE FROM friendships WHERE a_id = $1 OR b_id = $1 RETURNING CASE WHEN a_id = $1 THEN b_id ELSE a_id END AS other, status, requested_by, updated_ms, taken_back`,
       [from],
     );
     for (const f of rows.rows) {
@@ -262,10 +281,10 @@ export class Social {
       const [a, b] = pair(to, f.other);
       // where both had one with the same player, the friendship counts before a request, a request before a refusal
       await tx.query(
-        `INSERT INTO friendships (a_id, b_id, status, requested_by, updated_ms) VALUES ($1, $2, $3, $4, $5)
-         ON CONFLICT (a_id, b_id) DO UPDATE SET status = $3, requested_by = $4, updated_ms = $5
+        `INSERT INTO friendships (a_id, b_id, status, requested_by, updated_ms, taken_back) VALUES ($1, $2, $3, $4, $5, $6)
+         ON CONFLICT (a_id, b_id) DO UPDATE SET status = $3, requested_by = $4, updated_ms = $5, taken_back = $6
            WHERE array_position(ARRAY['accepted', 'pending', 'declined'], $3::text) < array_position(ARRAY['accepted', 'pending', 'declined'], friendships.status)`,
-        [a, b, f.status, f.requested_by === from ? to : f.requested_by, f.updated_ms],
+        [a, b, f.status, f.requested_by === from ? to : f.requested_by, f.updated_ms, f.taken_back],
       );
     }
     const rated = await tx.query<{ rated_id: string }>('SELECT DISTINCT rated_id FROM opponent_ratings WHERE rater_id = $1', [from]);
@@ -292,6 +311,7 @@ export class Social {
       busy: l.busy,
       friends: l.friends.map((f) => ({ name: f.name })),
       friendRequests: l.requests.map((f) => ({ name: f.name })),
+      friendRequestsSent: l.sent.map((f) => ({ name: f.name })),
       starsReceived: { average: x?.score ?? null, players: x?.votes ?? 0 },
       starsGiven: x?.given ?? [],
     };

@@ -27,6 +27,8 @@ export class Social {
   status: OwnStatus = 'online';
   friends: FriendInfo[] = [];
   requests: PlayerInfo[] = [];
+  /** The requests this player sent, still unanswered as far as they are told. */
+  sent: PlayerInfo[] = [];
   /** The sportsmanship board (null: not loaded). */
   board: Pick<Boards, 'fair' | 'me'> | null = null;
   /** Asked on this page: the button stays on "Request sent". */
@@ -35,6 +37,10 @@ export class Social {
   readonly given = new Map<string, number>();
   /** A new friend request came in while the list was known. */
   onRequest: (from: PlayerInfo) => void = () => undefined;
+  /** Requests were already waiting when the list was first read. */
+  onWaiting: (from: PlayerInfo[]) => void = () => undefined;
+  /** Somebody accepted this player's request. */
+  onAccepted: (who: PlayerInfo) => void = () => undefined;
   private listeners = new Set<() => void>();
   private last = 0;
   private reading = false;
@@ -53,6 +59,12 @@ export class Social {
   isFriend(id: string): boolean {
     return this.friends.some((f) => f.id === id);
   }
+  isRequest(id: string): boolean {
+    return this.requests.some((r) => r.id === id);
+  }
+  hasAsked(id: string): boolean {
+    return this.asked.has(id) || this.sent.some((r) => r.id === id);
+  }
   onChange(l: () => void): () => void {
     this.listeners.add(l);
     return () => this.listeners.delete(l);
@@ -67,6 +79,7 @@ export class Social {
       if (e.type === 'account') {
         this.friends = [];
         this.requests = [];
+        this.sent = [];
         this.asked.clear();
         this.given.clear();
         this.code = '';
@@ -112,13 +125,18 @@ export class Social {
     if (r.ok && this.signedIn) {
       const known = this.state === 'ready';
       const fresh = r.body.requests.filter((x) => !this.requests.some((y) => y.id === x.id));
+      const yes = r.body.friends.filter((x) => this.hasAsked(x.id) && !this.isFriend(x.id));
+      yes.forEach((x) => this.asked.delete(x.id));
       this.friends = r.body.friends;
       this.requests = r.body.requests;
+      this.sent = r.body.sent ?? [];
       this.code = r.body.code ?? '';
       // an answer asked for before the player changed the status does not undo the change
       if (edits === this.statusEdits && !this.sending) this.status = r.body.hidden ? 'offline' : r.body.busy ? 'busy' : 'online';
       this.state = 'ready';
       if (known && fresh.length) this.onRequest(fresh[0]);
+      if (!known && fresh.length) this.onWaiting(fresh);
+      if (known) yes.forEach((x) => this.onAccepted(x));
     } else if (!r.ok && this.state !== 'ready') this.state = 'offline';
     this.changed();
     if (this.again) {

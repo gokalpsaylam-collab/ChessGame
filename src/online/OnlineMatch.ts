@@ -17,6 +17,8 @@ export type OnlineNotice =
   | { type: 'info' }
   | { type: 'next'; matchId: string }
   | { type: 'phrase'; phrase: QuickPhrase }
+  /** The opponent turned this player's draw offer down, or played on. */
+  | { type: 'drawDeclined' }
   /** Spectators: a player closed the match to them. */
   | { type: 'watchEnd' };
 
@@ -279,6 +281,7 @@ export class OnlineMatch implements MatchController {
   apply(view: MatchView, receivedAt: number, force = false): void {
     if (view.id !== this.view.id) return;
     if (!force && view.version < this.view.version) return; // an older push arriving late
+    const refused = !!view.you && this.view.drawOffer === view.you && !view.drawOffer && view.status === 'active' && (view.moves.length === this.view.moves.length || view.turn === view.you);
     this.view = view;
     if (view.watch) this.spectatorCount = view.watch.count;
     this.receivedAt = receivedAt;
@@ -311,6 +314,7 @@ export class OnlineMatch implements MatchController {
       this.emit({ type: 'turn', turn: this.engine.turn(), aiThinking: false });
       if (this.result) this.emit({ type: 'over', result: this.result });
     } else this.emit({ type: 'turn', turn: this.engine.turn(), aiThinking: false });
+    if (refused) this.notify({ type: 'drawDeclined' });
     if (view.nextMatchId) this.notify({ type: 'next', matchId: view.nextMatchId });
     this.notify({ type: 'info' });
   }

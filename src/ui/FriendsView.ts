@@ -50,7 +50,7 @@ export class FriendsView {
     const ready = social.state === 'ready';
     const guest = social.state === 'guest';
     const status = ready
-      ? `<b>${esc(t('friends.here', { n: social.here, total: social.friends.length }))}</b><span>${esc(t(`status.${social.status}.note`))}</span>`
+      ? `<b>${esc(social.friends.length ? t('friends.here', { n: social.here, total: social.friends.length }) : t('friends.noneYet'))}</b><span>${esc(t(`status.${social.status}.note`))}</span>`
       : `<b>${esc(t('friends.title'))}</b><span>${esc(t('fair.note'))}</span>`;
     this.el.innerHTML = `
       ${appBar(t('friends.title'))}
@@ -67,9 +67,9 @@ export class FriendsView {
     if (focus?.act) this.el.querySelector<HTMLElement>(`[data-act="${focus.act}"]${focus.id ? `[data-id="${CSS.escape(focus.id)}"]` : ''}`)?.focus({ preventScroll: true });
   }
 
-  private row(p: PlayerInfo, state: string, line: string, actions: string): string {
+  private row(p: PlayerInfo, state: string, line: string, actions: string, cls = ''): string {
     const dot = state === 'request' ? '' : `<i class="fr-dot" data-state="${state}"></i>`;
-    return `<li class="fr-row"><button class="fr-who" data-act="card" data-id="${esc(p.id)}">${face(p, dot)}<span class="fr-text"><b class="uname">${rosette(p.fair)}${esc(p.name)}</b>
+    return `<li class="fr-row ${cls}"><button class="fr-who" data-act="card" data-id="${esc(p.id)}">${face(p, dot)}<span class="fr-text"><b class="uname">${rosette(p.fair)}${esc(p.name)}</b>
       <span class="fr-state" data-state="${state}">${esc(line)}</span><span class="fr-fair">${stars(p.fair?.score)}${esc(p.fair ? p.fair.score.toFixed(1) : t('fair.none'))}</span></span></button><span class="fr-acts">${actions}</span></li>`;
   }
 
@@ -78,7 +78,8 @@ export class FriendsView {
     if (social.state !== 'ready') return `${head(t('friends.title'))}<p class="fr-note">${esc(t(`friends.state.${social.state}`))}</p>`;
     const dis = this.busy ? 'disabled' : '';
     const requests = social.requests.map((r) =>
-      this.row(r, 'request', t('friends.wants'), `${plate(t('friends.acceptShort'), { act: 'accept', gold: true, attrs: `data-id="${esc(r.id)}" ${dis}` })}<button class="plate fr-no" data-act="decline" data-id="${esc(r.id)}" ${dis} aria-label="${esc(t('friends.decline'))}">✕</button>`));
+      this.row(r, 'request', t('friends.wants'), `${plate(t('friends.decline'), { act: 'decline', cls: 'fr-no', attrs: `data-id="${esc(r.id)}" ${dis}` })}${plate(t('friends.acceptShort'), { act: 'accept', gold: true, attrs: `data-id="${esc(r.id)}" ${dis}` })}`, 'is-ask'));
+    const sent = social.sent.map((r) => this.row(r, 'request', t('friends.unanswered'), plate(t('friends.takeBack'), { act: 'take-back', attrs: `data-id="${esc(r.id)}" ${dis}` })));
     const order = { playing: 0, online: 1, offline: 2 };
     const friends = [...social.friends]
       .sort((a, b) => order[a.state] - order[b.state] || Number(!!a.busy) - Number(!!b.busy) || (a.lastSeen ?? Infinity) - (b.lastSeen ?? Infinity) || 0)
@@ -88,7 +89,8 @@ export class FriendsView {
     const mine = OWN_STATUSES.map((s) => `<button type="button" class="fr-mine-opt" role="radio" data-act="status" data-id="${s}" aria-checked="${s === social.status}" title="${esc(t(`status.${s}.note`))}"><i class="st-light" data-status="${s}"></i>${esc(t(`friends.${s}`))}</button>`).join('');
     return `<div class="fr-mine-row" role="radiogroup" aria-label="${esc(t('status.title'))}">${mine}</div>${requests.length ? `${head(t('friends.requests'))}<ul>${requests.join('')}</ul>` : ''}
       ${head(t('friends.title'), `${esc(t('friends.code'))} <b class="fr-code">${esc(social.code)}</b>`)}
-      ${friends.length ? `<ul>${friends.join('')}</ul>` : `<p class="fr-note">${esc(t('friends.none'))}</p>`}`;
+      ${friends.length ? `<ul>${friends.join('')}</ul>` : `<p class="fr-note">${esc(t('friends.none'))}</p>`}
+      ${sent.length ? `${head(t('friends.sentRequests'))}<ul>${sent.join('')}</ul>` : ''}`;
   }
 
   private line(f: FriendInfo): string {
@@ -135,7 +137,7 @@ export class FriendsView {
         return;
       }
       case 'card':
-        return void card(friend ?? social.requests.find((r) => r.id === id));
+        return void card(friend ?? [...social.requests, ...social.sent].find((r) => r.id === id));
       case 'board-card': {
         const r = social.board?.fair[Number(id)];
         return void card(r && { id: '', name: r.name, civ: r.civ, avatar: r.avatar, fair: { score: r.score, votes: r.votes, place: Number(id) + 1 } });
@@ -144,14 +146,19 @@ export class FriendsView {
         return friend && this.deps.watch(friend);
       case 'invite':
         return friend && this.deps.invite(friend);
+      case 'take-back':
       case 'accept':
       case 'decline': {
         if (this.busy) return;
         this.busy = true;
         this.paint();
-        const r = await online.answerFriend(id, b.dataset.act === 'accept');
+        const act = b.dataset.act;
+        const name = [...social.requests, ...social.sent].find((x) => x.id === id)?.name ?? '';
+        const r = act === 'take-back' ? await online.removeFriend(id) : await online.answerFriend(id, act === 'accept');
         this.busy = false;
         if (!r.ok && r.error !== 'not_found') this.deps.toast(socialError(r.error), 'warn');
+        if (r.ok && act === 'take-back') social.asked.delete(id);
+        if (r.ok) this.deps.toast(act === 'accept' ? friendAnswer('accepted', name) : t(act === 'decline' ? 'friends.declined' : 'friends.takenBack', { name }));
         return social.refresh();
       }
     }

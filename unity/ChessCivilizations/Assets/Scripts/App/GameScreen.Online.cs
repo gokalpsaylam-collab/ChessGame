@@ -312,6 +312,8 @@ namespace ChessCiv.App
             }
             if (!force && v.Version < ov.Version) return;   // an older push arriving late
             bool wasFinished = ov.Finished;
+            // the own draw offer is gone and the game goes on: turned down, or the opponent played on
+            bool refused = !Spectating && ov.DrawOffer == playerSide && v.DrawOffer == null && v.Active && (v.Moves.Count == ov.Moves.Count || v.Turn == playerSide);
             ov = v;
             ovAt = Time.unscaledTime;
             var opp = v.OpponentInfo;
@@ -340,6 +342,7 @@ namespace ChessCiv.App
 
             if (v.Finished && !wasFinished) OnlineOver();
             else if (!v.Finished) DrawOfferPrompt();
+            if (refused) app.Toast(Lang.T("Your opponent did not accept the draw."));
             if (!Spectating && !string.IsNullOrEmpty(v.NextMatchId) && v.NextMatchId != ov.Id) FollowRematch(v.NextMatchId);
             RefreshWatch();
             if (over && resultDialog != null) UpdateRematchButton();
@@ -584,7 +587,7 @@ namespace ChessCiv.App
             t.rectTransform.At(0, hy - 4, 640, CanReport ? 236 : 200, 0.5f, 1);
             t.horizontalOverflow = HorizontalWrapMode.Wrap;
             t.lineSpacing = 1.15f;
-            if (CanReport) SocialUi.RateOpponent(d, app, ov.OpponentInfo, ov.Id, ov.Moves.Count, -1060 + 180 + 46 + 12 + 206);
+            if (CanReport) SocialUi.RateOpponent(d, app, ov.OpponentInfo, ov.Id, ov.Moves.Count, -1060 + 180 + 46 + 12 + 206, false);
 
             rematchBtn = Ui.Button(d, "Rematch", Lang.T("Rematch"), Ui.ButtonKind.Primary, () => Command("match.rematch", null, false));
             rematchBtn.GetComponent<RectTransform>().At(-150, 110, 270, 60, 0.5f, 0);

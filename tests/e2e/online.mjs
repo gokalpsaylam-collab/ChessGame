@@ -266,6 +266,8 @@ try {
   check('incoming draw offer shown to the opponent', /offers a draw/.test(await A.page.locator('.draw-offer').textContent()));
   await A.page.click('[data-act="decline-draw"]');
   await A.page.waitForSelector('.draw-offer', { state: 'detached' });
+  await B.page.waitForFunction(() => /did not accept the draw/.test(document.querySelector('.toasts')?.textContent ?? ''), null, { timeout: 5000 });
+  check('who offered the draw is told that it was not accepted', true);
 
   // ── checkmate (scholar's mate) ──
   await move(B, 'b8', 'c6');
@@ -414,6 +416,8 @@ try {
   await white.page.waitForFunction(() => /Request sent/.test(document.querySelector('.rate-box .plate')?.textContent ?? ''), null, { timeout: 5000 });
   await black.page.waitForSelector('.toast', { timeout: 8000 }).catch(() => undefined);
   check('the opponent is told of the friend request', /wants to be your friend/.test((await black.page.locator('.toast').allTextContents()).join(' ')));
+  await black.page.waitForSelector('.rate-friend [data-act="accept-friend"]', { timeout: 8000 });
+  check('their result window answers it on the spot: Decline and Accept', (await black.page.locator('.rate-friend .plate').allTextContents()).map((x) => x.trim()).join() === 'Decline,Accept');
   await white.page.screenshot({ path: `${OUT}/online-result-rated.png` });
   const pw = (await prof(white)).progress, pb = (await prof(black)).progress;
   check('both profiles store the server\'s rating (current, peak, games)', pw.rating.mmr === 1020 && pw.rating.peak === 1020 && pw.rating.games === 1 && pb.rating.mmr === 980 && pb.rating.peak === 1000 && pb.rating.games === 1, JSON.stringify([pw.rating, pb.rating]));
@@ -452,10 +456,26 @@ try {
   check('the menu shows that a friend request waits', true);
   await black.page.click('.mm-friends');
   await black.page.waitForSelector('.fr-row [data-act="accept"]', { timeout: 10000 });
-  await black.page.click('[data-act="accept"]');
+  check('a request in the list has Decline beside Accept', /Decline/.test(await black.page.locator('.is-ask [data-act="decline"]').textContent()));
+  const size = black.page.viewportSize();
+  await black.page.setViewportSize({ width: 320, height: 568 });
+  const ask = await black.page.evaluate(() => {
+    const box = (s) => document.querySelector(`.is-ask ${s}`).getBoundingClientRect();
+    const [who, no, yes] = ['.fr-text', '[data-act="decline"]', '[data-act="accept"]'].map(box);
+    return { under: no.top >= who.bottom - 1 && yes.top >= who.bottom - 1, same: Math.abs(no.width - yes.width) < 2, tall: Math.min(no.height, yes.height) };
+  });
+  check('on a 320 px phone the two answers stand under the player, equal and at least 44 px tall', ask.under && ask.same && ask.tall >= 44, JSON.stringify(ask));
+  await black.page.setViewportSize(size);
+  await black.page.click('.is-ask [data-act="card"]');
+  await black.page.waitForSelector('.pl-card');
+  const acts = await black.page.locator('.pl-card [data-act]').evaluateAll((l) => l.map((e) => e.dataset.act));
+  check('the card of who asks can decline, accept and block', ['decline-friend', 'accept-friend', 'block'].every((a) => acts.includes(a)), acts.join());
+  await black.page.click('.pl-card [data-act="accept-friend"]');
   await black.page.waitForSelector('.fr-row .fr-state[data-state="online"]', { timeout: 10000 });
   await white.page.waitForFunction(() => document.querySelector('.mm-here')?.textContent === '1 online', null, { timeout: 10000 });
   check('accepted: each sees the other online, the menu counts the friends who are here', (await black.page.locator('.fr-row').filter({ hasText: white.name }).count()) === 1);
+  await white.page.waitForFunction(() => /accepted your friend request/.test(document.querySelector('.toasts')?.textContent ?? ''), null, { timeout: 5000 });
+  check('the sender hears that the request was accepted', true);
   await black.page.screenshot({ path: `${OUT}/online-friends.png` });
   await black.page.click('.fr-row [data-act="card"]');
   const card = (await black.page.locator('.pl-card').textContent()).replace(/\s+/g, ' ');

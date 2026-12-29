@@ -26,10 +26,10 @@ namespace ChessCiv.App
         public static FriendState Status => Hidden ? FriendState.Offline : Busy ? FriendState.Busy : FriendState.Online;
         /// <summary>The friend list is on the screen (its own screen, or the sheet over the phone menu).</summary>
         public static bool ListShown;
-        public static readonly List<SocialPlayer> Friends = new List<SocialPlayer>(), Requests = new List<SocialPlayer>(), Top = new List<SocialPlayer>();
+        public static readonly List<SocialPlayer> Friends = new List<SocialPlayer>(), Requests = new List<SocialPlayer>(), Sent = new List<SocialPlayer>(), Top = new List<SocialPlayer>();
         public static Sportsmanship MyFair;
         public static bool HasTop;
-        /// <summary>Asked in this run: the button stays on "Request sent".</summary>
+        /// <summary>Asked in this run: the button stays on "Request sent" also before the list tells it.</summary>
         public static readonly HashSet<string> Asked = new HashSet<string>();
         /// <summary>The stars given in this run, by match.</summary>
         public static readonly Dictionary<string, int> Given = new Dictionary<string, int>();
@@ -39,6 +39,7 @@ namespace ChessCiv.App
         public static int OnlineCount => Friends.Count(f => f.State != FriendState.Offline);
         public static SocialPlayer Friend(string id) => Friends.FirstOrDefault(f => f.Info.Id == id);
         public static bool Requested(string id) => Requests.Any(f => f.Info.Id == id);
+        public static bool HasAsked(string id) => Asked.Contains(id) || Sent.Any(f => f.Info.Id == id);
 
         const float MenuEvery = 60, ScreenEvery = 20, InviteLives = 60;
         static float last = -1000;
@@ -55,7 +56,7 @@ namespace ChessCiv.App
             c.Welcome += (_, __, ___, ____) => Refresh();
             c.AccountChanged += (_, __) =>
             {
-                Friends.Clear(); Requests.Clear(); Asked.Clear(); Given.Clear();
+                Friends.Clear(); Requests.Clear(); Sent.Clear(); Asked.Clear(); Given.Clear();
                 Code = ""; Hidden = Busy = false; State = Load.Loading; last = -1000;
                 Refresh();
             };
@@ -74,16 +75,30 @@ namespace ChessCiv.App
             {
                 bool known = State == Load.Ready;
                 var fresh = l.Requests.Where(x => !Requested(x.Info.Id)).ToList();
+                var yes = l.Friends.Where(x => HasAsked(x.Info.Id) && Friend(x.Info.Id) == null).ToList();
+                foreach (var x in yes) Asked.Remove(x.Info.Id);
                 Friends.Clear(); Friends.AddRange(l.Friends);
                 Requests.Clear(); Requests.AddRange(l.Requests);
+                Sent.Clear(); Sent.AddRange(l.Sent);
                 Code = l.Code; State = Load.Ready;
                 // an answer from before the player's last choice does not undo it
                 if (!sending && asked == statusEdits) { Hidden = l.Hidden; Busy = l.Busy; }
-                if (known && fresh.Count > 0) App?.Toast(Lang.F("{0} wants to be your friend.", fresh[0].Info.Name));
+                if (fresh.Count > 0 && (known || App?.OpenScreen == ScreenId.Menu))
+                    News(fresh.Count == 1 || known ? Lang.F("{0} wants to be your friend.", fresh[0].Info.Name) : Lang.F("{0} friend requests are waiting.", fresh.Count));
+                if (known && yes.Count > 0) News(Lang.F("{0} accepted your friend request.", yes[0].Info.Name));
             }
             else if (!r.Ok && State != Load.Ready) State = Load.Offline;
             Changed?.Invoke();
             if (again) { again = false; Refresh(); }
+        }
+
+        /// <summary>News about friends: on the menu and in the shop a button leads to the list.</summary>
+        static void News(string message)
+        {
+            var app = App;
+            if (app == null) return;
+            if (!ListShown && (app.OpenScreen == ScreenId.Menu || app.OpenScreen == ScreenId.Shop)) app.Toast(message, Lang.T("Show"), () => { app.CloseModal(); app.Show(ScreenId.Friends); });
+            else app.Toast(message);
         }
 
         static bool sending;
@@ -170,12 +185,47 @@ namespace ChessCiv.App
         }
 
         // ───────── requests ─────────
-        /// <summary>Sends a request (or accepts theirs); true when the button may say so.</summary>
+        /// <summary>Accepts or declines the request of a player; true once it is settled.</summary>
+        public static async System.Threading.Tasks.Task<bool> Reply(Boot app, PlayerInfo p, bool accept)
+        {
+            var r = await Net.Client.AnswerFriend(p.Id, accept);
+            if (r.Ok) app.Toast(accept ? Answer("accepted", p.Name) : Lang.F("{0}'s request was declined.", p.Name));
+            else if (r.Error != "not_found") { app.Toast(Error(r.Error)); return false; }   // not found: taken back meanwhile
+            Requests.RemoveAll(x => x.Info.Id == p.Id);
+            Changed?.Invoke();
+            Refresh();
+            return true;
+        }
+
+        /// <summary>Takes back a request this player sent.</summary>
+        public static async System.Threading.Tasks.Task TakeBack(Boot app, PlayerInfo p)
+        {
+            var r = await Net.Client.RemoveFriend(p.Id);
+            if (r.Ok)
+            {
+                Asked.Remove(p.Id);
+                Sent.RemoveAll(x => x.Info.Id == p.Id);
+                app.Toast(Lang.F("Your request to {0} was taken back.", p.Name));
+            }
+            else app.Toast(Error(r.Error));
+            Refresh();
+        }
+
+        public static void Block(Boot app, PlayerInfo p)
+            => app.Confirm(Lang.F("Block {0}? You will not meet in the queue, their invites and watch codes will not work for you, and their quick phrases will not reach you.", p.Name), Lang.T("Block"), async () =>
+            {
+                var r = await Net.Client.Block(p.Id);
+                app.Toast(r.Ok ? Lang.F("{0} is blocked.", p.Name) : Error(r.Error));
+                if (r.Ok) Asked.Remove(p.Id);
+                Refresh();
+            });
+
+        /// <summary>Sends a request; true when the button may say so.</summary>
         public static async System.Threading.Tasks.Task<bool> Ask(Boot app, PlayerInfo p)
         {
             var r = await Net.Client.AddFriend(p.Id);
             if (!r.Ok) { app.Toast(Error(r.Error)); return false; }
-            Asked.Add(p.Id);
+            if (Json.Str(r.Body, "result") == "sent") Asked.Add(p.Id);
             app.Toast(Answer(Json.Str(r.Body, "result"), p.Name));
             Refresh();
             return true;
@@ -348,7 +398,7 @@ namespace ChessCiv.App
         // ───────── after a game ─────────
         /// <summary>The rating row of the result window: how was it to play with them, five stars to tap, Add friend. A guest
         /// is told that it takes an account.</summary>
-        public static float RateOpponent(RectTransform d, Boot app, PlayerInfo opp, string matchId, int plies, float y)
+        public static float RateOpponent(RectTransform d, Boot app, PlayerInfo opp, string matchId, int plies, float y, bool roomy = true)
         {
             float w = PDialog.Inner;
             var well = Win.Well(d, "Rate");
@@ -364,8 +414,9 @@ namespace ChessCiv.App
             if (stars) { StarRow(well.transform, app, opp, matchId, w); at = -130; }
             if (!friend)
             {
-                AddFriend(well.transform, app, opp).GetComponent<RectTransform>().At(0, at, w - 40, 64, 0.5f, 1);
-                at -= 76;
+                float h = roomy ? 108 : 76;
+                FriendRow(Ui.Rect("Friend", well.transform).At(0, at, w - 40, h, 0.5f, 1), app, opp, w - 40, h);
+                at -= h;
             }
             if (at > -20) { Object.Destroy(well.gameObject); return y; }
             well.rectTransform.At(0, y, w, -at, 0.5f, 1);
@@ -411,12 +462,56 @@ namespace ChessCiv.App
             Paint("");
         }
 
+        /// <summary>The friendship with the opponent under the result: add them, answer their request, or how it stands. It
+        /// follows what happens while the window is open.</summary>
+        static void FriendRow(RectTransform box, Boot app, PlayerInfo p, float w, float h)
+        {
+            string shown = null;
+            void Paint()
+            {
+                if (box == null) { Social.Changed -= Paint; return; }
+                string now = Social.Friend(p.Id) != null ? "friends" : Social.Requested(p.Id) ? "asks" : Social.HasAsked(p.Id) ? "sent" : "add";
+                if (now == shown) return;
+                shown = now;
+                Ui.Clear(box);
+                if (now == "friends")
+                {
+                    var t = Ui.Label(box, "Friends", Lang.T("You are friends now."), Theme.Name, L.Small, Green, TextAnchor.MiddleCenter, FontStyle.Bold);
+                    t.rectTransform.Fill();
+                }
+                else if (now == "asks")
+                {
+                    var t = Ui.Label(box, "Asks", Lang.F("{0} wants to be your friend.", p.Name), Theme.Name, h < 100 ? 16 : L.Min, Win.GoldHi, TextAnchor.MiddleCenter);
+                    t.rectTransform.At(0, 0, w, h < 100 ? 20 : 28, 0.5f, 1);
+                    float ph = h < 100 ? 48 : 68;
+                    AnswerRow(box, app, p, 0, -(h - ph - 6), w, ph, null);
+                }
+                else AddFriend(box, app, p).GetComponent<RectTransform>().At(0, 0, w, 64);
+            }
+            Social.Changed += Paint;
+            Paint();
+        }
+
+        /// <summary>Decline and Accept, side by side; <paramref name="done"/> runs once the request is settled.</summary>
+        static void AnswerRow(Transform parent, Boot app, PlayerInfo p, float x, float y, float w, float h, System.Action done)
+        {
+            List<Button> row = null;
+            async void Go(bool accept)
+            {
+                foreach (var b in row) b.interactable = false;
+                bool ok = await Social.Reply(app, p, accept);
+                if (ok) done?.Invoke();
+                else foreach (var b in row) if (b != null) b.interactable = true;
+            }
+            row = Win.PlateRow(parent, x, y, w, h, L.Min, (Lang.T("Decline"), false, () => Go(false)), (Lang.T("Accept"), true, () => Go(true)));
+        }
+
         /// <summary>The "Add as friend" plate; it says so once the request is on its way.</summary>
         static Button AddFriend(Transform parent, Boot app, PlayerInfo p)
         {
-            bool asked = Social.Asked.Contains(p.Id);
+            bool asked = Social.HasAsked(p.Id);
             Button b = null;
-            string label = Lang.T(asked ? "Request sent" : Social.Requested(p.Id) ? "Accept request" : "Add as friend");
+            string label = Lang.T(asked ? "Request sent" : "Add as friend");
             b = Win.Plate(parent, "AddFriend", label, false, async () =>
             {
                 b.interactable = false;
@@ -433,6 +528,10 @@ namespace ChessCiv.App
         {
             var d = PDialog.Open(app);
             float y = -56;
+            // the board's rows carry no player id: there is nobody to ask there
+            bool known = !string.IsNullOrEmpty(p.Id) && Social.SignedIn && p.Id != Net.Client.Me?.Id;
+            bool asks = known && Social.Friend(p.Id) == null && Social.Requested(p.Id);
+            if (asks) y = PDialog.Text(d, "Asks", Lang.T("Wants to be your friend"), -34, L.Small, Win.GoldHi) - 4;
             Portrait(d, p, 190).At(0, y, 190, 190, 0.5f, 1);
             y -= 212;
             y = PDialog.Title(d, Lang.Upper(p.Name), y, 40, Win.GoldHi);
@@ -452,8 +551,7 @@ namespace ChessCiv.App
                 pl.rectTransform.At(0, -114, 460, 28, 0.5f, 1);
             }
             y -= h + 14;
-            // the board's rows carry no player id: there is nobody to ask there
-            bool known = !string.IsNullOrEmpty(p.Id) && Social.SignedIn && p.Id != Net.Client.Me?.Id;
+            (string, bool, UnityEngine.Events.UnityAction) block = (Lang.T("Block"), false, () => Social.Block(app, p));
             if (known && Social.Friend(p.Id) != null)
                 y = PDialog.Row(d, y, (Lang.T("Remove friend"), false, () => app.Confirm(Lang.F("Remove {0} from your friends?", p.Name), Lang.T("Remove"), async () =>
                 {
@@ -461,13 +559,18 @@ namespace ChessCiv.App
                     if (!r.Ok) app.Toast(Social.Error(r.Error));
                     Social.Asked.Remove(p.Id);
                     Social.Refresh();
-                })), (Lang.T("Close"), true, app.CloseModal));
+                })), block);
+            else if (asks)
+            {
+                AnswerRow(d, app, p, PDialog.Pad, y, PDialog.Inner, L.Touch, () => { if (d != null) app.CloseModal(); });
+                y = PDialog.Row(d, y - L.Touch - 12, block, (Lang.T("Close"), false, app.CloseModal));
+            }
             else if (known)
             {
                 AddFriend(d, app, p).GetComponent<RectTransform>().At(0, y, PDialog.Inner, L.Touch, 0.5f, 1);
-                y = PDialog.Row(d, y - L.Touch - 12, (Lang.T("Close"), true, app.CloseModal));
+                y = PDialog.Row(d, y - L.Touch - 12, block, (Lang.T("Close"), true, app.CloseModal));
             }
-            else y = PDialog.Row(d, y, (Lang.T("Close"), true, app.CloseModal));
+            if (!known || Social.Friend(p.Id) != null) y = PDialog.Row(d, y, (Lang.T("Close"), true, app.CloseModal));
             PDialog.Finish(d, y);
         }
 
@@ -559,7 +662,7 @@ namespace ChessCiv.App
             var b = Column("Board", W + 40);
             Win.EndScroll(b, Board(b, -26));
             bool here = Social.State == Social.Load.Ready;
-            if (here) Win.Status(f, Lang.F("{0} of {1} friends are here", Social.OnlineCount, Social.Friends.Count),
+            if (here) Win.Status(f, Social.Friends.Count == 0 ? Lang.T("No friends yet") : Lang.F("{0} of {1} friends are here", Social.OnlineCount, Social.Friends.Count),
                 Lang.T(Social.Status switch { FriendState.Offline => "Your friends see you as offline.", FriendState.Busy => "Your friends see you online, but cannot invite you.", _ => "Your friends see you online and can invite you." }));
             else Win.Status(f, Lang.T("Friends"), "");
             var acts = Win.Actions(f, (Lang.T("Back"), false, () => app.Show(ScreenId.Menu)), MainAct());
@@ -639,14 +742,13 @@ namespace ChessCiv.App
                 y = Win.PSection(c, Lang.T("Friend requests"), y);
                 foreach (var r in Social.Requests)
                 {
-                    var id = r.Info.Id;
-                    var box = Row(c, y, r.Info, Lang.T("Wants to be your friend"), Win.GoldHi, null, 118);
-                    var no = Win.Plate(box, "No", "✕", false, () => Answer(id, false), 20);
-                    no.GetComponent<RectTransform>().At(-12, 0, 60, 62, 1, 0.5f);
-                    var yes = Win.Plate(box, "Yes", Lang.T("Accept"), true, () => Answer(id, true), 15);
-                    yes.GetComponent<RectTransform>().At(-80, 0, 116, 62, 1, 0.5f);
-                    no.interactable = yes.interactable = !asking;
-                    y -= 128;
+                    // the answer stands under the player: two plates of one size
+                    const float Answers = 74;
+                    var p = r.Info;
+                    var box = Row(c, y, p, Lang.T("Wants to be your friend"), Win.GoldHi, null, 112 + Answers, Answers / 2);
+                    foreach (var b in Win.PlateRow(box, 14, -112, Inner - 28, 62, 17, (Lang.T("Decline"), false, () => Settle(() => Social.Reply(app, p, false))), (Lang.T("Accept"), true, () => Settle(() => Social.Reply(app, p, true)))))
+                        b.interactable = !asking;
+                    y -= 122 + Answers;
                 }
                 y -= 8;
             }
@@ -658,10 +760,20 @@ namespace ChessCiv.App
                 y -= 78;
             }
             if (Social.Friends.Count == 0) y = Win.PSection(c, Lang.T("Friends"), y);
-            if (Social.Friends.Count == 0) return Win.Para(c, "None", Lang.T("No friends yet. Add someone after a game, or give a friend your code."), Pad, y - 6, Inner, L.Body, Win.Text);
+            if (Social.Friends.Count == 0) y = Win.Para(c, "None", Lang.T("No friends yet. Add someone after a game, or give a friend your code."), Pad, y - 6, Inner, L.Body, Win.Text) - 12;
             int Order(FriendState st) => st == FriendState.Online ? 0 : st == FriendState.Playing ? 1 : 2;
             y = Group(c, y, "Online", Social.Friends.Where(p => p.State != FriendState.Offline).OrderBy(p => Order(p.State)).ToList());
-            return Group(c, y, "Offline", Social.Friends.Where(p => p.State == FriendState.Offline).OrderBy(p => p.LastSeenMinutes < 0 ? int.MaxValue : p.LastSeenMinutes).ToList());
+            y = Group(c, y, "Offline", Social.Friends.Where(p => p.State == FriendState.Offline).OrderBy(p => p.LastSeenMinutes < 0 ? int.MaxValue : p.LastSeenMinutes).ToList());
+            if (Social.Sent.Count == 0) return y;
+            y = Win.PSection(c, Lang.T("Requests you sent"), y);
+            foreach (var r in Social.Sent)
+            {
+                float h = Close != null ? 100 : 118;
+                var p = r.Info;
+                Side(Row(c, y, p, Lang.T("Waiting for an answer"), Win.Muted, null, h), "TakeBack", "Take back", null, false, () => Settle(() => Social.TakeBack(app, p)));
+                y -= h + 10;
+            }
+            return y - 8;
         }
 
         float Group(RectTransform c, float y, string title, List<SocialPlayer> players)
@@ -682,14 +794,13 @@ namespace ChessCiv.App
             return y - 8;
         }
 
-        async void Answer(string id, bool accept)
+        /// <summary>One answer at a time; the plates rest until it is through.</summary>
+        async void Settle(System.Func<System.Threading.Tasks.Task> act)
         {
             if (asking) return;
             asking = true; Paint();
-            var r = await Net.Client.AnswerFriend(id, accept);
+            await act();
             asking = false;
-            if (!r.Ok && r.Error != "not_found") app.Toast(Social.Error(r.Error));
-            Social.Refresh();
             if (root != null) Paint();
         }
 
@@ -720,7 +831,7 @@ namespace ChessCiv.App
 
         static string Ago(int min) => min < 1 ? Lang.T("Just now") : min < 60 ? Lang.F("{0} minutes ago", min) : min < 1440 ? Lang.F("{0} hours ago", min / 60) : Lang.F("{0} days ago", min / 1440);
 
-        RectTransform Row(RectTransform c, float y, PlayerInfo p, string line, Color ink, FriendState? state, float h)
+        RectTransform Row(RectTransform c, float y, PlayerInfo p, string line, Color ink, FriendState? state, float h, float up = 0)
         {
             var row = Ui.Panel(c, "Row" + p.Name, Theme.Hex("#1c1511", 0.85f), true).rectTransform;
             row.At(Pad, y, Inner, h, 0, 1);
@@ -728,7 +839,7 @@ namespace ChessCiv.App
             b.targetGraphic = row.GetComponent<Image>();
             b.onClick.AddListener(() => { Sfx.Play(SoundName.Select); SocialUi.OpenCard(app, p); });
             var face = SocialUi.Portrait(row, p, 80);
-            face.At(20, 0, 80, 80, 0, 0.5f);
+            face.At(20, up, 80, 80, 0, 0.5f);
             if (state != null)
             {
                 var edge = Ui.Image(face, "Dot", Theme.Hex("#17110e"), Theme.Circle);
@@ -736,13 +847,13 @@ namespace ChessCiv.App
                 SocialUi.Light(edge.transform, state.Value, 18).At(0, 0, 18, 18);
             }
             var n = Ui.Label(row, "Name", p.Name, Theme.Name, L.Body, Win.Ivory, TextAnchor.MiddleLeft, FontStyle.Bold);
-            n.rectTransform.At(120, 30, 270, 32, 0, 0.5f);
+            n.rectTransform.At(120, up + 30, 270, 32, 0, 0.5f);
             SocialUi.Mark(n, p.Fair, 29);
             var s = Ui.Label(row, "State", line, Theme.Name, 17, ink, TextAnchor.MiddleLeft);
-            s.rectTransform.At(120, 0, 270, 26, 0, 0.5f);
-            SocialUi.Stars(row, 120, -30, 17, p.Fair.Shown ? p.Fair.Score : 0);
+            s.rectTransform.At(120, up, 270, 26, 0, 0.5f);
+            SocialUi.Stars(row, 120, up - 30, 17, p.Fair.Shown ? p.Fair.Score : 0);
             var t = Ui.Label(row, "Score", p.Fair.Shown ? p.Fair.Score.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) : Lang.T("Not rated yet"), Theme.Name, 16, Win.Text, TextAnchor.MiddleLeft);
-            t.rectTransform.At(226, -30, 160, 24, 0, 0.5f);
+            t.rectTransform.At(226, up - 30, 160, 24, 0, 0.5f);
             return row;
         }
 

@@ -505,7 +505,10 @@ namespace ChessCiv.App
             Application.OpenURL(url);
         }
 
-        public void Toast(string message)
+        public ScreenId OpenScreen => currentId;
+
+        /// <summary>A short message; with <paramref name="act"/> it stays longer and carries a button.</summary>
+        public void Toast(string message, string label = null, System.Action act = null)
         {
             // in the game's own type: ivory serif on dark leather in a thin gold frame
             var p = Ui.Panel(ToastLayer, "Toast", Theme.Hex("#241a14", 0.98f));
@@ -517,7 +520,22 @@ namespace ChessCiv.App
             var t = Ui.Label(p.transform, "Text", message, Theme.Name, screenCompact ? 22 : 20, Theme.Hex("#efe1c3"), TextAnchor.MiddleCenter);
             t.horizontalOverflow = HorizontalWrapMode.Wrap;
             t.rectTransform.Fill(24, 8, 24, 8);
-            Destroy(p.gameObject, 2.4f);
+            if (act != null)
+            {
+                const float Side = 130;
+                p.rectTransform.sizeDelta = new Vector2(p.rectTransform.sizeDelta.x, Mathf.Max(h, L.Touch));
+                t.rectTransform.Fill(24, 8, Side + 8, 8);
+                var hit = Ui.Image(p.transform, "Act", new Color(0, 0, 0, 0.001f), null, true);
+                hit.rectTransform.At(0, 0, Side, L.Touch, 1, 0.5f);
+                var word = Ui.Label(hit.transform, "Label", label, Theme.Name, screenCompact ? 22 : 20, Win.GoldHi, TextAnchor.MiddleCenter, FontStyle.Bold);
+                word.rectTransform.Fill();
+                var rule = Ui.Image(hit.transform, "Rule", Win.GoldHi);
+                rule.rectTransform.At(0, -16, Mathf.Min(word.preferredWidth, Side - 12), 1.5f);
+                var b = hit.gameObject.AddComponent<UnityEngine.UI.Button>();
+                b.targetGraphic = word;
+                b.onClick.AddListener(() => { Sfx.Play(SoundName.Select); Destroy(p.gameObject); act(); });
+            }
+            Destroy(p.gameObject, act != null ? 6 : 2.4f);
         }
     }
 }

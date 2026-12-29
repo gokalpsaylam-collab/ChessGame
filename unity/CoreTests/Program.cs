@@ -706,8 +706,9 @@ static string LangTr(Func<string> f) { Lang.Set("tr"); try { return f(); } final
 {
     var fair = Boards.From(Json.Parse("{\"ranked\":[],\"achievement\":[],\"fair\":[{\"name\":\"Ada\",\"civ\":\"turkish\",\"score\":4.9,\"votes\":6},{\"name\":\"Bo\",\"civ\":\"roman\",\"avatar\":\"roman-2\",\"score\":4.95,\"votes\":5,\"you\":true},7],\"me\":{\"ranked\":null,\"achievement\":null,\"fair\":{\"rank\":2,\"of\":2,\"score\":4.95,\"votes\":5}}}"));
     Check("sportsmanship board: the server's order, places and rosettes", fair.Fair.Count == 2 && fair.Fair[0].Info.Name == "Ada" && fair.Fair[0].Info.Fair.Rosette == 1 && fair.Fair[1].Info.Fair.Rosette == 2 && fair.Fair[1].You && fair.MeFair.Place == 2 && fair.MeFair.Score == 4.95);
-    var fl = FriendList.From((System.Collections.Generic.Dictionary<string, object>)Json.Parse("{\"code\":\"ABCD-2345\",\"hidden\":true,\"friends\":[{\"id\":\"x\",\"name\":\"Bo\",\"civ\":\"roman\",\"state\":\"playing\",\"game\":{\"kind\":\"ranked\",\"tc\":\"5+3\",\"canWatch\":true}},{\"id\":\"y\",\"name\":\"Cy\",\"civ\":\"roman\",\"state\":\"offline\",\"lastSeen\":61},{\"name\":\"no id\"}],\"requests\":[]}"));
+    var fl = FriendList.From((System.Collections.Generic.Dictionary<string, object>)Json.Parse("{\"code\":\"ABCD-2345\",\"hidden\":true,\"friends\":[{\"id\":\"x\",\"name\":\"Bo\",\"civ\":\"roman\",\"state\":\"playing\",\"game\":{\"kind\":\"ranked\",\"tc\":\"5+3\",\"canWatch\":true}},{\"id\":\"y\",\"name\":\"Cy\",\"civ\":\"roman\",\"state\":\"offline\",\"lastSeen\":61},{\"name\":\"no id\"}],\"requests\":[],\"sent\":[{\"id\":\"z\",\"name\":\"Di\",\"civ\":\"roman\"}]}"));
     Check("friend list: states, the game to watch, last seen", fl.Code == "ABCD-2345" && fl.Hidden && fl.Friends.Count == 2 && fl.Friends[0].State == FriendState.Playing && fl.Friends[0].CanWatch && fl.Friends[0].GameTc == "5+3" && fl.Friends[1].LastSeenMinutes == 61);
+    Check("friend list: the requests the player sent; an older server tells none", fl.Requests.Count == 0 && fl.Sent.Count == 1 && fl.Sent[0].Info.Id == "z" && FriendList.From(new System.Collections.Generic.Dictionary<string, object>()).Sent.Count == 0);
 }
 
 // ───────── online: the real server (set CC_TEST_SERVER, e.g. http://127.0.0.1:4192, with APP_ORIGINS=app://chess-civilizations) ─────────
@@ -876,6 +877,14 @@ async System.Threading.Tasks.Task OnlineIntegration(string url)
     var star = await a.RateOpponent(qid, 5);
     Check("integration: the opponent gets stars (1–5 only)", !early.Ok && early.Error == "bad_stars" && star.Ok, star.Error);
     int nudged = 0; b.FriendsChanged += () => nudged++;
+    // a request is taken back before it is answered
+    var early1 = await a.AddFriend(b.Me.Id);
+    var (_, sentF) = await a.Friends();
+    await a.RemoveFriend(b.Me.Id);
+    var (_, backF) = await a.Friends();
+    var (_, noneF) = await b.Friends();
+    Check("integration: a sent request is listed and can be taken back", early1.Ok && sentF.Sent.Count == 1 && sentF.Sent[0].Info.Id == b.Me.Id && backF.Sent.Count == 0 && noneF.Requests.Count == 0);
+    nudged = 0;
     var ask = await a.AddFriend(b.Me.Id);
     Check("integration: a friend request reaches the other player", ask.Ok && Json.Str(ask.Body, "result") == "sent" && await Until(() => nudged > 0), ask.Error);
     var (_, inbox) = await b.Friends();
